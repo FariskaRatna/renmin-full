@@ -1436,6 +1436,11 @@ mencoba enam kali per notifikasi ke domain yang dijamin tidak ada.
 
 ## Tahap 6 — Peralihan & pembersihan
 
+> **Ditutup 2026-11-30 (R6A).** Peralihan selesai di produksi (seluruh `/api/*` + worker email ke
+> Express). Backend Go dipensiunkan: tidak dibangun/dijalankan, migrasi di `db/migrations/` dijalankan
+> Express, penjaga migrasi di `apps/backend-express/test/`. Folder `apps/backend/` dihapus di rilis
+> terpisah. Lihat `docs/R6A-PENSIUN-GO-KESIAPAN-PRODUKSI.md`.
+
 > **Diperbarui 2026-11-04: disiapkan dan digladi.** Caddyfile kini memecah per
 > prefix lewat `SDL_EXPRESS_PATHS`; worker email dipindah lewat
 > `infra/compose.email-express.yaml` (service `api` ternyata tidak pernah

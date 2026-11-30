@@ -23,9 +23,9 @@ case "$P" in
   */infra/certs/*|*.pem|*.key|*.p12) block "sertifikat/kunci privat tidak boleh disentuh Claude." ;;
   */apps/backend-express/harness/golden/*)
     block "golden file hanya boleh direkam ulang lewat harness capture oleh manusia (lihat MIGRATION-PLAN.md)." ;;
-  */apps/backend/internal/migrations/sql/*.sql)
+  */db/migrations/*.sql|*/apps/backend/internal/migrations/sql/*.sql)
     if git -C "$ROOT" ls-files --error-unmatch "$FILE" >/dev/null 2>&1; then
-      block "file migrasi ini sudah di-commit. Runner menolak checksum yang berubah. Buat file migrasi BARU dengan nomor berikutnya dan perbarui manifes di migrate_test.go."
+      block "file migrasi ini sudah di-commit. Runner menolak checksum yang berubah. Buat file migrasi BARU dengan nomor berikutnya di db/migrations/ dan tambahkan ke MANIFEST di apps/backend-express/src/migrations/index.js."
     fi ;;
 esac
 

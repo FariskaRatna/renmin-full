@@ -1,0 +1,80 @@
+/**
+ * R6A (2026-11-30): pengaman sumber migrasi, port 1:1 dari `migrationSafetyIssue` di
+ * apps/backend/internal/migrations/migrate_test.go (tag `pre-pensiun-go`).
+ *
+ * Sejak backend Go dipensiunkan, test Go itu tidak lagi berjalan. Pengaman yang sama dipindah ke
+ * sini dan dijalankan oleh `test/migrations.test.js` di CI dan di stage build image Express, sehingga
+ * berkas migrasi yang merusak (DROP/DELETE/UPDATE/ALTER selain ADD COLUMN yang sudah ditinjau) tetap
+ * menggagalkan build. TIDAK dipanggil saat runtime: `--migrate` tetap menerapkan apa adanya.
+ *
+ * Ini pengaman konservatif tingkat sumber, bukan parser SQL umum. Izin database, migrasi
+ * transaksional, dan tinjauan manusia tetap kebutuhan terpisah.
+ */
+
+// Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
+const REVIEWED_STATEMENTS = {
+  // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
+  'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
+  // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.
+  'sql/027_urmin_attachment_10mb.sql': 'ALTER TABLE SDL_URMIN_INCOMING_ATTACHMENTS DROP CONSTRAINT SDL_URMIN_INCOMING_ATTACHMENTS_SIZE_BYTES_CHECK, ADD CONSTRAINT SDL_URMIN_INCOMING_ATTACHMENTS_SIZE_BYTES_CHECK CHECK (SIZE_BYTES BETWEEN 1 AND 10485760)',
+  // R5H16: HANYA memperlebar daftar jenis dokumen Subbagren.
+  'sql/053_dokumen_tahap.sql': "ALTER TABLE SDL_REN_DOKUMEN DROP CONSTRAINT SDL_REN_DOKUMEN_JENIS_CHECK, ADD CONSTRAINT SDL_REN_DOKUMEN_JENIS_CHECK CHECK (JENIS IN ('RENSTRA','RENJA','RKA_KL','DIPA','REVISI_DIPA','POK','TOR_KAK','RAB','LAINNYA','RANCANGAN_RENSTRA','RANCANGAN_RENJA','IKU','RKKS_RENBUT','RKKS_PAGU_INDIKATIF','RKKS_PAGU_ANGGARAN','RKKS_PAGU_ALOKASI','RENDISGAR','RENGIAT','RENAKSI','PERJANJIAN_KINERJA'))",
+  // R5H17: HANYA memperlebar lagi daftar jenis (laporan/revisi anggaran DALGAR).
+  'sql/058_dokumen_laporan.sql': "ALTER TABLE SDL_REN_DOKUMEN DROP CONSTRAINT SDL_REN_DOKUMEN_JENIS_CHECK, ADD CONSTRAINT SDL_REN_DOKUMEN_JENIS_CHECK CHECK (JENIS IN ('RENSTRA','RENJA','RKA_KL','DIPA','REVISI_DIPA','POK','TOR_KAK','RAB','LAINNYA','RANCANGAN_RENSTRA','RANCANGAN_RENJA','IKU','RKKS_RENBUT','RKKS_PAGU_INDIKATIF','RKKS_PAGU_ANGGARAN','RKKS_PAGU_ALOKASI','RENDISGAR','RENGIAT','RENAKSI','PERJANJIAN_KINERJA','LAP_LRA','LAP_PENGGUNAAN_ANGGARAN','LAP_EKA_PN','LAP_CAPAIAN_KINERJA','LAP_LKIP','LAP_HIBAH','REVISI_POK','REVISI_RPD'))",
+}
+
+const FORBIDDEN = ['DROP TABLE', 'TRUNCATE TABLE', 'DELETE FROM', 'DROP COLUMN', 'ALTER COLUMN', 'RENAME COLUMN', 'RENAME TO', 'SET SCHEMA', 'UPDATE ']
+
+/**
+ * Setiap ALTER TABLE harus terdaftar sebagai pasangan (berkas, tabel) yang sudah ditinjau, dan tiap
+ * klausanya wajib ADD COLUMN. Menambah kolom baru = menambah entri di sini lewat tinjauan.
+ */
+export const REVIEWED_ALTERS = {
+  'sql/003_role_editor.sql': ['SDL_ROLES'],
+  'sql/004_users_access.sql': ['SDL_USERS'],
+  'sql/008_local_captcha_otp_policy.sql': ['SDL_USERS'],
+  'sql/009_self_profile.sql': ['SDL_USERS'],
+  'sql/013_disposition_hierarchy.sql': ['SDL_URMIN_DISPOSITION_TASKS'],
+  'sql/034_urmin_derajat_doc_kind.sql': ['SDL_URMIN_INCOMING', 'SDL_URMIN_INCOMING_ATTACHMENTS'],
+  'sql/035_directive_incoming_link.sql': ['SDL_LEADERSHIP_DIRECTIVES', 'SDL_LEADERSHIP_DIRECTIVE_DRAFTS'],
+  'sql/040_arahan_bagian.sql': ['SDL_LEADERSHIP_DIRECTIVE_RECIPIENTS', 'SDL_LEADERSHIP_DIRECTIVE_DRAFTS'],
+  'sql/041_arahan_lembar_disposisi.sql': ['SDL_LEADERSHIP_DIRECTIVES', 'SDL_LEADERSHIP_DIRECTIVE_DRAFTS'],
+  'sql/044_berkas_pendukung.sql': ['SDL_UNIT_WORK_FILES'],
+  'sql/052_pagu_dasar_dipa.sql': ['SDL_REN_PAGU'],
+  'sql/054_dokumen_final.sql': ['SDL_REN_DOKUMEN'],
+  'sql/056_tahap_cek.sql': ['SDL_REN_DOKUMEN_TAHAP'],
+  'sql/057_dokumen_anggaran.sql': ['SDL_REN_DOKUMEN'],
+  'sql/058_dokumen_laporan.sql': ['SDL_REN_DOKUMEN'],
+  'sql/060_laporan_revisi_rpd.sql': ['SDL_REN_DOKUMEN'],
+  'sql/061_revisi_rpd_dipa.sql': ['SDL_REN_DOKUMEN'],
+  'sql/065_tahap_sumber_surat.sql': ['SDL_REN_DOKUMEN_TAHAP'],
+}
+
+/** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */
+export function migrationSafetyIssue(name, body) {
+  // Migrasi yang ada hanya memakai komentar baris SQL.
+  const clean = body.split('\n').map((line) => {
+    const i = line.indexOf('--')
+    return i < 0 ? line : line.slice(0, i)
+  }).join('\n')
+  for (const raw of clean.split(';')) {
+    const stmt = raw.split(/\s+/).filter(Boolean).join(' ').toUpperCase()
+    if (stmt === '') continue
+    if (REVIEWED_STATEMENTS[name] === stmt) continue
+    for (const forbidden of FORBIDDEN) {
+      if (stmt.includes(forbidden)) return `forbidden operation "${forbidden}"`
+    }
+    if (stmt.startsWith('ALTER TABLE ')) {
+      let clauses = ''
+      for (const table of REVIEWED_ALTERS[name] ?? []) {
+        const prefix = `ALTER TABLE ${table} `
+        if (stmt.startsWith(prefix)) { clauses = stmt.slice(prefix.length); break }
+      }
+      if (clauses === '') return 'ALTER TABLE outside reviewed additive migrations'
+      for (const clause of clauses.split(',')) {
+        if (!clause.trim().startsWith('ADD COLUMN ')) return 'ALTER TABLE clause other than ADD COLUMN'
+      }
+    }
+  }
+  return ''
+}

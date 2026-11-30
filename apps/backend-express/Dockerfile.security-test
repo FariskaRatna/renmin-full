@@ -3,8 +3,8 @@
 # Memakai proyek npm yang sama dengan backend — satu package.json, satu
 # node_modules, tanpa proyek bersarang (keputusan yang sama dengan harness).
 #
-# 33 berkas SQL migrasi TIDAK ikut di-COPY. Aturan 6 migrasi: skema punya satu
-# sumber, `apps/backend/internal/migrations/sql/`, dan menyalinnya ke sini
+# Berkas SQL migrasi TIDAK ikut di-COPY. Skema punya satu
+# sumber, `db/migrations/` (R6A), dan menyalinnya ke sini
 # berarti dua sumber yang akan berbeda diam-diam. Compose mem-bind-mount
 # direktori itu read-only dan menunjuknya lewat SDL_MIGRATIONS_DIR.
 FROM node:24.22.0-alpine3.24

@@ -5,13 +5,12 @@ import { join, resolve } from 'node:path'
 /**
  * Runner migrasi skema, port dari `apps/backend/internal/migrations/migrate.go`.
  *
- * Berkas SQL-nya **tidak disalin** (aturan 6 migrasi): modul ini membaca 33
- * berkas yang sama dari `apps/backend/internal/migrations/sql/`. Dua salinan
- * skema berarti dua kebenaran, dan yang kedua akan tertinggal diam-diam.
+ * R6A (2026-11-30): backend Go dipensiunkan. Berkas SQL kini di `db/migrations/` (folder netral,
+ * dipindah byte-identik dari folder Go) dan runner ini satu-satunya yang menerapkannya.
  *
- * Empat detail yang kalau meleset membuat backend Go MENOLAK START terhadap
- * database yang sama — ledger-nya dibagi, jadi runner ini wajib menulis persis
- * apa yang Go harapkan:
+ * Empat detail ledger yang dipertahankan dari era Go. Database yang sudah berjalan mencatat
+ * migrasi dengan format ini, jadi mengubahnya membuat `verify()` melaporkan migrasi hilang atau
+ * checksum berbeda:
  *
  *   1. `filename` disimpan BERIKUT prefiks `sql/` (`sql/001_core.sql`), karena
  *      Go memakai `fs.Glob(sqlFiles, "sql/*.sql")` yang mengembalikan jalur
@@ -36,17 +35,13 @@ const CREATE_LEDGER = `CREATE TABLE IF NOT EXISTS sdl_schema_migrations (
 )`
 
 /**
- * Manifes eksplisit, padanan `TestEmbeddedMigrationOrderAndSafety` di Go.
+ * Manifes eksplisit (dulu padanan `TestEmbeddedMigrationOrderAndSafety` di Go).
  *
- * Di Go ia sebuah test sehingga `docker compose build` gagal kalau daftarnya
- * bergeser. Express tidak punya test runner yang jalan saat build, jadi
- * pemeriksaan yang sama ditempatkan di JALUR EKSEKUSI: berkas asing, hilang,
- * atau berubah urutan membuat runner MENOLAK JALAN, bukan diam-diam menerapkan
- * sesuatu yang belum ditinjau.
+ * Pemeriksaannya ada di JALUR EKSEKUSI: berkas asing, hilang, atau berubah urutan membuat runner
+ * MENOLAK JALAN, bukan diam-diam menerapkan sesuatu yang belum ditinjau. Sejak R6A, `test/
+ * migrations.test.js` juga memeriksanya (bersama pengaman `safety.js`) di CI dan saat build image.
  *
- * Menambah migrasi berarti memperbarui DUA daftar — di sini dan di
- * `migrate_test.go`. Itu disengaja: selama dua backend hidup, keduanya harus
- * sepakat tentang apa isi skema.
+ * Menambah migrasi = menambah berkas di `db/migrations/` dan satu baris di daftar ini.
  */
 export const MANIFEST = [
   'sql/001_core.sql',
@@ -125,14 +120,14 @@ export const MANIFEST = [
 ]
 
 /**
- * Lokasi 33 berkas SQL. Dapat ditimpa `SDL_MIGRATIONS_DIR` karena di dalam
- * container jalur relatif terhadap source tidak selalu ada — stack uji
- * keamanan mem-bind-mount direktori yang sama read-only.
+ * Lokasi berkas SQL (`db/migrations/` di root repo). Dapat ditimpa `SDL_MIGRATIONS_DIR` karena di
+ * dalam container jalur relatif terhadap source tidak selalu ada: image menyalinnya ke
+ * `/app/migrations/sql`, dan stack uji keamanan mem-bind-mount direktori yang sama read-only.
  */
 export function migrationsDir(env = process.env) {
   const override = (env.SDL_MIGRATIONS_DIR ?? '').trim()
   if (override !== '') return override
-  return resolve(import.meta.dirname, '../../../backend/internal/migrations/sql')
+  return resolve(import.meta.dirname, '../../../../db/migrations')
 }
 
 /** Daftar migrasi terurut beserta isi dan checksum-nya. */

@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 # Uji integrasi keamanan untuk backend EXPRESS.
 #
-# Padanan security-test-r2d5.sh, yang menguji backend Go. Keduanya perlu ada
-# selama dua backend hidup: yang satu menjaga backend yang sekarang melayani
-# trafik, yang satu lagi menjaga backend yang akan menggantikannya.
+# Sejak R6A (2026-11-30) backend Go dipensiunkan dan ini SATU-SATUNYA suite keamanan.
+# (security-test-r2d5.sh, padanan Go-nya, hanya bisa dijalankan dari tag pre-pensiun-go.)
 #
 # Seperti versi Go-nya, skrip ini TIDAK punya penjaga nama folder — ia aman
 # dijalankan dari checkout mana pun karena seluruh state-nya ephemeral.
@@ -13,8 +12,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
 
 [[ -f "$ROOT/infra/compose.security-test-express.yaml" && -f "$ROOT/apps/backend-express/security/index.js" ]] \
   || { echo 'ERROR: berkas uji keamanan Express tidak lengkap.' >&2; exit 1; }
-[[ -d "$ROOT/apps/backend/internal/migrations/sql" ]] \
-  || { echo 'ERROR: direktori migrasi SQL tidak ditemukan; skema dipakai bersama dengan backend Go.' >&2; exit 1; }
+[[ -d "$ROOT/db/migrations" ]] \
+  || { echo 'ERROR: direktori migrasi SQL db/migrations tidak ditemukan.' >&2; exit 1; }
 
 if ! command -v docker >/dev/null 2>&1; then
   export PATH="$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"

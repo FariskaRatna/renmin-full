@@ -24,8 +24,8 @@ rm -f "$OUT_DIR"/sdl-release-*.tar.gz "$OUT_DIR"/sdl-release-*.tar.gz.sha256
 
 # Sanity: berkas yang wajib ada agar build di server tidak gagal di tengah.
 for f in infra/compose.dev.yaml infra/compose.proxy.yaml infra/compose.express.yaml \
-         infra/compose.email-express.yaml infra/compose.db-local.yaml infra/Caddyfile \
-         apps/backend/Dockerfile apps/backend-express/Dockerfile apps/frontend/Dockerfile \
+         infra/compose.prod.yaml infra/deploy-layout.sh infra/compose.db-local.yaml infra/Caddyfile \
+         apps/backend-express/Dockerfile apps/frontend/Dockerfile \
          apps/backend-express/package-lock.json apps/frontend/package-lock.json \
          scripts/server-backup.sh scripts/server-check.sh docs/DEPLOY-SERVER.md; do
   [ -f "$f" ] || { echo "GAGAL: $f tidak ada" >&2; exit 1; }
@@ -38,8 +38,8 @@ if grep -lI $'\r' scripts/*.sh infra/Caddyfile >/dev/null 2>&1; then
   exit 1
 fi
 
-LAST_MIG="$(ls apps/backend/internal/migrations/sql/*.sql | sort | tail -1 | xargs basename)"
-MIG_COUNT="$(ls apps/backend/internal/migrations/sql/*.sql | wc -l | tr -d ' ')"
+LAST_MIG="$(ls db/migrations/*.sql | sort | tail -1 | xargs basename)"
+MIG_COUNT="$(ls db/migrations/*.sql | wc -l | tr -d ' ')"
 
 cat > "$OUT_DIR/MANIFEST.txt" <<EOF
 SDL release $NAME

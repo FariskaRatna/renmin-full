@@ -11,7 +11,8 @@ Periksa `git diff main...HEAD` terhadap aturan di CLAUDE.md:
 2. Perilaku aneh dari Go yang direplikasi tidak "diperbaiki" diam-diam; kalau ada perbaikan,
    tercatat di DEVIATIONS.md dan kedua backend diubah bersamaan.
 3. Tidak ada file migrasi lama yang berubah; migrasi baru bernomor urut dan manifes
-   migrate_test.go diperbarui; tidak ada salinan SQL di backend-express.
+   MANIFEST di apps/backend-express/src/migrations/index.js diperbarui (sejak R6A, folder db/migrations/,
+   penjaga di test/migrations.test.js); tidak ada salinan SQL di backend-express.
 4. Satu domain dikerjakan tuntas (route → authz → handler → test).
 5. Peralihan prefix hanya lewat Caddyfile, bukan feature flag di kode.
 6. Worker email: tidak ada perubahan yang bisa membuat dua worker memproses outbox bersamaan.

@@ -13,7 +13,6 @@
       "Bash(docker compose logs:*)",
       "Bash(docker build -q -t sdl-ci-api apps/backend)",
       "Bash(bash scripts/local-setup.sh status)",
-      "Bash(bash scripts/security-test-r2d5.sh)",
       "Bash(bash scripts/security-test-express.sh)",
       "Bash(npm run build:*)",
       "Bash(npm run verify:*)",

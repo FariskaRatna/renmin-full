@@ -20,7 +20,7 @@ Caddy. Di luar teknis, jawaban pemilik sistem atas
    142 endpoint dengan stabil di produksi. Ia adalah rujukan perilaku dan pembanding
    dalam test paritas.
 2. **Skema database dipakai bersama.** Satu Postgres, dua backend. File migrasi
-   tetap `apps/backend/internal/migrations/sql/*.sql` (33 file) — jangan disalin,
+   ada di `db/migrations/*.sql` (R6A; dulu di folder Go) — jangan disalin,
    jangan ditulis ulang. Runner Express membacanya dari sana.
 3. **`apps/frontend/` tidak disentuh.** Ia memanggil path relatif `/api/v1/...`
    dan tidak perlu tahu backend mana yang melayani.
