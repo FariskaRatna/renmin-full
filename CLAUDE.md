@@ -12,17 +12,17 @@ sungguhan, bukan sekadar test merah.
 
 ---
 
-## Status repositori: dua backend hidup bersamaan
+## Status repositori: Express satu-satunya backend (sejak R6A)
 
 | Direktori | Stack | Peran |
 |---|---|---|
-| `apps/backend/` | Go 1.27 + chi + pgx | **Produksi.** Sumber kebenaran perilaku |
-| `apps/backend-express/` | Node/Express (JavaScript, ESM) | Migrasi. **142/142 endpoint diporting, 382/382 kasus harness cocok** dengan baseline Go (2026-11-01). **Sebagian trafik sudah dialihkan** lewat `SDL_EXPRESS_PATHS` (portal, executive, subbag\*, unit-work, urmin, leadership; per catatan 2026-11-10). Fitur baru R5H11–R5H31 **hanya ada di Express** |
+| `apps/backend/` | Go 1.27 + chi + pgx | **Pensiun sejak R6A (2026-11-30).** Tidak dibangun, dijalankan, atau di-deploy; versi terakhir: tag `pre-pensiun-go`. Lihat `apps/backend/PENSIUN.md` |
+| `apps/backend-express/` | Node/Express (JavaScript, ESM) | **Produksi, satu-satunya backend.** 142/142 endpoint Go diporting (harness 382/382, 2026-11-01) + seluruh fitur baru R5H11–R5H32. Caddy meneruskan seluruh `/api/*` ke sini; worker email juga di sini |
 | `apps/frontend/` | React 19 + Vite 8 + Tailwind 4 | Dipakai keduanya, tidak disentuh |
 
-Migrasi Go → Express sedang berjalan. Aturan yang mengikat selama masa ini ada di
-bagian [Aturan migrasi](#aturan-migrasi). **`apps/backend/` tidak boleh dihapus**
-sampai Express melayani seluruh 142 endpoint dengan stabil.
+Migrasi Go → Express **selesai** (peralihan produksi + R6A, 2026-11-30). Aturan kerja setelahnya ada
+di bagian [Aturan kontrak API](#aturan-kontrak-api). Folder `apps/backend/` disimpan tanpa dipakai
+dan dihapus di rilis terpisah. Rincian: `docs/R6A-PENSIUN-GO-KESIAPAN-PRODUKSI.md`.
 
 Satu PostgreSQL dipakai bersama. Tidak ada dual-write, tidak ada sinkronisasi.
 
@@ -40,20 +40,20 @@ berjalan** — CLI terpasang tidak cukup, daemon-nya harus hidup.
 tanpanya. Ia tidak ikut repo (berisi secret, mode 600). Lihat `.env.example`.
 
 ```bash
-docker compose --env-file .env -f infra/compose.dev.yaml build
-docker compose --env-file .env -f infra/compose.dev.yaml up -d --wait db
-docker compose --env-file .env -f infra/compose.dev.yaml run --rm --no-deps api -migrate
-docker compose --env-file .env -f infra/compose.dev.yaml up -d --wait
+E="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml"
+docker compose $E build
+docker compose $E up -d --wait db
+docker compose $E run --rm --no-deps api-express --migrate
+docker compose $E up -d --wait
 ```
 
 Frontend di `http://127.0.0.1:5174`. API **tidak pernah** diekspos ke host —
-Vite dev server mem-proxy `/api` → `http://api:8080` di dalam network Docker
+Vite dev server mem-proxy `/api` → `http://api-express:8080` di dalam network Docker
 (`apps/frontend/vite.config.ts`). Jadi `curl` ke port 8080 dari host selalu gagal;
 uji lewat `http://127.0.0.1:5174/api/v1/system/status`.
 
-Backend Express berjalan berdampingan sebagai service `api-express`, berbagi
-database yang sama dengan Go. Di produksi sebagian prefix sudah dialihkan ke sana; di lokal ia
-dijalankan berdampingan:
+Backend satu-satunya adalah service `api-express` (overlay `infra/compose.express.yaml`). Sejak R6A
+`compose.dev.yaml` tidak lagi punya service backend, jadi overlay itu **selalu** ikut:
 
 ```bash
 docker compose --env-file .env \
@@ -108,27 +108,21 @@ lewat browser, password harus diganti dulu di layar pertama.
 ### Test
 
 ```bash
-# Unit test Go — juga dijalankan otomatis saat `docker compose build`
-# (apps/backend/Dockerfile:7). Build gagal kalau test merah.
-docker run --rm -v "$PWD/apps/backend:/src" -w /src \
-  -e GOTOOLCHAIN=local golang:1.27.2-alpine3.24 go test ./...
+# Penjaga migrasi (pengganti go test sejak R6A): manifes db/migrations + pengaman SQL.
+# Juga jalan di stage `verify` Dockerfile Express: build image GAGAL kalau test merah.
+cd apps/backend-express && npm test
 
-# Satu paket
-... go test ./internal/auth/
-
-# Satu test
-... go test ./internal/access/ -run TestDenyByDefaultAndUnitScoped -v
+# Paritas kripto/JSON/email + verify script per fitur
+npm run verify
+docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --entrypoint node harness verify/<fitur>.js
 ```
 
-**Suite keamanan terpisah — ADA DUA, dan keduanya wajib selama dua backend
-hidup.** Masing-masing menjalankan Postgres ephemeral sendiri di jaringan
-terisolasi, dan laporannya jatuh ke `0.sekerips/reports/`:
+**Suite keamanan terpisah, wajib.** Menjalankan Postgres ephemeral sendiri di jaringan terisolasi,
+dan laporannya jatuh ke `0.sekerips/reports/`:
 
 ```bash
-bash scripts/security-test-r2d5.sh      # backend Go (9 file, tag r2d5integration,
-                                        #   TIDAK ikut `go test ./...`)
-bash scripts/security-test-express.sh   # backend Express (27/27 per 2026-11-24:
-                                        #   21 skenario 1:1 + x1–x6 khusus Express)
+bash scripts/security-test-express.sh   # 28/28 per 2026-11-30: 21 skenario 1:1 dengan suite Go
+                                        #   lama + x1–x7 khusus Express
 ```
 
 Port Express-nya satu-lawan-satu dengan nama skenario yang identik. Skenario
@@ -158,7 +152,7 @@ bash scripts/r3e-readiness.sh
 Kedua script uji keamanan tidak punya penjaga nama folder dan bisa langsung
 jalan — seluruh state-nya ephemeral.
 
-Flag biner API Go: `-migrate`, `-bootstrap-superadmin`, `-healthcheck`.
+Flag backend (Express, `node src/server.js`): `--migrate`, `--bootstrap-superadmin`, `--healthcheck`.
 Migrasi **tidak pernah** jalan otomatis — saat start normal server hanya
 menjalankan `migrations.Verify()` dan menolak start kalau skema tidak konsisten.
 
@@ -183,7 +177,7 @@ identik, satu diproses Go dan satu Express, lalu keadaan akhirnya dibandingkan
 baris per baris — seed 171/171 baris cocok, reset 7/7 cocok, dan hash yang
 ditulis Express diterima `auth.VerifyPassword` Go.
 
-72 berkas SQL ikut masuk image lewat `additional_contexts` di
+73 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
 `compose.express.yaml` (padanan `//go:embed`), sehingga `--migrate` berguna di
 dalam container, bukan hanya dari checkout source. Skema tetap satu sumber.
 
@@ -194,22 +188,23 @@ dalam container, bukan hanya dari checkout source. Skema tetap satu sumber.
 ### Jalur request
 
 ```
-Browser ──HTTPS──► Caddy :443 ──► Vite :5173 ──/api──► api:8080 ──► Postgres
+Browser ──HTTPS──► Caddy :443 ──/api/*──► api-express:8080 ──► Postgres
+                               └─ selain itu ─► Vite :5173 (halaman aplikasi)
                    (infra/Caddyfile)   (satu-satunya upstream)
 ```
 
-Caddy mem-proxy **ke Vite**, bukan ke API. Vite yang memecah `/api`. Konsekuensinya:
-mengubah konfigurasi proxy Vite memengaruhi produksi, bukan cuma dev.
+Sejak R6A Caddy meneruskan `/api/*` **langsung** ke Express (`infra/Caddyfile`); halaman aplikasi
+masih lewat Vite (R6B menggantinya dengan build statis). Proxy Vite hanya untuk akses lokal :5174.
 
 ### Database
 
-123 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
-**72 file SQL ter-embed** di `apps/backend/internal/migrations/sql/` (`001_core.sql` … `072_*.sql`).
+126 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
+**73 file SQL** di `db/migrations/` (`001_core.sql` … `073_*.sql`), dipindah dari folder Go saat R6A.
 
-Runner (`migrations/migrate.go`) menerapkan secara transaksional, memegang advisory
+Runner (`apps/backend-express/src/migrations/index.js`) menerapkan secara transaksional, memegang advisory
 lock, mencatat SHA-256 per file di `sdl_schema_migrations`, dan **menolak kalau
 checksum berubah**. Artinya: **jangan pernah mengedit file migrasi yang sudah
-diterapkan** — tambahkan file baru. `migrate_test.go` menegaskan urutan manifes
+diterapkan** — tambahkan file baru. `MANIFEST` di runner itu menegaskan urutan manifes
 secara eksplisit; menambah file tanpa memperbarui daftar itu akan menggagalkan test.
 
 ### Dua engine otorisasi — jangan disatukan
@@ -267,52 +262,34 @@ respons tidak membocorkan keberadaan akun.
 
 ### Latar belakang
 
-`notifications.Run()` — ticker 10 detik, memproses `sdl_urmin_email_outbox` dan
-`sdl_urmin_intake_mail_outbox` dengan pola claim → deliver → retry.
-Aktif kecuali `SDL_EMAIL_NOTIFICATIONS_ENABLED="false"`.
-
-Express punya padanannya di `src/notifications/` sejak 2026-11-01, tapi
-**default MATI**: ia menuntut `SDL_EMAIL_WORKER_ENABLED=true`. Itu penegakan
-aturan 7 di kode, bukan di prosedur — dua worker atas satu database berarti
-email ganda ke pengguna nyata. Peralihannya bersisi dua: matikan di Go dulu,
-baru nyalakan di Express. Alasan worker tidak menyala selalu dicatat di log
-saat start.
+Worker email di `apps/backend-express/src/notifications/` — ticker 10 detik, memproses
+`sdl_urmin_email_outbox` dan `sdl_urmin_intake_mail_outbox` dengan pola claim → deliver → retry.
+Di kode **default MATI** (menuntut `SDL_EMAIL_WORKER_ENABLED=true`); di produksi dinyalakan dan
+dikunci oleh `infra/compose.prod.yaml` (R6A), dan `scripts/server-check.sh post` menggagalkan deploy
+kalau worker tidak aktif. Alasan worker tidak menyala selalu dicatat di log saat start.
 
 ### Pengerasan container
 
-Service `api`: `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`,
-tmpfs 16 MB. Node butuh direktori tulis lebih banyak daripada binary Go statis —
-saat migrasi, sesuaikan tmpfs secara sadar, **jangan buang `read_only`**.
+Service `api-express`: `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`, tmpfs eksplisit
+(`infra/compose.express.yaml`). Kalau Node butuh direktori tulis baru, tambahkan tmpfs secara sadar,
+**jangan buang `read_only`**.
 
 ---
 
-## Aturan migrasi
+## Aturan kontrak API
 
-Berlaku sampai Express melayani 100% trafik.
+Berlaku sejak R6A (2026-11-30), menggantikan aturan migrasi Go → Express (keputusan K5).
 
-1. **Kontrak API beku.** Tidak ada rename field, perubahan status code, atau
-   perbaikan desain — sekalipun yang sekarang terasa keliru. Rujukan:
-   `apps/backend-express/docs/API-CONTRACT.md` (142 endpoint bernomor).
-   Kalau Express berbeda dari dokumen itu, Express yang salah.
-2. **Go adalah oracle.** Saat ragu bentuk respons, panggil backend Go dan bandingkan.
-   Jangan menebak dari nama fungsi.
-3. **Temuan aneh direplikasi apa adanya**, dicatat di
-   `apps/backend-express/docs/DEVIATIONS.md`, dikerjakan setelah paritas.
-   Memperbaiki sambil memporting menghilangkan kemampuan membandingkan.
-   Dua pengecualian sudah diambil (B8 dan B9, 2026-11-01), keduanya karena
-   **tidak ada perilaku benar yang bisa dibandingkan**: SQL yang tidak sah
-   (selalu 503) dan pemeriksaan wewenang yang menolak setiap akun yang mungkin
-   ada (selalu 403). Syaratnya persetujuan pemilik sistem, **kedua backend
-   diperbaiki bersamaan**, dan golden direkam ulang dalam satu siklus penuh.
-   Bukan preseden untuk entri lain di `DEVIATIONS.md`.
-4. **Potong per domain, bukan per layer.** Satu domain tuntas (route → authz →
-   handler → test) sebelum domain berikutnya.
-5. **Peralihan lewat Caddy per prefix**, bukan feature flag di kode. Rollback =
-   satu baris config + reload.
-6. **Skema database tidak ikut bermigrasi.** Runner Express membaca SQL yang
-   sama dari `apps/backend/internal/migrations/sql/` — jangan disalin.
-7. **Satu worker email aktif.** Selama transisi kedua backend hidup; kalau keduanya
-   memproses outbox, email terkirim dua kali ke pengguna nyata.
+1. **Kontrak dijaga, acuannya `apps/backend-express/docs/API-CONTRACT.md`.** Endpoint boleh berubah
+   asal perubahannya dicatat di dokumen itu dan diuji (verify script + suite keamanan Express).
+   Kalau Express berbeda dari dokumen tanpa catatan, Express yang salah.
+2. **Patokan bentuk respons: golden harness yang direkam dari Express** (bukan lagi backend Go).
+   Merekam ulang golden tetap pekerjaan manusia (`seed-docs` menghapus data latihan).
+3. **Temuan aneh dicatat** di `apps/backend-express/docs/DEVIATIONS.md` sebelum diperbaiki.
+4. **Satu fitur tuntas** (route → authz → handler → test) sebelum fitur berikutnya.
+5. **Skema satu sumber: `db/migrations/`.** Migrasi baru = berkas baru + baris di `MANIFEST`;
+   jangan pernah mengedit migrasi yang sudah di-commit; penjaga: `npm test`.
+6. **Worker email hanya satu** (Express). Jangan menjalankan backend lain atas database yang sama.
 
 Keputusan teknologi yang sudah diambil: **JavaScript polos (ESM)** · `pg` dengan
 SQL mentah (**bukan ORM** — query Go penuh `FOR UPDATE`, `ON CONFLICT`, array
@@ -320,9 +297,8 @@ Postgres; menerjemahkannya ke ORM adalah penulisan ulang kedua di dalam yang
 pertama) · validasi mode strict (Go menolak field asing) · paket `argon2` ·
 nodemailer · sesi tetap di DB, **bukan JWT**.
 
-Karena tanpa TypeScript tidak ada pemeriksa bentuk di waktu tulis, **harness
-golden-file memikul beban itu sendirian**. Jalankan `compare` setiap selesai satu
-potongan domain, bukan sekali di akhir tahap.
+Karena tanpa TypeScript tidak ada pemeriksa bentuk di waktu tulis, **verify script per fitur dan
+harness golden-file memikul beban itu**. Jalankan keduanya setiap selesai satu fitur.
 
 ---
 
@@ -342,7 +318,7 @@ mendiagnosis hal lain.
    Superadmin tidak bisa login sama sekali → `503 email_delivery_unavailable`.
 4. **`SDL_DB_NAME` harus persis `sdl_root_dev`.** `scripts/reset-all-passwords.sh:17`
    dan `scripts/seed-bagrenmin-users.sh:11` menolak jalan kalau berbeda.
-5. **`SDL_COOKIE_SECURE=true` wajib di luar development** — `cmd/api/main.go:105`
+5. **`SDL_COOKIE_SECURE=true` wajib di luar development** — `apps/backend-express/src/config.js:37-40`
    sengaja mematikan proses kalau dilanggar.
 6. **Password tidak bisa dipulihkan.** Satu-satunya jalan adalah reset massal.
    Parameter argon2 yang meleset mengunci semua user secara permanen.
@@ -406,8 +382,8 @@ Pengaman otomatis (`.claude/settings.json` + `.claude/hooks/`):
   `git push`, `deploy.sh`, `reset-all-passwords.sh`, `bootstrap`/`seed`, `ssh`.
 - Minta konfirmasi: zona kripto/auth, engine otorisasi, `vite.config.ts`, Caddyfile,
   compose, workflow CI, merekam ulang golden file.
-- Sebelum selesai: tsc frontend, `node --check` file Express yang berubah, dan build image Go
-  (go test) dijalankan otomatis sesuai area yang berubah. Suite keamanan dan harness
+- Sebelum selesai: tsc frontend, `node --check` file Express yang berubah, dan penjaga migrasi
+  (`node --test`) dijalankan otomatis sesuai area yang berubah. Suite keamanan dan harness
   dijalankan lewat `/verifikasi`.
 
 Gaya commit: `feat(<area>): ...`, `fix(<area>): ...`. Branch fitur: `feat/<kode-rilis>-<nama>`.

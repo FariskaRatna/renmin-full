@@ -1,5 +1,13 @@
 # Deploy ke server produksi 172.16.173.34
 
+> **R6A (2026-11-30): backend Go dipensiunkan.** Migrasi dijalankan Express
+> (`docker compose $CF run --rm --no-deps api-express --migrate`), berkas SQL di `db/migrations/`,
+> susunan compose produksi di `infra/deploy-layout.sh` (menambah `infra/compose.prod.yaml`), dan
+> Caddy meneruskan seluruh `/api/*` ke Express (`SDL_EXPRESS_PATHS` diabaikan). Perintah yang
+> menyebut service `api`, `api -migrate`, atau `compose.email-express.yaml` di bawah berlaku untuk
+> versi sebelum R6A (tag `pre-pensiun-go`). Rincian: `docs/R6A-PENSIUN-GO-KESIAPAN-PRODUKSI.md`.
+
+
 Panduan **memasang kode baru** di server: paket, backup, pemasangan, build,
 migrasi, dan pemeriksaan. Ini Fase 1 dari `PERALIHAN-EXPRESS-PRODUKSI.md`;
 setelah selesai, trafik **masih 100% dilayani Go** dan Express hanya menyala di
