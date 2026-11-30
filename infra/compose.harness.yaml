@@ -4,7 +4,7 @@
 #     -f infra/compose.dev.yaml -f infra/compose.harness.yaml \
 #     run --rm --build harness capture
 #
-# Harness harus berada di dalam network `internal` karena service `api` tidak
+# Harness harus berada di dalam network `internal` karena backend (`api-express`) tidak
 # pernah diekspos ke host — dari luar, satu-satunya jalur adalah proxy Vite di
 # port 5174, dan itu tidak melayani /healthz maupun /readyz yang berada di luar
 # prefix /api.
@@ -20,12 +20,12 @@ services:
       dockerfile: Dockerfile.harness
     environment:
       DATABASE_URL: "postgres://${SDL_DB_USER}:${SDL_DB_PASSWORD}@db:5432/${SDL_DB_NAME}?sslmode=disable"
-      SDL_HARNESS_API_BASE: "http://api:8080"
+      SDL_HARNESS_API_BASE: "http://api-express:8080"
       # Harus cocok dengan allowlist backend. Kalau SDL_ALLOWED_ORIGINS diisi,
       # nilai di sini wajib salah satu anggotanya — kalau tidak, setiap mutation
       # ditolak 403 csrf_invalid dan golden file merekam kondisi yang salah.
       SDL_HARNESS_ORIGIN: "${SDL_HARNESS_ORIGIN:-http://127.0.0.1:5174}"
-      SDL_HARNESS_TARGET: "${SDL_HARNESS_TARGET:-go}"
+      SDL_HARNESS_TARGET: "${SDL_HARNESS_TARGET:-express}"
       # Default mati. Nyalakan HANYA terhadap database sekali pakai.
       SDL_HARNESS_ALLOW_MUTATIONS: "${SDL_HARNESS_ALLOW_MUTATIONS:-false}"
       SDL_HARNESS_GOLDEN_DIR: "/app/harness/golden"
@@ -38,6 +38,6 @@ services:
       # Kode harness ikut image; pakai `run --build` setelah mengubah registry.
       - ../apps/backend-express/harness/golden:/app/harness/golden
     depends_on:
-      api:
+      api-express:
         condition: service_healthy
     networks: [internal]

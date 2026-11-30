@@ -32,9 +32,9 @@ printf '[3/5] Building (Go unit tests and React TypeScript/Vite build)...\n'
 docker compose --env-file .env -f infra/compose.dev.yaml build
 printf '[4/5] Starting existing isolated PostgreSQL and applying all reviewed migrations through R5D (023) (previous migrations retained)...\n'
 docker compose --env-file .env -f infra/compose.dev.yaml up -d --wait db
-docker compose --env-file .env -f infra/compose.dev.yaml run --rm --no-deps api -migrate
+docker compose --env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml run --rm --no-deps api-express --migrate
 printf '[5/5] Starting Go API and React frontend...\n'
-docker compose --env-file .env -f infra/compose.dev.yaml up -d --wait
+docker compose --env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml up -d --wait
 if command -v curl >/dev/null 2>&1; then
   curl --fail --silent --show-error --max-time 8 http://127.0.0.1:5174/api/v1/system/status
   printf '\n'

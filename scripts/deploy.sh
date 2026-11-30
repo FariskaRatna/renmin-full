@@ -10,26 +10,54 @@
 #   SDL_MIGRATE       "yes" = izinkan -migrate kalau ada SQL baru. Selain itu,
 #                     adanya migrasi tertunda membuat deploy BERHENTI sebelum
 #                     menyentuh apa pun (migrasi tidak pernah otomatis).
-#   SDL_COMPOSE_EXTRA tambahan -f, mis. "-f infra/compose.email-express.yaml"
-#                     setelah Fase 3. Kosong = susunan sekarang.
+#   SDL_COMPOSE_EXTRA tambahan -f. Sejak R6A `-f infra/compose.email-express.yaml` di sini
+#                     DISARING (berkas itu sudah dihapus; worker email dikunci di
+#                     compose.prod.yaml). Variabelnya dibiarkan untuk rollback ke tag pre-pensiun-go.
 #   SDL_DRY_RUN       "1" = hanya pemeriksaan + rencana, tanpa perubahan.
 #
 # Urutan: periksa → backup → ganti kode → server-check pre → build → migrasi
-# → up → server-check post. Gagal setelah kode diganti = rollback otomatis ke
-# commit dan image sebelumnya. Database TIDAK di-rollback: migrasi hanya
-# menambah, dan backend lama tetap mau start di atas skema baru.
+# → up → pensiunkan service lama → server-check post. Gagal setelah kode diganti = rollback
+# otomatis ke commit, susunan compose, dan image sebelumnya. Database TIDAK di-rollback: migrasi
+# hanya menambah, dan backend lama tetap mau start di atas skema baru.
+#
+# R6A (2026-11-30): backend Go dipensiunkan. Migrasi dijalankan Express (`api-express --migrate`,
+# image yang baru dibangun), berkas SQL di db/migrations/, dan susunan compose diambil dari
+# infra/deploy-layout.sh milik pohon kode yang sedang dipasang (rollback memakai milik pohon lama).
 set -euo pipefail
 
 APP="${SDL_APP:?SDL_APP wajib diisi}"
 SRC="${SDL_SOURCE:?SDL_SOURCE wajib diisi}"
 MIGRATE="${SDL_MIGRATE:-no}"
 DRY="${SDL_DRY_RUN:-0}"
-SERVICES=(api api-express frontend)
 PROJECT=sdl-foundation-r1
 
-# shellcheck disable=SC2206
-CF=(--env-file .env -f infra/compose.dev.yaml -f infra/compose.proxy.yaml
-    -f infra/compose.express.yaml -f infra/compose.db-local.yaml ${SDL_COMPOSE_EXTRA:-})
+# Susunan sebelum R6A, untuk pohon kode yang belum punya infra/deploy-layout.sh (rollback ke
+# tag pre-pensiun-go): Go hidup, SDL_COMPOSE_EXTRA dipakai utuh (termasuk overlay email).
+sdl_layout_legacy() {
+  SDL_LAYOUT=pra-r6a
+  CF_FILES=(-f infra/compose.dev.yaml -f infra/compose.proxy.yaml -f infra/compose.express.yaml
+            -f infra/compose.db-local.yaml)
+  SERVICES=(api api-express frontend)
+  RETIRED=()
+  sdl_layout_extra() { printf '%s' "${SDL_COMPOSE_EXTRA:-}"; }
+}
+# $1 = root pohon kode yang menentukan susunan.
+load_layout() {
+  if [ -f "$1/infra/deploy-layout.sh" ]; then
+    # shellcheck source=/dev/null
+    source "$1/infra/deploy-layout.sh"
+  else
+    sdl_layout_legacy
+  fi
+  local extra
+  extra="$(sdl_layout_extra)"
+  # shellcheck disable=SC2206
+  CF=(--env-file .env "${CF_FILES[@]}" $extra)
+}
+load_layout "$SRC"
+# Folder migrasi kode BARU (R6A: db/migrations; sebelumnya folder Go).
+MIG_DIR="$SRC/db/migrations"
+[ -d "$MIG_DIR" ] || MIG_DIR="$SRC/apps/backend/internal/migrations/sql"
 
 step() { printf '\n\033[1m== %s\033[0m\n' "$*"; }
 die()  { printf '\n\033[31mGAGAL:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -43,6 +71,7 @@ NEW="$(git -C "$SRC" rev-parse HEAD)"
 PREV="$(git -C "$APP" rev-parse -q --verify HEAD 2>/dev/null || true)"
 echo "kode baru      : $NEW ($(git -C "$SRC" log -1 --format=%s))"
 echo "kode terpasang : ${PREV:-belum dikelola git (deploy pertama lewat CI)}"
+echo "susunan        : $SDL_LAYOUT (${SERVICES[*]}${RETIRED[*]:+; dipensiunkan: ${RETIRED[*]}})"
 docker info >/dev/null 2>&1 || die "daemon Docker tidak bisa dihubungi oleh user $(id -un)"
 if [ -n "$PREV" ] && [ "$PREV" = "$NEW" ]; then
   echo "Commit ini sudah terpasang. Tetap dilanjutkan (build memakai cache)."
@@ -56,11 +85,11 @@ DB_CTR="$(docker ps --filter "label=com.docker.compose.project=$PROJECT" \
 APPLIED="$(docker exec "$DB_CTR" sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atc "SELECT filename FROM sdl_schema_migrations ORDER BY filename"' | sed 's#^sql/##')"
 [ -n "$APPLIED" ] || die "sdl_schema_migrations tidak terbaca"
 PENDING=""
-for f in "$SRC"/apps/backend/internal/migrations/sql/*.sql; do
+for f in "$MIG_DIR"/*.sql; do
   printf '%s\n' "$APPLIED" | grep -qxF "$(basename "$f")" || PENDING="$PENDING $(basename "$f")"
 done
 for a in $APPLIED; do
-  [ -f "$SRC/apps/backend/internal/migrations/sql/$a" ] || die "DB punya migrasi $a yang TIDAK ada di kode ini — kode lebih tua dari DB?"
+  [ -f "$MIG_DIR/$a" ] || die "DB punya migrasi $a yang TIDAK ada di kode ini — kode lebih tua dari DB?"
 done
 echo "terakhir di DB : $(printf '%s\n' "$APPLIED" | tail -1)"
 if [ -z "$PENDING" ]; then
@@ -81,7 +110,7 @@ fi
 
 if [ "$DRY" = "1" ]; then
   step "DRY RUN selesai — tidak ada yang diubah"
-  echo "Rencana: backup → ganti kode ke ${NEW:0:7} → build ${SERVICES[*]}${PENDING:+ → -migrate} → up → server-check post"
+  echo "Rencana: backup → ganti kode ke ${NEW:0:7} → build ${SERVICES[*]}${PENDING:+ → api-express --migrate} → up${RETIRED[*]:+ → hentikan ${RETIRED[*]}} → server-check post"
   exit 0
 fi
 
@@ -109,6 +138,7 @@ echo "kode sekarang  : $(git log -1 --format='%h %s')"
 
 # Mulai di sini kegagalan apa pun memicu rollback.
 TAGGED=no
+BUILT=()   # service yang image :prev-nya dibuat oleh deploy INI (hanya itu yang dikembalikan)
 rollback() {
   local rc=$?
   trap - ERR
@@ -117,11 +147,16 @@ rollback() {
   cd "$APP"
   if [ -n "$PREV" ]; then
     git reset -q --hard "$PREV" && echo "kode dikembalikan ke ${PREV:0:7}" >&2
+    # Susunan compose milik kode LAMA (bisa jadi susunan pra-R6A dengan Go).
+    load_layout "$APP"
+    echo "susunan dikembalikan ke $SDL_LAYOUT" >&2
   else
     echo "Deploy pertama: tidak ada commit sebelumnya. Folder lama ada di backup ~/sdl-backup/<terbaru>/folder.tar.gz" >&2
   fi
   if [ "$TAGGED" = yes ]; then
-    for s in "${SERVICES[@]}"; do docker tag "$PROJECT-$s:prev" "$PROJECT-$s:latest"; done
+    # Hanya image yang dibangun deploy ini yang dikembalikan; image lain (mis. Go `api` yang tidak
+    # dibangun sejak R6A) tetap :latest-nya, yaitu versi terakhir yang memang berjalan.
+    for s in "${BUILT[@]}"; do docker tag "$PROJECT-$s:prev" "$PROJECT-$s:latest"; done
     docker compose "${CF[@]}" up -d --no-deps --no-build --force-recreate --wait "${SERVICES[@]}" || true
     docker compose "${CF[@]}" up -d --no-deps --force-recreate caddy || true
     echo "image sebelumnya dipasang lagi" >&2
@@ -137,7 +172,10 @@ bash scripts/server-check.sh pre
 # ── 6. Build (container lama tetap melayani) ─────────────────────────────────
 step "6. Build ${SERVICES[*]}"
 for s in "${SERVICES[@]}"; do
-  docker image inspect "$PROJECT-$s:latest" >/dev/null 2>&1 && docker tag "$PROJECT-$s:latest" "$PROJECT-$s:prev"
+  if docker image inspect "$PROJECT-$s:latest" >/dev/null 2>&1; then
+    docker tag "$PROJECT-$s:latest" "$PROJECT-$s:prev"
+    BUILT+=("$s")
+  fi
 done
 TAGGED=yes
 docker compose "${CF[@]}" build "${SERVICES[@]}"
@@ -145,7 +183,9 @@ docker compose "${CF[@]}" build "${SERVICES[@]}"
 # ── 7. Migrasi ───────────────────────────────────────────────────────────────
 if [ -n "$PENDING" ]; then
   step "7. Migrasi:$PENDING"
-  docker compose "${CF[@]}" run --rm --no-deps api -migrate
+  # R6A: runner Express di image yang BARU dibangun (bukan service migrate-express, yang memakai
+  # `extends` sehingga image-nya terpisah dan bisa basi).
+  docker compose "${CF[@]}" run --rm --no-deps api-express --migrate
 else
   step "7. Migrasi: tidak ada"
 fi
@@ -160,6 +200,16 @@ if [ "$CADDY_CHANGED" = yes ]; then
 else
   echo "Caddyfile tidak berubah — caddy tidak dibuat ulang"
 fi
+# Service yang dipensiunkan (R6A: Go `api`) dihentikan SETELAH penggantinya sehat. Image-nya
+# tidak dihapus: rollback ke susunan lama menyalakannya lagi dari image yang sama.
+for s in "${RETIRED[@]}"; do
+  ids="$(docker ps -aq --filter "label=com.docker.compose.project=$PROJECT" --filter "label=com.docker.compose.service=$s")"
+  if [ -n "$ids" ]; then
+    # shellcheck disable=SC2086
+    docker stop $ids >/dev/null && docker rm $ids >/dev/null
+    echo "service $s dipensiunkan: container dihentikan, image disimpan untuk rollback"
+  fi
+done
 
 # ── 9. Pemeriksaan sesudah deploy ────────────────────────────────────────────
 step "9. server-check post"

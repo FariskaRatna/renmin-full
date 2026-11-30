@@ -2,6 +2,15 @@
 set -Eeuo pipefail
 umask 077
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd -P)"
+# R6A (2026-11-30): backend Go dipensiunkan; folder migrasinya pindah ke db/migrations sehingga
+# suite Go tidak lagi bisa dibangun dari pohon ini. Suite keamanan yang berlaku:
+# scripts/security-test-express.sh. Untuk menjalankan suite Go, pakai worktree dari tag:
+#   git worktree add ../sdl-pre-pensiun-go pre-pensiun-go && bash ../sdl-pre-pensiun-go/scripts/security-test-r2d5.sh
+if [[ ! -d "$ROOT/apps/backend/internal/migrations/sql" ]]; then
+  echo 'Suite keamanan Go pensiun sejak R6A. Pakai: bash scripts/security-test-express.sh' >&2
+  echo '(versi Go: tag pre-pensiun-go, lihat komentar di skrip ini)' >&2
+  exit 2
+fi
 [[ -f "$ROOT/infra/compose.security-test.yaml" && -f "$ROOT/apps/backend/internal/securitytest/security_integration_test.go" ]] || { echo 'ERROR: R2D5 files missing.' >&2; exit 1; }
 if ! command -v docker >/dev/null 2>&1; then
   export PATH="$HOME/.docker/bin:/Applications/Docker.app/Contents/Resources/bin:$PATH"

@@ -1,0 +1,16 @@
+# Overlay PRODUKSI (R6A, 2026-11-30). Dipakai di server BERSAMA compose.dev.yaml (+ proxy, express,
+# db-local), BUKAN pengganti compose.dev.yaml: service `db` dan volume `sdl_root_r1_pgdata` tetap satu
+# definisi, sehingga tidak ada risiko produksi menyala dengan database kosong karena kunci volume
+# berbeda satu huruf (keputusan K9). Susunannya ada di infra/deploy-layout.sh.
+#
+# Nilai di sini di-HARDCODE, sengaja tidak dibaca dari .env: worker email tidak boleh mati diam-diam
+# karena satu variabel terlupa. Sejak Go pensiun tidak ada lagi worker kedua, jadi aturan "satu worker
+# email aktif" terpenuhi dengan Express selalu menyala di produksi.
+#
+# R6B akan menambahkan: SDL_ENV=production, SDL_DEV_SUPERADMIN_WORKSPACE=false, dan Caddy statis.
+name: sdl-foundation-r1
+services:
+  api-express:
+    environment:
+      SDL_EMAIL_NOTIFICATIONS_ENABLED: "true"
+      SDL_EMAIL_WORKER_ENABLED: "true"
