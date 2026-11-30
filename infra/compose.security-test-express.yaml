@@ -31,15 +31,15 @@ services:
     environment:
       SDL_SECURITY_TEST_CONFIRM: R2D5_EPHEMERAL_ONLY
       SDL_SECURITY_TEST_DATABASE_URL: postgres://sdl_security:${SDL_SECURITY_DB_PASSWORD}@db:5432/sdl_security_test?sslmode=disable
-      # Runner migrasi membaca 33 SQL yang SAMA dengan Go, dari mount di bawah.
+      # Runner migrasi membaca db/migrations/ (R6A) dari mount di bawah.
       SDL_MIGRATIONS_DIR: /migrations
       # Tanpa SMTP. Itu disengaja: kasus 06 membuktikan login ber-OTP gagal
       # TERTUTUP (503) alih-alih jatuh ke login password saja.
       NODE_ENV: production
     volumes:
       # Read-only, dan sengaja berupa mount alih-alih COPY: skema punya satu
-      # sumber kebenaran, dipakai bersama kedua backend.
-      - ../apps/backend/internal/migrations/sql:/migrations:ro
+      # sumber kebenaran (db/migrations/, R6A).
+      - ../db/migrations:/migrations:ro
     depends_on:
       db:
         condition: service_healthy

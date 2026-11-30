@@ -37,22 +37,25 @@ jobs:
       - run: npm ci
       - run: npm run build
 
-  backend-go:
-    name: Cek backend Go (build + go test)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      # Dockerfile Go menjalankan `go test ./...` saat build; build gagal kalau test merah.
-      - run: docker build -q -t sdl-ci-api apps/backend
-
   backend-express:
-    name: Cek backend Express (build image)
+    name: Cek backend Express (test + build image)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/backend-express/package-lock.json
+      # R6A: penjaga migrasi (pengganti `go test ./internal/migrations/`). Stage `verify` di
+      # Dockerfile menjalankannya lagi, sehingga build image juga gagal kalau merah.
+      - run: npm ci --no-audit --no-fund
+        working-directory: apps/backend-express
+      - run: npm test
+        working-directory: apps/backend-express
       - run: >
           docker buildx build --load -q -t sdl-ci-api-express
-          --build-context migrations=apps/backend/internal/migrations/sql
+          --build-context migrations=db/migrations
           apps/backend-express
 
   security:
@@ -61,11 +64,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        suite: [r2d5, express]
+        suite: [express]
     steps:
       - uses: actions/checkout@v4
-      # Kedua suite wajib selama dua backend hidup (CLAUDE.md). Masing-masing
-      # memakai Postgres sementara di jaringan terisolasi.
+      # R6A: backend Go dipensiunkan; suite Express satu-satunya yang menguji backend yang
+      # melayani. Postgres sementara di jaringan terisolasi.
       - run: bash scripts/security-test-${{ matrix.suite }}.sh
       - if: always()
         uses: actions/upload-artifact@v4
@@ -77,7 +80,7 @@ jobs:
   # ── Deploy: runner di 172.16.173.34 ────────────────────────────────────────
   deploy:
     name: Deploy staging (172.16.173.34)
-    needs: [frontend, backend-go, backend-express, security]
+    needs: [frontend, backend-express, security]
     if: github.ref == 'refs/heads/staging' && github.event_name != 'pull_request'
     runs-on: [self-hosted, sdl-staging]
     # Environment "staging" diatur di Settings → Environments dengan

@@ -22,26 +22,16 @@
 
 	encode zstd gzip
 
-	# Tahap 6 migrasi Go -> Express: peralihan PER PREFIX, di sini, bukan di
-	# kode (aturan 5 CLAUDE.md). SDL_EXPRESS_PATHS berisi daftar pola path yang
-	# dipisah spasi, mis. "/api/v1/portal/* /api/v1/executive/*". Yang cocok
-	# langsung ke api-express; sisanya tetap lewat Vite ke Go seperti sebelumnya.
-	#
-	# Tidak diisi = sentinel yang tidak pernah cocok (compose.proxy.yaml), jadi
-	# perilakunya identik dengan sebelum Tahap 6. Rollback = kosongkan
-	# variabelnya di .env lalu restart container caddy (admin off -> tidak ada
-	# reload panas).
-	#
-	# Jalur Express melewati Vite, sehingga Host yang diterima backend adalah
-	# host publik, bukan api:8080. Origin tidak berubah -- yang diperiksa CSRF
-	# hanyalah Origin (SDL_ALLOWED_ORIGINS), dan backend memakai IP socket,
-	# bukan X-Forwarded-For, untuk pembatasan login.
-	@express path {$SDL_EXPRESS_PATHS}
-	handle @express {
+	# R6A (2026-11-30): backend Go dipensiunkan; SELURUH /api/* langsung ke Express.
+	# Menggantikan peralihan per prefix Tahap 6 (SDL_EXPRESS_PATHS, kini diabaikan).
+	# Jalur ini melewati Vite, sehingga Host yang diterima backend adalah host publik.
+	# Origin tidak berubah -- yang diperiksa CSRF hanyalah Origin (SDL_ALLOWED_ORIGINS),
+	# dan backend memakai IP socket, bukan X-Forwarded-For, untuk pembatasan login.
+	handle /api/* {
 		reverse_proxy api-express:8080
 	}
 
-	# Sisanya: satu upstream, Vite, yang mem-proxy /api ke api:8080 (Go).
+	# Sisanya (halaman aplikasi): Vite.
 	# reverse_proxy meneruskan Upgrade: websocket (HMR) secara otomatis.
 	handle {
 		reverse_proxy frontend:5173

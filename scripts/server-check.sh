@@ -16,7 +16,18 @@ fail() { printf '  \033[31mGAGAL\033[0m       %s\n' "$*"; FAILS=$((FAILS+1)); }
 hdr()  { printf '\n== %s\n' "$*"; }
 
 [ -f infra/compose.dev.yaml ] || { echo "Jalankan dari folder instalasi (berisi infra/)." >&2; exit 2; }
-CF="--env-file .env -f infra/compose.dev.yaml -f infra/compose.proxy.yaml -f infra/compose.express.yaml"
+# Susunan compose dari infra/deploy-layout.sh (R6A); pohon lama tanpa berkas itu memakai susunan Go.
+if [ -f infra/deploy-layout.sh ]; then
+  # shellcheck source=/dev/null
+  source infra/deploy-layout.sh
+else
+  SDL_LAYOUT=pra-r6a
+  CF_FILES=(-f infra/compose.dev.yaml -f infra/compose.proxy.yaml -f infra/compose.express.yaml)
+  SERVICES=(api api-express frontend); RETIRED=()
+  sdl_layout_extra() { printf '%s' "${SDL_COMPOSE_EXTRA:-}"; }
+fi
+CF="--env-file .env ${CF_FILES[*]} $(sdl_layout_extra 2>/dev/null)"
+MIG_DIR=db/migrations; [ -d "$MIG_DIR" ] || MIG_DIR=apps/backend/internal/migrations/sql
 
 # Membaca .env tanpa mengeksekusinya (nilai bisa berisi karakter shell).
 envget() { [ -f .env ] && grep -E "^[[:space:]]*$1=" .env | tail -1 | cut -d= -f2- | sed -e 's/^["'"'"']//' -e 's/["'"'"']$//' -e 's/[[:space:]]*$//'; }
@@ -76,11 +87,11 @@ check_env() {
   # Bukan GAGAL: produksi per 2026-11-04 memang menyalakannya. Mematikannya
   # keputusan pemilik sistem (jalur demo Superadmin ke modul operasional).
   [ "$(envget SDL_DEV_SUPERADMIN_WORKSPACE)" = "true" ] && warn "SDL_DEV_SUPERADMIN_WORKSPACE=true — jalur demo Superadmin aktif; CLAUDE.md: harus mati di produksi (keputusan pemilik)"
-  [ "$(envget SDL_EMAIL_WORKER_ENABLED)" = "true" ] && fail "SDL_EMAIL_WORKER_ENABLED=true di .env — worker email ganda. Hapus; pemindahan worker lewat compose.email-express.yaml"
-  [ "$(envget SDL_EMAIL_NOTIFICATIONS_ENABLED)" = "false" ] && warn "SDL_EMAIL_NOTIFICATIONS_ENABLED=false di .env tidak mematikan Go (lihat compose.email-express.yaml); hapus barisnya"
-  [ -n "$(envget SDL_API_UPSTREAM)" ] && warn "SDL_API_UPSTREAM terisi — Vite mengarah ke $(envget SDL_API_UPSTREAM); peralihan seharusnya lewat SDL_EXPRESS_PATHS"
+  [ "$(envget SDL_EMAIL_WORKER_ENABLED)" = "true" ] && warn "SDL_EMAIL_WORKER_ENABLED di .env tidak dipakai lagi (R6A: dikunci di compose.prod.yaml); boleh dihapus"
+  [ "$(envget SDL_EMAIL_NOTIFICATIONS_ENABLED)" = "false" ] && warn "SDL_EMAIL_NOTIFICATIONS_ENABLED=false di .env diabaikan (R6A: worker email dikunci menyala di compose.prod.yaml)"
+  [ -n "$(envget SDL_API_UPSTREAM)" ] && warn "SDL_API_UPSTREAM terisi — Vite mengarah ke $(envget SDL_API_UPSTREAM); seharusnya kosong (default api-express)"
   local ep; ep="$(envget SDL_EXPRESS_PATHS)"
-  [ -z "$ep" ] && ok "SDL_EXPRESS_PATHS belum diisi (semua trafik ke Go)" || warn "SDL_EXPRESS_PATHS=$ep (prefix ini dilayani Express)"
+  [ -n "$ep" ] && ok "SDL_EXPRESS_PATHS=$ep diabaikan sejak R6A (Caddy meneruskan seluruh /api/* ke Express); dibiarkan untuk rollback"
 }
 
 check_certs() {
@@ -98,7 +109,7 @@ check_certs() {
 
 check_compose() {
   hdr "Konfigurasi compose"
-  docker compose $CF config -q 2>/tmp/sdl-compose-err.$$ && ok "compose.dev + proxy + express valid" \
+  docker compose $CF config -q 2>/tmp/sdl-compose-err.$$ && ok "susunan compose $SDL_LAYOUT valid" \
     || { fail "docker compose config gagal:"; sed 's/^/              /' /tmp/sdl-compose-err.$$; }
   rm -f /tmp/sdl-compose-err.$$
   case "$(basename "$(pwd)")" in
@@ -118,40 +129,40 @@ check_migrations() {
   applied="$(printf '%s\n' "$applied" | sed 's#^sql/##')"
   ok "$(printf '%s\n' "$applied" | wc -l) migrasi sudah diterapkan, terakhir $(printf '%s\n' "$applied" | tail -1)"
   local pending=""
-  for f in apps/backend/internal/migrations/sql/*.sql; do
+  for f in "$MIG_DIR"/*.sql; do
     printf '%s\n' "$applied" | grep -qxF "$(basename "$f")" || pending="$pending $(basename "$f")"
   done
   if [ -z "$pending" ]; then ok "tidak ada migrasi tertunda"
-  else warn "akan diterapkan oleh -migrate:$pending"; fi
+  else warn "akan diterapkan oleh api-express --migrate:$pending"; fi
   local extra=""
-  for a in $applied; do [ -f "apps/backend/internal/migrations/sql/$a" ] || extra="$extra $a"; done
+  for a in $applied; do [ -f "$MIG_DIR/$a" ] || extra="$extra $a"; done
   [ -z "$extra" ] || fail "DB punya migrasi yang TIDAK ada di kode ini:$extra — kode lebih tua dari DB?"
 }
 
 check_post() {
   hdr "Container"
-  for s in db api api-express frontend caddy; do
+  for s in db "${SERVICES[@]}" caddy; do
     local c st; c="$(db_ctr $s)"
     if [ -z "$c" ]; then fail "$s tidak berjalan"; continue; fi
     st="$(docker inspect -f '{{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{end}}' "$c")"
     case "$st" in "running healthy"|"running ") ok "$s: $st";; *) fail "$s: $st";; esac
   done
+  # R6A: service yang dipensiunkan (Go `api`) tidak boleh berjalan.
+  for s in "${RETIRED[@]}"; do
+    [ -n "$(db_ctr $s)" ] && fail "$s (dipensiunkan) masih berjalan" || ok "$s dipensiunkan, tidak berjalan"
+  done
 
   hdr "Backend"
-  local api ex; api="$(db_ctr api)"; ex="$(db_ctr api-express)"
+  local ex; ex="$(db_ctr api-express)"
   [ -n "$ex" ] && docker exec "$ex" node -e "fetch('http://127.0.0.1:8080/api/v1/system/status').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))" \
     && ok "Express menjawab /api/v1/system/status" || fail "Express tidak menjawab /api/v1/system/status"
   if [ -n "$ex" ]; then
     local line; line="$(docker logs "$ex" 2>&1 | grep -i 'email notification worker' | tail -1)"
     case "$line" in
-      *worker_owned_by_go_backend*) ok "worker email Express mati (milik Go) — benar sebelum Fase 3";;
-      *"worker enabled"*) warn "worker email Express AKTIF — benar hanya setelah Fase 3; pastikan Go mati";;
-      *) warn "log worker email Express: ${line:-tidak ditemukan}";;
+      *"worker enabled"*) ok "worker email Express aktif (satu-satunya pengirim sejak R6A)";;
+      *) if [ "$SDL_LAYOUT" = pra-r6a ]; then warn "log worker email Express: ${line:-tidak ditemukan}"
+         else fail "worker email Express TIDAK aktif: ${line:-log tidak ditemukan} (cek SMTP dan compose.prod.yaml)"; fi;;
     esac
-  fi
-  if [ -n "$api" ]; then
-    local ge; ge="$(docker exec "$api" env 2>/dev/null | grep '^SDL_EMAIL_NOTIFICATIONS_ENABLED=' || true)"
-    [ "$ge" = "SDL_EMAIL_NOTIFICATIONS_ENABLED=false" ] && warn "worker email Go MATI (Fase 3 sudah dijalankan?)" || ok "worker email Go aktif (pemilik outbox)"
   fi
   if [ -n "$ex" ]; then
     if docker logs --since 10m "$ex" 2>&1 | grep -qE '"level":"(ERROR|FATAL)"'; then

@@ -1,5 +1,11 @@
 # Peralihan produksi Go → Express (172.16.173.34)
 
+> **Selesai (2026-11-30).** Fase 1–3 dijalankan di produksi (langkah 5 `/api/*` dan worker email ke
+> Express); Fase 4 ditutup oleh **R6A** (`docs/R6A-PENSIUN-GO-KESIAPAN-PRODUKSI.md`): Go tidak lagi
+> dibangun maupun dijalankan, Caddy meneruskan seluruh `/api/*` ke Express. Dokumen ini disimpan
+> sebagai catatan dan rujukan rollback ke tag `pre-pensiun-go`.
+
+
 Runbook Tahap 6 `apps/backend-express/docs/MIGRATION-PLAN.md`. Disusun dan
 **digladi di lokal 2026-11-04** dengan Caddy HTTPS yang sama persis dengan
 server. Semua perintah di bawah sudah dijalankan sekali; yang berbeda di server

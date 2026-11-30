@@ -21,7 +21,7 @@ function usage() {
       '',
       'Env:',
       '  DATABASE_URL                    wajib',
-      '  SDL_HARNESS_API_BASE            default http://api:8080',
+      '  SDL_HARNESS_API_BASE            default http://api-express:8080',
       '  SDL_HARNESS_ORIGIN              default http://127.0.0.1:5174',
       '  SDL_HARNESS_TARGET              label backend (go|express)',
       '  SDL_HARNESS_ALLOW_MUTATIONS     "true" untuk menjalankan kasus mutating',

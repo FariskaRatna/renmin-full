@@ -2,7 +2,8 @@
 # Stop hook: cek cepat sesuai area yang berubah sebelum Claude menyatakan selesai.
 #  - apps/frontend        -> tsc --noEmit (kalau node_modules ada)
 #  - apps/backend-express -> node --check tiap .js yang berubah (tanpa TS, ini jaring minimal)
-#  - apps/backend         -> docker build image Go (go test ./... ikut jalan, sama seperti CI)
+#  - db/migrations, apps/backend-express/src/migrations, apps/backend-express/test
+#                         -> node --test (penjaga migrasi, pengganti go test sejak R6A; backend Go pensiun)
 # Gagal -> exit 2, Claude diminta memperbaiki. Uji berat (suite keamanan, harness) ada di /verifikasi.
 INPUT=$(cat)
 ACTIVE=$(printf '%s' "$INPUT" | node -e 'let d="";process.stdin.on("data",c=>d+=c).on("end",()=>{try{process.stdout.write(String(!!JSON.parse(d).stop_hook_active))}catch{process.stdout.write("false")}})' 2>/dev/null)
@@ -32,13 +33,13 @@ for f in $(printf '%s\n' "$CHANGED" | grep -E '^apps/backend-express/.*\.js$'); 
   fi
 done
 
-if printf '%s\n' "$CHANGED" | grep -qE '^apps/backend/.*\.(go|sql)$|^apps/backend/go\.(mod|sum)$'; then
-  if docker info >/dev/null 2>&1; then
-    if ! OUT=$(docker build -q -t sdl-ci-api apps/backend 2>&1); then
-      FAIL+=$'\n== build/test backend Go gagal ==\n'"$(printf '%s' "$OUT" | tail -n 60)"
+if printf '%s\n' "$CHANGED" | grep -qE '^db/migrations/|^apps/backend-express/(src/migrations|test)/'; then
+  if [ -d apps/backend-express/node_modules ]; then
+    if ! OUT=$(cd apps/backend-express && node --test test/*.test.js 2>&1); then
+      FAIL+=$'\n== penjaga migrasi (node --test) gagal ==\n'"$(printf '%s' "$OUT" | tail -n 40)"
     fi
   else
-    NOTE+="go test dilewati (Docker Desktop tidak berjalan). "
+    NOTE+="penjaga migrasi dilewati (apps/backend-express/node_modules belum ada). "
   fi
 fi
 

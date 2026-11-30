@@ -4,8 +4,8 @@
 
 | Suite | Menguji | Perintah | Status |
 |---|---|---|---|
-| Go | `apps/backend` (melayani produksi hari ini) | `bash ./scripts/security-test-r2d5.sh` | 21 subtest |
-| Express | `apps/backend-express` (akan menggantikannya) | `bash ./scripts/security-test-express.sh` | **28/28 LULUS, 2026-11-24** (21 skenario 1:1 + `x1_r5h25` … `x6_r5h31` + `x7_r5h32`) |
+| Go | `apps/backend` (**pensiun sejak R6A**, 2026-11-30) | hanya dari tag `pre-pensiun-go` | 21 subtest |
+| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **28/28 LULUS, 2026-11-30** (21 skenario 1:1 + x1–x7 khusus Express) |
 
 Suite Express adalah port satu-lawan-satu dari yang Go, dengan nama skenario
 yang identik supaya kedua laporan bisa ditaruh berdampingan. Skenario berawalan
@@ -107,7 +107,7 @@ Penjaga keempat memastikan skema dibangun dari nol setiap kali, sehingga tidak
 ada sisa data yang membuat sebuah pemeriksaan lulus karena alasan yang salah.
 
 Skemanya dibangun runner migrasi Express sendiri (`src/migrations/`), yang
-membaca **33 berkas SQL yang sama** dari `apps/backend/internal/migrations/sql/`
+membaca berkas SQL dari `db/migrations/` (R6A; dulu `apps/backend/internal/migrations/sql/`)
 lewat bind-mount read-only — tidak disalin (aturan 6 migrasi). Runner itu
 sudah diuji silang: database hasilnya diterima `migrations.Run()` milik Go
 tanpa menerapkan ulang apa pun, yang berarti nama berkas dan checksum di

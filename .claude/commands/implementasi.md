@@ -6,7 +6,8 @@ Implementasikan fitur sesuai rencana yang sudah disetujui di $ARGUMENTS.
 
 1. Buat branch `feat/<kode-rilis-huruf-kecil>-<nama-singkat>` dari `main`.
 2. Kerjakan per lapisan dalam satu domain (route → authz → handler → test), sesuai aturan migrasi 4.
-3. Migrasi baru: file BARU dengan nomor berikutnya + perbarui manifes di migrate_test.go.
+3. Migrasi baru: file BARU di db/migrations/ dengan nomor berikutnya + baris di MANIFEST
+   apps/backend-express/src/migrations/index.js (penjaga: `npm test` di apps/backend-express).
    Jangan pernah mengedit migrasi lama, dan jangan menyalin SQL ke backend-express.
 4. Tulis verify script / skenario keamanan yang direncanakan, bersama kodenya.
 5. Perbarui dokumen rilis (Status, dan bagian "Menyimpang dari rencana" bila ada),

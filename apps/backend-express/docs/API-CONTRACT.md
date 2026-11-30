@@ -1,5 +1,10 @@
 # Kontrak API SDL — Baseline Go (acuan migrasi Express)
 
+> **Sejak R6A (2026-11-30) dokumen ini ACUAN kontrak API**, menggantikan backend Go sebagai pembanding
+> (Go dipensiunkan). Perubahan endpoint boleh, asal dicatat di sini dan diuji (verify script + suite
+> keamanan Express); golden harness direkam ulang dari Express sebagai patokan baru (keputusan K5).
+
+
 > **Status dokumen:** diekstrak langsung dari source Go pada 2026-10-30.
 > **Sumber kebenaran:** `apps/backend/` (Go + chi). Dokumen ini adalah *acceptance test* migrasi,
 > bukan dokumentasi aspiratif. Kalau Express berbeda dari dokumen ini, Express yang salah.

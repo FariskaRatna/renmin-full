@@ -1,5 +1,10 @@
 # CI/CD — push ke GitHub, server ter-update
 
+> **R6A (2026-11-30):** CI tidak lagi membangun backend Go maupun menjalankan suite keamanan Go.
+> Cek: frontend, backend Express (`npm test` penjaga migrasi + build image), suite keamanan Express.
+> Deploy menjalankan migrasi lewat `api-express --migrate` dan menghentikan container Go lama.
+
+
 Mengganti alur lama (tarball → scp → ekstrak → tukar folder) di
 `DEPLOY-SERVER.md`. Alur lama tetap berlaku sebagai jalan darurat kalau
 GitHub atau runner bermasalah.
@@ -37,8 +42,10 @@ branch `staging`, ke environment GitHub `staging` = server 172.16.173.34
 - **Database tidak ikut di-rollback.** Migrasi hanya menambah; backend lama
   tetap mau start di atas skema baru. Pemulihan DB dari backup tetap manual
   (`DEPLOY-SERVER.md`, "Rollback Fase 1").
-- **Fase 3 (worker email ke Express):** isi variabel repo `SDL_COMPOSE_EXTRA`
-  = `-f infra/compose.email-express.yaml`. Jangan edit `deploy.sh` di server.
+- **Worker email (R6A):** dikunci menyala di Express lewat `infra/compose.prod.yaml`.
+  `-f infra/compose.email-express.yaml` di variabel repo `SDL_COMPOSE_EXTRA` kini **disaring** oleh
+  `deploy.sh` (berkasnya sudah dihapus) dan sengaja dibiarkan untuk rollback ke tag `pre-pensiun-go`.
+  Jangan edit `deploy.sh` di server.
 
 ## Pemasangan (sekali saja)
 

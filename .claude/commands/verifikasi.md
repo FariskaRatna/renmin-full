@@ -5,9 +5,10 @@ Tentukan area yang berubah dari `git diff --name-only main...HEAD` dan `git stat
 gerbang yang relevan. Laporkan hasilnya dalam satu tabel (gerbang · hasil · catatan).
 
 - Frontend berubah → `npm run build` di apps/frontend.
-- Backend Go berubah (termasuk migrasi) → `docker build -q -t sdl-ci-api apps/backend`.
-- Kedua suite keamanan SELALU dijalankan selama dua backend hidup:
-  `bash scripts/security-test-r2d5.sh` dan `bash scripts/security-test-express.sh`.
+- Migrasi atau Express berubah → `npm test` di apps/backend-express (penjaga migrasi; R6A menggantikan
+  build Go yang dulu menjalankan go test).
+- Suite keamanan SELALU dijalankan:
+  `bash scripts/security-test-express.sh` (suite Go pensiun sejak R6A).
 - Express berubah → `npm run verify` di apps/backend-express, ditambah verify script fitur terkait.
 - Harness golden (`npm run harness:compare`) hanya jika stack sedang `up`. Ingat: jalankan
   `harness seed-docs` lebih dulu (lihat MIGRATION-PLAN.md). Kalau stack mati, JANGAN menyalakan

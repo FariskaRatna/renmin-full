@@ -12,7 +12,7 @@
     "harness:capture": "node harness/index.js capture",
     "harness:compare": "node harness/index.js compare",
     "harness:list": "node harness/index.js list",
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --test test/*.test.js",
     "verify:gojson": "node verify/go-json-parity.js",
     "verify:email": "node verify/email-parity.js",
     "verify:emailworker": "node verify/email-worker.js",

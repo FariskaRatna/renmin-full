@@ -16,11 +16,6 @@ services:
       SDL_PUBLIC_ORIGIN: ${SDL_PUBLIC_ORIGIN:?define SDL_PUBLIC_ORIGIN, mis. https://172.16.173.34}
       # Host telanjang tanpa skema, dipakai Caddyfile untuk default_sni.
       SDL_PUBLIC_HOST: ${SDL_PUBLIC_HOST:?define SDL_PUBLIC_HOST, mis. 172.16.173.34}
-      # Tahap 6: prefix yang dilayani Express (lihat Caddyfile). Sentinel bawaan
-      # tidak pernah cocok dengan path nyata, jadi tanpa variabel ini SEMUA
-      # trafik tetap ke Go -- default yang aman. Ubah di .env, lalu
-      # `docker compose ... up -d --force-recreate caddy`.
-      SDL_EXPRESS_PATHS: ${SDL_EXPRESS_PATHS:-/__sdl_express_belum_dialihkan__}
     ports:
       - "${SDL_PROXY_HTTP_PORT:-80}:80"
       - "${SDL_PROXY_HTTPS_PORT:-443}:443"
@@ -33,6 +28,8 @@ services:
       - sdl_caddy_config:/config
     depends_on:
       frontend:
+        condition: service_healthy
+      api-express:
         condition: service_healthy
     # Sengaja tanpa healthcheck: situs hanya melayani host SDL_PUBLIC_ORIGIN,
     # sehingga probe ke 127.0.0.1 selalu 404 dan `up --wait` akan macet.

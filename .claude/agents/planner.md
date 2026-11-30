@@ -15,7 +15,8 @@ Prinsip:
 - Ikuti pola yang sudah ada; jangan mengusulkan pustaka atau arsitektur baru tanpa alasan kuat.
 - Kontrak API lama beku. Endpoint baru di prefix yang dilayani Express = Express-only, dicatat
   di API-CONTRACT.md, dan jelaskan perilakunya bila prefix di-rollback ke Go.
-- Skema satu sumber: apps/backend/internal/migrations/sql/. Migrasi baru = file baru + manifes.
+- Skema satu sumber: db/migrations/ (sejak R6A). Migrasi baru = file baru + baris di MANIFEST
+  apps/backend-express/src/migrations/index.js; penjaga: apps/backend-express/test/migrations.test.js.
 - Penyaringan scope otorisasi selalu di SQL, tidak pernah setelah SELECT.
 - Sebut engine otorisasi yang dipakai (A: access/policy, B: unitwork.permit) dengan tepat.
 - Rencana harus konkret: path file, nama fungsi/endpoint, isi migrasi, daftar uji.

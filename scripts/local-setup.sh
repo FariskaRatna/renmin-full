@@ -49,7 +49,10 @@ if [[ -z "${DOCKER_CONFIG:-}" && ( "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cy
   fi
 fi
 
-DEV=(--env-file .env -f infra/compose.dev.yaml)
+# R6A: backend satu-satunya adalah Express (compose.express.yaml); perkakas siklus hidupnya
+# (bootstrap, seed) ada di compose.express-cli.yaml.
+DEV=(--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml)
+CLI=("${DEV[@]}" -f infra/compose.express-cli.yaml)
 
 die() { printf 'GAGAL: %s\n' "$1" >&2; exit 1; }
 
@@ -65,12 +68,12 @@ preflight() {
 
 cmd_up() {
   preflight
-  printf '[1/4] Membangun image (test Go dan typecheck/build React ikut berjalan di sini)...\n'
+  printf '[1/4] Membangun image (penjaga migrasi Express dan typecheck/build React ikut berjalan di sini)...\n'
   docker compose "${DEV[@]}" build
   printf '[2/4] Menjalankan PostgreSQL...\n'
   docker compose "${DEV[@]}" up -d --wait db
-  printf '[3/4] Menerapkan 33 migrasi SQL...\n'
-  docker compose "${DEV[@]}" run --rm --no-deps api -migrate
+  printf '[3/4] Menerapkan migrasi SQL (db/migrations)...\n'
+  docker compose "${DEV[@]}" run --rm --no-deps api-express --migrate
   printf '[4/4] Menjalankan API dan frontend...\n'
   docker compose "${DEV[@]}" up -d --wait
   printf '\nSiap. Frontend: http://127.0.0.1:5174\n'
@@ -110,7 +113,7 @@ INFO
 
   # Rahasia hanya lewat stdin: bukan argumen CLI, bukan environment, bukan file.
   printf '%s\n%s\n%s\n%s\n' "$username" "$email" "$display_name" "$password" \
-    | docker compose "${DEV[@]}" run --rm -T --no-deps api -bootstrap-superadmin
+    | docker compose "${CLI[@]}" run --rm -T --no-deps bootstrap-express
   unset password confirmation
 
   printf '\nSuperadmin "%s" dibuat. Lanjutkan dengan:\n' "$username"
@@ -170,8 +173,7 @@ INFO
 
   export SDL_SEED_SUPERADMIN_USERNAME="$admin_username"
   printf '%s\n%s\n%s\n' "$sa_password" "$initial" "$initial_confirm" \
-    | docker compose "${DEV[@]}" -f infra/compose.seed-bagrenmin.yaml \
-        run --build --rm --no-deps -T seed-bagrenmin -apply
+    | docker compose "${CLI[@]}" run --build --rm --no-deps -T seed-bagrenmin-express
   unset sa_password initial initial_confirm
 
   printf '\n13 akun siap. Lanjutkan dengan:\n'
@@ -183,17 +185,9 @@ cmd_harness() {
   printf 'Harness: %s\n' "${1:-capture}"
   printf 'Mutasi: %s\n\n' "${SDL_HARNESS_ALLOW_MUTATIONS:-false}"
   mkdir -p apps/backend-express/harness/golden
-  if [ "${1:-capture}" = compare ]; then
-    # compare = Express terhadap golden dari Go. SDL_HARNESS_TARGET hanya label;
-    # URL-nya harus ditimpa, kalau tidak compose.harness.yaml memakai api:8080
-    # (Go) dan compare membandingkan Go dengan dirinya sendiri.
-    SDL_HARNESS_TARGET=express docker compose "${DEV[@]}" -f infra/compose.express.yaml \
-      -f infra/compose.harness.yaml run --rm --build \
-      -e SDL_HARNESS_API_BASE=http://api-express:8080 harness compare
-  else
-    docker compose "${DEV[@]}" -f infra/compose.harness.yaml \
-      run --rm --build harness "${1:-capture}"
-  fi
+  # R6A: capture dan compare sama-sama terhadap Express (compose.harness.yaml: api-express).
+  docker compose "${DEV[@]}" -f infra/compose.harness.yaml \
+    run --rm --build harness "${1:-capture}"
 }
 
 cmd_status() {

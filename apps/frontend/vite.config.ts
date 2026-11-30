@@ -9,11 +9,10 @@ const extraHosts = (process.env.SDL_ALLOWED_HOSTS ?? '')
 // Di belakang reverse proxy TLS, klien HMR harus menyambung ke port publik proxy
 // (mis. 443), bukan ke 5173. Kosong = perilaku default Vite (akses langsung).
 const hmrClientPort = Number(process.env.SDL_HMR_CLIENT_PORT ?? '') || undefined
-// Backend yang melayani /api. Default `api` (Go) — ia yang memegang trafik
-// sampai peralihan resmi, dan default yang aman berarti container yang restart
-// tanpa variabel ini tidak diam-diam pindah backend. Set SDL_API_UPSTREAM ke
-// http://api-express:8080 untuk mencoba Express; rollback = hapus variabelnya.
-const apiUpstream = (process.env.SDL_API_UPSTREAM ?? '').trim() || 'http://api:8080'
+// Backend yang melayani /api. R6A (2026-11-30): backend Go dipensiunkan, jadi default-nya
+// Express. Di produksi Caddy meneruskan /api/* langsung ke Express (jalur ini hanya dipakai
+// akses lokal :5174 tanpa Caddy). SDL_API_UPSTREAM diisi hanya untuk menguji upstream lain.
+const apiUpstream = (process.env.SDL_API_UPSTREAM ?? '').trim() || 'http://api-express:8080'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: { host: '0.0.0.0', port: 5173, strictPort: true,

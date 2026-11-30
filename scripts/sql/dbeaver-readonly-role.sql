@@ -1,5 +1,5 @@
 -- Role baca-saja untuk koneksi DBeaver sehari-hari. BUKAN migrasi: ini role
--- operasional, jangan dipindah ke apps/backend/internal/migrations/sql/.
+-- operasional, jangan dipindah ke db/migrations/.
 --
 -- Jalankan di server dari folder instalasi:
 --   docker compose $CF exec -T db sh -c 'psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
