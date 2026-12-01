@@ -34,7 +34,8 @@ import { Mailer } from '../src/auth/mailer.js'
 import { loadConfig } from '../src/config.js'
 import { openEvidence } from '../src/crypto/evidence.js'
 import { createS3Client, signV4 } from '../src/storage/s3.js'
-import { STORAGE_KEY_PATTERN } from '../src/storage/tabel.js'
+import { LOCK_KEY as PEMBERSIH_LOCK, sapuSekali } from '../src/storage/pembersih.js'
+import { FILE_TABLES, STORAGE_KEY_PATTERN } from '../src/storage/tabel.js'
 
 const hc = harnessConfig()
 const db = new HarnessDb(hc.databaseUrl)
@@ -796,6 +797,45 @@ async function ujiSumda(apps, kunci) {
   check('Kasubbagsumda (berhak): unduh TERBATAS dari RustFS byte-identik', dKa.status === 200 && dKa.bytes.equals(isiT), short(dKa))
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Butir 7 / K10: pembersih objek yatim. Dijalankan SEBELUM bersihkan() supaya baris uji masih merujuk objeknya.
+// ---------------------------------------------------------------------------------------------------------------
+async function ujiPembersih() {
+  log('\nButir 7 · Pembersih objek yatim (K10)')
+  const yatim = `um/${randomUUID()}`
+  const asing = `zz-asing/${randomUUID()}`
+  await root.put(yatim, Buffer.from('objek yatim uji'))
+  await root.put(asing, Buffer.from('objek asing uji'))
+  const dirujuk = (await sql.query(`SELECT storage_key FROM sdl_urmin_incoming_attachments
+    WHERE incoming_id = ANY($1::uuid[]) AND storage_key IS NOT NULL LIMIT 1`, [suratUji])).rows[0]?.storage_key
+  const ada = async (k) => (await root.get(k)) !== null
+
+  const r0 = await sapuSekali({ pool: sql, client: root })
+  check('objek yatim yang masih baru (< 24 jam) TIDAK disapu', await ada(yatim), JSON.stringify(r0))
+
+  // Instans lain memegang kunci -> putaran ini tidak menyapu apa pun.
+  const lain = await sql.connect()
+  await lain.query('BEGIN')
+  await lain.query('SELECT pg_advisory_xact_lock($1)', [PEMBERSIH_LOCK])
+  const rK = await sapuSekali({ pool: sql, client: root, now: () => Date.now() + 25 * 3600_000 })
+  await lain.query('ROLLBACK'); lain.release()
+  check('kunci dipegang instans lain → putaran dilewati, tidak ada yang dihapus', rK.terkunci === true && rK.dihapus === 0 && await ada(yatim), JSON.stringify(rK))
+
+  const r1 = await sapuSekali({ pool: sql, client: root, now: () => Date.now() + 25 * 3600_000 })
+  check('objek yatim berumur > 24 jam disapu', !(await ada(yatim)) && r1.dihapus >= 1, JSON.stringify(r1))
+  check('objek yang dirujuk baris TIDAK disapu', Boolean(dirujuk) && await ada(dirujuk), dirujuk)
+  check('objek berkunci asing (di luar pola <prefix>/<uuid>) dibiarkan', await ada(asing))
+  check('tidak ada prefix yang dilewati karena galat', r1.dilewati === 0, JSON.stringify(r1))
+  // Semua baris uji yang ber-storage_key masih menunjuk ke objek yang ada.
+  let hilang = 0
+  for (const [t] of Object.entries(FILE_TABLES)) {
+    const keys = (await sql.query(`SELECT storage_key FROM ${t} WHERE storage_key IS NOT NULL`)).rows.map((r) => r.storage_key)
+    for (const k of keys) if (k.startsWith(`${FILE_TABLES[t].prefix}/`) && !(await ada(k))) hilang++
+  }
+  check('setelah sapu, setiap storage_key di database masih punya objek (K9)', hilang === 0, `${hilang} hilang`)
+  await root.delete(asing)
+}
+
 async function bersihkan() {
   if (arsipDipakai) {
     const aids = (await sql.query('SELECT id::text FROM sdl_sumda_arsip WHERE perihal LIKE $1', [`${PREFIX}%`])).rows.map((r) => r.id)
@@ -854,6 +894,7 @@ async function main() {
     await ujiArahan(apps, kunci)
     await ujiSubbagren(apps, kunci)
     await ujiSumda(apps, kunci)
+    await ujiPembersih()
   } finally {
     await bersihkan().catch((e) => log(`  PERINGATAN pembersihan: ${e.message}`))
     await db.revokeMintedSessions().catch(() => {})
