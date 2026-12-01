@@ -23,6 +23,10 @@ services:
     cap_drop: ["ALL"]
     security_opt: ["no-new-privileges:true"]
     networks: [storage, console]
+  # R6C Langkah B: HANYA api-express yang ikut network storage (K30). Caddy/frontend tidak.
+  # List networks di-merge compose dengan [internal] dari compose.express.yaml.
+  api-express:
+    networks: [internal, storage]
 networks:
   storage: 
     internal: true
