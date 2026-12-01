@@ -22,6 +22,8 @@
 import { createServer } from 'node:http'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import pg from 'pg'
+import { PDFDocument, StandardFonts } from 'pdf-lib'
+import sharp from 'sharp'
 
 import { HttpClient } from '../harness/client.js'
 import { loadConfig as harnessConfig } from '../harness/config.js'
@@ -364,7 +366,182 @@ async function ujiDisposisi(apps, kunci) {
   }, kunci)
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// #2 sdl_unit_work_files · #5 sdl_outgoing_signed_files · #12 sdl_surat_antar_berkas (+ salinan lintas modul K11)
+// ---------------------------------------------------------------------------------------------------------------
+const registriUji = []
+const suratAntarUji = []
+const BOX = [{ page: 1, x: 0.6, y: 0.7, w: 0.25, h: 0.1 }]
+
+async function pdfAsli(judul) {
+  const doc = await PDFDocument.create()
+  const font = await doc.embedFont(StandardFonts.Helvetica)
+  doc.addPage([595, 842]).drawText(`${judul} ${randomUUID()}`, { x: 60, y: 780, size: 14, font })
+  return Buffer.from(await doc.save())
+}
+async function gambarTtd() {
+  const png = await sharp({ create: { width: 360, height: 140, channels: 4, background: { r: 255, g: 255, b: 255, alpha: 0 } } })
+    .composite([{ input: Buffer.from('<svg width="360" height="140"><path d="M20 110 C 80 10, 140 10, 170 100 S 280 130, 340 30" stroke="#123b8a" stroke-width="7" fill="none"/></svg>') }])
+    .png().toBuffer()
+  return `data:image/png;base64,${png.toString('base64')}`
+}
+async function buatSuratKeluar(a, judul) {
+  const fields = { tujuan: 'Kepala Bagian Uji', tanggalSurat: new Date().toISOString().slice(0, 10), perihal: judul,
+    sifatSurat: 'Biasa', statusAdministrasi: 'Draft', jenisSurat: 'ND', kodeArsip: 'HUM.1.2.', unitNomor: 'Bagrenmin' }
+  const c = await call(a, 'POST', '/api/v1/urmin/registry/', { body: { kind: 'surat_keluar', code: `R6C-${TAG}-${registriUji.length + 1}`,
+    title: `${PREFIX}${judul}`, classification: 'biasa', fields } })
+  if (c.status !== 201) throw new Error(`buat surat keluar: ${short(c)}`)
+  registriUji.push(c.body.id)
+  const reg = await call(a, 'GET', `/api/v1/urmin/registry/${c.body.id}`)
+  return { id: c.body.id, workId: reg.body.workRecordId }
+}
+const unggahUW = (a, workId, bytes, purpose = 'lampiran') => call(a, 'POST', `/api/v1/unit-work/urmin/records/${workId}/files`, { multipart: [
+  { name: 'file', filename: 'naskah-uji.pdf', contentType: 'application/pdf', bytes }, { name: 'purpose', value: purpose }] })
+async function ajukanSurat(a, sk) {
+  const wf = await call(a, 'GET', `/api/v1/urmin/registry/${sk.id}/workflow`)
+  const s = await call(a, 'POST', `/api/v1/urmin/registry/${sk.id}/submit`, { body: { version: wf.body.version, note: 'Uji R6C' } })
+  if (s.status !== 200) throw new Error(`ajukan surat keluar: ${short(s)}`)
+}
+async function tandatangani(kabag, sk, image) {
+  const wf = await call(kabag, 'GET', `/api/v1/urmin/registry/${sk.id}/workflow`)
+  const lamp = (await sql.query(`SELECT id::text FROM sdl_unit_work_files WHERE record_id=$1 AND removed_at IS NULL AND purpose='lampiran'
+    AND media_type='application/pdf'`, [sk.workId])).rows
+  return call(kabag, 'POST', `/api/v1/urmin/registry/${sk.id}/sign-approve`, { body: {
+    version: wf.body.version, note: '', useSaved: false, image, placements: Object.fromEntries(lamp.map((f) => [f.id, BOX])) } })
+}
+const barisTtd = async (rid) => (await sql.query(
+  `SELECT id::text, sha256, storage_key, file_data IS NULL AS body_null FROM sdl_outgoing_signed_files WHERE register_id=$1 ORDER BY signed_at, id`, [rid])).rows
+
+async function ujiUnitWorkTtdPersuratan(apps, kunci) {
+  const image = await gambarTtd()
+
+  // ---- #2 berkas unit-work ----
+  const skUW = await buatSuratKeluar(await aktor(apps.s3, 'staf-urmin'), 'Berkas unit-work')
+  await ujiTabel(apps, {
+    judul: '#2 Berkas unit-work', table: 'sdl_unit_work_files', prefix: 'uw', segel: 'file',
+    integrity: 'integrity_mismatch', user: 'staf-urmin',
+    unggah: (a, bytes) => unggahUW(a, skUW.workId, bytes),
+    sukses: (r) => r.status === 201,
+    idDari: (r) => r.body?.id,
+    baris: async () => (await sql.query(`SELECT id::text, storage_key, file_data IS NULL AS body_null FROM sdl_unit_work_files
+      WHERE record_id=$1 ORDER BY created_at, id`, [skUW.workId])).rows,
+    unduh: (a, id) => call(a, 'GET', `/api/v1/unit-work/urmin/records/${skUW.workId}/files/${id}`),
+    // Surat diajukan -> unggahan lampiran berikutnya ditolak DI DALAM transaksi (setelah PUT).
+    penuhi: async (a) => ajukanSurat(a, skUW),
+    nonSukses: { status: 409, code: 'outgoing_locked' },
+  }, kunci)
+
+  // ---- #5 hasil TTD (naskah unit-work dibaca lewat lapisan, hasil ditulis lewat lapisan) ----
+  log('\n#5 Hasil TTD (sdl_outgoing_signed_files) — tabel polos, disegel SDL_FILE_KEY; sumber dibaca lewat lapisan (K11)')
+  const staf = { s3: await aktor(apps.s3, 'staf-urmin'), db: await aktor(apps.db, 'staf-urmin') }
+  const kabag = { s3: await aktor(apps.s3, 'kabagrenmin'), db: await aktor(apps.db, 'kabagrenmin'), mati: await aktor(apps.mati, 'kabagrenmin') }
+
+  const skA = await buatSuratKeluar(staf.s3, 'TTD sumber RustFS')
+  const nA = await pdfAsli('Naskah A')
+  check('naskah A diunggah di mode s3', (await unggahUW(staf.s3, skA.workId, nA)).status === 201)
+  await ajukanSurat(staf.s3, skA)
+  const rA = await tandatangani(kabag.s3, skA, image)
+  check('Kabag menandatangani (sumber di RustFS, mode s3) → 200', rA.status === 200 && rA.body?.signedFiles === 1, short(rA))
+  const tA = await barisTtd(skA.id)
+  check('hasil TTD: storage_key ttd/<uuid>, file_data NULL', tA.length === 1 && tA[0].body_null && /^ttd\//.test(tA[0].storage_key ?? '') && STORAGE_KEY_PATTERN.test(tA[0].storage_key), JSON.stringify(tA))
+  let objTtd = null
+  try { objTtd = openEvidence(kunci.file, await root.get(tA[0].storage_key)) } catch {}
+  check('objek hasil TTD terbuka dengan SDL_FILE_KEY menjadi PDF', objTtd?.subarray(0, 5).toString() === '%PDF-')
+  const dA = await call(staf.s3, 'GET', `/api/v1/urmin/registry/${skA.id}/signed-files/${tA[0].id}`)
+  check('unduh hasil TTD (s3) = isi objek, sha256 kolom cocok', dA.status === 200 && objTtd && dA.bytes.equals(objTtd) && sha(dA.bytes) === tA[0].sha256, short(dA))
+  const dAdb = await call(staf.db, 'GET', `/api/v1/urmin/registry/${skA.id}/signed-files/${tA[0].id}`)
+  check('unduh hasil TTD lewat app db → byte-identik (K5)', dAdb.status === 200 && dAdb.bytes.equals(dA.bytes), short(dAdb))
+
+  const skB = await buatSuratKeluar(staf.db, 'TTD sumber DB')
+  check('naskah B diunggah di mode db', (await unggahUW(staf.db, skB.workId, await pdfAsli('Naskah B'))).status === 201)
+  await ajukanSurat(staf.db, skB)
+  const rB = await tandatangani(kabag.s3, skB, image)
+  const tB = await barisTtd(skB.id)
+  check('sumber di kolom lama, TTD di mode s3 → 200 dan hasil ke RustFS', rB.status === 200 && tB.length === 1 && Boolean(tB[0].storage_key), short(rB))
+
+  const skC = await buatSuratKeluar(staf.db, 'TTD RustFS mati')
+  await unggahUW(staf.db, skC.workId, await pdfAsli('Naskah C'))
+  await ajukanSurat(staf.db, skC)
+  const sebelumTtd = (await semuaObjek('ttd/')).length
+  const rC = await tandatangani(kabag.mati, skC, image)
+  const wfC = await call(staf.db, 'GET', `/api/v1/urmin/registry/${skC.id}/workflow`)
+  check('RustFS mati saat TTD → 503 file_storage_unavailable, surat tetap diajukan, tanpa hasil',
+    rC.status === 503 && rC.body?.error === 'file_storage_unavailable' && wfC.body?.status === 'submitted' && (await barisTtd(skC.id)).length === 0, short(rC))
+  check('tidak ada objek ttd/ baru dari TTD yang gagal', (await semuaObjek('ttd/')).length === sebelumTtd)
+
+  const asliTtd = await root.get(tA[0].storage_key)
+  const rusak = Buffer.from(asliTtd); rusak[rusak.length - 1] ^= 1
+  await root.put(tA[0].storage_key, rusak)
+  const dR = await call(staf.s3, 'GET', `/api/v1/urmin/registry/${skA.id}/signed-files/${tA[0].id}`)
+  check('objek hasil TTD diubah → 503 integrity_mismatch', dR.status === 503 && dR.body?.error === 'integrity_mismatch', short(dR))
+  await root.put(tA[0].storage_key, asliTtd)
+
+  // ---- #12 berkas persuratan ----
+  const P = '/api/v1/persuratan'
+  const ren = await aktor(apps.s3, 'op-subbagren')
+  const draf = { perihal: `${PREFIX}Persuratan ${TAG}`, sifat: 'Biasa', jenisSurat: 'ND', kodeArsip: 'BIN.1.', ringkasan: 'uji R6C', tujuanUnit: ['subbagsumda'], tujuanEksternal: '' }
+  const dp = await call(ren, 'POST', `${P}/subbagren/keluar`, { body: draf })
+  if (dp.status !== 201) throw new Error(`buat draf persuratan: ${short(dp)}`)
+  const sid = dp.body.id ?? dp.body.item?.id
+  suratAntarUji.push(sid)
+  const unggahP = (a, bytes, peran = 'lampiran') => call(a, 'POST', `${P}/subbagren/keluar/${sid}/berkas?peran=${peran}`, { multipart: [
+    { name: 'file', filename: 'lampiran-uji.pdf', contentType: 'application/pdf', bytes }] })
+  await ujiTabel(apps, {
+    judul: '#12 Berkas persuratan', table: 'sdl_surat_antar_berkas', prefix: 'sa', segel: 'evidence',
+    integrity: 'evidence_integrity_failure', user: 'op-subbagren',
+    unggah: (a, bytes) => unggahP(a, bytes),
+    sukses: (r) => r.status === 201,
+    idDari: (r) => r.body?.id,
+    baris: async () => (await sql.query(`SELECT id::text, storage_key, body IS NULL AS body_null FROM sdl_surat_antar_berkas
+      WHERE surat_id=$1 ORDER BY uploaded_at, id`, [sid])).rows,
+    unduh: (a, id) => call(a, 'GET', `${P}/subbagren/keluar/${sid}/berkas/${id}`),
+    penuhi: async (a) => {
+      while ((await sql.query(`SELECT count(*)::int AS n FROM sdl_surat_antar_berkas WHERE surat_id=$1 AND peran='lampiran'`, [sid])).rows[0].n < 10) {
+        const r = await unggahP(a, pdf('isi'))
+        if (r.status !== 201) throw new Error(`mengisi lampiran persuratan: ${short(r)}`)
+      }
+    },
+    nonSukses: { status: 409, code: 'batas_lampiran' },
+  }, kunci)
+
+  log('\n#12 Salinan lintas modul (K11): ttd-setujui persuratan dan dari-urmin')
+  const nP = await pdfAsli('Naskah persuratan')
+  const rN = await unggahP(ren, nP, 'naskah')
+  check('naskah persuratan diunggah (s3)', rN.status === 201, short(rN))
+  const ver = async () => (await call(ren, 'GET', `${P}/subbagren/keluar`)).body.items.find((x) => x.id === sid).version
+  const aj = await call(ren, 'POST', `${P}/subbagren/keluar/${sid}/ajukan`, { body: { version: await ver() } })
+  check('surat persuratan diajukan', aj.status === 200, short(aj))
+  const rT = await call(kabag.s3, 'POST', `${P}/keluar/${sid}/ttd-setujui`, { body: { version: await ver(), useSaved: false, image, placements: { [rN.body.id]: BOX } } })
+  check('Kabag ttd-setujui (naskah dibaca dari RustFS) → 200', rT.status === 200 && rT.body?.signedFiles === 1, short(rT))
+  const nt = (await sql.query(`SELECT id::text, storage_key, body IS NULL AS body_null FROM sdl_surat_antar_berkas WHERE surat_id=$1 AND peran='naskah_ttd'`, [sid])).rows
+  let ntPlain = null
+  try { ntPlain = openEvidence(kunci.evidence, await root.get(nt[0]?.storage_key)) } catch {}
+  check('naskah_ttd tersimpan di RustFS, terbuka dengan EVIDENCE_KEY menjadi PDF', nt.length === 1 && nt[0].body_null && ntPlain?.subarray(0, 5).toString() === '%PDF-', JSON.stringify(nt))
+  const dNt = await call(ren, 'GET', `${P}/subbagren/keluar/${sid}/berkas/${nt[0]?.id}`)
+  check('unduh naskah_ttd → byte-identik dengan objek', dNt.status === 200 && ntPlain && dNt.bytes.equals(ntPlain), short(dNt))
+
+  const stafU = await aktor(apps.s3, 'staf-urmin')
+  const rDu = await call(stafU, 'POST', `${P}/dari-urmin/${skA.id}`, { body: { tujuanUnit: ['subbagren'] } })
+  check('dari-urmin: hasil TTD (di RustFS) disalin ke persuratan → 201', rDu.status === 201, short(rDu))
+  if (rDu.body?.id) suratAntarUji.push(rDu.body.id)
+  const du = (await sql.query(`SELECT storage_key, body IS NULL AS body_null, sha256 FROM sdl_surat_antar_berkas WHERE surat_id=$1`, [rDu.body?.id])).rows
+  let duPlain = null
+  try { duPlain = openEvidence(kunci.evidence, await root.get(du[0]?.storage_key)) } catch {}
+  check('salinan dari-urmin: objek sa/ baru, isi = hasil TTD sumber (byte-identik)',
+    du.length === 1 && du[0].body_null && /^sa\//.test(du[0].storage_key ?? '') && duPlain?.equals(dA.bytes) === true, JSON.stringify(du))
+}
+
 async function bersihkan() {
+  if (suratAntarUji.length) {
+    await sql.query('DELETE FROM sdl_surat_antar_berkas WHERE surat_id = ANY($1::uuid[])', [suratAntarUji])
+    await sql.query('DELETE FROM sdl_surat_antar WHERE id = ANY($1::uuid[])', [suratAntarUji])
+  }
+  if (registriUji.length) {
+    await sql.query('DELETE FROM sdl_surat_antar_berkas WHERE surat_id IN (SELECT id FROM sdl_surat_antar WHERE urmin_registry_id = ANY($1::uuid[]))', [registriUji])
+    await sql.query('DELETE FROM sdl_surat_antar WHERE urmin_registry_id = ANY($1::uuid[])', [registriUji])
+    await sql.query('DELETE FROM sdl_outgoing_signed_files WHERE register_id = ANY($1::uuid[])', [registriUji])
+    await sql.query(`DELETE FROM sdl_unit_work_files WHERE record_id IN (SELECT work_record_id FROM sdl_urmin_registry WHERE id = ANY($1::uuid[]))`, [registriUji])
+  }
   if (tugasUji.length) {
     await sql.query('DELETE FROM sdl_urmin_disposition_files WHERE disposition_id = ANY($1::uuid[])', [tugasUji])
   }
@@ -386,13 +563,14 @@ async function main() {
     dbNoS3: await nyalakan('dbNoS3', { SDL_FILE_STORAGE: 'db' }),
     mati: await nyalakan('mati', { SDL_FILE_STORAGE: 's3', SDL_FILE_KEY: fileKey, ...s3env, SDL_S3_ENDPOINT: 'http://rustfs-tidak-ada.invalid:9000' }),
   }
-  const nama = ['staf-urmin', 'ka-urmin', 'kasubbagren', 'op-subbagren']
+  const nama = ['staf-urmin', 'ka-urmin', 'kasubbagren', 'op-subbagren', 'kabagrenmin']
   const mcp = (await sql.query('SELECT username FROM sdl_users WHERE username = ANY($1) AND must_change_password', [nama])).rows
   if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}`)
   try {
     const kunci = { file: Buffer.from(fileKey, 'hex'), evidence: Buffer.from(process.env.SDL_EVIDENCE_KEY ?? '', 'hex') }
     await ujiSuratMasuk(apps)
     await ujiDisposisi(apps, kunci)
+    await ujiUnitWorkTtdPersuratan(apps, kunci)
   } finally {
     await bersihkan().catch((e) => log(`  PERINGATAN pembersihan: ${e.message}`))
     await db.revokeMintedSessions().catch(() => {})

@@ -4,6 +4,7 @@ import { Router } from 'express'
 
 import { openEvidence, sealEvidence } from '../../crypto/evidence.js'
 import { withTransaction } from '../../db.js'
+import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { contentDisposition, detectFileType, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { parseDateOnly, respond, fail, textOk } from '../subbagren/shared.js'
@@ -136,7 +137,10 @@ function mapSurat(r) {
   }
 }
 
-export function createPersuratanRouter({ pool, config }) {
+/** R6C: tabel isi berkas persuratan (registri src/storage/tabel.js). */
+const BERKAS_TABLE = 'sdl_surat_antar_berkas'
+
+export function createPersuratanRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
   const router = Router()
   const json = rawBody(BODY_LIMITS.USULAN)
@@ -183,9 +187,41 @@ export function createPersuratanRouter({ pool, config }) {
     try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
     return { blob, filename, jenis, sealed, digest: createHash('sha256').update(blob).digest('hex') }
   }
+  // ---- R6C: lapisan penyimpanan (K11/K12). Galat dipetakan ke HttpError modul ini. ----
+  const petakan = (error, integrityCode) => {
+    const mapped = fileErrorResponse(error, integrityCode)
+    return mapped ? new HttpError(mapped.status, mapped.code) : error
+  }
+  /** Simpan amplop SDL1 berkas persuratan; objek dicatat di `tersimpan` agar bisa dibatalkan. */
+  async function simpanBerkas(sealed, tersimpan) {
+    let s
+    try { s = await store.simpan(BERKAS_TABLE, sealed) } catch (error) { throw petakan(error, 'evidence_integrity_failure') }
+    tersimpan?.push(s)
+    return s
+  }
+  /** Isi tersegel berkas persuratan (kolom body atau objek). */
+  async function ambilBerkas(row) {
+    try { return await store.ambil(BERKAS_TABLE, row.storage_key, row.body) } catch (error) { throw petakan(error, 'evidence_integrity_failure') }
+  }
+  /** Isi POLOS berkas sumber dari Urmin (naskah unit-work atau hasil TTD). */
+  async function ambilSumber(table, row) {
+    try { return await store.ambil(table, row.storage_key, row.file_data) } catch (error) { throw petakan(error, 'evidence_integrity_failure') }
+  }
+  /** Menjalankan fn(tersimpan); bila melempar, semua objek yang terlanjur diunggah dibatalkan (K8). */
+  async function denganBatal(fn) {
+    const tersimpan = []
+    try {
+      return await fn(tersimpan)
+    } catch (error) {
+      for (const s of tersimpan) await s.batalkan()
+      throw error
+    }
+  }
+
   async function kirimBerkas(res, row) {
+    const body = await ambilBerkas(row)
     let plain
-    try { plain = openEvidence(evidenceKey, row.body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+    try { plain = openEvidence(evidenceKey, body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== row.sha256) throw new HttpError(503, 'evidence_integrity_failure')
     res.set('Content-Type', 'application/octet-stream')
     res.set('Content-Disposition', contentDisposition('attachment', row.filename))
@@ -282,7 +318,9 @@ export function createPersuratanRouter({ pool, config }) {
     // Periksa keberadaan & kunci SEBELUM membaca berkas besar.
     await withTransaction(pool, async (c) => { if (!bisaDiubah(await suratKeluar(c, unit, id))) throw new HttpError(409, 'surat_terkunci') })
     const f = await bacaBerkas(req, peran)
-    const row = await withTransaction(pool, async (c) => {
+    const row = await denganBatal(async (tersimpan) => {
+      const s = await simpanBerkas(f.sealed, tersimpan)
+      return withTransaction(pool, async (c) => {
       if (!bisaDiubah(await suratKeluar(c, unit, id))) throw new HttpError(409, 'surat_terkunci')
       if (peran === 'naskah') {
         // Satu naskah per surat: unggahan baru menggantikan yang lama.
@@ -292,12 +330,13 @@ export function createPersuratanRouter({ pool, config }) {
         if (n.rows[0].n >= MAX_LAMPIRAN) throw new HttpError(409, 'batas_lampiran')
       }
       const r = (await c.query(
-        `INSERT INTO sdl_surat_antar_berkas(surat_id,peran,jenis,filename,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
-        [id, peran, f.jenis, f.filename, f.blob.length, f.digest, f.sealed, req.actor])).rows[0]
+        `INSERT INTO sdl_surat_antar_berkas(surat_id,peran,jenis,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text`,
+        [id, peran, f.jenis, f.filename, f.blob.length, f.digest, s.body, req.actor, s.storageKey])).rows[0]
       await bump(c, id, req.actor)
       await audit(c, req.actor, `berkas.${peran}`, id)
       return r
+      })
     })
     respond(res, 201, { id: row.id, sha256: f.digest })
   }))
@@ -319,7 +358,7 @@ export function createPersuratanRouter({ pool, config }) {
     const unit = unitOf(req.params.unit); const id = uid(req.params.id); const bid = uid(req.params.bid)
     await need(req, 'persuratan.read', unit)
     const r = await pool.query(
-      `SELECT b.filename,b.sha256,b.body FROM sdl_surat_antar_berkas b JOIN sdl_surat_antar s ON s.id=b.surat_id
+      `SELECT b.filename,b.sha256,b.body,b.storage_key FROM sdl_surat_antar_berkas b JOIN sdl_surat_antar s ON s.id=b.surat_id
         WHERE b.id=$1::uuid AND s.id=$2::uuid AND s.unit_pengirim=$3`, [bid, id, unit])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     await withTransaction(pool, (c) => audit(c, req.actor, 'berkas.download', id))
@@ -405,20 +444,21 @@ export function createPersuratanRouter({ pool, config }) {
       throw new HttpError(503, error instanceof EvidenceKeyError ? 'signature_key_unavailable' : 'signature_unavailable')
     }
     const signer = (await pool.query('SELECT display_name FROM sdl_users WHERE id::text=$1', [req.actor])).rows[0]?.display_name ?? 'Kabagrenmin'
-    const out = await withTransaction(pool, async (c) => {
+    const out = await denganBatal((tersimpan) => withTransaction(pool, async (c) => {
       const r = await c.query('SELECT status,version FROM sdl_surat_antar WHERE id=$1::uuid FOR UPDATE', [id])
       if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
       if (r.rows[0].version !== ver) throw new HttpError(409, 'version_conflict')
       if (r.rows[0].status !== 'diajukan') throw new HttpError(409, 'surat_bukan_diajukan')
-      const naskah = (await c.query("SELECT id::text,filename,sha256,body FROM sdl_surat_antar_berkas WHERE surat_id=$1::uuid AND peran='naskah' ORDER BY uploaded_at", [id])).rows
+      const naskah = (await c.query("SELECT id::text,filename,sha256,body,storage_key FROM sdl_surat_antar_berkas WHERE surat_id=$1::uuid AND peran='naskah' ORDER BY uploaded_at", [id])).rows
       if (naskah.length === 0) throw new HttpError(409, 'naskah_belum_ada')
       // Setiap naskah wajib bertanda tangan; tidak boleh ada penempatan untuk berkas lain.
       if (plan.size !== naskah.length || naskah.some((n) => !plan.has(n.id))) throw new HttpError(400, 'placements_mismatch')
       const when = jakartaStamp(new Date())
       const hasil = []
       for (const n of naskah) {
+        const tersegel = await ambilBerkas(n)
         let plain
-        try { plain = openEvidence(evidenceKey, n.body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+        try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
         if (createHash('sha256').update(plain).digest('hex') !== n.sha256) throw new HttpError(503, 'evidence_integrity_failure')
         let signed
         try { signed = await signPdf(plain, image, plan.get(n.id), { signer, when, code: n.sha256.slice(0, 8).toUpperCase() }) } catch (error) {
@@ -432,17 +472,18 @@ export function createPersuratanRouter({ pool, config }) {
       }
       // Semua naskah ditandatangani di memori dulu, baru ditulis (tidak ada hasil setengah jadi).
       for (const { n, signed, sealed } of hasil) {
+        const s = await simpanBerkas(sealed, tersimpan)
         await c.query(
-          `INSERT INTO sdl_surat_antar_berkas(surat_id,peran,jenis,filename,size_bytes,sha256,body,uploaded_by)
-           VALUES($1::uuid,'naskah_ttd','pdf',$2,$3,$4,$5,$6)`,
-          [id, signedName(n.filename).slice(-160), signed.length, createHash('sha256').update(signed).digest('hex'), sealed, req.actor])
+          `INSERT INTO sdl_surat_antar_berkas(surat_id,peran,jenis,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+           VALUES($1::uuid,'naskah_ttd','pdf',$2,$3,$4,$5,$6,$7)`,
+          [id, signedName(n.filename).slice(-160), signed.length, createHash('sha256').update(signed).digest('hex'), s.body, req.actor, s.storageKey])
       }
       if (!v.useSaved && v.saveAsMine === true) await storeSignature(c, evidenceKey, req.actor, image)
       await c.query("UPDATE sdl_surat_antar SET status='disetujui',review_note=$2,reviewed_by=$3,reviewed_at=now() WHERE id=$1::uuid", [id, note, req.actor])
       await bump(c, id, req.actor)
       await audit(c, req.actor, 'ttd-setujui', id)
       return { signedFiles: hasil.length }
-    })
+    }))
     respond(res, 200, { ok: true, status: 'disetujui', signedFiles: out.signedFiles })
   }))
 
@@ -476,7 +517,7 @@ export function createPersuratanRouter({ pool, config }) {
     const v = body(req, ['tujuanUnit'])
     const tujuan = tujuanUnit(v.tujuanUnit, 'urmin')
     if (tujuan.length === 0) throw new HttpError(400, 'tujuan_belum_ada')
-    const row = await withTransaction(pool, async (c) => {
+    const row = await denganBatal((tersimpan) => withTransaction(pool, async (c) => {
       // Mengirim atas nama Urmin = mengelola surat itu: butuh hak 'edit' (pemilik atau scope unit).
       const x = await registryUrmin(c, req.actor, rid, 'edit')
       await c.query('SELECT 1 FROM sdl_urmin_registry WHERE id=$1::uuid FOR UPDATE', [rid])
@@ -485,9 +526,11 @@ export function createPersuratanRouter({ pool, config }) {
       if (x.classification === 'penting') throw new HttpError(409, 'surat_rahasia')
       if ((await c.query('SELECT 1 FROM sdl_surat_antar WHERE urmin_registry_id=$1::uuid', [rid])).rowCount) throw new HttpError(409, 'sudah_dikirim')
       const f = x.fields ?? {}
-      const signed = (await c.query('SELECT file_name,sha256,file_data FROM sdl_outgoing_signed_files WHERE register_id=$1::uuid ORDER BY signed_at,id', [rid])).rows
+      const signed = (await c.query('SELECT file_name,sha256,file_data,storage_key FROM sdl_outgoing_signed_files WHERE register_id=$1::uuid ORDER BY signed_at,id', [rid])).rows
+      // R6C K11: tabel sumber menentukan cara membaca isinya (keduanya polos/FILE_KEY di bucket).
+      const sumber = signed.length ? 'sdl_outgoing_signed_files' : 'sdl_unit_work_files'
       const naskah = signed.length ? signed : (await c.query(
-        `SELECT file_name,sha256,file_data FROM sdl_unit_work_files
+        `SELECT file_name,sha256,file_data,storage_key FROM sdl_unit_work_files
           WHERE record_id=$1::uuid AND removed_at IS NULL AND purpose='lampiran' AND media_type='application/pdf' ORDER BY created_at,id`, [x.work_record_id])).rows
       if (naskah.length === 0) throw new HttpError(409, 'naskah_belum_ada')
       const perihal = String(f.perihal || x.title || 'Surat keluar Urmin').trim().slice(0, 240)
@@ -501,18 +544,20 @@ export function createPersuratanRouter({ pool, config }) {
           f.tujuan ? `Kepada: ${String(f.tujuan).slice(0, 1900)}` : '', req.actor])).rows[0]
       for (const t of tujuan) await c.query('INSERT INTO sdl_surat_antar_tujuan(surat_id,unit_key) VALUES($1::uuid,$2)', [r.id, t])
       for (const n of naskah) {
-        if (createHash('sha256').update(n.file_data).digest('hex') !== n.sha256) throw new HttpError(503, 'evidence_integrity_failure')
-        if (n.file_data.length > MAX_FILE) throw new HttpError(413, 'file_too_large')
+        const data = await ambilSumber(sumber, n)
+        if (createHash('sha256').update(data).digest('hex') !== n.sha256) throw new HttpError(503, 'evidence_integrity_failure')
+        if (data.length > MAX_FILE) throw new HttpError(413, 'file_too_large')
         let sealed
-        try { sealed = sealEvidence(evidenceKey, n.file_data) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
+        try { sealed = sealEvidence(evidenceKey, data) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
+        const s = await simpanBerkas(sealed, tersimpan)
         await c.query(
-          `INSERT INTO sdl_surat_antar_berkas(surat_id,peran,jenis,filename,size_bytes,sha256,body,uploaded_by)
-           VALUES($1::uuid,$2,'pdf',$3,$4,$5,$6,$7)`,
-          [r.id, signed.length ? 'naskah_ttd' : 'naskah', String(n.file_name).slice(-160), n.file_data.length, n.sha256, sealed, req.actor])
+          `INSERT INTO sdl_surat_antar_berkas(surat_id,peran,jenis,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+           VALUES($1::uuid,$2,'pdf',$3,$4,$5,$6,$7,$8)`,
+          [r.id, signed.length ? 'naskah_ttd' : 'naskah', String(n.file_name).slice(-160), data.length, n.sha256, s.body, req.actor, s.storageKey])
       }
       await audit(c, req.actor, 'dari-urmin', r.id)
       return r
-    })
+    }))
     respond(res, 201, { id: row.id })
   }))
 
@@ -569,7 +614,7 @@ export function createPersuratanRouter({ pool, config }) {
     const unit = unitOf(req.params.unit); const id = uid(req.params.id); const bid = uid(req.params.bid)
     await need(req, 'persuratan.read', unit)
     const r = await pool.query(
-      `SELECT b.filename,b.sha256,b.body FROM sdl_surat_antar_berkas b
+      `SELECT b.filename,b.sha256,b.body,b.storage_key FROM sdl_surat_antar_berkas b
          JOIN sdl_surat_antar s ON s.id=b.surat_id AND s.status='dikirim'
          JOIN sdl_surat_antar_tujuan t ON t.surat_id=s.id AND t.unit_key=$3
         WHERE b.id=$1::uuid AND s.id=$2::uuid

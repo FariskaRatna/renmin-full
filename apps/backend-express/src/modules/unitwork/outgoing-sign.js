@@ -5,6 +5,7 @@ import sharp from 'sharp'
 
 import { EvidenceKeyError, openEvidence, sealEvidence } from '../../crypto/evidence.js'
 import { withTransaction } from '../../db.js'
+import { FileIntegrityError, createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { contentDisposition } from '../../http/multipart.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { canManageOutgoing, contentHash } from './outgoing-review.js'
@@ -79,6 +80,10 @@ export async function storeSignature(runner, key, userId, image) {
 }
 
 /** Router /urmin/ttd -- tanda tangan tersimpan milik akun yang login. */
+/** R6C: tabel sumber (naskah unit-work) dan tabel hasil TTD (registri src/storage/tabel.js). */
+const SOURCE_TABLE = 'sdl_unit_work_files'
+const SIGNED_TABLE = 'sdl_outgoing_signed_files'
+
 export function createTtdRouter({ pool, config }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.TTD)
@@ -151,7 +156,7 @@ export function signedName(original) {
  * Rute tanda tangan pada router registry Urmin. Dipanggil dari
  * urmin-register.js SEBELUM '/:id' polos, seperti rute workflow.
  */
-export function registerOutgoingSignRoutes(router, { pool, config, handle, loadOwned }) {
+export function registerOutgoingSignRoutes(router, { pool, config, handle, loadOwned, files: store = createFileStore(config) }) {
   const json = rawBody(BODY_LIMITS.TTD)
 
   async function loadOutgoing(actorId, id, action) {
@@ -223,6 +228,10 @@ export function registerOutgoingSignRoutes(router, { pool, config, handle, loadO
       return
     }
 
+    // R6C K11: naskah dibaca dan hasil TTD disimpan lewat lapisan penyimpanan, DI DALAM transaksi pemegang
+    // kunci (byte baru ada setelah kunci diambil). Objek yang terlanjur diunggah dibatalkan bila hasilnya
+    // bukan 'ok' atau transaksi gagal.
+    const tersimpan = []
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -254,7 +263,7 @@ export function registerOutgoingSignRoutes(router, { pool, config, handle, loadO
         // Naskah = lampiran PDF aktif. SETIAP PDF wajib ditandatangani, dan
         // tidak boleh ada penempatan untuk berkas lain.
         const files = await client.query(
-          `SELECT id::text AS id,file_name,sha256,file_data FROM sdl_unit_work_files
+          `SELECT id::text AS id,file_name,sha256,file_data,storage_key FROM sdl_unit_work_files
             WHERE record_id::text=$1 AND removed_at IS NULL AND purpose='lampiran'
               AND media_type='application/pdf' ORDER BY id`,
           [record.workRecordId],
@@ -274,21 +283,30 @@ export function registerOutgoingSignRoutes(router, { pool, config, handle, loadO
         const code = storedHash.slice(0, 8).toUpperCase()
         const results = []
         for (const file of files.rows) {
-          if (sha256(file.file_data) !== file.sha256) return { kind: 'integrity_mismatch' }
+          let source
           try {
-            results.push({ file, signed: await signPdf(file.file_data, image, plan.get(file.id), { signer: signerName, when, code }) })
+            source = await store.ambil(SOURCE_TABLE, file.storage_key, file.file_data)
+          } catch (error) {
+            if (error instanceof FileIntegrityError) return { kind: 'integrity_mismatch' }
+            throw error
+          }
+          if (sha256(source) !== file.sha256) return { kind: 'integrity_mismatch' }
+          try {
+            results.push({ file, signed: await signPdf(source, image, plan.get(file.id), { signer: signerName, when, code }) })
           } catch (error) {
             if (error instanceof PdfUnreadableError) return { kind: 'pdf_unreadable', file: file.file_name, reason: error.message }
             throw error
           }
         }
         for (const { file, signed } of results) {
+          const stored = await store.simpan(SIGNED_TABLE, signed)
+          tersimpan.push(stored)
           await client.query(
             `INSERT INTO sdl_outgoing_signed_files
-               (register_id,source_file_id,source_sha256,file_name,byte_size,sha256,file_data,placements,signed_by)
-             VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::jsonb,$9::uuid)`,
-            [id, file.id, file.sha256, signedName(file.file_name), signed.length, sha256(signed), signed,
-              JSON.stringify(plan.get(file.id)), req.actor],
+               (register_id,source_file_id,source_sha256,file_name,byte_size,sha256,file_data,placements,signed_by,storage_key)
+             VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::jsonb,$9::uuid,$10)`,
+            [id, file.id, file.sha256, signedName(file.file_name), signed.length, sha256(signed), stored.body,
+              JSON.stringify(plan.get(file.id)), req.actor, stored.storageKey],
           )
         }
 
@@ -310,10 +328,14 @@ export function registerOutgoingSignRoutes(router, { pool, config, handle, loadO
         return { kind: 'ok', signed: files.rows.length }
       })
     } catch (error) {
+      for (const s of tersimpan) await s.batalkan()
       if (error instanceof EvidenceKeyError) return fail(res, 503, 'signature_key_unavailable')
+      const mapped = fileErrorResponse(error, 'integrity_mismatch')
+      if (mapped) return fail(res, mapped.status, mapped.code)
       sqlError(res, error)
       return
     }
+    if (outcome.kind !== 'ok') for (const s of tersimpan) await s.batalkan()
 
     switch (outcome.kind) {
       case 'ok': return respond(res, 200, { ok: true, status: 'approved', signedFiles: outcome.signed })
@@ -359,7 +381,7 @@ export function registerOutgoingSignRoutes(router, { pool, config, handle, loadO
     let row
     try {
       const { rows } = await pool.query(
-        `SELECT file_name,sha256,file_data FROM sdl_outgoing_signed_files
+        `SELECT file_name,sha256,file_data,storage_key FROM sdl_outgoing_signed_files
           WHERE id::text=$1 AND register_id::text=$2`,
         [req.params.fileID, id],
       )
@@ -369,11 +391,20 @@ export function registerOutgoingSignRoutes(router, { pool, config, handle, loadO
       sqlError(res, error)
       return
     }
-    if (sha256(row.file_data) !== row.sha256) return fail(res, 503, 'integrity_mismatch')
+    // R6C: isi diambil SETELAH loadOutgoing (Engine B) dan baris ditemukan (K15).
+    let data
+    try {
+      data = await store.ambil(SIGNED_TABLE, row.storage_key, row.file_data)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'integrity_mismatch')
+      if (!mapped) throw error
+      return fail(res, mapped.status, mapped.code)
+    }
+    if (sha256(data) !== row.sha256) return fail(res, 503, 'integrity_mismatch')
     res.set('Content-Disposition', contentDisposition('attachment', row.file_name))
     res.set('Content-Type', 'application/pdf')
-    res.set('Content-Length', String(row.file_data.length))
+    res.set('Content-Length', String(data.length))
     res.set('Cache-Control', 'private, no-store')
-    res.status(200).send(row.file_data)
+    res.status(200).send(data)
   }))
 }
