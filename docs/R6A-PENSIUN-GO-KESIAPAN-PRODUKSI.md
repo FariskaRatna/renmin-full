@@ -1,6 +1,7 @@
 # R6A — Pensiun backend Go & kesiapan produksi
 
-Status: **RANCANGAN + RENCANA (2026-11-30), belum ada kode.** Menunggu persetujuan K8–K18. Infrastruktur dan perkakas saja:
+Status: **SELESAI, TERPASANG DI PRODUKSI (2026-11-30)** lewat PR #10 (`f64625e`). Titik kembali ke Go: tag
+`express-urmin` (= `33bf9af`, commit terakhir sebelum R6A; dokumen lain menyebutnya `pre-pensiun-go`). R6B belum dikerjakan.
 tidak ada endpoint, tabel, atau permission baru.
 
 ## Kebutuhan (kata pemilik)
@@ -303,3 +304,11 @@ K8–K18 disetujui pemilik (K18: reset password darurat tetap Go untuk sementara
 | Caddyfile | `caddy validate` dengan sertifikat uji: **Valid configuration** |
 | `deploy.sh` | Sintaks OK; **dry-run tidak dijalankan** (hook proyek memblokir `deploy.sh`). Gladi deploy/rollback penuh dilakukan pemilik di staging |
 | Belum | Rekam ulang golden dari Express (K17, butuh izin + proyek terpisah); deploy dan langkah server pemilik (Rencana §10) |
+
+### Deploy produksi (2026-11-30)
+
+PR #10 di-merge ke `main` lalu `staging`; CI hijau (frontend, backend Express + `npm test`, suite keamanan
+Express) dan job Deploy hijau. Pemilik memastikan: Go tidak berjalan, worker email Express aktif, login biasa +
+OTP Superadmin, menu unit, dan Master Data berfungsi. Backup DB otomatis dibuat oleh `deploy.sh`. Tag cadangan
+dibuat setelah deploy dengan nama `express-urmin` (`33bf9af`). Image Go `sdl-foundation-r1-api:latest` disimpan
+di server sebagai jalur rollback; jangan `docker image prune -a` selama masa cadangan.
