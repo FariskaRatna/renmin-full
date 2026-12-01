@@ -1,0 +1,32 @@
+name: sdl-foundation-r1
+services:
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    restart: unless-stopped
+    environment:
+      RUSTFS_ACCESS_KEY: ${SDL_RUSTFS_ROOT_USER:?define SDL_RUSTFS_ROOT_USER}
+      RUSTFS_SECRET_KEY: ${SDL_RUSTFS_ROOT_PASSWORD:?define SDL_RUSTFS_ROOT_PASSWORD}
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ENABLE: "true"
+      RUSTFS_CONSOLE_ADDRESS: "0.0.0.0:9001"
+      RUSTFS_VOLUMES: "/data"
+    volumes:
+      - sdl_root_rustfs_data:/data
+    ports:
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health >/dev/null"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    networks: [storage, console]
+networks:
+  storage: 
+    internal: true
+  console:
+    driver: bridge
+volumes:
+  sdl_root_rustfs_data:
