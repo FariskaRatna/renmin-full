@@ -33,6 +33,11 @@ services:
       # dengan yang dipakai api dan api-express, kalau tidak bukti hasil seed
       # tidak bisa dibuka backend mana pun dan uji integritas gagal semu.
       SDL_EVIDENCE_KEY: "${SDL_EVIDENCE_KEY:-}"
+      # R6C: verify/r6c-object-storage.js memakai RustFS UJI di bawah (bukan bucket sdl-files) dan
+      # menyalakan app Express in-process dengan kunci file acak per run.
+      SDL_R6C_S3_ENDPOINT: "http://rustfs-uji:9000"
+      SDL_R6C_S3_ROOT_USER: "uji_r6c_root"
+      SDL_R6C_S3_ROOT_PASSWORD: "uji-r6c-ephemeral-bukan-rahasia"
     volumes:
       # Hanya direktori hasil yang di-mount, supaya golden file mendarat di repo.
       # Kode harness ikut image; pakai `run --build` setelah mengubah registry.
@@ -40,4 +45,33 @@ services:
     depends_on:
       api-express:
         condition: service_healthy
-    networks: [internal]
+      rustfs-uji:
+        condition: service_healthy
+    networks: [internal, uji_storage]
+
+  # R6C: RustFS sekali pakai untuk verify. Data di tmpfs (hilang saat container mati), network internal
+  # tersendiri tanpa port ke host. Kredensial di atas BUKAN rahasia karena tidak ada yang dijaganya.
+  rustfs-uji:
+    profiles: ["harness"]
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: "uji_r6c_root"
+      RUSTFS_SECRET_KEY: "uji-r6c-ephemeral-bukan-rahasia"
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_VOLUMES: "/data"
+    tmpfs:
+      - "/data:uid=10001,gid=10001,mode=0700,size=1g"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    networks: [uji_storage]
+
+networks:
+  uji_storage:
+    internal: true
