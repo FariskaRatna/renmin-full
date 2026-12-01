@@ -1,7 +1,9 @@
 # R6C — Object storage RustFS untuk lampiran
 
-Status: **rencana (/rencana) disusun 2026-11-30, belum ada kode.** K1–K4 dijawab pemilik 2026-11-30; K5–K24 dan
-K26–K33 (Rencana Implementasi §11) usulan, menunggu persetujuan. K25 dijawab pemilik 2026-12-01: **opsi A** (backup bucket masuk R6C).
+Status: **Langkah B sebagian besar terimplementasi di branch `feat/r6c-object-storage` (2026-12-01), belum di-push.**
+Tahap 1–4 dan pembersih K10 selesai + diuji (lihat "Progres implementasi" di akhir dokumen); yang tersisa: backup bucket
+(K25, menunggu keputusan pemilik soal ketergantungan pada R6B), `server-check.sh`/`deploy-layout.sh`, skenario keamanan
+x8–x11, harness compare mode s3, `CLAUDE.md`. K1–K4 dijawab pemilik 2026-11-30; K25 = **opsi A** (2026-12-01).
 Langkah A (RustFS) dikerjakan pemilik sendiri dengan panduan Claude.
 **Langkah A di laptop selesai 2026-12-01** (pemilik): `infra/compose.rustfs.yaml`, `rustfs/rustfs:1.0.7` healthy sebagai
 user `rustfs` dengan `cap_drop: ALL` (tidak perlu capability tambahan), network `storage` internal hanya berisi rustfs,
@@ -415,3 +417,31 @@ terbaca permanen** (batasan keras 7 versi baru).
 **Langkah server pemilik:** sebelum deploy tahap 1 isi `.env` (S3 boleh kosong, saklar `db`) → deploy tahap 1
 (migrasi, perilaku tidak berubah) → tahap 2: RustFS + bucket + key, isi `SDL_S3_*`/`SDL_FILE_KEY`, saklar `s3`,
 `server-check post`, uji satu file per modul. Rollback: saklar `db`, `.env` S3 dibiarkan.
+
+## Progres implementasi (2026-12-01, branch `feat/r6c-object-storage`)
+
+| Tahap | Commit | Hasil uji |
+|---|---|---|
+| 1 Migrasi 074 + penjaga (K27) | `8b6278f` | `npm test` hijau; `--migrate` di DB laptop: applied 1; image **pre-R6C** start normal di atas DB 074 (`schema verified: 73`); CHECK satu sumber diuji langsung di SQL |
+| 2 Lapisan storage + klien S3 (K26) + config (K6) + log (K19) | `9307927` | 19/19 unit test termasuk dua vektor resmi AWS SigV4; klien diuji ke RustFS laptop dengan kunci aplikasi: PUT/GET/LIST/DELETE ok, **policy satu bucket terbukti** (buat bucket lain → 403 `AccessDenied`) |
+| 3 Percontohan #1 surat masuk | `337bc25` | verify r6c bagian #1 |
+| 4a Disposisi #4 | `a640f29` | verify r6c `ujiTabel` |
+| 4b Unit-work #2, TTD #5, persuratan #12 (+ K11 `ttd-setujui`, `dari-urmin`) | `18d604d` | verify r6c, termasuk TTD saat RustFS mati |
+| 4c Arahan #3 (100 MiB) + tindak lanjut #13 | `e8471c2` | butir 9: unggah 100 MiB 1,8 s, unduh 3,4 s (laptop) |
+| 4d Subbagren #6–#11 | `dd782b3` | #7, #9 (UPSERT), #11, pengesahan & verifikasi di dalam transaksi |
+| 4e Sumda #14–#20 | `d7021e4` | #20 generik + arsip TERBATAS di RustFS: 404 byte-identik bagi yang tidak berhak |
+| 5 Pembersih K10 | `bf46772` | butir 7: baru tidak disapu, kunci dipegang → dilewati, > 24 jam disapu (430 yatim sisa run lama), objek dirujuk utuh |
+
+`verify/r6c-object-storage.js`: **196 pemeriksaan lulus**, idempoten (dijalankan berulang). Pemindai statis: 24 `INSERT`
+dan 31 pembacaan kolom isi di `src/modules` semuanya lewat `storage_key` (tidak ada jalur yang melewati lapisan).
+
+### Menyimpang dari rencana / temuan
+
+1. **Belum diuji di mode s3:** #6 (`budget.js`, diedit manual), #8 dan #10 (transformasi mekanis identik dengan #7/#11),
+   #14–#19 (lewat `lampiran.js` yang sama dengan #20). Diuji hanya lewat `node --check` + pemindai statis.
+2. `ListBuckets` dengan kunci aplikasi menjawab 200 (daftar NAMA bucket, bukan isi). Pembatasan tulis/baca ke bucket lain
+   terbukti; ini dicatat, tidak diperbaiki (perilaku RustFS 1.0.7).
+3. `infra/compose.rustfs.yaml` (berkas pemilik) ditambah tiga baris: `api-express` ikut network `storage` (§8, K30).
+4. Verifikasi/review bukti anggaran (`budget.js`) tetap menjawab **409** `evidence_integrity_failure` untuk objek rusak
+   (kontrak lama); RustFS tidak terjangkau di jalur itu → 503 `file_storage_unavailable`.
+5. **K25 (backup bucket) belum dikerjakan:** `scripts/backup-harian.sh` adalah produk R6B dan belum ada di repo.
