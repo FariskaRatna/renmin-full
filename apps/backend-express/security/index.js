@@ -33,6 +33,7 @@ import { verifyR5H29SumdaDiklat } from './scenarios/r5h29.js'
 import { verifyR5H30SumdaLayanan } from './scenarios/r5h30.js'
 import { verifyR5H31SumdaKinerjaAset } from './scenarios/r5h31.js'
 import { verifyR5H32SumdaArsipLaporan } from './scenarios/r5h32.js'
+import { verifyR6CBadCredentials, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
  * URUTAN INI ADALAH BAGIAN DARI UJINYA, sama seperti di Go.
@@ -75,6 +76,11 @@ const SCENARIOS = [
   ['x5_r5h30_sumda_layanan_guard', verifyR5H30SumdaLayanan],
   ['x6_r5h31_sumda_kinerja_aset_guard', verifyR5H31SumdaKinerjaAset],
   ['x7_r5h32_sumda_arsip_laporan_guard', verifyR5H32SumdaArsipLaporan],
+  // R6C: object storage (RustFS sekali pakai di jaringan terisolasi). Berurutan: x8 menyiapkan state x9–x11.
+  ['x8_r6c_s3_sql_filter_before_object', verifyR6CS3Isolation],
+  ['x9_r6c_s3_superadmin_and_mcp_denied', verifyR6CGuards],
+  ['x10_r6c_no_storage_key_or_host_leak', verifyR6CNoLeak],
+  ['x11_r6c_bad_s3_credentials_fail_closed', verifyR6CBadCredentials],
 ]
 
 function line(text = '') {

@@ -445,3 +445,29 @@ dan 31 pembacaan kolom isi di `src/modules` semuanya lewat `storage_key` (tidak 
 4. Verifikasi/review bukti anggaran (`budget.js`) tetap menjawab **409** `evidence_integrity_failure` untuk objek rusak
    (kontrak lama); RustFS tidak terjangkau di jalur itu → 503 `file_storage_unavailable`.
 5. **K25 (backup bucket) belum dikerjakan:** `scripts/backup-harian.sh` adalah produk R6B dan belum ada di repo.
+
+## Hasil /verifikasi (2026-12-01)
+
+| Gerbang | Hasil | Catatan |
+|---|---|---|
+| `npm test` | 19/19 | juga di stage `verify` image |
+| `npm run verify` | lulus | email 16/16 byte-identik |
+| Suite keamanan | **32/32** | x8–x11 baru (RustFS sekali pakai); uji mutasi: x8, x10, x11 masing-masing terbukti merah lalu dipulihkan (`docs/R2D5-SECURITY-TESTS.md`) |
+| `verify/r6c-object-storage.js` | **224/224** | kini juga #8 (UPSERT + review di dalam transaksi) dan #10 (lampiran tahap) |
+| Verify domain lama, mode **db** | 12/13 lulus | r5h5: lihat di bawah |
+| Verify domain lama, mode **s3 sungguhan** (RustFS laptop, kunci aplikasi, `.env` asli) | 12/13 lulus | jumlah objek per prefix di `sdl-files` naik untuk `uw ds ttd rb dk sa sd-kr sd-dk sd-ct sd-ks sd-kn sd-as sd-ar` → #14–#19 kini teruji lewat alur modul asli |
+| Harness golden (`seed-docs` + `compare`) di **salinan** DB `sdl_harness_r6c` | 424 cocok, 12 beda | 12 beda IDENTIK di image pre-R6C, R6C mode db, dan R6C mode s3 → bukan R6C: 7 baris efek R5H9 (kasus 143 ×6, 043 source=disposisi), 3 baris tenggat seed 2026-11-30 yang sudah lewat (077 ×2, 107), 2 baris katalog permission/role yang bertambah sejak golden direkam (127, 128). Unduhan berkas di mode s3 cocok dengan golden. `sdl_root_dev` tidak disentuh; golden tidak direkam ulang |
+
+Perbaikan selama /verifikasi:
+- `verify/r5h5-flow.js` membandingkan semua surat op-urmin vs ka-urmin, padahal op-urmin ber-batas `biasa` → gagal semu
+  setelah r5h4 meninggalkan surat `penting`. Diperbaiki (hanya surat biasa). Gagal yang sama di image pre-R6C.
+- Verify lama (r5h12, r5h13, r5h28–r5h32) yang membaca/merusak kolom `body` lewat SQL dibuat sadar mode: di mode s3
+  memeriksa `storage_key`/`body NULL`, dan cek "body dirusak" DILEWATI dengan keterangan (perusakan objek diuji r6c).
+  Di mode db perilakunya tidak berubah.
+
+Masih terbuka:
+1. **r5h5 §5** — pembaca arsip (ka-urmin) tidak bisa membaca bukti disposisi yang disetujui: efek samping R5H9 yang
+   menunggu keputusan pemilik sejak 2026-11-11 (`docs/CATATAN-SESI-2026-11-11.md` §9). Bukan R6C; tidak diubah.
+2. **#6 bukti anggaran di mode s3** — endpoint anggaran tidak terjangkau akun produksi
+   (`docs/PERTANYAAN-KONFIGURASI-AKSES.md`); jalur kodenya lulus skenario 09h/09i di mode db, belum di mode s3.
+3. K25 backup bucket, `server-check.sh`/`deploy-layout.sh`, `CLAUDE.md`.

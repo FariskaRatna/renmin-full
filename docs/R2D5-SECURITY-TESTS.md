@@ -5,7 +5,7 @@
 | Suite | Menguji | Perintah | Status |
 |---|---|---|---|
 | Go | `apps/backend` (**pensiun sejak R6A**, 2026-11-30) | hanya dari tag `pre-pensiun-go` | 21 subtest |
-| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **28/28 LULUS, 2026-11-30** (21 skenario 1:1 + x1–x7 khusus Express) |
+| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **32/32 LULUS, 2026-12-01** (21 skenario 1:1 + x1–x11 khusus Express; x8–x11 = R6C object storage) |
 
 Suite Express adalah port satu-lawan-satu dari yang Go, dengan nama skenario
 yang identik supaya kedua laporan bisa ditaruh berdampingan. Skenario berawalan
@@ -48,6 +48,13 @@ dicabut saat sesi sedang hidup.
 - (R5H32 perbaikan review) membuang syarat `arsip.restricted` saat menautkan surat ke arsip TERBATAS, mengirim
   `suratId` ke pembaca tanpa `persuratan.read`, membuang syarat surat sah di detail, dan membuang normalisasi
   penangkal formula CSV → masing-masing hanya x7 merah.
+
+- (R6C, 2026-12-01; RustFS sekali pakai di jaringan terisolasi, app kedua mode s3) membuang filter `bolehArsip` dari
+  SQL unduh lampiran arsip yang isinya di RustFS → x8 merah (x7 ikut, x10 ikut karena state x8); membocorkan
+  `storageKey` di detail arsip → hanya `x10_r6c_no_storage_key_or_host_leak` merah; meneruskan galat S3 mentah
+  alih-alih `FileStorageUnavailable` → hanya `x11_r6c_bad_s3_credentials_fail_closed` merah. Satu mutasi awal
+  (kolom ekstra di SELECT saja) TIDAK membocorkan apa pun karena respons dipetakan per kolom — dicatat agar tidak
+  disalahbaca sebagai celah x10. x9 memakai guard yang sudah dimutasi skenario 08/13; tidak dimutasi ulang.
 
 Keduanya dipulihkan sesudahnya. Suite yang lulus pada percobaan pertama tanpa
 pernah dibuktikan bisa merah tidak membuktikan apa-apa.
