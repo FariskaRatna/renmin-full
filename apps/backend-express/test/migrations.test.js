@@ -87,6 +87,32 @@ test('batas ukuran lampiran yang ditinjau bersifat ketat', () => {
   assert.notEqual(migrationSafetyIssue('sql/099_unreviewed.sql', allowed), '')
 })
 
+test('R6C 074: hanya pernyataan object storage yang ditinjau yang diterima', () => {
+  const name = 'sql/074_object_storage.sql'
+  const ok = 'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN file_data DROP NOT NULL,\n' +
+    '  ADD CONSTRAINT sdl_unit_work_files_payload_check CHECK ((file_data IS NULL) <> (storage_key IS NULL));\n' +
+    'CREATE UNIQUE INDEX sdl_unit_work_files_storage_key_uq ON sdl_unit_work_files(storage_key) WHERE storage_key IS NOT NULL;'
+  assert.equal(migrationSafetyIssue(name, ok), '')
+  for (const sql of [
+    // Kolom isi yang salah untuk tabel itu.
+    'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN body DROP NOT NULL, ADD CONSTRAINT sdl_unit_work_files_payload_check CHECK ((body IS NULL) <> (storage_key IS NULL));',
+    // DROP NOT NULL pada kolom lain.
+    'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN filename DROP NOT NULL, ADD CONSTRAINT sdl_unit_work_files_payload_check CHECK ((file_data IS NULL) <> (storage_key IS NULL));',
+    // Tabel di luar daftar.
+    'ALTER TABLE sdl_users ADD COLUMN storage_key TEXT, ALTER COLUMN avatar_jpeg DROP NOT NULL, ADD CONSTRAINT sdl_users_payload_check CHECK ((avatar_jpeg IS NULL) <> (storage_key IS NULL));',
+    // CHECK "tepat satu sumber" dihilangkan atau dilemahkan.
+    'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN file_data DROP NOT NULL;',
+    'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN file_data DROP NOT NULL, ADD CONSTRAINT sdl_unit_work_files_payload_check CHECK (TRUE);',
+    // Perubahan tipe.
+    'ALTER TABLE sdl_unit_work_files ALTER COLUMN file_data TYPE TEXT;',
+    // Penghapusan data tetap dilarang di berkas ini.
+    'UPDATE sdl_unit_work_files SET file_data = NULL;',
+    'ALTER TABLE sdl_unit_work_files DROP COLUMN file_data;',
+  ]) assert.notEqual(migrationSafetyIssue(name, sql), '', sql)
+  // Pernyataan yang sama di berkas lain ditolak.
+  assert.notEqual(migrationSafetyIssue('sql/075_lain.sql', ok), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))
