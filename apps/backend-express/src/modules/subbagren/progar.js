@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { createHash } from 'node:crypto'
 
 import { openEvidence, sealEvidence } from '../../crypto/evidence.js'
+import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { withTransaction } from '../../db.js'
 import { contentDisposition, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
@@ -180,8 +181,29 @@ async function dasarDipa(c, dokumenId, kegiatanId) {
   return `${DIPA_JENIS[d.jenis]} ${d.nomor || d.judul}`.slice(0, 240)
 }
 
-export function createProgarRouter({ pool, config }) {
+export function createProgarRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
+
+  // ---- R6C: lapisan penyimpanan (K8/K12). Galat dipetakan ke HttpError modul ini. ----
+  const petakan = (error) => {
+    const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+    return mapped ? new HttpError(mapped.status, mapped.code) : error
+  }
+  /** Isi tersegel (kolom body atau objek); dipanggil SETELAH baris lolos penyaringan SQL (K15). */
+  const isiTersegel = async (table, row) => {
+    try { return await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
+  }
+  /** Simpan amplop SDL1 SEBELUM transaksi; objek dibatalkan bila transaksi melempar (semua non-sukses = HttpError). */
+  async function denganBatal(table, sealed, fn) {
+    let s
+    try { s = await store.simpan(table, sealed) } catch (error) { throw petakan(error) }
+    try {
+      return await fn(s)
+    } catch (error) {
+      await s.batalkan()
+      throw error
+    }
+  }
   const router = Router()
   const json = rawBody(BODY_LIMITS.USULAN)
 
@@ -559,31 +581,32 @@ export function createProgarRouter({ pool, config }) {
     let sealed
     try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
     const digest = createHash('sha256').update(blob).digest('hex')
-    await withTransaction(pool, async (c) => {
+    await denganBatal('sdl_ren_realisasi_bukti', sealed, (s) => withTransaction(pool, async (c) => {
       const lock = await c.query('SELECT status FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE', [rid])
       if (lock.rows[0]?.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
       await c.query(
-        `INSERT INTO sdl_ren_realisasi_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6,$7)
+        `INSERT INTO sdl_ren_realisasi_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (realisasi_id) DO UPDATE SET filename=EXCLUDED.filename,mime_type=EXCLUDED.mime_type,
-           size_bytes=EXCLUDED.size_bytes,sha256=EXCLUDED.sha256,body=EXCLUDED.body,
+           size_bytes=EXCLUDED.size_bytes,sha256=EXCLUDED.sha256,body=EXCLUDED.body,storage_key=EXCLUDED.storage_key,
            uploaded_by=EXCLUDED.uploaded_by,uploaded_at=now()`,
-        [rid, filename, media, blob.length, digest, sealed, req.actor])
+        [rid, filename, media, blob.length, digest, s.body, req.actor, s.storageKey])
       // Versi naik: peninjau yang memegang versi lama harus memuat ulang dan
       // melihat bukti yang baru, bukan memverifikasi berdasarkan bukti lama.
       await c.query('UPDATE sdl_ren_realisasi SET version=version+1,updated_at=now() WHERE id=$1::uuid', [rid])
       await audit(c, req.actor, 'realisasi.bukti.upload', 'realisasi', rid)
-    })
+    }))
     respond(res, 201, { ok: true, sha256: digest })
   }))
 
   router.get('/realisasi/:id/bukti', handle(async (req, res) => {
     await need(req, 'subbagren.progar.read')
     const rid = id(req.params.id)
-    const r = await pool.query('SELECT filename,sha256,body FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
+    const r = await pool.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     let plain
-    try { plain = openEvidence(evidenceKey, r.rows[0].body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+    const tersegel = await isiTersegel('sdl_ren_realisasi_bukti', r.rows[0])
+    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
     await withTransaction(pool, (c) => audit(c, req.actor, 'realisasi.bukti.download', 'realisasi', rid))
     res.set('Content-Type', 'application/octet-stream')
@@ -610,10 +633,11 @@ export function createProgarRouter({ pool, config }) {
       if (r.version !== ver) throw new HttpError(409, 'version_conflict')
       if (r.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
       if (v.keputusan === 'terverifikasi') {
-        const b = await c.query('SELECT sha256,body FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
+        const b = await c.query('SELECT sha256,body,storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
         if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
         let plain
-        try { plain = openEvidence(evidenceKey, b.rows[0].body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+        const tersegel = await isiTersegel('sdl_ren_realisasi_bukti', b.rows[0])
+        try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
         if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
         // Kunci baris pagu: dua verifikasi bersamaan diserialkan, sehingga
         // jumlah terverifikasi tidak pernah melampaui pagu.
@@ -757,29 +781,30 @@ export function createProgarRouter({ pool, config }) {
     let sealed
     try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
     const digest = createHash('sha256').update(blob).digest('hex')
-    await withTransaction(pool, async (c) => {
+    await denganBatal('sdl_ren_realisasi_dok_bukti', sealed, (s) => withTransaction(pool, async (c) => {
       const lock = await c.query('SELECT status FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE', [rid])
       if (lock.rows[0]?.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
       await c.query(
-        `INSERT INTO sdl_ren_realisasi_dok_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6,$7)
+        `INSERT INTO sdl_ren_realisasi_dok_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (realisasi_id) DO UPDATE SET filename=EXCLUDED.filename,mime_type=EXCLUDED.mime_type,
-           size_bytes=EXCLUDED.size_bytes,sha256=EXCLUDED.sha256,body=EXCLUDED.body,
+           size_bytes=EXCLUDED.size_bytes,sha256=EXCLUDED.sha256,body=EXCLUDED.body,storage_key=EXCLUDED.storage_key,
            uploaded_by=EXCLUDED.uploaded_by,uploaded_at=now()`,
-        [rid, filename, media, blob.length, digest, sealed, req.actor])
+        [rid, filename, media, blob.length, digest, s.body, req.actor, s.storageKey])
       await c.query('UPDATE sdl_ren_realisasi_dok SET version=version+1,updated_at=now() WHERE id=$1::uuid', [rid])
       await audit(c, req.actor, 'realisasi_dok.bukti.upload', 'realisasi', rid)
-    })
+    }))
     respond(res, 201, { ok: true, sha256: digest })
   }))
 
   router.get('/realisasi-dokumen/:id/bukti', handle(async (req, res) => {
     await need(req, 'subbagren.progar.read')
     const rid = id(req.params.id)
-    const r = await pool.query('SELECT filename,sha256,body FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
+    const r = await pool.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     let plain
-    try { plain = openEvidence(evidenceKey, r.rows[0].body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+    const tersegel = await isiTersegel('sdl_ren_realisasi_dok_bukti', r.rows[0])
+    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
     await withTransaction(pool, (c) => audit(c, req.actor, 'realisasi_dok.bukti.download', 'realisasi', rid))
     res.set('Content-Type', 'application/octet-stream')
@@ -806,10 +831,11 @@ export function createProgarRouter({ pool, config }) {
       if (r.version !== ver) throw new HttpError(409, 'version_conflict')
       if (r.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
       if (v.keputusan === 'terverifikasi') {
-        const b = await c.query('SELECT sha256,body FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
+        const b = await c.query('SELECT sha256,body,storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
         if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
         let plain
-        try { plain = openEvidence(evidenceKey, b.rows[0].body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+        const tersegel = await isiTersegel('sdl_ren_realisasi_dok_bukti', b.rows[0])
+        try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
         if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
         // Kunci baris dokumen: verifikasi bersamaan (dan ubah anggaran) diserialkan.
         const p = await lockPos(c, r.dokumen_id, 'UPDATE')

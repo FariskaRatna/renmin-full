@@ -28,6 +28,7 @@ import sharp from 'sharp'
 import { HttpClient } from '../harness/client.js'
 import { loadConfig as harnessConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
+import { cleanupRen } from './_ren-tahun-uji.js'
 import { createApp } from '../src/app.js'
 import { Mailer } from '../src/auth/mailer.js'
 import { loadConfig } from '../src/config.js'
@@ -618,7 +619,133 @@ async function ujiArahan(apps, kunci) {
   }, kunci)
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Subbagren: #9 dokumen berkas (UPSERT) · #11 dokumen lampiran · #7 bukti realisasi (UPSERT) + baca di dalam
+// transaksi (pengesahan dokumen, verifikasi realisasi). Tahun uji sendiri, dibersihkan cleanupRen().
+// ---------------------------------------------------------------------------------------------------------------
+const TAHUN_REN = 2096
+let renDipakai = false
+
+/**
+ * Uji tabel UPSERT (satu baris per induk, unggahan baru MENGGANTI isi). `t`: judul, table, prefix, user,
+ * unggah(a, bytes), baris() -> { storage_key, body_null } | undefined, unduh(a).
+ */
+async function ujiUpsert(apps, t, kunci) {
+  log(`\n${t.judul} (${t.table}) — UPSERT, tersegel EVIDENCE_KEY, diunggah byte-identik`)
+  const [s3, dbA, noS3, mati] = await Promise.all([aktor(apps.s3, t.user), aktor(apps.db, t.user), aktor(apps.dbNoS3, t.user), aktor(apps.mati, t.user)])
+  const isi1 = pdf(`${t.prefix}-1`)
+  const r1 = await t.unggah(s3, isi1)
+  const b1 = await t.baris()
+  check('unggah s3 → baris ber-storage_key, kolom isi NULL', r1.status === 201 && Boolean(b1?.storage_key) && b1.body_null, `${short(r1)} ${JSON.stringify(b1)}`)
+  let buka = null
+  try { buka = openEvidence(kunci.evidence, await root.get(b1.storage_key)) } catch {}
+  check('objek terbuka dengan EVIDENCE_KEY menjadi isi asli', buka?.equals(isi1) === true)
+  const d1 = await t.unduh(s3)
+  check('unduh s3 → byte-identik', d1.status === 200 && d1.bytes.equals(isi1), short(d1))
+
+  const isi2 = pdf(`${t.prefix}-2`)
+  const r2 = await t.unggah(dbA, isi2)
+  const b2 = await t.baris()
+  check('UPSERT di mode db → kolom isi terisi, storage_key NULL (CHECK satu sumber terpenuhi)', r2.status === 201 && b2?.storage_key === null && !b2.body_null, short(r2))
+  const d2 = await t.unduh(s3)
+  check('isi pengganti (db) diunduh lewat app s3 → byte-identik', d2.status === 200 && d2.bytes.equals(isi2), short(d2))
+
+  const isi3 = pdf(`${t.prefix}-3`)
+  const r3 = await t.unggah(s3, isi3)
+  const b3 = await t.baris()
+  check('UPSERT kembali di mode s3 → kunci objek baru', r3.status === 201 && Boolean(b3?.storage_key) && b3.storage_key !== b1.storage_key, short(r3))
+  const d3 = await t.unduh(dbA)
+  check('baris s3 diunduh lewat app db → byte-identik (K5)', d3.status === 200 && d3.bytes.equals(isi3), short(d3))
+  const d3n = await t.unduh(noS3)
+  check('app db tanpa S3 → 503 file_storage_unavailable', d3n.status === 503 && d3n.body?.error === 'file_storage_unavailable', short(d3n))
+
+  const rM = await t.unggah(mati, pdf(`${t.prefix}-mati`))
+  const bM = await t.baris()
+  check('RustFS mati: unggah → 503, baris TIDAK berubah', rM.status === 503 && rM.body?.error === 'file_storage_unavailable' && bM?.storage_key === b3.storage_key, short(rM))
+
+  const asli = await root.get(b3.storage_key)
+  const rusak = Buffer.from(asli); rusak[rusak.length - 1] ^= 1
+  await root.put(b3.storage_key, rusak)
+  const dR = await t.unduh(s3)
+  check('objek diubah 1 byte → 503 evidence_integrity_failure', dR.status === 503 && dR.body?.error === 'evidence_integrity_failure', short(dR))
+  await root.put(b3.storage_key, asli)
+}
+
+async function ujiSubbagren(apps, kunci) {
+  renDipakai = true
+  await cleanupRen(sql, TAHUN_REN)
+  const PER = '/api/v1/subbagren/perencanaan'
+  const PRO = '/api/v1/subbagren/progar'
+  const op = await aktor(apps.s3, 'op-subbagren')
+  const ka = { s3: await aktor(apps.s3, 'kasubbagren'), mati: await aktor(apps.mati, 'kasubbagren') }
+  const mpdf = (bytes, name = 'dokumen-uji.pdf') => ({ multipart: [{ name: 'file', filename: name, contentType: 'application/pdf', bytes }] })
+
+  // ---- #9 dokumen berkas (UPSERT) ----
+  const dk = await call(op, 'POST', `${PER}/dokumen`, { body: { tahun: TAHUN_REN, jenis: 'dipa', judul: `${PREFIX}DIPA ${TAHUN_REN}`, nomor: `SP-R6C-${TAG}`,
+    tanggal: `${TAHUN_REN}-01-02`, programId: '', kegiatanId: '', keterangan: '', penggantiDari: '' } })
+  if (dk.status !== 201) throw new Error(`buat dokumen: ${short(dk)}`)
+  const did = dk.body.id
+  await ujiUpsert(apps, {
+    judul: '#9 Berkas dokumen perencanaan', table: 'sdl_ren_dokumen_berkas', prefix: 'dk', user: 'op-subbagren',
+    unggah: (a, bytes) => call(a, 'POST', `${PER}/dokumen/${did}/berkas`, mpdf(bytes)),
+    baris: async () => (await sql.query('SELECT storage_key, body IS NULL AS body_null FROM sdl_ren_dokumen_berkas WHERE dokumen_id=$1', [did])).rows[0],
+    unduh: (a) => call(a, 'GET', `${PER}/dokumen/${did}/berkas`),
+  }, kunci)
+
+  // ---- #11 dokumen lampiran (generik; batas 30) ----
+  await ujiTabel(apps, {
+    judul: '#11 Lampiran dokumen perencanaan', table: 'sdl_ren_dokumen_lampiran', prefix: 'dl', segel: 'evidence',
+    integrity: 'evidence_integrity_failure', user: 'op-subbagren',
+    unggah: (a, bytes) => call(a, 'POST', `${PER}/dokumen/${did}/lampiran`, mpdf(bytes, 'lampiran-dokumen.pdf')),
+    sukses: (r) => r.status === 201,
+    idDari: (r) => r.body?.id,
+    baris: async () => (await sql.query(`SELECT id::text, storage_key, body IS NULL AS body_null FROM sdl_ren_dokumen_lampiran
+      WHERE dokumen_id=$1 ORDER BY uploaded_at, id`, [did])).rows,
+    unduh: (a, id) => call(a, 'GET', `${PER}/dokumen/${did}/lampiran/${id}`),
+    penuhi: async (a) => {
+      while ((await sql.query('SELECT count(*)::int AS n FROM sdl_ren_dokumen_lampiran WHERE dokumen_id=$1', [did])).rows[0].n < 30) {
+        const r = await call(a, 'POST', `${PER}/dokumen/${did}/lampiran`, mpdf(pdf('isi'), 'isi.pdf'))
+        if (r.status !== 201) throw new Error(`mengisi lampiran dokumen: ${short(r)}`)
+      }
+    },
+    nonSukses: { status: 409, code: 'batas_lampiran' },
+  }, kunci)
+
+  // ---- Pengesahan dokumen membaca berkas DI DALAM transaksi ----
+  log('\n#9 Pengesahan dokumen (baca berkas di dalam transaksi)')
+  const verDk = async () => (await sql.query('SELECT version FROM sdl_ren_dokumen WHERE id=$1', [did])).rows[0].version
+  const sMati = await call(ka.mati, 'POST', `${PER}/dokumen/${did}/review`, { body: { keputusan: 'disahkan', catatan: '', version: await verDk() } })
+  check('RustFS mati saat pengesahan → 503 file_storage_unavailable, dokumen tetap draft',
+    sMati.status === 503 && sMati.body?.error === 'file_storage_unavailable' && (await sql.query('SELECT status FROM sdl_ren_dokumen WHERE id=$1', [did])).rows[0].status === 'draft', short(sMati))
+  const sOk = await call(ka.s3, 'POST', `${PER}/dokumen/${did}/review`, { body: { keputusan: 'disahkan', catatan: '', version: await verDk() } })
+  check('pengesahan dengan berkas di RustFS → 200 disahkan', sOk.status === 200, short(sOk))
+
+  // ---- #7 bukti realisasi (UPSERT) + verifikasi di dalam transaksi ----
+  const prog = (await call(op, 'POST', `${PRO}/program`, { body: { tahun: TAHUN_REN, kode: 'R6C', nama: 'Program uji R6C', keterangan: '' } })).body?.id
+  const keg = (await call(op, 'POST', `${PRO}/program/${prog}/kegiatan`, { body: { kode: '1', nama: 'Kegiatan uji R6C', keterangan: '' } })).body?.id
+  const pagu = (await call(op, 'POST', `${PRO}/pagu`, { body: { kegiatanId: keg, jumlah: '100000000', dokumenId: did, keterangan: '' } })).body?.id
+  const pv = await call(ka.s3, 'POST', `${PRO}/pagu/${pagu}/review`, { body: { keputusan: 'disetujui', catatan: '', version: 1 } })
+  if (pv.status !== 200) throw new Error(`setujui pagu: ${short(pv)}`)
+  const rz = await call(op, 'POST', `${PRO}/realisasi`, { body: { paguId: pagu, tanggal: `${TAHUN_REN}-03-10`, uraian: 'Belanja uji R6C', nomorBukti: `SPM-R6C-${TAG}`, jumlah: '1000000' } })
+  if (rz.status !== 201) throw new Error(`catat realisasi: ${short(rz)}`)
+  const rid = rz.body.id
+  await ujiUpsert(apps, {
+    judul: '#7 Bukti realisasi', table: 'sdl_ren_realisasi_bukti', prefix: 'rb', user: 'op-subbagren',
+    unggah: (a, bytes) => call(a, 'POST', `${PRO}/realisasi/${rid}/bukti`, mpdf(bytes, 'bukti.pdf')),
+    baris: async () => (await sql.query('SELECT storage_key, body IS NULL AS body_null FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1', [rid])).rows[0],
+    unduh: (a) => call(a, 'GET', `${PRO}/realisasi/${rid}/bukti`),
+  }, kunci)
+  log('\n#7 Verifikasi realisasi (baca bukti di dalam transaksi)')
+  const verRz = async () => (await sql.query('SELECT version FROM sdl_ren_realisasi WHERE id=$1', [rid])).rows[0].version
+  const vMati = await call(ka.mati, 'POST', `${PRO}/realisasi/${rid}/review`, { body: { keputusan: 'terverifikasi', catatan: '', version: await verRz() } })
+  check('RustFS mati saat verifikasi → 503 file_storage_unavailable, realisasi tetap draft',
+    vMati.status === 503 && vMati.body?.error === 'file_storage_unavailable' && (await sql.query('SELECT status FROM sdl_ren_realisasi WHERE id=$1', [rid])).rows[0].status === 'draft', short(vMati))
+  const vOk = await call(ka.s3, 'POST', `${PRO}/realisasi/${rid}/review`, { body: { keputusan: 'terverifikasi', catatan: '', version: await verRz() } })
+  check('verifikasi dengan bukti di RustFS → 200', vOk.status === 200, short(vOk))
+}
+
 async function bersihkan() {
+  if (renDipakai) await cleanupRen(sql, TAHUN_REN).catch((e) => log(`  PERINGATAN cleanupRen: ${e.message}`))
   if (arahanUji.berkas.length) await sql.query('DELETE FROM sdl_leadership_directive_files WHERE id = ANY($1::uuid[])', [arahanUji.berkas])
   if (arahanUji.drafDibuat) await sql.query('DELETE FROM sdl_leadership_directive_drafts WHERE issuer_id=$1', [await db.userIdByUsername('kabagrenmin')])
   if (arahanUji.arahan.length) {
@@ -667,6 +794,7 @@ async function main() {
     await ujiDisposisi(apps, kunci)
     await ujiUnitWorkTtdPersuratan(apps, kunci)
     await ujiArahan(apps, kunci)
+    await ujiSubbagren(apps, kunci)
   } finally {
     await bersihkan().catch((e) => log(`  PERINGATAN pembersihan: ${e.message}`))
     await db.revokeMintedSessions().catch(() => {})
