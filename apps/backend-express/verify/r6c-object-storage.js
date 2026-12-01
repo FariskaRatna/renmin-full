@@ -744,7 +744,65 @@ async function ujiSubbagren(apps, kunci) {
   check('verifikasi dengan bukti di RustFS → 200', vOk.status === 200, short(vOk))
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// Sumda #20 arsip (lewat lampiran.js bersama #14-#19) + kerahasiaan TERBATAS untuk berkas di RustFS
+// ---------------------------------------------------------------------------------------------------------------
+const AR = '/api/v1/subbagsumda/arsip'
+let arsipDipakai = false
+const isiArsip = (extra = {}) => ({ nomor: `${PREFIX}${TAG}-${Math.floor(Math.random() * 1e6)}`, jenis: 'SURAT_KEPUTUSAN', perihal: `${PREFIX}Arsip uji ${TAG}`,
+  tanggal: '2026-11-01', asalTujuan: 'Biro SDM', kodeKlasifikasi: 'KP.01', lokasiSimpan: 'Lemari A', retensiSampai: '', kerahasiaan: 'BIASA',
+  catatan: '', personelId: null, suratId: null, ...extra })
+
+async function ujiSumda(apps, kunci) {
+  arsipDipakai = true
+  const op = await aktor(apps.s3, 'op-subbagsumda')
+  const ar = await call(op, 'POST', AR, { body: isiArsip() })
+  if (ar.status !== 201) throw new Error(`buat arsip: ${short(ar)}`)
+  const aid = ar.body.item?.id ?? ar.body.id
+  const unggahA = (a, bytes, id = aid, name = 'sk-uji.pdf') => call(a, 'POST', `${AR}/${id}/lampiran`, { multipart: [{ name: 'file', filename: name, contentType: 'application/pdf', bytes }] })
+  await ujiTabel(apps, {
+    judul: '#20 Lampiran arsip Sumda', table: 'sdl_sumda_arsip_lampiran', prefix: 'sd-ar', segel: 'evidence',
+    integrity: 'evidence_integrity_failure', user: 'op-subbagsumda',
+    unggah: (a, bytes) => unggahA(a, bytes),
+    sukses: (r) => r.status === 201,
+    idDari: (r) => r.body?.id,
+    baris: async () => (await sql.query(`SELECT id::text, storage_key, body IS NULL AS body_null FROM sdl_sumda_arsip_lampiran
+      WHERE arsip_id=$1 ORDER BY uploaded_at, id`, [aid])).rows,
+    unduh: (a, id) => call(a, 'GET', `${AR}/${aid}/lampiran/${id}`),
+    penuhi: async (a) => {
+      while ((await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_arsip_lampiran WHERE arsip_id=$1', [aid])).rows[0].n < 10) {
+        const r = await unggahA(a, pdf('isi'), aid, 'isi.pdf')
+        if (r.status !== 201) throw new Error(`mengisi lampiran arsip: ${short(r)}`)
+      }
+    },
+    nonSukses: { status: 409, code: 'batas_lampiran' },
+  }, kunci)
+
+  log('\n#20 Arsip TERBATAS dengan lampiran di RustFS (penyaringan SQL tetap sebelum objek diambil)')
+  const tb = await call(op, 'POST', AR, { body: isiArsip({ kerahasiaan: 'TERBATAS', perihal: `${PREFIX}SK pribadi ${TAG}` }) })
+  const tid = tb.body?.item?.id ?? tb.body?.id
+  const isiT = pdf('terbatas')
+  const lt = await unggahA(op, isiT, tid, 'sk-pribadi.pdf')
+  const bt = (await sql.query('SELECT storage_key FROM sdl_sumda_arsip_lampiran WHERE id=$1', [lt.body?.id])).rows[0]
+  check('lampiran TERBATAS tersimpan di RustFS', lt.status === 201 && Boolean(bt?.storage_key), short(lt))
+  const staf = await aktor(apps.s3, 'staf-subbagsumda')
+  const ka = await aktor(apps.s3, 'kasubbagsumda')
+  const PALSU = '00000000-0000-4000-8000-000000000000'
+  const nyata = await call(staf, 'GET', `${AR}/${tid}/lampiran/${lt.body?.id}`)
+  const palsu = await call(staf, 'GET', `${AR}/${PALSU}/lampiran/${lt.body?.id}`)
+  check('staf tanpa hak Terbatas: 404 byte-identik dengan id palsu (objek tidak pernah diambil)',
+    nyata.status === 404 && palsu.status === 404 && nyata.bytes.equals(palsu.bytes), `${short(nyata)} vs ${short(palsu)}`)
+  const dKa = await call(ka, 'GET', `${AR}/${tid}/lampiran/${lt.body?.id}`)
+  check('Kasubbagsumda (berhak): unduh TERBATAS dari RustFS byte-identik', dKa.status === 200 && dKa.bytes.equals(isiT), short(dKa))
+}
+
 async function bersihkan() {
+  if (arsipDipakai) {
+    const aids = (await sql.query('SELECT id::text FROM sdl_sumda_arsip WHERE perihal LIKE $1', [`${PREFIX}%`])).rows.map((r) => r.id)
+    await sql.query('DELETE FROM sdl_sumda_arsip_lampiran WHERE arsip_id = ANY($1::uuid[])', [aids])
+    await sql.query(`DELETE FROM sdl_audit_events WHERE subject_type='subbagsumda.arsip' AND subject_id = ANY($1::text[])`, [aids])
+    await sql.query('DELETE FROM sdl_sumda_arsip WHERE id = ANY($1::uuid[])', [aids])
+  }
   if (renDipakai) await cleanupRen(sql, TAHUN_REN).catch((e) => log(`  PERINGATAN cleanupRen: ${e.message}`))
   if (arahanUji.berkas.length) await sql.query('DELETE FROM sdl_leadership_directive_files WHERE id = ANY($1::uuid[])', [arahanUji.berkas])
   if (arahanUji.drafDibuat) await sql.query('DELETE FROM sdl_leadership_directive_drafts WHERE issuer_id=$1', [await db.userIdByUsername('kabagrenmin')])
@@ -785,7 +843,7 @@ async function main() {
     dbNoS3: await nyalakan('dbNoS3', { SDL_FILE_STORAGE: 'db' }),
     mati: await nyalakan('mati', { SDL_FILE_STORAGE: 's3', SDL_FILE_KEY: fileKey, ...s3env, SDL_S3_ENDPOINT: 'http://rustfs-tidak-ada.invalid:9000' }),
   }
-  const nama = ['staf-urmin', 'ka-urmin', 'kasubbagren', 'op-subbagren', 'kabagrenmin']
+  const nama = ['staf-urmin', 'ka-urmin', 'kasubbagren', 'op-subbagren', 'kabagrenmin', 'op-subbagsumda', 'staf-subbagsumda', 'kasubbagsumda']
   const mcp = (await sql.query('SELECT username FROM sdl_users WHERE username = ANY($1) AND must_change_password', [nama])).rows
   if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}`)
   try {
@@ -795,6 +853,7 @@ async function main() {
     await ujiUnitWorkTtdPersuratan(apps, kunci)
     await ujiArahan(apps, kunci)
     await ujiSubbagren(apps, kunci)
+    await ujiSumda(apps, kunci)
   } finally {
     await bersihkan().catch((e) => log(`  PERINGATAN pembersihan: ${e.message}`))
     await db.revokeMintedSessions().catch(() => {})

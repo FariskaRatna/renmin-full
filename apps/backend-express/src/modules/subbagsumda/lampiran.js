@@ -5,6 +5,7 @@ import { PDFDocument } from 'pdf-lib'
 import { openEvidence, sealEvidence } from '../../crypto/evidence.js'
 import { contentDisposition, detectFileType, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS } from '../../http/payload.js'
+import { fileErrorResponse } from '../../storage/files.js'
 import { HttpError } from './umum.js'
 
 /**
@@ -48,6 +49,37 @@ export async function bacaPdf(req, evidenceKey) {
   let sealed
   try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
   return { blob, filename, sealed, digest: createHash('sha256').update(blob).digest('hex') }
+}
+
+/** R6C: galat lapisan penyimpanan -> HttpError Sumda (integritas = kode yang sudah ada). */
+function petakan(error) {
+  const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+  return mapped ? new HttpError(mapped.status, mapped.code) : error
+}
+
+/**
+ * R6C K8: simpan amplop SDL1 lampiran SEBELUM transaksi, jalankan fn(s) (transaksi INSERT memakai s.body dan
+ * s.storageKey), dan batalkan objek bila fn melempar (semua hasil non-sukses Sumda berupa HttpError).
+ */
+export async function simpanLampiran(store, table, sealed, fn) {
+  let s
+  try { s = await store.simpan(table, sealed) } catch (error) { throw petakan(error) }
+  try {
+    return await fn(s)
+  } catch (error) {
+    await s.batalkan()
+    throw error
+  }
+}
+
+/**
+ * R6C: ambil isi tersegel baris `{body, storage_key, sha256}` lewat lapisan penyimpanan (SETELAH baris lolos
+ * penyaringan SQL, K15), lalu buka segel dan periksa keutuhannya seperti bukaPdf.
+ */
+export async function bukaPdfDari(store, table, row, evidenceKey) {
+  let tersegel
+  try { tersegel = await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
+  return bukaPdf({ body: tersegel, sha256: row.sha256 }, evidenceKey)
 }
 
 /** Buka segel baris lampiran `{body, sha256}` dan periksa keutuhannya. */
