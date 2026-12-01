@@ -338,8 +338,8 @@ async function bagianAset({ op, staf, ka, kabag, personel, hari }) {
 
   log('\n12. Aset: lampiran & audit')
   const up = await unggah(op, `${A}/${a6.id}/lampiran`, PDF, 'sk.pdf')
-  const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos FROM sdl_sumda_aset_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
-  check('body diawali SDL1 tanpa %PDF', row?.head?.toString('latin1') === 'SDL1' && row.pos === 0)
+  const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos, storage_key FROM sdl_sumda_aset_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
+  check('body diawali SDL1 tanpa %PDF', (row?.storage_key ? row.head === null : row?.head?.toString('latin1') === 'SDL1' && row.pos === 0))
   check('kabag unduh byte-identik; id silang → 404', (await call(kabag, 'GET', `${A}/${a6.id}/lampiran/${up.body.id}`)).bytes.equals(PDF) && (await call(kabag, 'GET', `${A}/${a7.id}/lampiran/${up.body.id}`)).status === 404)
   check('PDF palsu → 400', (await unggah(op, `${A}/${a6.id}/lampiran`, Buffer.from('bukan pdf'), 'x.pdf')).status === 400)
   check('hapus lampiran milik orang lain tanpa approve → 403', (await call(staf, 'DELETE', `${A}/${a6.id}/lampiran/${up.body.id}`)).status === 403)

@@ -37,6 +37,7 @@ import { createDispositionsRouter } from './modules/urmin/dispositions.js'
 import { createDistributionInboxRouter } from './modules/urmin/distribution-inbox.js'
 import { createSuratMasukRouter } from './modules/urmin/surat-masuk.js'
 import { createPersuratanRouter } from './modules/persuratan/index.js'
+import { createFileStore } from './storage/files.js'
 
 /**
  * Perakitan router, padanan NewRouterWithAuth (internal/httpapi/router.go:32).
@@ -48,8 +49,13 @@ import { createPersuratanRouter } from './modules/persuratan/index.js'
  *
  * Tahap 2 baru memasang /api/v1/auth. Mount lain menyusul di Tahap 4.
  */
-export function createApp({ pool, config, mailer: injectedMailer }) {
+export function createApp({ pool, config, mailer: injectedMailer, files: injectedFiles }) {
   const app = express()
+
+  // R6C: satu lapisan penyimpanan berkas per proses (K12), diteruskan ke router seperti `config`.
+  // Bawaan dibuat dari config (mode 'db' bila SDL_FILE_STORAGE kosong) sehingga pemanggil lama
+  // (suite keamanan, verify) tetap berperilaku seperti sebelum R6C.
+  const files = injectedFiles ?? createFileStore(config)
 
   // Go membaca RemoteAddr langsung dan SENGAJA tidak mempercayai header
   // X-Forwarded-For. 'trust proxy' dibiarkan mati supaya req.socket.remoteAddress
@@ -84,7 +90,7 @@ export function createApp({ pool, config, mailer: injectedMailer }) {
   v1.use('/auth', createAuthRouter({ pool, config, mailer }))
 
   // Modul identitas: Superadmin + identity.roles.manage.
-  v1.use('/admin', requireRoleEditor(pool, config), createAdminRouter({ pool, config }))
+  v1.use('/admin', requireRoleEditor(pool, config), createAdminRouter({ pool, config, files }))
   // R5G12: master data persuratan. Guard Superadmin yang sama dengan /admin
   // lainnya — ini konfigurasi, bukan pekerjaan unit. Mount terpisah supaya
   // /master/:set tidak bersaing dengan route ber-parameter di createAdminRouter.
@@ -96,9 +102,9 @@ export function createApp({ pool, config, mailer: injectedMailer }) {
 
   // Modul operasional: Superadmin justru DITOLAK di sini.
   const operational = requireOperational(pool, config)
-  v1.use('/subbagsumda/registry', operational, createSumdaRouter({ pool, config }))
-  v1.use('/subbagbinfung/registry', operational, createBinfungRouter({ pool, config }))
-  v1.use('/urmin/registry', operational, createUrminRegisterRouter({ pool, config }))
+  v1.use('/subbagsumda/registry', operational, createSumdaRouter({ pool, config, files }))
+  v1.use('/subbagbinfung/registry', operational, createBinfungRouter({ pool, config, files }))
+  v1.use('/urmin/registry', operational, createUrminRegisterRouter({ pool, config, files }))
   // R5G10: master kode arsip. Mount sendiri, BUKAN sub-path /urmin/registry —
   // di sana ia akan bersaing dengan /:id, dan Express mencocokkan route secara
   // berurutan sehingga segmen statis tidak otomatis menang.
@@ -117,41 +123,41 @@ export function createApp({ pool, config, mailer: injectedMailer }) {
   v1.use('/subbagsumda/personel', operational, createSumdaPersonelRouter({ pool }))
   v1.use('/subbagsumda/pensiun', operational, createSumdaPensiunRouter({ pool }))
   // R5H28: Karier & Mutasi (migrasi 069, Express saja). Butuh config.evidenceKey untuk lampiran.
-  v1.use('/subbagsumda/karier', operational, createSumdaKarierRouter({ pool, config }))
+  v1.use('/subbagsumda/karier', operational, createSumdaKarierRouter({ pool, config, files }))
   // R5H29: Diklat & Kompetensi (migrasi 070, Express saja). Dua mount spesifik; butuh config.evidenceKey.
-  v1.use('/subbagsumda/diklat', operational, createSumdaDiklatRouter({ pool, config }))
-  v1.use('/subbagsumda/kompetensi', operational, createSumdaKompetensiRouter({ pool, config }))
+  v1.use('/subbagsumda/diklat', operational, createSumdaDiklatRouter({ pool, config, files }))
+  v1.use('/subbagsumda/kompetensi', operational, createSumdaKompetensiRouter({ pool, config, files }))
   // R5H30: Cuti & Perizinan (migrasi 071, Express saja). Mount spesifik; butuh config.evidenceKey.
-  v1.use('/subbagsumda/cuti', operational, createSumdaCutiRouter({ pool, config }))
-  v1.use('/subbagsumda/kesejahteraan', operational, createSumdaKesejahteraanRouter({ pool, config }))
+  v1.use('/subbagsumda/cuti', operational, createSumdaCutiRouter({ pool, config, files }))
+  v1.use('/subbagsumda/kesejahteraan', operational, createSumdaKesejahteraanRouter({ pool, config, files }))
   // R5H31: Kinerja & Pembinaan (migrasi 072, Express saja). Mount spesifik; butuh config.evidenceKey.
-  v1.use('/subbagsumda/kinerja', operational, createSumdaKinerjaRouter({ pool, config }))
+  v1.use('/subbagsumda/kinerja', operational, createSumdaKinerjaRouter({ pool, config, files }))
   // R5H31: Inventaris & BMN (menggantikan registry inventaris di layar; registry R5B tetap utuh).
-  v1.use('/subbagsumda/aset', operational, createSumdaAsetRouter({ pool, config }))
+  v1.use('/subbagsumda/aset', operational, createSumdaAsetRouter({ pool, config, files }))
   // R5H32: Persuratan & Arsip + Laporan & Analitik (migrasi 073, Express saja).
-  v1.use('/subbagsumda/arsip', operational, createSumdaArsipRouter({ pool, config }))
+  v1.use('/subbagsumda/arsip', operational, createSumdaArsipRouter({ pool, config, files }))
   v1.use('/subbagsumda/laporan', operational, createSumdaLaporanRouter({ pool }))
   // R5H7: tanda tangan tersimpan Kabagrenmin (Express saja).
-  v1.use('/urmin/ttd', operational, createTtdRouter({ pool, config }))
-  v1.use('/unit-work', operational, createUnitWorkRouter({ pool, config }))
-  v1.use('/subbagren/usulan', operational, createUsulanRouter({ pool, config }))
-  v1.use('/subbagren/budget', operational, createBudgetRouter({ pool, config }))
+  v1.use('/urmin/ttd', operational, createTtdRouter({ pool, config, files }))
+  v1.use('/unit-work', operational, createUnitWorkRouter({ pool, config, files }))
+  v1.use('/subbagren/usulan', operational, createUsulanRouter({ pool, config, files }))
+  v1.use('/subbagren/budget', operational, createBudgetRouter({ pool, config, files }))
   // R5H11: Program Anggaran -> Kegiatan -> Pagu (migrasi 049, Express saja).
-  v1.use('/subbagren/progar', operational, createProgarRouter({ pool, config }))
+  v1.use('/subbagren/progar', operational, createProgarRouter({ pool, config, files }))
   // R5H13: Dokumen Perencanaan + Monitoring Kinerja & LKIP (migrasi 051, Express saja).
-  v1.use('/subbagren/perencanaan', operational, createPerencanaanRouter({ pool, config }))
+  v1.use('/subbagren/perencanaan', operational, createPerencanaanRouter({ pool, config, files }))
   // R5H21: persuratan antar-unit (migrasi 064, Express saja). Prefix baru: Caddy harus
   // mengalihkan /api/v1/persuratan/* ke Express (SDL_EXPRESS_PATHS).
-  v1.use('/persuratan', operational, createPersuratanRouter({ pool, config }))
-  v1.use('/leadership/directives', operational, createDirectivesRouter({ pool, config }))
-  v1.use('/urmin/surat-masuk', operational, createSuratMasukRouter({ pool, config }))
-  v1.use('/urmin/distribution-inbox', operational, createDistributionInboxRouter({ pool, config }))
-  v1.use('/urmin/dispositions', operational, createDispositionsRouter({ pool, config }))
+  v1.use('/persuratan', operational, createPersuratanRouter({ pool, config, files }))
+  v1.use('/leadership/directives', operational, createDirectivesRouter({ pool, config, files }))
+  v1.use('/urmin/surat-masuk', operational, createSuratMasukRouter({ pool, config, files }))
+  v1.use('/urmin/distribution-inbox', operational, createDistributionInboxRouter({ pool, config, files }))
+  v1.use('/urmin/dispositions', operational, createDispositionsRouter({ pool, config, files }))
 
   // Guard ad-hoc, bukan salah satu dari dua engine. Keduanya memasang
   // pemeriksanya sendiri di dalam router.
-  v1.use('/portal/posts', createPortalRouter({ pool, config }))
-  v1.use('/executive/v2', createExecutiveRouter({ pool, config }))
+  v1.use('/portal/posts', createPortalRouter({ pool, config, files }))
+  v1.use('/executive/v2', createExecutiveRouter({ pool, config, files }))
 
   v1.get('/system/status', async (req, res) => {
     const ready = await pingDatabase(pool)

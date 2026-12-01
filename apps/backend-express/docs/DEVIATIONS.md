@@ -80,6 +80,25 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C10 | Master kode arsip untuk penomoran surat | **037** | endpoint **147** baru | **Selesai 2026-11-03** |
 | C11 | Master data persuratan dikelola Superadmin: jenis surat + kode arsip | **038** | endpoint **148–152** baru | **Selesai 2026-11-03** |
 | C12 | Nomor surat keluar dirakit sistem saat draf dibuat | **039** | `nomorSurat` tidak lagi diisi pemanggil di 44; empat field wajib baru | **Selesai 2026-11-03** · lihat `PENOMORAN-SURAT-KELUAR.md` |
+| C13 | **R6C** object storage RustFS untuk lampiran 20 tabel (Express saja, sejak R6A) | **074** | kode galat baru 503 `file_storage_unavailable`; `version_conflict` (409) pada `dari-urmin`; urutan 503 vs 409 saat RustFS mati | **Kode di branch R6C 2026-12-01** · lihat `docs/R6C-OBJECT-STORAGE-RUSTFS.md` |
+
+### C13 — R6C: yang sengaja TIDAK diseragamkan
+
+- **Kode integritas per tabel dipertahankan**, bukan disatukan: `attachment_integrity_failure` (surat masuk, disposisi),
+  `integrity_mismatch` (unit-work, hasil TTD), `deny(503)` → `unavailable` (lampiran arahan), `evidence_integrity_failure`
+  (tabel tersegel). Verifikasi dan review bukti **anggaran** tetap menjawab **409** `evidence_integrity_failure`
+  untuk objek rusak, sedangkan modul lain 503 — kontrak lama, tidak diubah R6C.
+- **Saat RustFS mati, 503 `file_storage_unavailable` dapat mendahului 409** yang diperiksa di dalam transaksi
+  (`attachment_limit`, `batas_lampiran`, `outgoing_locked`, `document_changed`, dst.), karena isi disimpan SEBELUM
+  transaksi (K8). Otorisasi tetap diperiksa lebih dulu. Saat RustFS hidup urutannya sama dengan sebelum R6C.
+- **`dari-urmin` dapat menjawab 409 `version_conflict`** (kode yang sudah ada di modul persuratan) bila naskah sumber
+  berubah di antara persiapan berkas dan transaksi (review W2: I/O object storage dipindah keluar transaksi).
+  Pada praktiknya tidak terjadi (naskah terkunci setelah surat disetujui). Hal yang sama berlaku untuk
+  `ttd-setujui`, review realisasi Subbagren, dan pengesahan dokumen bila isi berkas diganti di sela itu.
+- **Efek R5H9 pada pembaca arsip** (bukan R6C, dicatat karena muncul di /verifikasi R6C): sejak pengarsipan disposisi
+  dihentikan (2026-11-11), Ka. Urmin/pembaca arsip tidak bisa lagi membaca bukti tindak lanjut disposisi yang
+  disetujui setelahnya (`verify/r5h5-flow.js` §5). **Menunggu keputusan pemilik**
+  (`docs/CATATAN-SESI-2026-11-11.md` §9).
 
 ### C12 — `nomorSurat` berhenti menjadi isian pemanggil
 

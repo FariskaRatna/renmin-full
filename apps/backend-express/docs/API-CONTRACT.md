@@ -1969,3 +1969,33 @@ dikembalikan, arsip tetap jalan (membaca tabel 064 langsung). Rollback sempit:
 /api/v1/subbagsumda/diklat* /api/v1/subbagsumda/kompetensi* /api/v1/subbagsumda/cuti* /api/v1/subbagsumda/kesejahteraan*
 /api/v1/subbagsumda/kinerja* /api/v1/subbagsumda/aset* /api/v1/subbagsumda/arsip* /api/v1/subbagsumda/laporan*
 /api/v1/subbagsumda/opsi-dropdown/*`.
+
+## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
+
+Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
+Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel
+berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
+
+Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:
+
+| Kapan | Endpoint |
+|---|---|
+| Unggah saat mode `s3` dan RustFS tidak terjangkau | semua endpoint unggah lampiran di `/urmin/surat-masuk/*` (termasuk `intake`), `/urmin/dispositions/*`, `/unit-work/*/records/*/files`, `/leadership/directives/draft/attachments`, `/leadership/directives/*/tindak-lanjut/berkas`, `/persuratan/*`, `/subbagren/budget/*`, `/subbagren/progar/*`, `/subbagren/perencanaan/*`, `/subbagsumda/{karier,diklat,kompetensi,cuti,kesejahteraan,kinerja,aset,arsip}/*` |
+| Unduh baris yang isinya di RustFS saat RustFS tidak terjangkau atau konfigurasi S3 dikosongkan | endpoint unduh pasangannya |
+| Alur turunan yang membaca berkas | TTD surat keluar Urmin (`/urmin/registry/:id/sign-approve`), `ttd-setujui` dan `dari-urmin` persuratan, verifikasi/review bukti Subbagren, pengesahan dokumen perencanaan |
+
+Tidak ada baris yang tertulis setengah jadi pada 503 ini (objek dibatalkan; pembersih harian menyapu sisanya).
+Kode integritas TIDAK berubah per tabel: objek hilang/rusak dijawab dengan kode yang sudah ada
+(`attachment_integrity_failure`, `integrity_mismatch`, `unavailable` untuk arahan, `evidence_integrity_failure`;
+verifikasi/review bukti anggaran tetap 409 `evidence_integrity_failure`).
+
+Urutan status saat RustFS mati: 503 `file_storage_unavailable` dapat **mendahului** 409 yang diperiksa di dalam
+transaksi (mis. `attachment_limit`, `batas_lampiran`, `outgoing_locked`), karena isi disimpan sebelum transaksi.
+Otorisasi (403/404) tetap diperiksa lebih dulu. Saat RustFS hidup, urutannya sama dengan sebelum R6C.
+
+`POST /persuratan/dari-urmin/:rid` (dan `ttd-setujui`, review realisasi Subbagren, pengesahan dokumen) dapat menjawab
+409 `version_conflict` bila isi berkas sumber berganti di antara persiapan berkas (di luar transaksi) dan transaksi.
+
+Rollback: `SDL_FILE_STORAGE=db` (unggahan baru kembali ke kolom lama; baris di RustFS tetap terbaca selama
+`SDL_S3_*` dan `SDL_FILE_KEY` dibiarkan).

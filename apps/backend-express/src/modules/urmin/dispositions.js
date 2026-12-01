@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto'
 
 import { isDemoSuperadmin } from '../../access/devdemo.js'
 import { withTransaction } from '../../db.js'
+import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { contentDisposition, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { goTime } from '../../time.js'
@@ -273,7 +274,10 @@ export async function writeDispositionArchive(client, actor, task) {
   return { existed: false, id: registry.rows[0].id, workId, refCode }
 }
 
-export function createDispositionsRouter({ pool }) {
+/** R6C: tabel isi berkas disposisi (registri src/storage/tabel.js). */
+const FILE_TABLE = 'sdl_urmin_disposition_files'
+
+export function createDispositionsRouter({ pool, config, files: store = createFileStore(config) }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.URMIN_INCOMING)
   // Engine A atas surat, dipakai endpoint 143. Melempar AuthzUnavailable
@@ -1027,7 +1031,19 @@ export function createDispositionsRouter({ pool }) {
       return
     }
 
-    const outcome = await withTransaction(pool, async (client) => {
+    // R6C K8: isi disimpan SEBELUM transaksi; objek dibatalkan bila transaksi gagal/non-sukses.
+    let stored
+    try {
+      stored = await store.simpan(FILE_TABLE, form.file.buffer)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
+    let outcome
+    try {
+      outcome = await withTransaction(pool, async (client) => {
       // Tugas dikunci dan statusnya dinilai ULANG: tugas bisa saja sudah
       // diselesaikan selama berkasnya dibaca dari jaringan, dan bukti yang
       // menyelinap sesudah telaah dimulai adalah persis yang dicegah di sini.
@@ -1049,9 +1065,9 @@ export function createDispositionsRouter({ pool }) {
       const digest = createHash('sha256').update(form.file.buffer).digest('hex')
       const { rows } = await data(() =>
         client.query(
-          `INSERT INTO sdl_urmin_disposition_files(disposition_id,uploaded_by,filename,mime_type,size_bytes,sha256,body)
-           VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text AS id`,
-          [task.id, req.actor, form.file.filename, media, form.file.buffer.length, digest, form.file.buffer],
+          `INSERT INTO sdl_urmin_disposition_files(disposition_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,storage_key)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text AS id`,
+          [task.id, req.actor, form.file.filename, media, form.file.buffer.length, digest, stored.body, stored.storageKey],
         ),
       )
       const id = rows[0].id
@@ -1064,7 +1080,12 @@ export function createDispositionsRouter({ pool }) {
         ),
       )
       return { status: 201, id }
-    })
+      })
+    } catch (error) {
+      await stored.batalkan(error)
+      throw error
+    }
+    if (outcome.status !== 201) await stored.batalkan()
 
     if (outcome.status !== 201) {
       fail(res, outcome.status, outcome.code)
@@ -1115,7 +1136,7 @@ export function createDispositionsRouter({ pool }) {
 
     const { rows } = await data(() =>
       pool.query(
-        'SELECT filename,mime_type,body,sha256 FROM sdl_urmin_disposition_files WHERE id=$1 AND disposition_id=$2',
+        'SELECT filename,mime_type,body,sha256,storage_key FROM sdl_urmin_disposition_files WHERE id=$1 AND disposition_id=$2',
         [fileId, task.id],
       ),
     )
@@ -1124,8 +1145,18 @@ export function createDispositionsRouter({ pool }) {
       fail(res, 404, 'not_found')
       return
     }
+    // R6C: isi diambil SETELAH baris lolos penyaringan pihak tugas di atas (K15).
+    let body
+    try {
+      body = await store.ambil(FILE_TABLE, row.storage_key, row.body)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
     // Integritas diperiksa sebelum satu byte pun dikirim.
-    const digest = createHash('sha256').update(row.body).digest('hex')
+    const digest = createHash('sha256').update(body).digest('hex')
     if (digest !== row.sha256) {
       fail(res, 503, 'attachment_integrity_failure')
       return
@@ -1146,8 +1177,8 @@ export function createDispositionsRouter({ pool }) {
     res.set('Content-Security-Policy', 'sandbox')
     res.set('X-Content-Type-Options', 'nosniff')
     res.set('Cache-Control', 'no-store')
-    res.set('Content-Length', String(row.body.length))
-    res.end(row.body)
+    res.set('Content-Length', String(body.length))
+    res.end(body)
   }))
 
   // ---- 124. GET /:taskId/final-status ----

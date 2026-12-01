@@ -3,8 +3,12 @@ import { createHash } from 'node:crypto'
 import sharp from 'sharp'
 
 import { withTransaction } from '../../db.js'
+import { FileIntegrityError, FileStorageUnavailable, createFileStore } from '../../storage/files.js'
 import { detectFileType } from '../../http/multipart.js'
 import { deny, draftPermission, isKabag, mapFile, respond, UUID_RE } from './shared.js'
+
+/** R6C: tabel isi lampiran arahan (registri src/storage/tabel.js). */
+const FILE_TABLE = 'sdl_leadership_directive_files'
 
 /**
  * Lampiran arahan pimpinan, port dari internal/directives/attachments.go.
@@ -156,7 +160,7 @@ export function listDraftFiles({ pool }) {
 }
 
 /** POST /draft/attachments — endpoint 84. Body byte mentah, bukan multipart. */
-export function uploadDraftFile({ pool }) {
+export function uploadDraftFile({ pool, config, files: store = createFileStore(config) }) {
   return async (req, res) => {
     if (!(await draftPermission(res, pool, req.actor))) return
 
@@ -196,6 +200,18 @@ export function uploadDraftFile({ pool }) {
       return
     }
 
+    // R6C K8: isi (<= 100 MiB) disimpan SEBELUM transaksi; objek dibatalkan bila hasilnya bukan 201.
+    let stored
+    try {
+      stored = await store.simpan(FILE_TABLE, data)
+    } catch (error) {
+      if (error instanceof FileStorageUnavailable) {
+        respond(res, 503, { error: 'file_storage_unavailable' })
+        return
+      }
+      throw error
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -216,18 +232,20 @@ export function uploadDraftFile({ pool }) {
 
         const digest = createHash('sha256').update(data).digest('hex')
         const inserted = await client.query(
-          `INSERT INTO sdl_leadership_directive_files(issuer_id,filename,mime_type,size_bytes,sha256,file_data)
-           VALUES($1::uuid,$2,$3,$4,$5,$6) RETURNING id::text AS id`,
-          [req.actor, name, mime, data.length, digest, data],
+          `INSERT INTO sdl_leadership_directive_files(issuer_id,filename,mime_type,size_bytes,sha256,file_data,storage_key)
+           VALUES($1::uuid,$2,$3,$4,$5,$6,$7) RETURNING id::text AS id`,
+          [req.actor, name, mime, data.length, digest, stored.body, stored.storageKey],
         )
         return { status: 201, id: inserted.rows[0].id }
       })
-    } catch {
+    } catch (error) {
+      await stored.batalkan(error)
       deny(res, 503)
       return
     }
 
     if (outcome.status !== 201) {
+      await stored.batalkan()
       deny(res, outcome.status)
       return
     }
@@ -317,7 +335,7 @@ export function listSentFiles({ pool }) {
 }
 
 /** GET /attachments/:fileID/download — endpoint 86. */
-export function getDirectiveFile({ pool }) {
+export function getDirectiveFile({ pool, config, files: store = createFileStore(config) }) {
   return async (req, res) => {
     const id = req.params.fileID
     if (!UUID_RE.test(id)) {
@@ -376,7 +394,7 @@ export function getDirectiveFile({ pool }) {
     let row
     try {
       const loaded = await pool.query(
-        'SELECT filename,mime_type,size_bytes,sha256,file_data FROM sdl_leadership_directive_files WHERE id=$1::uuid',
+        'SELECT filename,mime_type,size_bytes,sha256,file_data,storage_key FROM sdl_leadership_directive_files WHERE id=$1::uuid',
         [id],
       )
       row = loaded.rows[0]
@@ -389,9 +407,24 @@ export function getDirectiveFile({ pool }) {
       return
     }
 
+    // R6C: isi diambil SETELAH pemeriksaan kepemilikan/penerima di atas (K15).
+    let data
+    try {
+      data = await store.ambil(FILE_TABLE, row.storage_key, row.file_data)
+    } catch (error) {
+      if (error instanceof FileStorageUnavailable) {
+        respond(res, 503, { error: 'file_storage_unavailable' })
+        return
+      }
+      if (error instanceof FileIntegrityError) {
+        deny(res, 503)
+        return
+      }
+      throw error
+    }
+
     // Integritas diperiksa ulang sebelum byte dikirim. Ukuran ATAU digest yang
     // tidak cocok menjadi 503, bukan unduhan yang diam-diam rusak.
-    const data = row.file_data
     const digest = createHash('sha256').update(data).digest('hex')
     if (data.length !== Number(row.size_bytes) || digest !== row.sha256) {
       deny(res, 503)

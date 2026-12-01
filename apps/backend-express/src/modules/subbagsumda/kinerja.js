@@ -4,7 +4,8 @@ import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks } from './umum.js'
-import { MAKS_LAMPIRAN, bacaPdf, bukaPdf, pasangHeaderUnduh } from './lampiran.js'
+import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
+import { createFileStore } from '../../storage/files.js'
 
 /**
  * R5H31: Subbagsumda — Kinerja & Pembinaan. Migrasi 072. EXPRESS SAJA.
@@ -187,7 +188,7 @@ function mapTL(t) {
   }
 }
 
-export function createSumdaKinerjaRouter({ pool, config }) {
+export function createSumdaKinerjaRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
   const router = Router()
   const json = rawBody(BODY_LIMITS.SUMDA)
@@ -474,17 +475,17 @@ export function createSumdaKinerjaRouter({ pool, config }) {
     const rk = await can(req.actor, P.detail)
     await cekLampiran(pool, id, req.actor, rk, false) // sebelum membaca berkas besar
     const { blob, filename, sealed, digest } = await bacaPdf(req, evidenceKey)
-    const row = await withTransaction(pool, async (c) => {
+    const row = await simpanLampiran(store, 'sdl_sumda_kinerja_lampiran', sealed, (s) => withTransaction(pool, async (c) => {
       await cekLampiran(c, id, req.actor, rk, true)
       const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_kinerja_lampiran WHERE kinerja_id=$1::uuid', [id])).rows[0].n
       if (n >= MAKS_LAMPIRAN) throw new HttpError(409, 'batas_lampiran')
       const r = (await c.query(
-        `INSERT INTO sdl_sumda_kinerja_lampiran(kinerja_id,filename,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6) RETURNING id::text`, [id, filename, blob.length, digest, sealed, req.actor])).rows[0]
+        `INSERT INTO sdl_sumda_kinerja_lampiran(kinerja_id,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7) RETURNING id::text`, [id, filename, blob.length, digest, s.body, req.actor, s.storageKey])).rows[0]
       await naikVersi(c, id, req.actor)
       await audit(c, req.actor, 'subbagsumda.kinerja.lampiran.add', id)
       return r
-    })
+    }))
     respond(res, 201, { id: row.id, sha256: digest })
   }))
 
@@ -516,13 +517,13 @@ export function createSumdaKinerjaRouter({ pool, config }) {
     const k = (await pool.query('SELECT created_by::text FROM sdl_sumda_kinerja WHERE id=$1::uuid', [id])).rows[0]
     if (!k) throw new HttpError(404, 'not_found')
     const r = await pool.query(
-      `SELECT l.filename,l.sha256,l.body FROM sdl_sumda_kinerja_lampiran l JOIN sdl_sumda_kinerja k ON k.id=l.kinerja_id
+      `SELECT l.filename,l.sha256,l.body,l.storage_key FROM sdl_sumda_kinerja_lampiran l JOIN sdl_sumda_kinerja k ON k.id=l.kinerja_id
         WHERE l.id=$1::uuid AND l.kinerja_id=$2::uuid AND (k.created_by=$3::uuid OR $4::boolean)`, [lid, id, req.actor, rk])
     if (r.rowCount !== 1) {
       if (k.created_by !== req.actor && !rk) throw new HttpError(403, 'access_denied')
       throw new HttpError(404, 'not_found')
     }
-    const plain = bukaPdf(r.rows[0], evidenceKey)
+    const plain = await bukaPdfDari(store, 'sdl_sumda_kinerja_lampiran', r.rows[0], evidenceKey)
     pasangHeaderUnduh(res, r.rows[0].filename)
     await withTransaction(pool, (c) => audit(c, req.actor, 'subbagsumda.kinerja.lampiran.download', id))
     res.status(200).end(plain)

@@ -126,7 +126,7 @@ class ReservationInvalidError extends Error {
   }
 }
 
-export function createUrminRegisterRouter({ pool, config }) {
+export function createUrminRegisterRouter({ pool, config, files }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.UNIT_WORK)
 
@@ -206,7 +206,7 @@ export function createUrminRegisterRouter({ pool, config }) {
 
   registerOutgoingRoutes(router, { pool, json, handle, loadOwned })
   // R5H7: tanda tangan Kabagrenmin (Express saja).
-  registerOutgoingSignRoutes(router, { pool, config, handle, loadOwned })
+  registerOutgoingSignRoutes(router, { pool, config, handle, loadOwned, files })
 
   // ---- GET / ----
   router.get('/', handle(async (req, res) => {

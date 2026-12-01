@@ -11,8 +11,47 @@
  * transaksional, dan tinjauan manusia tetap kebutuhan terpisah.
  */
 
+/**
+ * R6C (2026-12-01): 20 tabel berkas yang boleh dipindah ke object storage. Untuk masing-masing,
+ * 074 HANYA menambah `storage_key`, melepas NOT NULL pada kolom isi lama, dan memasang CHECK
+ * "tepat satu sumber isi". Pernyataannya diturunkan dari daftar ini sehingga tiap pernyataan
+ * tetap dicocokkan PERSIS; DROP NOT NULL pada kolom/tabel lain atau CHECK yang berbeda ditolak.
+ */
+export const R6C_FILE_TABLES = [
+  ['sdl_urmin_incoming_attachments', 'body'],
+  ['sdl_unit_work_files', 'file_data'],
+  ['sdl_leadership_directive_files', 'file_data'],
+  ['sdl_urmin_disposition_files', 'body'],
+  ['sdl_outgoing_signed_files', 'file_data'],
+  ['sdl_subbagren_evidence', 'body'],
+  ['sdl_ren_realisasi_bukti', 'body'],
+  ['sdl_ren_realisasi_dok_bukti', 'body'],
+  ['sdl_ren_dokumen_berkas', 'body'],
+  ['sdl_ren_dokumen_tahap_lampiran', 'body'],
+  ['sdl_ren_dokumen_lampiran', 'body'],
+  ['sdl_surat_antar_berkas', 'body'],
+  ['sdl_leadership_directive_followup_files', 'body'],
+  ['sdl_sumda_karier_lampiran', 'body'],
+  ['sdl_sumda_diklat_lampiran', 'body'],
+  ['sdl_sumda_cuti_lampiran', 'body'],
+  ['sdl_sumda_kesejahteraan_lampiran', 'body'],
+  ['sdl_sumda_kinerja_lampiran', 'body'],
+  ['sdl_sumda_aset_lampiran', 'body'],
+  ['sdl_sumda_arsip_lampiran', 'body'],
+]
+
+const r6cStatements = R6C_FILE_TABLES.map(([table, col]) => {
+  const t = table.toUpperCase()
+  const c = col.toUpperCase()
+  return `ALTER TABLE ${t} ADD COLUMN STORAGE_KEY TEXT, ALTER COLUMN ${c} DROP NOT NULL, ` +
+    `ADD CONSTRAINT ${t}_PAYLOAD_CHECK CHECK ((${c} IS NULL) <> (STORAGE_KEY IS NULL))`
+})
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
+// Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
+  // R6C: object storage. Tidak memindahkan/menghapus data; hanya kolom baru + NOT NULL dilepas + CHECK.
+  'sql/074_object_storage.sql': r6cStatements,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.
@@ -60,7 +99,8 @@ export function migrationSafetyIssue(name, body) {
   for (const raw of clean.split(';')) {
     const stmt = raw.split(/\s+/).filter(Boolean).join(' ').toUpperCase()
     if (stmt === '') continue
-    if (REVIEWED_STATEMENTS[name] === stmt) continue
+    const reviewed = REVIEWED_STATEMENTS[name]
+    if (Array.isArray(reviewed) ? reviewed.includes(stmt) : reviewed === stmt) continue
     for (const forbidden of FORBIDDEN) {
       if (stmt.includes(forbidden)) return `forbidden operation "${forbidden}"`
     }

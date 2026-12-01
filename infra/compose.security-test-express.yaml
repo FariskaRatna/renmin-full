@@ -36,6 +36,10 @@ services:
       # Tanpa SMTP. Itu disengaja: kasus 06 membuktikan login ber-OTP gagal
       # TERTUTUP (503) alih-alih jatuh ke login password saja.
       NODE_ENV: production
+      # R6C (x8–x11): RustFS sekali pakai di network terisolasi yang sama.
+      SDL_SECURITY_S3_ENDPOINT: http://rustfs:9000
+      SDL_SECURITY_S3_ROOT_USER: sdl_sec_rustfs
+      SDL_SECURITY_S3_ROOT_PASSWORD: ${SDL_SECURITY_S3_ROOT_PASSWORD:?generated password required}
     volumes:
       # Read-only, dan sengaja berupa mount alih-alih COPY: skema punya satu
       # sumber kebenaran (db/migrations/, R6A).
@@ -43,12 +47,35 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      rustfs:
+        condition: service_healthy
     networks: [security_isolated]
     read_only: true
     tmpfs:
       - /tmp:rw,nosuid,nodev,size=128m
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+
+  # R6C: object storage sekali pakai (data di tmpfs, tanpa port host, tanpa volume SDL).
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    environment:
+      RUSTFS_ACCESS_KEY: sdl_sec_rustfs
+      RUSTFS_SECRET_KEY: ${SDL_SECURITY_S3_ROOT_PASSWORD:?generated password required}
+      RUSTFS_ADDRESS: "0.0.0.0:9000"
+      RUSTFS_CONSOLE_ENABLE: "false"
+      RUSTFS_VOLUMES: "/data"
+    tmpfs:
+      - "/data:uid=10001,gid=10001,mode=0700,size=256m"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:9000/health >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [security_isolated]
 
 networks:
   security_isolated:

@@ -3,7 +3,8 @@ import { Router } from 'express'
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
-import { MAKS_LAMPIRAN, bacaPdf, bukaPdf, pasangHeaderUnduh } from './lampiran.js'
+import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
+import { createFileStore } from '../../storage/files.js'
 import { HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -134,7 +135,7 @@ export async function riwayatDiklatPersonel(db, personelId) {
   }))
 }
 
-export function createSumdaDiklatRouter({ pool, config }) {
+export function createSumdaDiklatRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
   const router = Router()
   const json = rawBody(BODY_LIMITS.SUMDA)
@@ -415,17 +416,17 @@ export function createSumdaDiklatRouter({ pool, config }) {
     const id = idParam(req.params.id)
     await cekKegiatanLampiran(pool, id, false) // sebelum membaca berkas besar
     const { blob, filename, sealed, digest } = await bacaPdf(req, evidenceKey)
-    const row = await withTransaction(pool, async (c) => {
+    const row = await simpanLampiran(store, 'sdl_sumda_diklat_lampiran', sealed, (s) => withTransaction(pool, async (c) => {
       await cekKegiatanLampiran(c, id, true)
       const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_diklat_lampiran WHERE diklat_id=$1::uuid', [id])).rows[0].n
       if (n >= MAKS_LAMPIRAN) throw new HttpError(409, 'batas_lampiran')
       const r = (await c.query(
-        `INSERT INTO sdl_sumda_diklat_lampiran(diklat_id,filename,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6) RETURNING id::text`, [id, filename, blob.length, digest, sealed, req.actor])).rows[0]
+        `INSERT INTO sdl_sumda_diklat_lampiran(diklat_id,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7) RETURNING id::text`, [id, filename, blob.length, digest, s.body, req.actor, s.storageKey])).rows[0]
       await naikVersiKegiatan(c, id, req.actor) // K28
       await auditSumda(c, req.actor, 'subbagsumda.diklat.lampiran.add', 'subbagsumda.diklat', id)
       return r
-    })
+    }))
     respond(res, 201, { id: row.id, sha256: digest })
   }))
 
@@ -452,11 +453,11 @@ export function createSumdaDiklatRouter({ pool, config }) {
     await need(req, P.read)
     const id = idParam(req.params.id); const lid = idParam(req.params.lid)
     const r = await pool.query(
-      `SELECT l.filename,l.sha256,l.body FROM sdl_sumda_diklat_lampiran l
+      `SELECT l.filename,l.sha256,l.body,l.storage_key FROM sdl_sumda_diklat_lampiran l
          JOIN sdl_sumda_diklat d ON d.id=l.diklat_id AND d.deleted_at IS NULL
         WHERE l.id=$1::uuid AND l.diklat_id=$2::uuid`, [lid, id])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
-    const plain = bukaPdf(r.rows[0], evidenceKey)
+    const plain = await bukaPdfDari(store, 'sdl_sumda_diklat_lampiran', r.rows[0], evidenceKey)
     pasangHeaderUnduh(res, r.rows[0].filename)
     await withTransaction(pool, (c) => auditSumda(c, req.actor, 'subbagsumda.diklat.lampiran.download', 'subbagsumda.diklat', id))
     res.status(200).end(plain)
@@ -478,17 +479,17 @@ export function createSumdaDiklatRouter({ pool, config }) {
     const id = idParam(req.params.id); const pid = idParam(req.params.pid)
     await withTransaction(pool, (c) => cekPesertaLampiran(c, id, pid)) // sebelum membaca berkas besar
     const { blob, filename, sealed, digest } = await bacaPdf(req, evidenceKey)
-    const row = await withTransaction(pool, async (c) => {
+    const row = await simpanLampiran(store, 'sdl_sumda_diklat_lampiran', sealed, (s) => withTransaction(pool, async (c) => {
       await cekPesertaLampiran(c, id, pid)
       const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_diklat_lampiran WHERE peserta_id=$1::uuid', [pid])).rows[0].n
       if (n >= MAKS_LAMPIRAN) throw new HttpError(409, 'batas_lampiran')
       const r = (await c.query(
-        `INSERT INTO sdl_sumda_diklat_lampiran(peserta_id,filename,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6) RETURNING id::text`, [pid, filename, blob.length, digest, sealed, req.actor])).rows[0]
+        `INSERT INTO sdl_sumda_diklat_lampiran(peserta_id,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7) RETURNING id::text`, [pid, filename, blob.length, digest, s.body, req.actor, s.storageKey])).rows[0]
       await naikVersiPeserta(c, pid, req.actor) // K28
       await auditSumda(c, req.actor, 'subbagsumda.diklat.peserta.lampiran.add', 'subbagsumda.diklat', id)
       return r
-    })
+    }))
     respond(res, 201, { id: row.id, sha256: digest })
   }))
 
@@ -516,12 +517,12 @@ export function createSumdaDiklatRouter({ pool, config }) {
     const id = idParam(req.params.id); const pid = idParam(req.params.pid); const lid = idParam(req.params.lid)
     // Rantai penuh: lampiran milik peserta ini, peserta milik kegiatan ini, kegiatan belum terarsip (K33).
     const r = await pool.query(
-      `SELECT l.filename,l.sha256,l.body FROM sdl_sumda_diklat_lampiran l
+      `SELECT l.filename,l.sha256,l.body,l.storage_key FROM sdl_sumda_diklat_lampiran l
          JOIN sdl_sumda_diklat_peserta ps ON ps.id=l.peserta_id AND ps.diklat_id=$3::uuid
          JOIN sdl_sumda_diklat d ON d.id=ps.diklat_id AND d.deleted_at IS NULL
         WHERE l.id=$1::uuid AND l.peserta_id=$2::uuid`, [lid, pid, id])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
-    const plain = bukaPdf(r.rows[0], evidenceKey)
+    const plain = await bukaPdfDari(store, 'sdl_sumda_diklat_lampiran', r.rows[0], evidenceKey)
     pasangHeaderUnduh(res, r.rows[0].filename)
     await withTransaction(pool, (c) => auditSumda(c, req.actor, 'subbagsumda.diklat.peserta.lampiran.download', 'subbagsumda.diklat', id))
     res.status(200).end(plain)

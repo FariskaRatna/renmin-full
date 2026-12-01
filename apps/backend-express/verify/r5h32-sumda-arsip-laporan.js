@@ -265,8 +265,8 @@ async function main() {
     log('\n7. Lampiran (K12/K33)')
     const a4 = (await buat(op)).body.item
     const up = await unggah(op, `${AR}/${a4.id}/lampiran`, PDF, 'surat-asli.pdf')
-    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos, peran FROM sdl_sumda_arsip_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
-    check('body diawali SDL1 tanpa %PDF, peran bawaan DOKUMEN', row?.head?.toString('latin1') === 'SDL1' && row.pos === 0 && row.peran === 'DOKUMEN')
+    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos, peran, storage_key FROM sdl_sumda_arsip_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
+    check('body diawali SDL1 tanpa %PDF, peran bawaan DOKUMEN', (row?.storage_key ? row.head === null : row?.head?.toString('latin1') === 'SDL1' && row.pos === 0) && row.peran === 'DOKUMEN')
     const dl = await call(staf, 'GET', `${AR}/${a4.id}/lampiran/${up.body.id}`)
     check('unduh byte-identik + header aman', dl.bytes.equals(PDF) && /no-store/.test(dl.headers.get?.('cache-control') ?? dl.headers['cache-control'] ?? ''), short(dl))
     check('id silang antar-arsip → 404', (await call(staf, 'GET', `${AR}/${a1.id}/lampiran/${up.body.id}`)).status === 404)
@@ -276,8 +276,11 @@ async function main() {
     check('lampiran ke-11 → 409 batas_lampiran', (await unggah(op, `${AR}/${a4.id}/lampiran`)).body?.error === 'batas_lampiran')
     check('Kasubbag (Xa) boleh menghapus lampiran orang lain', (await call(ka, 'DELETE', `${AR}/${a4.id}/lampiran/${up.body.id}`)).status === 200)
     const up2 = await unggah(op, `${AR}/${a4.id}/lampiran`, PDF, 'rusak.pdf')
-    await sql.query("UPDATE sdl_sumda_arsip_lampiran SET body=overlay(body PLACING '\\xff'::bytea FROM length(body)) WHERE id=$1::uuid", [up2.body.id])
-    check('body dirusak → 503', (await call(staf, 'GET', `${AR}/${a4.id}/lampiran/${up2.body.id}`)).status === 503)
+    if ((await sql.query('SELECT storage_key FROM sdl_sumda_arsip_lampiran WHERE id=$1::uuid', [up2.body.id])).rows[0]?.storage_key) log('  LEWAT  body dirusak: isi di RustFS (mode s3); perusakan objek diuji di verify/r6c-object-storage.js')
+    else {
+      await sql.query("UPDATE sdl_sumda_arsip_lampiran SET body=overlay(body PLACING '\\xff'::bytea FROM length(body)) WHERE id=$1::uuid", [up2.body.id])
+      check('body dirusak → 503', (await call(staf, 'GET', `${AR}/${a4.id}/lampiran/${up2.body.id}`)).status === 503)
+    }
 
     log('\n8. Aditif R5H27 (K24/K25)')
     const pC = await personel()

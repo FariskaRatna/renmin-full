@@ -29,6 +29,8 @@ ENVFILE="$TEMP/isolated.env"
 # Password dibuat per-run dan hanya pernah ada di berkas mode 600 di dalam
 # direktori sementara yang dihapus saat keluar.
 printf 'SDL_SECURITY_DB_PASSWORD=%s\n' "$(openssl rand -hex 24)" > "$ENVFILE"
+# R6C: kredensial root RustFS sekali pakai (skenario x8–x11), pola yang sama.
+printf 'SDL_SECURITY_S3_ROOT_PASSWORD=%s\n' "$(openssl rand -hex 24)" >> "$ENVFILE"
 
 PROJECT="sdlsecexpress-$(date +%Y%m%d%H%M%S)-$$"
 REPORT_DIR="$ROOT/0.sekerips/reports"

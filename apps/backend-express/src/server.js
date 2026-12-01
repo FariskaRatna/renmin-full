@@ -5,6 +5,8 @@ import { loadConfig, parseAddr } from './config.js'
 import { createPool } from './db.js'
 import { run as runMigrations, verify as verifyMigrations } from './migrations/index.js'
 import { startEmailWorker } from './notifications/urmin.js'
+import { createFileStore } from './storage/files.js'
+import { startFileCleaner } from './storage/pembersih.js'
 
 /**
  * Bootstrap proses, padanan cmd/api/main.go.
@@ -121,12 +123,22 @@ async function main() {
   log('INFO', 'origin allowlist', { origins: config.allowedOrigins.join(' ') })
 
   const mailer = new Mailer(config.smtp)
-  const app = createApp({ pool, config, mailer })
+  const files = createFileStore(config)
+  const app = createApp({ pool, config, mailer, files })
+
+  // R6C K19: status object storage HANYA dicatat, tidak menghalangi start dan tidak masuk
+  // /readyz maupun /system/status — RustFS mati tidak boleh membuat API dianggap mati.
+  const s3Status = files.client
+    ? files.client.headBucket(2000).then((ok) => (ok ? 'reachable' : 'unreachable'))
+    : Promise.resolve(config.s3Issue || 'not_configured')
+  void s3Status.then((s3) => log('INFO', 'file storage', { mode: files.mode, s3, ...(config.fileKeyIssue ? { fileKey: config.fileKeyIssue } : {}) }))
   const { host, port } = parseAddr(config.httpAddr)
 
   // Worker outbox, padanan `go notifications.Run(...)` di main.go:139.
   // Default MATI selama transisi — lihat aturan 7 di startEmailWorker.
   const stopEmailWorker = startEmailWorker({ pool, config, mailer, log })
+  // R6C K10: pembersih objek yatim harian, hanya di mode s3.
+  const stopFileCleaner = startFileCleaner({ pool, files, log })
 
   const server = app.listen(port, host, () => {
     log('INFO', 'SDL Express API started', { addr: config.httpAddr })
@@ -141,6 +153,7 @@ async function main() {
   const shutdown = () => {
     log('INFO', 'SDL Express API stopping')
     if (stopEmailWorker) stopEmailWorker()
+    if (stopFileCleaner) stopFileCleaner()
     server.close(async () => {
       await pool.end().catch(() => {})
       log('INFO', 'SDL Express API stopped')

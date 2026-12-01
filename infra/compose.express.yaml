@@ -39,6 +39,14 @@ services:
       # yang tidak membuat keduanya menguras outbox yang sama.
       SDL_EMAIL_WORKER_ENABLED: ${SDL_EMAIL_WORKER_ENABLED:-false}
       SDL_EMAIL_NOTIFICATIONS_ENABLED: ${SDL_EMAIL_NOTIFICATIONS_ENABLED:-true}
+      # R6C: object storage. Bawaan `db` = perilaku sebelum R6C. `s3` menuntut SDL_S3_* + SDL_FILE_KEY
+      # yang sah (proses menolak start kalau tidak) dan overlay infra/compose.rustfs.yaml (network storage).
+      SDL_FILE_STORAGE: ${SDL_FILE_STORAGE:-db}
+      SDL_FILE_KEY: ${SDL_FILE_KEY:-}
+      SDL_S3_ENDPOINT: ${SDL_S3_ENDPOINT:-}
+      SDL_S3_BUCKET: ${SDL_S3_BUCKET:-}
+      SDL_S3_ACCESS_KEY: ${SDL_S3_ACCESS_KEY:-}
+      SDL_S3_SECRET_KEY: ${SDL_S3_SECRET_KEY:-}
     depends_on:
       db:
         condition: service_healthy

@@ -69,9 +69,13 @@ async function main() {
   // ---------------------------------------------------------------- 1
   log('\n1. Seluruh Disposisi (register Surat Masuk)')
   const toKabag = new Set(['awaiting_kabag', 'read_kabag', 'directive_issued', 'dispatched', 'in_progress', 'awaiting_review'])
+  // Hanya surat BIASA yang dibandingkan: op-urmin ber-classification_limit 'biasa', jadi surat 'penting'
+  // (mis. sisa verify r5h4) memang benar tersembunyi darinya oleh Engine A. Membandingkan semua surat
+  // membuat cek ini gagal semu bergantung urutan verify yang dijalankan sebelumnya (temuan /verifikasi R6C).
   const count = async (a) => {
     const r = await call(a, 'GET', '/api/v1/urmin/surat-masuk/')
-    return { r, n: Object.values(r.body?.workflowStatuses ?? {}).filter((s) => toKabag.has(s)).length }
+    const biasa = new Set((r.body?.items ?? []).filter((x) => x.classification === 'biasa').map((x) => x.id))
+    return { r, n: Object.entries(r.body?.workflowStatuses ?? {}).filter(([id, s]) => biasa.has(id) && toKabag.has(s)).length }
   }
   const op = await count(A['op-urmin'])
   const ka = await count(A['ka-urmin'])

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 
 import { openEvidence, sealEvidence } from '../../crypto/evidence.js'
+import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { withTransaction } from '../../db.js'
 import { contentDisposition, detectFileType, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
@@ -47,8 +48,16 @@ async function audit(c, actor, event, subject) {
     [actor, `leadership.directive.tindak_lanjut.${event}`, 'leadership.directive', subject])
 }
 
-export function registerTindakLanjut(router, { pool, config }) {
+/** R6C: tabel isi lampiran tindak lanjut (registri src/storage/tabel.js). */
+const FILE_TABLE = 'sdl_leadership_directive_followup_files'
+
+export function registerTindakLanjut(router, { pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
+  /** R6C: galat lapisan penyimpanan -> Fail modul ini (integritas = kode yang sudah ada). */
+  const petakan = (error) => {
+    const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+    return mapped ? new Fail(mapped.status, mapped.code) : error
+  }
   const json = rawBody(BODY_LIMITS.USULAN)
 
   /** Peran aktor pada arahan: 'penerima' (+ sudah diterima?), 'penerbit', atau 404. */
@@ -139,7 +148,13 @@ export function registerTindakLanjut(router, { pool, config }) {
     let sealed
     try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new Fail(503, 'evidence_encryption_unavailable') }
     const digest = createHash('sha256').update(blob).digest('hex')
-    const row = await withTransaction(pool, async (c) => {
+    // R6C K8: amplop SDL1 disimpan SEBELUM transaksi; objek dibatalkan bila transaksi melempar (semua hasil
+    // non-sukses di modul ini berupa Fail yang me-rollback transaksi).
+    let stored
+    try { stored = await store.simpan(FILE_TABLE, sealed) } catch (error) { throw petakan(error) }
+    let row
+    try {
+      row = await withTransaction(pool, async (c) => {
       bolehTulis(await peran(c, req.actor, did))
       // Laporan dibuat kosong bila penerima mengunggah lampiran sebelum menulis teks.
       await c.query(`INSERT INTO sdl_leadership_directive_followups(directive_id,recipient_id) VALUES($1::uuid,$2::uuid) ON CONFLICT DO NOTHING`, [did, req.actor])
@@ -147,12 +162,16 @@ export function registerTindakLanjut(router, { pool, config }) {
       const n = await c.query('SELECT count(*)::int AS n FROM sdl_leadership_directive_followup_files WHERE directive_id=$1::uuid AND recipient_id=$2::uuid', [did, req.actor])
       if (n.rows[0].n >= MAX_FILES) throw new Fail(409, 'batas_lampiran')
       const r = (await c.query(
-        `INSERT INTO sdl_leadership_directive_followup_files(directive_id,recipient_id,jenis,filename,size_bytes,sha256,body)
-         VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7) RETURNING id::text`, [did, req.actor, jenis, filename, blob.length, digest, sealed])).rows[0]
+        `INSERT INTO sdl_leadership_directive_followup_files(directive_id,recipient_id,jenis,filename,size_bytes,sha256,body,storage_key)
+         VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8) RETURNING id::text`, [did, req.actor, jenis, filename, blob.length, digest, stored.body, stored.storageKey])).rows[0]
       await c.query('UPDATE sdl_leadership_directive_followups SET updated_at=now() WHERE directive_id=$1::uuid AND recipient_id=$2::uuid', [did, req.actor])
       await audit(c, req.actor, 'berkas.upload', did)
       return r
-    })
+      })
+    } catch (error) {
+      await stored.batalkan(error)
+      throw error
+    }
     respond(res, 201, { id: row.id, sha256: digest })
   }))
 
@@ -171,10 +190,13 @@ export function registerTindakLanjut(router, { pool, config }) {
   router.get('/:id/tindak-lanjut/berkas/:fid', wrap(async (req, res) => {
     const did = uid(req.params.id); const fid = uid(req.params.fid)
     await peran(pool, req.actor, did)
-    const r = await pool.query('SELECT filename,sha256,body FROM sdl_leadership_directive_followup_files WHERE id=$1::uuid AND directive_id=$2::uuid', [fid, did])
+    const r = await pool.query('SELECT filename,sha256,body,storage_key FROM sdl_leadership_directive_followup_files WHERE id=$1::uuid AND directive_id=$2::uuid', [fid, did])
     if (r.rowCount !== 1) throw new Fail(404, 'not_found')
+    // R6C: isi tersegel diambil SETELAH peran() dan baris ditemukan (K15).
+    let tersegel
+    try { tersegel = await store.ambil(FILE_TABLE, r.rows[0].storage_key, r.rows[0].body) } catch (error) { throw petakan(error) }
     let plain
-    try { plain = openEvidence(evidenceKey, r.rows[0].body) } catch { throw new Fail(503, 'evidence_integrity_failure') }
+    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new Fail(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new Fail(503, 'evidence_integrity_failure')
     await withTransaction(pool, (c) => audit(c, req.actor, 'berkas.download', did))
     res.set('Content-Type', 'application/octet-stream')

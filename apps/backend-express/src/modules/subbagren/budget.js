@@ -4,6 +4,7 @@ import sharp from 'sharp'
 
 import { withTransaction } from '../../db.js'
 import { openEvidence, sealEvidence } from '../../crypto/evidence.js'
+import { FileIntegrityError, FileStorageUnavailable, createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { contentDisposition, detectFileType, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import {
@@ -174,10 +175,39 @@ export async function validateEvidence(rawName, blob) {
   }
 }
 
-export function createBudgetRouter({ pool, config }) {
+/** R6C: tabel bukti keuangan (registri src/storage/tabel.js). */
+const EVIDENCE_TABLE = 'sdl_subbagren_evidence'
+
+export function createBudgetRouter({ pool, config, files: store = createFileStore(config) }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.USULAN)
   const evidenceKey = config?.evidenceKey
+
+  /**
+   * R6C review W2: isi bukti yang ada di RustFS diambil SEBELUM transaksi (setelah evidenceAuth, K15), supaya
+   * I/O object storage tidak menahan koneksi pool dan kunci baris. Galat objek DISIMPAN, bukan dilempar, agar
+   * dilaporkan di titik yang sama seperti sebelum R6C (urutan outcome tidak berubah). null = isi di kolom lama.
+   */
+  async function praAmbilBukti(sql, params) {
+    const key = (await pool.query(sql, params)).rows[0]?.storage_key
+    if (!key) return null
+    try {
+      return { storage_key: key, data: await store.ambil(EVIDENCE_TABLE, key, null) }
+    } catch (error) {
+      if (error instanceof FileIntegrityError) return { storage_key: key, kind: 'integrity' }
+      if (error instanceof FileStorageUnavailable) return { storage_key: key, kind: 'storage' }
+      throw error
+    }
+  }
+  /**
+   * Isi tersegel untuk pemeriksaan DI DALAM transaksi, tanpa I/O object storage. Mengembalikan { data } atau
+   * outcome { kind: 'integrity' } (kontrak lama) / { kind: 'storage' } / { kind: 'conflict' } (isi berganti di sela).
+   */
+  function isiDalamTransaksi(row, pra) {
+    if (!row.storage_key) return { data: row.body }
+    if (pra?.storage_key !== row.storage_key) return { kind: 'conflict' }
+    return pra.kind ? { kind: pra.kind } : { data: pra.data }
+  }
 
   const permitted = createPermitted(pool)
 
@@ -744,6 +774,20 @@ export function createBudgetRouter({ pool, config }) {
     const id = req.params.id
     const user = req.actor
 
+    // R6C review W2: bukti disetujui diambil sebelum transaksi, HANYA bila aktor berhak (K15). Hak tetap
+    // diputus otoritatif di dalam transaksi seperti sebelumnya; tanpa hak di sini, tidak ada objek diambil.
+    let pra = null
+    if (input.decision === 'verified') {
+      try {
+        const auth = await evidenceAuth(user, 'subbagren.anggaran.realisasi.verify', id)
+        if (auth.ok) {
+          pra = await praAmbilBukti("SELECT storage_key FROM sdl_subbagren_evidence WHERE realisasi_id::text=$1 AND status='approved'", [id])
+        }
+      } catch {
+        pra = null
+      }
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -787,15 +831,17 @@ export function createBudgetRouter({ pool, config }) {
           // Bukti yang disetujui secara independen wajib ada. Transaksi yang
           // sudah terverifikasi sebelumnya tidak pernah diubah surut.
           const approved = await client.query(
-            "SELECT body,sha256 FROM sdl_subbagren_evidence WHERE realisasi_id=$1 AND status='approved'",
+            "SELECT body,sha256,storage_key FROM sdl_subbagren_evidence WHERE realisasi_id=$1 AND status='approved'",
             [id],
           )
           if (approved.rows.length === 0) return { kind: 'evidence_required' }
 
           // Integritas diperiksa ULANG di sini, tidak dipercaya dari saat unggah.
+          const tersegel = isiDalamTransaksi(approved.rows[0], pra)
+          if (tersegel.kind) return tersegel
           let plain
           try {
-            plain = openEvidence(evidenceKey, approved.rows[0].body)
+            plain = openEvidence(evidenceKey, tersegel.data)
           } catch {
             return { kind: 'integrity' }
           }
@@ -824,6 +870,10 @@ export function createBudgetRouter({ pool, config }) {
       return
     }
 
+    if (outcome.kind === 'storage') {
+      fail(res, 503, 'file_storage_unavailable')
+      return
+    }
     const conflicts = {
       conflict: 'version_or_status_conflict',
       pagu_unverified: 'pagu_not_verified',
@@ -950,6 +1000,17 @@ export function createBudgetRouter({ pool, config }) {
       return
     }
 
+    // R6C K8: amplop SDL1 disimpan SEBELUM transaksi; objek dibatalkan bila hasilnya bukan 'ok'.
+    let stored
+    try {
+      stored = await store.simpan(EVIDENCE_TABLE, sealed)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -968,18 +1029,20 @@ export function createBudgetRouter({ pool, config }) {
         if (active.rows[0].active) return { kind: 'active_exists' }
 
         const inserted = await client.query(
-          `INSERT INTO sdl_subbagren_evidence(realisasi_id,uploaded_by,filename,mime_type,size_bytes,sha256,body)
-           VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id::text AS id`,
-          [id, user, filename, media, blob.length, digest, sealed],
+          `INSERT INTO sdl_subbagren_evidence(realisasi_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,storage_key)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text AS id`,
+          [id, user, filename, media, blob.length, digest, stored.body, stored.storageKey],
         )
         const proofId = inserted.rows[0].id
         await evidenceEvent(client, proofId, user, 'uploaded', reason)
         return { kind: 'ok', id: proofId }
       })
-    } catch {
+    } catch (error) {
+      await stored.batalkan(error)
       fail(res, 503, 'unavailable')
       return
     }
+    if (outcome.kind !== 'ok') await stored.batalkan()
 
     if (outcome.kind === 'unavailable') {
       fail(res, 503, 'unavailable')
@@ -1022,7 +1085,7 @@ export function createBudgetRouter({ pool, config }) {
     let row
     try {
       const { rows } = await pool.query(
-        'SELECT filename,mime_type,sha256,body FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2',
+        'SELECT filename,mime_type,sha256,body,storage_key FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2',
         [proofId, id],
       )
       if (rows.length === 0) {
@@ -1036,9 +1099,20 @@ export function createBudgetRouter({ pool, config }) {
       return
     }
 
+    // R6C: isi tersegel diambil SETELAH evidenceAuth (Engine A) dan baris ditemukan (K15).
+    let tersegel
+    try {
+      tersegel = await store.ambil(EVIDENCE_TABLE, row.storage_key, row.body)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
+
     let plain
     try {
-      plain = openEvidence(evidenceKey, row.body)
+      plain = openEvidence(evidenceKey, tersegel)
     } catch {
       fail(res, 503, 'evidence_integrity_failure')
       return
@@ -1100,6 +1174,16 @@ export function createBudgetRouter({ pool, config }) {
       return
     }
 
+    // R6C review W2: isi bukti diambil SETELAH evidenceAuth di atas dan sebelum transaksi.
+    let pra = null
+    if (input.decision === 'approved') {
+      try {
+        pra = await praAmbilBukti('SELECT storage_key FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2', [proofId, id])
+      } catch {
+        pra = null
+      }
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -1127,7 +1211,7 @@ export function createBudgetRouter({ pool, config }) {
         }
 
         const locked = await client.query(
-          `SELECT status,uploaded_by::text AS uploaded_by,version,sha256,body
+          `SELECT status,uploaded_by::text AS uploaded_by,version,sha256,body,storage_key
              FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2 FOR UPDATE`,
           [proofId, id],
         )
@@ -1141,9 +1225,11 @@ export function createBudgetRouter({ pool, config }) {
         if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
 
         if (input.decision === 'approved') {
+          const tersegel = isiDalamTransaksi(row, pra)
+          if (tersegel.kind) return tersegel
           let plain
           try {
-            plain = openEvidence(evidenceKey, row.body)
+            plain = openEvidence(evidenceKey, tersegel.data)
           } catch {
             return { kind: 'integrity' }
           }
@@ -1187,6 +1273,10 @@ export function createBudgetRouter({ pool, config }) {
     }
     if (outcome.kind === 'integrity') {
       fail(res, 409, 'evidence_integrity_failure')
+      return
+    }
+    if (outcome.kind === 'storage') {
+      fail(res, 503, 'file_storage_unavailable')
       return
     }
     respond(res, 200, { id: proofId, status: input.decision, version: outcome.version })

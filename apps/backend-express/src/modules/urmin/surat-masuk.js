@@ -35,6 +35,7 @@ import {
   validText,
 } from './shared.js'
 import { dispositionAttachmentAccess, mapTask, TASK_SELECT } from './tasks.js'
+import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 
 /**
  * Surat masuk Urmin, port dari internal/urmin/incoming.go (R3A), bagian
@@ -92,7 +93,10 @@ function validFlexible(p) {
 /** Kolom kosong disimpan NULL, bukan string kosong (dateArg, r5f7.go:105). */
 const dateArg = (value) => (value === '' ? null : value)
 
-export function createSuratMasukRouter({ pool }) {
+/** R6C: tabel isi lampiran surat masuk (registri src/storage/tabel.js). */
+const ATTACHMENT_TABLE = 'sdl_urmin_incoming_attachments'
+
+export function createSuratMasukRouter({ pool, config, files: store = createFileStore(config) }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.URMIN_INCOMING)
   const decision = createDecision(pool)
@@ -501,6 +505,18 @@ export function createSuratMasukRouter({ pool }) {
       return
     }
 
+    // R6C K8: isi disimpan (RustFS bila mode s3) SEBELUM transaksi; objek dibatalkan kalau
+    // transaksi gagal atau berakhir non-sukses.
+    let stored
+    try {
+      stored = await store.simpan(ATTACHMENT_TABLE, form.file.buffer)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -524,9 +540,9 @@ export function createSuratMasukRouter({ pool }) {
 
         const digest = createHash('sha256').update(form.file.buffer).digest('hex')
         const { rows } = await client.query(
-          `INSERT INTO sdl_urmin_incoming_attachments(incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,doc_kind)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text AS id`,
-          [doc.id, req.actor, form.file.filename, media, form.file.buffer.length, digest, form.file.buffer, docKind],
+          `INSERT INTO sdl_urmin_incoming_attachments(incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,doc_kind,storage_key)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text AS id`,
+          [doc.id, req.actor, form.file.filename, media, form.file.buffer.length, digest, stored.body, docKind, stored.storageKey],
         )
         const id = rows[0].id
         await client.query(
@@ -538,12 +554,14 @@ export function createSuratMasukRouter({ pool }) {
         return { status: 201, id }
       })
     } catch (error) {
+      await stored.batalkan(error)
       if (error instanceof AuthzUnavailable) throw error
       fail(res, 503, 'unavailable')
       return
     }
 
     if (outcome.status !== 201) {
+      await stored.batalkan()
       fail(res, outcome.status, outcome.code)
       return
     }
@@ -567,7 +585,7 @@ export function createSuratMasukRouter({ pool }) {
     let row
     try {
       const { rows } = await pool.query(
-        'SELECT filename,mime_type,body,sha256 FROM sdl_urmin_incoming_attachments WHERE id=$1 AND incoming_id=$2',
+        'SELECT filename,mime_type,body,sha256,storage_key FROM sdl_urmin_incoming_attachments WHERE id=$1 AND incoming_id=$2',
         [attachmentId, id],
       )
       row = rows[0]
@@ -580,8 +598,19 @@ export function createSuratMasukRouter({ pool }) {
       return
     }
 
+    // R6C: isi diambil SETELAH baris lolos penyaringan di atas (K15).
+    let body
+    try {
+      body = await store.ambil(ATTACHMENT_TABLE, row.storage_key, row.body)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
+
     // Integritas diperiksa sebelum satu byte pun dikirim.
-    const digest = createHash('sha256').update(row.body).digest('hex')
+    const digest = createHash('sha256').update(body).digest('hex')
     if (digest !== row.sha256) {
       fail(res, 503, 'attachment_integrity_failure')
       return
@@ -605,8 +634,8 @@ export function createSuratMasukRouter({ pool }) {
     res.set('Content-Security-Policy', 'sandbox')
     res.set('X-Content-Type-Options', 'nosniff')
     res.set('Cache-Control', 'no-store')
-    res.set('Content-Length', String(row.body.length))
-    res.status(200).end(row.body)
+    res.set('Content-Length', String(body.length))
+    res.status(200).end(body)
   }))
 
   // ---- 105. GET /:id/recipient-candidates ----
@@ -877,6 +906,19 @@ export function createSuratMasukRouter({ pool }) {
       }
     }
 
+    // R6C K8: semua isi disimpan SEBELUM transaksi. Gagal di tengah -> yang sudah tersimpan dibatalkan.
+    const stored = []
+    const batalkanSemua = async (error) => { for (const s of stored) await s.batalkan(error) }
+    try {
+      for (const f of files) stored.push(await store.simpan(ATTACHMENT_TABLE, f.body))
+    } catch (error) {
+      await batalkanSemua()
+      const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -959,12 +1001,12 @@ export function createSuratMasukRouter({ pool }) {
             route, recipient, submitted],
         )
 
-        for (const f of files) {
+        for (const [i, f] of files.entries()) {
           const digest = createHash('sha256').update(f.body).digest('hex')
           await client.query(
-            `INSERT INTO sdl_urmin_incoming_attachments(incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,doc_kind)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-            [doc.id, req.actor, f.filename, f.mime, f.body.length, digest, f.body, f.docKind],
+            `INSERT INTO sdl_urmin_incoming_attachments(incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,doc_kind,storage_key)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
+            [doc.id, req.actor, f.filename, f.mime, f.body.length, digest, stored[i].body, f.docKind, stored[i].storageKey],
           )
         }
         if (files.length > 0) {
@@ -1007,12 +1049,14 @@ export function createSuratMasukRouter({ pool }) {
         return { status: 201, item: doc, routeStatus: route, filesSaved: files.length }
       })
     } catch (error) {
+      await batalkanSemua(error)
       if (error instanceof AuthzUnavailable) throw error
       fail(res, 503, 'unavailable')
       return
     }
 
     if (outcome.status !== 201) {
+      await batalkanSemua()
       fail(res, outcome.status, outcome.code)
       return
     }

@@ -117,6 +117,7 @@ export const MANIFEST = [
   'sql/071_sumda_cuti_kesejahteraan.sql',
   'sql/072_sumda_kinerja_aset.sql',
   'sql/073_sumda_arsip_laporan.sql',
+  'sql/074_object_storage.sql',
 ]
 
 /**

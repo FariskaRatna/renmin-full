@@ -2,6 +2,7 @@ import { Router } from 'express'
 import { createHash } from 'node:crypto'
 
 import { withTransaction } from '../../db.js'
+import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { contentDisposition, detectFileType, readSingleFile, safeName } from '../../http/multipart.js'
 import { isDemoSuperadmin } from '../../access/devdemo.js'
@@ -78,7 +79,10 @@ function validRecordInput(input) {
   )
 }
 
-export function createUnitWorkRouter({ pool }) {
+/** R6C: tabel isi berkas unit-work (registri src/storage/tabel.js). */
+const FILE_TABLE = 'sdl_unit_work_files'
+
+export function createUnitWorkRouter({ pool, config, files: store = createFileStore(config) }) {
   const router = Router({ mergeParams: true })
   const json = rawBody(BODY_LIMITS.UNIT_WORK)
 
@@ -517,22 +521,38 @@ export function createUnitWorkRouter({ pool }) {
       const name = safeName(upload.file.filename)
       const digest = createHash('sha256').update(upload.file.buffer).digest('hex')
 
-      const fileId = await withTransaction(pool, async (client) => {
-        // Berkas pendukung tidak dikunci alur surat keluar (R5H5).
-        if (unit === 'urmin' && purpose === 'lampiran') await lockOutgoingEditing(client, id)
+      // R6C K8: isi disimpan SEBELUM transaksi; objek dibatalkan bila transaksi gagal.
+      let stored
+      try {
+        stored = await store.simpan(FILE_TABLE, upload.file.buffer)
+      } catch (error) {
+        const mapped = fileErrorResponse(error, 'integrity_mismatch')
+        if (!mapped) throw error
+        fail(res, mapped.status, mapped.code)
+        return
+      }
+      let fileId
+      try {
+        fileId = await withTransaction(pool, async (client) => {
+          // Berkas pendukung tidak dikunci alur surat keluar (R5H5).
+          if (unit === 'urmin' && purpose === 'lampiran') await lockOutgoingEditing(client, id)
 
-        const { rows } = await client.query(
-          `INSERT INTO sdl_unit_work_files(record_id,file_name,media_type,byte_size,sha256,file_data,uploaded_by,purpose)
-           VALUES($1::uuid,$2,$3,$4,$5,$6,$7::uuid,$8) RETURNING id::text AS id`,
-          [id, name, media, upload.file.buffer.length, digest, upload.file.buffer, req.actor, purpose],
-        )
-        await client.query(
-          `INSERT INTO sdl_unit_work_events(record_id,actor_id,action,note)
-           VALUES($1::uuid,$2::uuid,'uploaded',$3)`,
-          [id, req.actor, name],
-        )
-        return rows[0].id
-      })
+          const { rows } = await client.query(
+            `INSERT INTO sdl_unit_work_files(record_id,file_name,media_type,byte_size,sha256,file_data,uploaded_by,purpose,storage_key)
+             VALUES($1::uuid,$2,$3,$4,$5,$6,$7::uuid,$8,$9) RETURNING id::text AS id`,
+            [id, name, media, upload.file.buffer.length, digest, stored.body, req.actor, purpose, stored.storageKey],
+          )
+          await client.query(
+            `INSERT INTO sdl_unit_work_events(record_id,actor_id,action,note)
+             VALUES($1::uuid,$2::uuid,'uploaded',$3)`,
+            [id, req.actor, name],
+          )
+          return rows[0].id
+        })
+      } catch (error) {
+        await stored.batalkan(error)
+        throw error
+      }
       respond(res, 201, { id: fileId })
     } catch (error) {
       if (error instanceof OutgoingLockedError) {
@@ -553,7 +573,7 @@ export function createUnitWorkRouter({ pool }) {
     let row
     try {
       const { rows } = await pool.query(
-        `SELECT file_name,media_type,sha256,file_data FROM sdl_unit_work_files
+        `SELECT file_name,media_type,sha256,file_data,storage_key FROM sdl_unit_work_files
           WHERE id::text=$1 AND record_id::text=$2 AND removed_at IS NULL`,
         [req.params.fileID, id],
       )
@@ -564,8 +584,19 @@ export function createUnitWorkRouter({ pool }) {
       return
     }
 
+    // R6C: isi diambil SETELAH visible() (Engine B) dan baris ditemukan (K15).
+    let data
+    try {
+      data = await store.ambil(FILE_TABLE, row.storage_key, row.file_data)
+    } catch (error) {
+      const mapped = fileErrorResponse(error, 'integrity_mismatch')
+      if (!mapped) throw error
+      fail(res, mapped.status, mapped.code)
+      return
+    }
+
     // Integritas diverifikasi SETIAP kali diunduh, bukan hanya saat diunggah.
-    const digest = createHash('sha256').update(row.file_data).digest('hex')
+    const digest = createHash('sha256').update(data).digest('hex')
     if (digest !== row.sha256) {
       fail(res, 503, 'integrity_mismatch')
       return
@@ -575,9 +606,9 @@ export function createUnitWorkRouter({ pool }) {
     const kind = row.media_type === 'application/pdf' ? 'attachment' : 'inline'
     res.set('Content-Disposition', contentDisposition(kind, row.file_name))
     res.set('Content-Type', row.media_type)
-    res.set('Content-Length', String(row.file_data.length))
+    res.set('Content-Length', String(data.length))
     res.set('Cache-Control', 'private, no-store')
-    res.status(200).send(row.file_data)
+    res.status(200).send(data)
   }))
 
   // ---- DELETE /:unit/records/:id/files/:fileID ----

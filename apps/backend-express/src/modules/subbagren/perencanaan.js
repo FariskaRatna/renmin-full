@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { Router } from 'express'
 
 import { openEvidence, sealEvidence } from '../../crypto/evidence.js'
+import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 import { withTransaction } from '../../db.js'
 import { contentDisposition, detectFileType, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
@@ -120,8 +121,43 @@ function optDate(v) {
   return v
 }
 
-export function createPerencanaanRouter({ pool, config }) {
+export function createPerencanaanRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
+
+  // ---- R6C: lapisan penyimpanan (K8/K12). Galat dipetakan ke HttpError modul ini. ----
+  const petakan = (error) => {
+    const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+    return mapped ? new HttpError(mapped.status, mapped.code) : error
+  }
+  /** Isi tersegel (kolom body atau objek); dipanggil SETELAH baris lolos penyaringan SQL (K15). */
+  const isiTersegel = async (table, row) => {
+    try { return await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
+  }
+  /**
+   * R6C review W2: isi di RustFS diambil SEBELUM transaksi (null bila isinya di kolom lama), supaya I/O object
+   * storage tidak menahan koneksi pool dan kunci baris. Dipanggil setelah need() (hak sudah diperiksa).
+   */
+  const praAmbil = async (table, sql, params) => {
+    const key = (await pool.query(sql, params)).rows[0]?.storage_key
+    return key ? { storage_key: key, data: await isiTersegel(table, { storage_key: key, body: null }) } : null
+  }
+  /** W2: di dalam transaksi pakai hasil praAmbil tanpa I/O; isi yang berganti di sela itu -> 409 version_conflict. */
+  const isiDariPra = (pra, row) => {
+    if (!row.storage_key) return row.body
+    if (pra?.storage_key === row.storage_key) return pra.data
+    throw new HttpError(409, 'version_conflict')
+  }
+  /** Simpan amplop SDL1 SEBELUM transaksi; objek dibatalkan bila transaksi melempar (semua non-sukses = HttpError). */
+  async function denganBatal(table, sealed, fn) {
+    let s
+    try { s = await store.simpan(table, sealed) } catch (error) { throw petakan(error) }
+    try {
+      return await fn(s)
+    } catch (error) {
+      await s.batalkan(error)
+      throw error
+    }
+  }
   const router = Router()
   const json = rawBody(BODY_LIMITS.USULAN)
   // Butir Revisi RPD: hingga 40 pos x 12 bulan.
@@ -353,27 +389,29 @@ export function createPerencanaanRouter({ pool, config }) {
     if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
     if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'dokumen_not_draft')
     const { blob, filename, sealed, digest } = await readPdf(req)
-    await withTransaction(pool, async (c) => {
+    await denganBatal('sdl_ren_dokumen_berkas', sealed, (s) => withTransaction(pool, async (c) => {
       const lock = await c.query('SELECT status,final_at FROM sdl_ren_dokumen WHERE id=$1::uuid FOR UPDATE', [did])
       if (lock.rows[0]?.status !== 'draft') throw new HttpError(409, 'dokumen_not_draft')
       if (lock.rows[0].final_at !== null) throw new HttpError(409, 'dokumen_terkunci')
       await c.query(
-        `INSERT INTO sdl_ren_dokumen_berkas(dokumen_id,filename,size_bytes,sha256,body,uploaded_by) VALUES($1::uuid,$2,$3,$4,$5,$6)
+        `INSERT INTO sdl_ren_dokumen_berkas(dokumen_id,filename,size_bytes,sha256,body,uploaded_by,storage_key) VALUES($1::uuid,$2,$3,$4,$5,$6,$7)
          ON CONFLICT (dokumen_id) DO UPDATE SET filename=EXCLUDED.filename,size_bytes=EXCLUDED.size_bytes,
-           sha256=EXCLUDED.sha256,body=EXCLUDED.body,uploaded_by=EXCLUDED.uploaded_by,uploaded_at=now()`,
-        [did, filename, blob.length, digest, sealed, req.actor])
+           sha256=EXCLUDED.sha256,body=EXCLUDED.body,storage_key=EXCLUDED.storage_key,uploaded_by=EXCLUDED.uploaded_by,uploaded_at=now()`,
+        [did, filename, blob.length, digest, s.body, req.actor, s.storageKey])
       // Versi naik supaya pengesahan atas berkas lama ditolak (version_conflict).
       await c.query('UPDATE sdl_ren_dokumen SET version=version+1,updated_at=now() WHERE id=$1::uuid', [did])
       await audit(c, req.actor, 'dokumen.berkas.upload', 'dokumen', did)
-    })
+    }))
     respond(res, 201, { ok: true, sha256: digest })
   }))
 
-  async function openBerkas(runner, did) {
-    const r = await runner.query('SELECT filename,sha256,body FROM sdl_ren_dokumen_berkas WHERE dokumen_id=$1::uuid', [did])
+  /** `pra` (dari praAmbil) diberikan saat dipanggil DI DALAM transaksi: tidak ada I/O object storage (W2). */
+  async function openBerkas(runner, did, pra) {
+    const r = await runner.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_dokumen_berkas WHERE dokumen_id=$1::uuid', [did])
     if (r.rowCount !== 1) return null
     let plain
-    try { plain = openEvidence(evidenceKey, r.rows[0].body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+    const tersegel = pra === undefined ? await isiTersegel('sdl_ren_dokumen_berkas', r.rows[0]) : isiDariPra(pra, r.rows[0])
+    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
     return { filename: r.rows[0].filename, plain }
   }
@@ -420,6 +458,9 @@ export function createPerencanaanRouter({ pool, config }) {
     if (v.keputusan !== 'disahkan' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
     const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
     const ver = version(v.version)
+    const pra = v.keputusan === 'disahkan'
+      ? await praAmbil('sdl_ren_dokumen_berkas', 'SELECT storage_key FROM sdl_ren_dokumen_berkas WHERE dokumen_id=$1::uuid', [did])
+      : null
     await withTransaction(pool, async (c) => {
       const cur = await c.query('SELECT status,version,created_by::text,jenis FROM sdl_ren_dokumen WHERE id=$1::uuid FOR UPDATE', [did])
       if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
@@ -428,7 +469,7 @@ export function createPerencanaanRouter({ pool, config }) {
       if (o.status !== 'draft') throw new HttpError(409, 'dokumen_not_draft')
       if (o.version !== ver) throw new HttpError(409, 'version_conflict')
       if (o.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
-      if (v.keputusan === 'disahkan' && !(await openBerkas(c, did)) && !(await signedFromTahap(c, did, o.jenis))) throw new HttpError(409, 'berkas_required')
+      if (v.keputusan === 'disahkan' && !(await openBerkas(c, did, pra)) && !(await signedFromTahap(c, did, o.jenis))) throw new HttpError(409, 'berkas_required')
       await c.query(
         `UPDATE sdl_ren_dokumen SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),version=version+1,updated_at=now()
           WHERE id=$1::uuid`, [did, v.keputusan, catatan, req.actor])
@@ -670,17 +711,17 @@ export function createPerencanaanRouter({ pool, config }) {
     // Periksa keberadaan dan kunci SEBELUM membaca berkas besar.
     await withTransaction(pool, (c) => lockLampiranDokumen(c, did))
     const { blob, filename, jenis, sealed, digest } = await readLampiranDokumen(req)
-    const row = await withTransaction(pool, async (c) => {
+    const row = await denganBatal('sdl_ren_dokumen_lampiran', sealed, (s) => withTransaction(pool, async (c) => {
       await lockLampiranDokumen(c, did)
       const n = await c.query('SELECT count(*)::int AS n FROM sdl_ren_dokumen_lampiran WHERE dokumen_id=$1::uuid', [did])
       if (n.rows[0].n >= MAX_LAMPIRAN_DOKUMEN) throw new HttpError(409, 'batas_lampiran')
       const r = (await c.query(
-        `INSERT INTO sdl_ren_dokumen_lampiran(dokumen_id,jenis,filename,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6,$7) RETURNING id::text`, [did, jenis, filename, blob.length, digest, sealed, req.actor])).rows[0]
+        `INSERT INTO sdl_ren_dokumen_lampiran(dokumen_id,jenis,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`, [did, jenis, filename, blob.length, digest, s.body, req.actor, s.storageKey])).rows[0]
       await bumpDokumen(c, did)
       await audit(c, req.actor, 'dokumen.lampiran.upload', 'dokumen', did)
       return r
-    })
+    }))
     respond(res, 201, { id: row.id, sha256: digest })
   }))
 
@@ -701,10 +742,11 @@ export function createPerencanaanRouter({ pool, config }) {
   router.get('/dokumen/:id/lampiran/:lid', handle(async (req, res) => {
     await need(req, 'subbagren.progar.read')
     const did = id(req.params.id); const lid = id(req.params.lid)
-    const r = await pool.query('SELECT filename,sha256,body FROM sdl_ren_dokumen_lampiran WHERE id=$1::uuid AND dokumen_id=$2::uuid', [lid, did])
+    const r = await pool.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_dokumen_lampiran WHERE id=$1::uuid AND dokumen_id=$2::uuid', [lid, did])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     let plain
-    try { plain = openEvidence(evidenceKey, r.rows[0].body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+    const tersegel = await isiTersegel('sdl_ren_dokumen_lampiran', r.rows[0])
+    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
     await withTransaction(pool, (c) => audit(c, req.actor, 'dokumen.lampiran.download', 'dokumen', did))
     res.set('Content-Type', 'application/octet-stream')
@@ -841,21 +883,21 @@ export function createPerencanaanRouter({ pool, config }) {
     if (!s0) throw new HttpError(400, 'invalid_input')
     // Slot berjenis 'office' (mis. hasil unduhan myinterest): PDF, .xlsx, atau .docx sebagai lampiran biasa.
     const { blob, filename, sealed, digest } = s0.jenis === 'office' ? await readLampiranDokumen(req) : await readPdf(req)
-    const row = await withTransaction(pool, async (c) => {
+    const row = await denganBatal('sdl_ren_dokumen_tahap_lampiran', sealed, (s) => withTransaction(pool, async (c) => {
       await c.query('SELECT 1 FROM sdl_ren_dokumen WHERE id=$1::uuid FOR UPDATE', [did])
       const t = await tahapOf(c, did, tid, true)
       await lockForTahap(c, did, t.pekerjaan)
       const n = await c.query('SELECT count(*)::int AS n FROM sdl_ren_dokumen_tahap_lampiran WHERE tahap_id=$1::uuid AND slot=$2', [tid, slot])
       if (n.rows[0].n >= MAX_LAMPIRAN_PER_SLOT) throw new HttpError(409, 'batas_lampiran')
       const r = (await c.query(
-        `INSERT INTO sdl_ren_dokumen_tahap_lampiran(tahap_id,slot,filename,size_bytes,sha256,body,uploaded_by)
-         VALUES($1::uuid,$2,$3,$4,$5,$6,$7) RETURNING id::text`,
-        [tid, slot, filename, blob.length, digest, sealed, req.actor])).rows[0]
+        `INSERT INTO sdl_ren_dokumen_tahap_lampiran(tahap_id,slot,filename,size_bytes,sha256,body,uploaded_by,storage_key)
+         VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
+        [tid, slot, filename, blob.length, digest, s.body, req.actor, s.storageKey])).rows[0]
       await c.query(`UPDATE sdl_ren_dokumen_tahap SET cek_status='menunggu',cek_by=NULL,cek_at=NULL,version=version+1,updated_by=$2,updated_at=now() WHERE id=$1::uuid`, [tid, req.actor])
       await bumpDokumen(c, did)
       await audit(c, req.actor, 'dokumen.tahap.lampiran.upload', 'dokumen', did)
       return r
-    })
+    }))
     respond(res, 201, { id: row.id, sha256: digest })
   }))
 
@@ -882,10 +924,11 @@ export function createPerencanaanRouter({ pool, config }) {
     await need(req, 'subbagren.progar.read')
     const did = id(req.params.id); const tid = id(req.params.tid); const lid = id(req.params.lid)
     await tahapOf(pool, did, tid)
-    const r = await pool.query('SELECT filename,sha256,body FROM sdl_ren_dokumen_tahap_lampiran WHERE id=$1::uuid AND tahap_id=$2::uuid', [lid, tid])
+    const r = await pool.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_dokumen_tahap_lampiran WHERE id=$1::uuid AND tahap_id=$2::uuid', [lid, tid])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     let plain
-    try { plain = openEvidence(evidenceKey, r.rows[0].body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
+    const tersegel = await isiTersegel('sdl_ren_dokumen_tahap_lampiran', r.rows[0])
+    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
     await withTransaction(pool, (c) => audit(c, req.actor, 'dokumen.tahap.lampiran.download', 'dokumen', did))
     res.set('Content-Type', 'application/octet-stream')
