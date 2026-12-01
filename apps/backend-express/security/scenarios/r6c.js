@@ -225,3 +225,51 @@ export async function verifyR6CBadCredentials({ env }) {
     await st.s3.close()
   }
 }
+
+/**
+ * x12 (review S2) — URUTAN: penyaringan SQL terjadi SEBELUM objek diambil. Respons penolakan yang byte-identik
+ * (x8) belum membuktikan urutan; di sini app s3 memakai klien S3 mata-mata yang menghitung GET. Setiap penolakan
+ * (unit lain, tanpa hak Terbatas, persuratan unit lain) wajib terjadi dengan NOL GET; kontrol positif (pemegang
+ * hak) tepat satu GET, supaya mata-matanya terbukti menghitung.
+ */
+export async function verifyR6CFilterBeforeFetch({ env }) {
+  if (!st.lampiran) throw new Error('x8 tidak berjalan; state R6C kosong')
+  const { createFileStore } = await import('../../src/storage/files.js')
+  const asli = createS3Client(st.cfg)
+  let gets = 0
+  const mataMata = { ...asli, get: async (k) => { gets++; return asli.get(k) } }
+  const config = { ...env.config, fileStorage: 's3', fileKey: st.fileKey, s3: st.cfg }
+  const server = createServer(createApp({
+    pool: env.pool, config, files: createFileStore(config, { client: mataMata }),
+    mailer: new Mailer({ host: '', port: 587, username: '', password: '', from: '' }),
+  }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  const base = `http://127.0.0.1:${server.address().port}`
+  try {
+    await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
+    const ka = await sesiDi(base, 'ka_r6c')
+    const baca = await sesiDi(base, 'baca_r6c')
+    const luar = await sesiDi(base, 'luar_r6c')
+    const { biasa, terbatas, lB, lT } = st.lampiran
+    const { sid, bid } = st.persuratan
+    const tolak = [
+      ['unit lain → lampiran Biasa', luar, `${AR}/${biasa}/lampiran/${lB}`],
+      ['unit lain → lampiran Terbatas', luar, `${AR}/${terbatas}/lampiran/${lT}`],
+      ['tanpa hak Terbatas → lampiran Terbatas', baca, `${AR}/${terbatas}/lampiran/${lT}`],
+      ['unit lain → berkas persuratan (via unit pemilik)', luar, `${PS}/subbagsumda/keluar/${sid}/berkas/${bid}`],
+      ['unit lain → berkas persuratan (via unit sendiri)', luar, `${PS}/subbagren/keluar/${sid}/berkas/${bid}`],
+    ]
+    for (const [label, who, path] of tolak) {
+      const sebelum = gets
+      const r = await who.call('GET', path)
+      truthy(r.status === 403 || r.status === 404, `${label}: harus ditolak, bukan HTTP ${r.status}`)
+      equal(gets - sebelum, 0, `${label}: objek diambil SEBELUM penolakan (GET ke RustFS)`)
+    }
+    const sebelum = gets
+    const ok = status(await ka.call('GET', `${AR}/${terbatas}/lampiran/${lT}`), 200, 'kontrol positif: pemegang hak unduh')
+    truthy(ok.body.equals(PDF), 'kontrol positif: isi byte-identik')
+    equal(gets - sebelum, 1, 'kontrol positif: tepat satu GET')
+  } finally {
+    await new Promise((r) => server.close(r))
+  }
+}

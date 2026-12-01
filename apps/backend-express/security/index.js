@@ -33,7 +33,7 @@ import { verifyR5H29SumdaDiklat } from './scenarios/r5h29.js'
 import { verifyR5H30SumdaLayanan } from './scenarios/r5h30.js'
 import { verifyR5H31SumdaKinerjaAset } from './scenarios/r5h31.js'
 import { verifyR5H32SumdaArsipLaporan } from './scenarios/r5h32.js'
-import { verifyR6CBadCredentials, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
+import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
  * URUTAN INI ADALAH BAGIAN DARI UJINYA, sama seperti di Go.
@@ -81,6 +81,7 @@ const SCENARIOS = [
   ['x9_r6c_s3_superadmin_and_mcp_denied', verifyR6CGuards],
   ['x10_r6c_no_storage_key_or_host_leak', verifyR6CNoLeak],
   ['x11_r6c_bad_s3_credentials_fail_closed', verifyR6CBadCredentials],
+  ['x12_r6c_sql_filter_happens_before_object_fetch', verifyR6CFilterBeforeFetch],
 ]
 
 function line(text = '') {
