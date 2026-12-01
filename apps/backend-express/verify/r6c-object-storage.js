@@ -95,8 +95,8 @@ async function aktor(app, username) {
   if (!s.token) s.token = await db.mintSession(s.id)
   const client = new HttpClient({ ...hc, apiBase: app.base })
   client.setCookie('sdl_session', s.token)
-  await client.ensureCsrf()
-  return { id: s.id, username, client }
+  const csrf = await client.ensureCsrf()
+  return { id: s.id, username, client, token: s.token, csrf, base: app.base }
 }
 async function call(a, method, path, extra = {}) {
   const res = await a.client.request(method, path, { withCsrf: method !== 'GET', ...extra })
@@ -531,7 +531,102 @@ async function ujiUnitWorkTtdPersuratan(apps, kunci) {
     du.length === 1 && du[0].body_null && /^sa\//.test(du[0].storage_key ?? '') && duPlain?.equals(dA.bytes) === true, JSON.stringify(du))
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// #3 sdl_leadership_directive_files (body mentah, <= 100 MiB) · #13 sdl_leadership_directive_followup_files
+// ---------------------------------------------------------------------------------------------------------------
+const arahanUji = { berkas: [], drafDibuat: false, arahan: [] }
+
+/** Unggahan body mentah (bukan multipart) dengan cookie sesi + CSRF milik aktor. */
+async function unggahMentah(a, bytes, name = 'lampiran-arahan.pdf') {
+  const r = await fetch(`${a.base}/api/v1/leadership/directives/draft/attachments`, {
+    method: 'POST',
+    headers: { Origin: hc.origin, Cookie: `sdl_session=${a.token}; sdl_csrf=${a.csrf}`, 'X-CSRF-Token': a.csrf,
+      'X-File-Name': encodeURIComponent(name), 'Content-Type': 'application/octet-stream' },
+    body: bytes,
+    signal: AbortSignal.timeout(60_000),
+  })
+  const b = Buffer.from(await r.arrayBuffer())
+  let json = null; try { json = JSON.parse(b.toString('utf8')) } catch {}
+  if (r.status === 201 && json?.id) arahanUji.berkas.push(json.id)
+  return { status: r.status, body: json, bytes: b, headers: r.headers, text: b.toString('utf8').slice(0, 200) }
+}
+
+async function ujiArahan(apps, kunci) {
+  const kabagId = await db.userIdByUsername('kabagrenmin')
+  const ins = await sql.query(`INSERT INTO sdl_leadership_directive_drafts(issuer_id,title) VALUES($1,$2) ON CONFLICT (issuer_id) DO NOTHING`, [kabagId, `${PREFIX}Draf arahan`])
+  arahanUji.drafDibuat = ins.rowCount === 1
+  const barisAr = async () => (await sql.query(`SELECT id::text, storage_key, file_data IS NULL AS body_null FROM sdl_leadership_directive_files
+    WHERE id = ANY($1::uuid[]) ORDER BY created_at, id`, [arahanUji.berkas])).rows
+  await ujiTabel(apps, {
+    judul: '#3 Lampiran arahan', table: 'sdl_leadership_directive_files', prefix: 'ar', segel: 'file',
+    integrity: 'unavailable', user: 'kabagrenmin',
+    unggah: (a, bytes) => unggahMentah(a, bytes),
+    sukses: (r) => r.status === 201,
+    idDari: (r) => r.body?.id,
+    baris: barisAr,
+    unduh: (a, id) => call(a, 'GET', `/api/v1/leadership/directives/attachments/${id}/download`),
+    penuhi: async (a) => {
+      while ((await sql.query('SELECT count(*)::int AS n FROM sdl_leadership_directive_files WHERE issuer_id=$1 AND directive_id IS NULL', [kabagId])).rows[0].n < 5) {
+        const r = await unggahMentah(a, pdf('isi'))
+        if (r.status !== 201) throw new Error(`mengisi lampiran draf arahan: ${short(r)}`)
+      }
+    },
+    nonSukses: { status: 409, code: 'conflict' },
+  }, kunci)
+
+  // Butir 9: berkas 100 MiB (batas terbesar). Draf penuh -> kosongkan satu slot milik uji dulu.
+  log('\n#3 Berkas arahan 100 MiB (butir 9, K33)')
+  const slot = arahanUji.berkas.at(-1)
+  await sql.query('DELETE FROM sdl_leadership_directive_files WHERE id=$1', [slot])
+  const besar = Buffer.concat([Buffer.from('%PDF-1.4\n'), randomBytes(100 * 1024 * 1024 - 32), Buffer.from('\ntrailer <<>>\n%%EOF\n')]).subarray(0, 100 * 1024 * 1024)
+  const kb = await aktor(apps.s3, 'kabagrenmin')
+  const t0 = Date.now()
+  const rBesar = await unggahMentah(kb, besar, 'arahan-besar.pdf')
+  const tUnggah = Date.now() - t0
+  check(`unggah 100 MiB (s3) → 201 dalam ${tUnggah} ms`, rBesar.status === 201, short(rBesar))
+  if (rBesar.status === 201) {
+    const t1 = Date.now()
+    const dBesar = await call(kb, 'GET', `/api/v1/leadership/directives/attachments/${rBesar.body.id}/download`)
+    const tUnduh = Date.now() - t1
+    check(`unduh 100 MiB (s3) → 200 byte-identik dalam ${tUnduh} ms`, dBesar.status === 200 && dBesar.bytes.equals(besar), `HTTP ${dBesar.status} ${dBesar.bytes.length} byte`)
+    check('unggah dan unduh 100 MiB masing-masing di bawah requestTimeout 15 s', tUnggah < 15_000 && tUnduh < 15_000, `${tUnggah} / ${tUnduh} ms`)
+  }
+
+  // #13 tindak lanjut: arahan uji dengan penerima yang SUDAH menerima.
+  const penerima = await db.userIdByUsername('kasubbagren')
+  const did = (await sql.query(`INSERT INTO sdl_leadership_directives(issuer_id,title,body,kind) VALUES($1,$2,'Arahan uji R6C','umum') RETURNING id::text`,
+    [kabagId, `${PREFIX}Arahan ${TAG}`])).rows[0].id
+  arahanUji.arahan.push(did)
+  await sql.query(`INSERT INTO sdl_leadership_directive_recipients(directive_id,recipient_id,read_at,acknowledged_at) VALUES($1,$2,now(),now())`, [did, penerima])
+  const TL = `/api/v1/leadership/directives/${did}/tindak-lanjut/berkas`
+  await ujiTabel(apps, {
+    judul: '#13 Lampiran tindak lanjut arahan', table: 'sdl_leadership_directive_followup_files', prefix: 'atl', segel: 'evidence',
+    integrity: 'evidence_integrity_failure', user: 'kasubbagren',
+    unggah: (a, bytes) => call(a, 'POST', TL, { multipart: [{ name: 'file', filename: 'laporan-tindak-lanjut.pdf', contentType: 'application/pdf', bytes }] }),
+    sukses: (r) => r.status === 201,
+    idDari: (r) => r.body?.id,
+    baris: async () => (await sql.query(`SELECT id::text, storage_key, body IS NULL AS body_null FROM sdl_leadership_directive_followup_files
+      WHERE directive_id=$1 ORDER BY uploaded_at, id`, [did])).rows,
+    unduh: (a, id) => call(a, 'GET', `${TL}/${id}`),
+    penuhi: async (a) => {
+      while ((await sql.query('SELECT count(*)::int AS n FROM sdl_leadership_directive_followup_files WHERE directive_id=$1', [did])).rows[0].n < 10) {
+        const r = await call(a, 'POST', TL, { multipart: [{ name: 'file', filename: 'isi.pdf', contentType: 'application/pdf', bytes: pdf('isi') }] })
+        if (r.status !== 201) throw new Error(`mengisi lampiran tindak lanjut: ${short(r)}`)
+      }
+    },
+    nonSukses: { status: 409, code: 'batas_lampiran' },
+  }, kunci)
+}
+
 async function bersihkan() {
+  if (arahanUji.berkas.length) await sql.query('DELETE FROM sdl_leadership_directive_files WHERE id = ANY($1::uuid[])', [arahanUji.berkas])
+  if (arahanUji.drafDibuat) await sql.query('DELETE FROM sdl_leadership_directive_drafts WHERE issuer_id=$1', [await db.userIdByUsername('kabagrenmin')])
+  if (arahanUji.arahan.length) {
+    await sql.query('DELETE FROM sdl_leadership_directive_followup_files WHERE directive_id = ANY($1::uuid[])', [arahanUji.arahan])
+    await sql.query('DELETE FROM sdl_leadership_directive_followups WHERE directive_id = ANY($1::uuid[])', [arahanUji.arahan])
+    await sql.query('DELETE FROM sdl_leadership_directive_recipients WHERE directive_id = ANY($1::uuid[])', [arahanUji.arahan])
+    await sql.query('DELETE FROM sdl_leadership_directives WHERE id = ANY($1::uuid[])', [arahanUji.arahan])
+  }
   if (suratAntarUji.length) {
     await sql.query('DELETE FROM sdl_surat_antar_berkas WHERE surat_id = ANY($1::uuid[])', [suratAntarUji])
     await sql.query('DELETE FROM sdl_surat_antar WHERE id = ANY($1::uuid[])', [suratAntarUji])
@@ -571,6 +666,7 @@ async function main() {
     await ujiSuratMasuk(apps)
     await ujiDisposisi(apps, kunci)
     await ujiUnitWorkTtdPersuratan(apps, kunci)
+    await ujiArahan(apps, kunci)
   } finally {
     await bersihkan().catch((e) => log(`  PERINGATAN pembersihan: ${e.message}`))
     await db.revokeMintedSessions().catch(() => {})

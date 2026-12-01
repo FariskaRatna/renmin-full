@@ -143,7 +143,7 @@ const RECIPIENT_VALID_SQL = `SELECT EXISTS(SELECT 1 FROM sdl_users u
                     AND gr.role_key='br_kabagrenmin' AND gr.revoked_at IS NULL
                     AND (gr.expires_at IS NULL OR gr.expires_at>NOW()))) AS ok`
 
-export function createDirectivesRouter({ pool, config }) {
+export function createDirectivesRouter({ pool, config, files }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.DIRECTIVE_CREATE)
   const smallJson = rawBody(BODY_LIMITS.DIRECTIVE_DRAFT_SMALL)
@@ -248,9 +248,9 @@ export function createDirectivesRouter({ pool, config }) {
   // ---- 80-82. /draft ----
   // Rute /draft/attachments didaftarkan SEBELUM /draft supaya tidak tertelan.
   router.get('/draft/attachments', handle(listDraftFiles({ pool, config })))
-  router.post('/draft/attachments', fileBody, handle(uploadDraftFile({ pool, config })))
+  router.post('/draft/attachments', fileBody, handle(uploadDraftFile({ pool, config, files })))
   router.delete('/draft/attachments/:fileID', handle(deleteDraftFile({ pool, config })))
-  router.get('/attachments/:fileID/download', handle(getDirectiveFile({ pool, config })))
+  router.get('/attachments/:fileID/download', handle(getDirectiveFile({ pool, config, files })))
   router.get('/draft', handle(getDraft({ pool, config })))
   router.put('/draft', json, handle(putDraft({ pool, config })))
   router.delete('/draft', smallJson, handle(deleteDraft({ pool, config })))
@@ -709,7 +709,7 @@ export function createDirectivesRouter({ pool, config }) {
   }))
 
   // R5H23 (migrasi 066, Express saja): tindak lanjut penerima arahan.
-  registerTindakLanjut(router, { pool, config })
+  registerTindakLanjut(router, { pool, config, files })
 
   return router
 }
