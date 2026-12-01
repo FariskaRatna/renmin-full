@@ -627,6 +627,16 @@ async function ujiArahan(apps, kunci) {
 const TAHUN_REN = 2096
 let renDipakai = false
 
+/** cleanupRen() + turunan yang tidak dihapusnya (tahap, realisasi per dokumen; FK RESTRICT ke dokumen). */
+async function bersihkanRen() {
+  const dok = `SELECT id FROM sdl_ren_dokumen WHERE tahun=${TAHUN_REN}`
+  await sql.query(`DELETE FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id IN (SELECT id FROM sdl_ren_realisasi_dok WHERE dokumen_id IN (${dok}))`)
+  await sql.query(`DELETE FROM sdl_ren_realisasi_dok WHERE dokumen_id IN (${dok})`)
+  await sql.query(`DELETE FROM sdl_ren_dokumen_tahap_lampiran WHERE tahap_id IN (SELECT id FROM sdl_ren_dokumen_tahap WHERE dokumen_id IN (${dok}))`)
+  await sql.query(`DELETE FROM sdl_ren_dokumen_tahap WHERE dokumen_id IN (${dok})`)
+  await cleanupRen(sql, TAHUN_REN)
+}
+
 /**
  * Uji tabel UPSERT (satu baris per induk, unggahan baru MENGGANTI isi). `t`: judul, table, prefix, user,
  * unggah(a, bytes), baris() -> { storage_key, body_null } | undefined, unduh(a).
@@ -674,7 +684,7 @@ async function ujiUpsert(apps, t, kunci) {
 
 async function ujiSubbagren(apps, kunci) {
   renDipakai = true
-  await cleanupRen(sql, TAHUN_REN)
+  await bersihkanRen()
   const PER = '/api/v1/subbagren/perencanaan'
   const PRO = '/api/v1/subbagren/progar'
   const op = await aktor(apps.s3, 'op-subbagren')
@@ -743,6 +753,53 @@ async function ujiSubbagren(apps, kunci) {
     vMati.status === 503 && vMati.body?.error === 'file_storage_unavailable' && (await sql.query('SELECT status FROM sdl_ren_realisasi WHERE id=$1', [rid])).rows[0].status === 'draft', short(vMati))
   const vOk = await call(ka.s3, 'POST', `${PRO}/realisasi/${rid}/review`, { body: { keputusan: 'terverifikasi', catatan: '', version: await verRz() } })
   check('verifikasi dengan bukti di RustFS → 200', vOk.status === 200, short(vOk))
+
+  // ---- #8 bukti realisasi per dokumen (UPSERT) + review di dalam transaksi ----
+  // Fixture pos aktif (posAktif: anggaran terisi + final_at) diset langsung lewat SQL pada dokumen uji yang sudah disahkan.
+  await sql.query('UPDATE sdl_ren_dokumen SET anggaran=100000000, final_at=now() WHERE id=$1', [did])
+  const rd = await call(op, 'POST', `${PRO}/realisasi-dokumen`, { body: { dokumenId: did, tanggal: `${TAHUN_REN}-04-10`, uraian: 'Belanja dokumen uji R6C', nomorBukti: `SPM-DOK-R6C-${TAG}`, jumlah: '1000000' } })
+  if (rd.status !== 201) throw new Error(`catat realisasi dokumen: ${short(rd)}`)
+  const rdid = rd.body.id
+  await ujiUpsert(apps, {
+    judul: '#8 Bukti realisasi per dokumen', table: 'sdl_ren_realisasi_dok_bukti', prefix: 'rdb', user: 'op-subbagren',
+    unggah: (a, bytes) => call(a, 'POST', `${PRO}/realisasi-dokumen/${rdid}/bukti`, mpdf(bytes, 'bukti-dok.pdf')),
+    baris: async () => (await sql.query('SELECT storage_key, body IS NULL AS body_null FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1', [rdid])).rows[0],
+    unduh: (a) => call(a, 'GET', `${PRO}/realisasi-dokumen/${rdid}/bukti`),
+  }, kunci)
+  log('\n#8 Review realisasi dokumen (baca bukti di dalam transaksi)')
+  const verRd = async () => (await sql.query('SELECT version FROM sdl_ren_realisasi_dok WHERE id=$1', [rdid])).rows[0].version
+  const dMati = await call(ka.mati, 'POST', `${PRO}/realisasi-dokumen/${rdid}/review`, { body: { keputusan: 'terverifikasi', catatan: '', version: await verRd() } })
+  check('RustFS mati saat review → 503 file_storage_unavailable, tetap draft',
+    dMati.status === 503 && dMati.body?.error === 'file_storage_unavailable' && (await sql.query('SELECT status FROM sdl_ren_realisasi_dok WHERE id=$1', [rdid])).rows[0].status === 'draft', short(dMati))
+  const dOk = await call(ka.s3, 'POST', `${PRO}/realisasi-dokumen/${rdid}/review`, { body: { keputusan: 'terverifikasi', catatan: '', version: await verRd() } })
+  check('review dengan bukti di RustFS → 200', dOk.status === 200, short(dOk))
+
+  // ---- #10 lampiran tahap pekerjaan (generik; slot 'unduhan', batas 10) ----
+  const lra = await call(op, 'POST', `${PER}/dokumen`, { body: { tahun: TAHUN_REN, jenis: 'lap_lra', periode: 'B01', judul: `${PREFIX}LRA ${TAHUN_REN}`, nomor: '',
+    tanggal: '', programId: '', kegiatanId: '', keterangan: '', penggantiDari: '' } })
+  if (lra.status !== 201) throw new Error(`buat dokumen LRA: ${short(lra)}`)
+  const lid = lra.body.id
+  const th = await call(op, 'POST', `${PER}/dokumen/${lid}/tahap`, { body: { pekerjaan: 'unduh_myinterest', isian: { tanggal: `${TAHUN_REN}-02-01` } } })
+  if (th.status !== 201) throw new Error(`buat tahap: ${short(th)}`)
+  const tid = th.body.id
+  const TH = `${PER}/dokumen/${lid}/tahap/${tid}/lampiran`
+  await ujiTabel(apps, {
+    judul: '#10 Lampiran tahap pekerjaan', table: 'sdl_ren_dokumen_tahap_lampiran', prefix: 'dtl', segel: 'evidence',
+    integrity: 'evidence_integrity_failure', user: 'op-subbagren',
+    unggah: (a, bytes) => call(a, 'POST', `${TH}/unduhan`, mpdf(bytes, 'unduhan.pdf')),
+    sukses: (r) => r.status === 201,
+    idDari: (r) => r.body?.id,
+    baris: async () => (await sql.query(`SELECT id::text, storage_key, body IS NULL AS body_null FROM sdl_ren_dokumen_tahap_lampiran
+      WHERE tahap_id=$1 ORDER BY uploaded_at, id`, [tid])).rows,
+    unduh: (a, id) => call(a, 'GET', `${TH}/${id}`),
+    penuhi: async (a) => {
+      while ((await sql.query(`SELECT count(*)::int AS n FROM sdl_ren_dokumen_tahap_lampiran WHERE tahap_id=$1 AND slot='unduhan'`, [tid])).rows[0].n < 10) {
+        const r = await call(a, 'POST', `${TH}/unduhan`, mpdf(pdf('isi'), 'isi.pdf'))
+        if (r.status !== 201) throw new Error(`mengisi lampiran tahap: ${short(r)}`)
+      }
+    },
+    nonSukses: { status: 409, code: 'batas_lampiran' },
+  }, kunci)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -821,18 +878,21 @@ async function ujiPembersih() {
   await lain.query('ROLLBACK'); lain.release()
   check('kunci dipegang instans lain → putaran dilewati, tidak ada yang dihapus', rK.terkunci === true && rK.dihapus === 0 && await ada(yatim), JSON.stringify(rK))
 
+  const dirujukSebelum = []
+  for (const [t, spec] of Object.entries(FILE_TABLES)) {
+    const diBucket = new Set((await semuaObjek(`${spec.prefix}/`)).map((o) => o.key))
+    for (const r of (await sql.query(`SELECT storage_key FROM ${t} WHERE storage_key IS NOT NULL`)).rows) if (diBucket.has(r.storage_key)) dirujukSebelum.push(r.storage_key)
+  }
   const r1 = await sapuSekali({ pool: sql, client: root, now: () => Date.now() + 25 * 3600_000 })
   check('objek yatim berumur > 24 jam disapu', !(await ada(yatim)) && r1.dihapus >= 1, JSON.stringify(r1))
   check('objek yang dirujuk baris TIDAK disapu', Boolean(dirujuk) && await ada(dirujuk), dirujuk)
   check('objek berkunci asing (di luar pola <prefix>/<uuid>) dibiarkan', await ada(asing))
   check('tidak ada prefix yang dilewati karena galat', r1.dilewati === 0, JSON.stringify(r1))
-  // Semua baris uji yang ber-storage_key masih menunjuk ke objek yang ada.
+  // Setiap objek BUCKET UJI yang dirujuk baris sebelum sapu harus masih ada sesudahnya. Baris yang objeknya di
+  // bucket lain (mis. sdl-files dari uji mode s3 sungguhan) bukan urusan bucket uji dan tidak dihitung.
   let hilang = 0
-  for (const [t] of Object.entries(FILE_TABLES)) {
-    const keys = (await sql.query(`SELECT storage_key FROM ${t} WHERE storage_key IS NOT NULL`)).rows.map((r) => r.storage_key)
-    for (const k of keys) if (k.startsWith(`${FILE_TABLES[t].prefix}/`) && !(await ada(k))) hilang++
-  }
-  check('setelah sapu, setiap storage_key di database masih punya objek (K9)', hilang === 0, `${hilang} hilang`)
+  for (const k of dirujukSebelum) if (!(await ada(k))) hilang++
+  check(`setelah sapu, ${dirujukSebelum.length} objek bucket uji yang dirujuk baris tetap ada (K9)`, hilang === 0 && dirujukSebelum.length > 0, `${hilang} hilang`)
   await root.delete(asing)
 }
 
@@ -843,7 +903,7 @@ async function bersihkan() {
     await sql.query(`DELETE FROM sdl_audit_events WHERE subject_type='subbagsumda.arsip' AND subject_id = ANY($1::text[])`, [aids])
     await sql.query('DELETE FROM sdl_sumda_arsip WHERE id = ANY($1::uuid[])', [aids])
   }
-  if (renDipakai) await cleanupRen(sql, TAHUN_REN).catch((e) => log(`  PERINGATAN cleanupRen: ${e.message}`))
+  if (renDipakai) await bersihkanRen().catch((e) => log(`  PERINGATAN bersihkanRen: ${e.message}`))
   if (arahanUji.berkas.length) await sql.query('DELETE FROM sdl_leadership_directive_files WHERE id = ANY($1::uuid[])', [arahanUji.berkas])
   if (arahanUji.drafDibuat) await sql.query('DELETE FROM sdl_leadership_directive_drafts WHERE issuer_id=$1', [await db.userIdByUsername('kabagrenmin')])
   if (arahanUji.arahan.length) {

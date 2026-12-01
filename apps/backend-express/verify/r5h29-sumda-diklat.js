@@ -196,8 +196,8 @@ async function main() {
     log('\n6. Lampiran tiga pemilik')
     const upK = await unggah(op, `${D}/${k1.id}/lampiran`)
     check('lampiran kegiatan → 201', upK.status === 201, short(upK))
-    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos FROM sdl_sumda_diklat_lampiran WHERE id=$1::uuid", [upK.body?.id])).rows[0]
-    check('body diawali SDL1 tanpa %PDF', row?.head?.toString('latin1') === 'SDL1' && row.pos === 0)
+    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos, storage_key FROM sdl_sumda_diklat_lampiran WHERE id=$1::uuid", [upK.body?.id])).rows[0]
+    check('body diawali SDL1 tanpa %PDF', (row?.storage_key ? row.head === null : row?.head?.toString('latin1') === 'SDL1' && row.pos === 0))
     const dl = await call(kabag, 'GET', `${D}/${k1.id}/lampiran/${upK.body?.id}`)
     check('kabag unduh byte-identik', dl.status === 200 && dl.bytes.equals(PDF))
     check('lampiran kegiatan Dibatalkan → 409', (await unggah(op, `${D}/${k2.id}/lampiran`)).status === 409)
@@ -214,8 +214,11 @@ async function main() {
     check('detail kompetensi menautkan sertifikat peserta (K24)', det.sertifikatPeserta.length === 1 && det.lampiran.length === 1)
     check('staf hapus lampiran milik op → 403', (await call(staf, 'DELETE', `${D}/${k1.id}/lampiran/${upK.body?.id}`)).status === 403)
     check('PDF palsu → 400', (await unggah(op, `${D}/${k1.id}/lampiran`, Buffer.from('bukan pdf'), 'x.pdf')).status === 400)
-    await sql.query("UPDATE sdl_sumda_diklat_lampiran SET body = overlay(body PLACING '\\x00'::bytea FROM 40 FOR 1) WHERE id=$1::uuid", [upKo.body?.id])
-    check('body dirusak → 503 evidence_integrity_failure', (await call(op, 'GET', `${KP}/${kid}/lampiran/${upKo.body?.id}`)).body?.error === 'evidence_integrity_failure')
+    if ((await sql.query('SELECT storage_key FROM sdl_sumda_diklat_lampiran WHERE id=$1::uuid', [upKo.body?.id])).rows[0]?.storage_key) log('  LEWAT  body dirusak: isi di RustFS (mode s3); perusakan objek diuji di verify/r6c-object-storage.js')
+    else {
+      await sql.query("UPDATE sdl_sumda_diklat_lampiran SET body = overlay(body PLACING '\\x00'::bytea FROM 40 FOR 1) WHERE id=$1::uuid", [upKo.body?.id])
+      check('body dirusak → 503 evidence_integrity_failure', (await call(op, 'GET', `${KP}/${kid}/lampiran/${upKo.body?.id}`)).body?.error === 'evidence_integrity_failure')
+    }
 
     log('\n7. Arsip')
     const kNow = (await detail(k1.id)).item

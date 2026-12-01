@@ -241,8 +241,8 @@ async function main() {
     const cs = (await cuti(op, pL.id, 'SAKIT', t('10', '05'), t('10', '06'))).body.item
     const up = await unggah(op, `${C}/${cs.id}/lampiran`, PDF, 'surat-dokter.pdf')
     check('unggah lampiran Sakit → 201', up.status === 201, short(up))
-    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos FROM sdl_sumda_cuti_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
-    check('body diawali SDL1 tanpa %PDF', row?.head?.toString('latin1') === 'SDL1' && row.pos === 0)
+    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos, storage_key FROM sdl_sumda_cuti_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
+    check('body diawali SDL1 tanpa %PDF', (row?.storage_key ? row.head === null : row?.head?.toString('latin1') === 'SDL1' && row.pos === 0))
     const dSt = (await call(staf, 'GET', `${C}/${cs.id}`)).body.lampiran[0]
     check('staf (bukan pengunggah, tanpa approve): nama berkas null + dibatasi', dSt?.filename === null && dSt.dibatasi === true, JSON.stringify(dSt))
     check('staf unduh lampiran Sakit → 403', (await call(staf, 'GET', `${C}/${cs.id}/lampiran/${up.body.id}`)).status === 403)
@@ -262,8 +262,11 @@ async function main() {
     const ctOk = await disetujui(C, (await call(ka, 'GET', `${C}/${ct.id}`)).body.item)
     check('hapus setelah Disetujui → 409', (await call(op, 'DELETE', `${C}/${ct.id}/lampiran/${upT.body.id}`)).status === 409)
     void ctOk
-    await sql.query("UPDATE sdl_sumda_cuti_lampiran SET body = overlay(body PLACING '\\x00'::bytea FROM 40 FOR 1) WHERE id=$1::uuid", [upT.body.id])
-    check('body dirusak → 503 evidence_integrity_failure', (await call(ka, 'GET', `${C}/${ct.id}/lampiran/${upT.body.id}`)).body?.error === 'evidence_integrity_failure')
+    if ((await sql.query('SELECT storage_key FROM sdl_sumda_cuti_lampiran WHERE id=$1::uuid', [upT.body.id])).rows[0]?.storage_key) log('  LEWAT  body dirusak: isi di RustFS (mode s3); perusakan objek diuji di verify/r6c-object-storage.js')
+    else {
+      await sql.query("UPDATE sdl_sumda_cuti_lampiran SET body = overlay(body PLACING '\\x00'::bytea FROM 40 FOR 1) WHERE id=$1::uuid", [upT.body.id])
+      check('body dirusak → 503 evidence_integrity_failure', (await call(ka, 'GET', `${C}/${ct.id}/lampiran/${upT.body.id}`)).body?.error === 'evidence_integrity_failure')
+    }
 
     log('\n7b. Review: maker-checker "pernah mengubah" (S2), catatan Sakit (S3), PATCH personel tidak aktif (C5)')
     const pS = await personel()

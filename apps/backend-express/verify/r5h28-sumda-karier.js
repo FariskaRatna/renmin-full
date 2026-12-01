@@ -193,8 +193,8 @@ async function main() {
     const l1 = (await baru(pH.id, 'KGB', {})).body.item
     const up = await unggah(op, l1.id, PDF)
     check('unggah PDF → 201', up.status === 201, short(up))
-    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos FROM sdl_sumda_karier_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
-    check('body diawali SDL1 dan tanpa %PDF', row?.head?.toString('latin1') === 'SDL1' && row.pos === 0)
+    const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos, storage_key FROM sdl_sumda_karier_lampiran WHERE id=$1::uuid", [up.body?.id])).rows[0]
+    check('body diawali SDL1 dan tanpa %PDF', (row?.storage_key ? row.head === null : row?.head?.toString('latin1') === 'SDL1' && row.pos === 0))
     const dl = await call(kabag, 'GET', `${K}/${l1.id}/lampiran/${up.body?.id}`)
     check('kabag unduh → byte-identik + header aman', dl.status === 200 && dl.bytes.equals(PDF) && /attachment/.test(dl.headers.get('content-disposition') ?? '') && dl.headers.get('x-content-type-options') === 'nosniff', `HTTP ${dl.status}`)
     check('K22: unggah menaikkan versi pengajuan', (await detail(l1.id)).item.version === l1.version + 1)
@@ -210,8 +210,11 @@ async function main() {
     check('lampiran ke-11 → 409 batas_lampiran', (await unggah(op, l1.id, PDF)).body?.error === 'batas_lampiran')
     const l1ok = await sampaiDisetujui((await detail(l1.id)).item)
     check('hapus setelah Disetujui → 409', (await call(op, 'DELETE', `${K}/${l1.id}/lampiran/${up.body?.id}`)).status === 409, JSON.stringify(l1ok?.status))
-    await sql.query("UPDATE sdl_sumda_karier_lampiran SET body = overlay(body PLACING '\\x00'::bytea FROM 40 FOR 1) WHERE id=$1::uuid", [up.body?.id])
-    check('body dirusak → 503 evidence_integrity_failure', (await call(op, 'GET', `${K}/${l1.id}/lampiran/${up.body?.id}`)).body?.error === 'evidence_integrity_failure')
+    if ((await sql.query('SELECT storage_key FROM sdl_sumda_karier_lampiran WHERE id=$1::uuid', [up.body?.id])).rows[0]?.storage_key) log('  LEWAT  body dirusak: isi di RustFS (mode s3); perusakan objek diuji di verify/r6c-object-storage.js')
+    else {
+      await sql.query("UPDATE sdl_sumda_karier_lampiran SET body = overlay(body PLACING '\\x00'::bytea FROM 40 FOR 1) WHERE id=$1::uuid", [up.body?.id])
+      check('body dirusak → 503 evidence_integrity_failure', (await call(op, 'GET', `${K}/${l1.id}/lampiran/${up.body?.id}`)).body?.error === 'evidence_integrity_failure')
+    }
 
     log('\n8. Audit tanpa data pribadi')
     const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
