@@ -169,7 +169,7 @@ export function registerTindakLanjut(router, { pool, config, files: store = crea
       return r
       })
     } catch (error) {
-      await stored.batalkan()
+      await stored.batalkan(error)
       throw error
     }
     respond(res, 201, { id: row.id, sha256: digest })

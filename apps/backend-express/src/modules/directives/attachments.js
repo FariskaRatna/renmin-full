@@ -238,8 +238,8 @@ export function uploadDraftFile({ pool, config, files: store = createFileStore(c
         )
         return { status: 201, id: inserted.rows[0].id }
       })
-    } catch {
-      await stored.batalkan()
+    } catch (error) {
+      await stored.batalkan(error)
       deny(res, 503)
       return
     }

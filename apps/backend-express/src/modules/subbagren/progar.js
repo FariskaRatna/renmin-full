@@ -193,6 +193,20 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
   const isiTersegel = async (table, row) => {
     try { return await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
   }
+  /**
+   * R6C review W2: isi di RustFS diambil SEBELUM transaksi (null bila isinya di kolom lama), supaya I/O object
+   * storage tidak menahan koneksi pool dan kunci baris. Dipanggil setelah need() (hak sudah diperiksa).
+   */
+  const praAmbil = async (table, sql, params) => {
+    const key = (await pool.query(sql, params)).rows[0]?.storage_key
+    return key ? { storage_key: key, data: await isiTersegel(table, { storage_key: key, body: null }) } : null
+  }
+  /** W2: di dalam transaksi pakai hasil praAmbil tanpa I/O; isi yang berganti di sela itu -> 409 version_conflict. */
+  const isiDariPra = (pra, row) => {
+    if (!row.storage_key) return row.body
+    if (pra?.storage_key === row.storage_key) return pra.data
+    throw new HttpError(409, 'version_conflict')
+  }
   /** Simpan amplop SDL1 SEBELUM transaksi; objek dibatalkan bila transaksi melempar (semua non-sukses = HttpError). */
   async function denganBatal(table, sealed, fn) {
     let s
@@ -200,7 +214,7 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     try {
       return await fn(s)
     } catch (error) {
-      await s.batalkan()
+      await s.batalkan(error)
       throw error
     }
   }
@@ -624,6 +638,9 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     if (v.keputusan !== 'terverifikasi' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
     const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
     const ver = version(v.version)
+    const pra = v.keputusan === 'terverifikasi'
+      ? await praAmbil('sdl_ren_realisasi_bukti', 'SELECT storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
+      : null
     await withTransaction(pool, async (c) => {
       const cur = await c.query(
         'SELECT status,version,created_by::text,pagu_id::text,jumlah::text FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE', [rid])
@@ -636,7 +653,7 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
         const b = await c.query('SELECT sha256,body,storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
         if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
         let plain
-        const tersegel = await isiTersegel('sdl_ren_realisasi_bukti', b.rows[0])
+        const tersegel = isiDariPra(pra, b.rows[0])
         try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
         if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
         // Kunci baris pagu: dua verifikasi bersamaan diserialkan, sehingga
@@ -822,6 +839,9 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     if (v.keputusan !== 'terverifikasi' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
     const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
     const ver = version(v.version)
+    const pra = v.keputusan === 'terverifikasi'
+      ? await praAmbil('sdl_ren_realisasi_dok_bukti', 'SELECT storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
+      : null
     await withTransaction(pool, async (c) => {
       const cur = await c.query(
         'SELECT status,version,created_by::text,dokumen_id::text,jumlah::text FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE', [rid])
@@ -834,7 +854,7 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
         const b = await c.query('SELECT sha256,body,storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
         if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
         let plain
-        const tersegel = await isiTersegel('sdl_ren_realisasi_dok_bukti', b.rows[0])
+        const tersegel = isiDariPra(pra, b.rows[0])
         try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
         if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
         // Kunci baris dokumen: verifikasi bersamaan (dan ubah anggaran) diserialkan.

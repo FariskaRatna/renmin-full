@@ -185,3 +185,41 @@ test('klien S3: permintaan bertanda tangan path-style, 404 = null, LIST diurai',
   assert.equal(page.next, 't2')
   assert.equal(calls[2].url, 'http://rustfs:9000/sdl-files?list-type=2&max-keys=1000&prefix=um%2F')
 })
+
+test('review W1: galat SAAT COMMIT ditandai dan objeknya TIDAK dibatalkan; galat lain tetap membatalkan', async () => {
+  const { withTransaction } = await import('../src/db.js')
+  const klien = (gagalPada) => ({
+    async query(sql) { if (sql === gagalPada) throw new Error(`gagal ${sql}`); return { rows: [] } },
+    release() {},
+  })
+  const pool = (gagalPada) => ({ connect: async () => klien(gagalPada) })
+  const eCommit = await withTransaction(pool('COMMIT'), async () => 1).catch((e) => e)
+  assert.equal(eCommit.commitUncertain, true)
+  const eFn = await withTransaction(pool(''), async () => { throw new Error('di dalam fn') }).catch((e) => e)
+  assert.equal(eFn.commitUncertain, undefined)
+
+  const client = fakeClient()
+  const files = createFileStore({ fileStorage: 's3', fileKey: FILE_KEY }, { client })
+  const a = await files.simpan('sdl_unit_work_files', Buffer.from('%PDF a'))
+  await a.batalkan(eCommit)
+  assert.ok(client.objects.has(a.storageKey), 'commit tidak pasti: objek harus tetap ada (disapu pembersih bila yatim)')
+  await a.batalkan(eFn)
+  assert.ok(!client.objects.has(a.storageKey), 'galat sebelum COMMIT: objek dibatalkan')
+  const b = await files.simpan('sdl_unit_work_files', Buffer.from('%PDF b'))
+  await b.batalkan()
+  assert.ok(!client.objects.has(b.storageKey), 'hasil non-sukses tanpa galat: objek dibatalkan')
+})
+
+test('review S1: klien S3 tidak mengikuti redirect', async () => {
+  let opsi
+  const c = createS3Client({ endpoint: 'http://rustfs:9000', bucket: 'sdl-files', accessKey: 'k', secretKey: 's' },
+    { fetchImpl: async (url, init) => { opsi = init; return new Response(null, { status: 200 }) } })
+  await c.put('um/x', Buffer.from('a'))
+  assert.equal(opsi.redirect, 'error')
+})
+
+test('review S8: SDL_FILE_KEY tidak sah di mode db dicatat sebagai fileKeyIssue (tanpa nilai)', () => {
+  assert.equal(loadConfig({ ...BASE_ENV, SDL_FILE_KEY: 'bukan-hex' }).fileKeyIssue, 'invalid')
+  assert.equal(loadConfig({ ...BASE_ENV }).fileKeyIssue, '')
+  assert.equal(loadConfig({ ...BASE_ENV, SDL_FILE_KEY: 'c'.repeat(64) }).fileKeyIssue, '')
+})

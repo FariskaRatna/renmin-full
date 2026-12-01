@@ -97,7 +97,8 @@ export function createS3Client(cfg, opts = {}) {
     if (body) sendHeaders['content-type'] = 'application/octet-stream'
     let res
     try {
-      res = await fetchImpl(url, { method, headers: sendHeaders, body, signal: AbortSignal.timeout(t ?? timeoutMs) })
+      // redirect:'error' (review S1): balasan 3xx dari endpoint tidak pernah diikuti ke host lain.
+      res = await fetchImpl(url, { method, headers: sendHeaders, body, redirect: 'error', signal: AbortSignal.timeout(t ?? timeoutMs) })
     } catch (error) {
       throw new S3Error(`s3 ${method} failed: ${error?.name === 'TimeoutError' ? 'timeout' : 'network'}`)
     }

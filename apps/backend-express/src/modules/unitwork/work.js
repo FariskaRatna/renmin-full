@@ -550,7 +550,7 @@ export function createUnitWorkRouter({ pool, config, files: store = createFileSt
           return rows[0].id
         })
       } catch (error) {
-        await stored.batalkan()
+        await stored.batalkan(error)
         throw error
       }
       respond(res, 201, { id: fileId })

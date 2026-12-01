@@ -73,7 +73,10 @@ export function createFileStore(config, { client } = {}) {
     return {
       body: null,
       storageKey,
-      batalkan: async () => {
+      // batalkan(error?): bila galatnya terjadi SAAT COMMIT (error.commitUncertain, src/db.js), baris
+      // mungkin sudah tersimpan -> objek TIDAK dihapus (review W1). Pembersih K10 menyapunya bila ternyata yatim.
+      batalkan: async (error) => {
+        if (error?.commitUncertain) return
         try { await s3.delete(storageKey) } catch { /* best effort; pembersih K10 menyapu sisanya */ }
       },
     }

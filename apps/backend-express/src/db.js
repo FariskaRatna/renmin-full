@@ -55,7 +55,16 @@ export async function withTransaction(pool, fn) {
   try {
     await client.query('BEGIN')
     const result = await fn(client)
-    await client.query('COMMIT')
+    try {
+      await client.query('COMMIT')
+    } catch (error) {
+      // R6C (review W1): galat SAAT COMMIT tidak membuktikan transaksi gagal — server bisa sudah
+      // menerapkannya lalu koneksi putus sebelum balasan tiba. Penanda ini membuat pemanggil TIDAK
+      // menghapus objek yang barisnya mungkin sudah tersimpan (files.js batalkan); objek yang ternyata
+      // yatim disapu pembersih K10, yang memeriksa database lebih dulu.
+      if (error && typeof error === 'object') error.commitUncertain = true
+      throw error
+    }
     return result
   } catch (error) {
     try {

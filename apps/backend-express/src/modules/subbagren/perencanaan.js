@@ -133,6 +133,20 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
   const isiTersegel = async (table, row) => {
     try { return await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
   }
+  /**
+   * R6C review W2: isi di RustFS diambil SEBELUM transaksi (null bila isinya di kolom lama), supaya I/O object
+   * storage tidak menahan koneksi pool dan kunci baris. Dipanggil setelah need() (hak sudah diperiksa).
+   */
+  const praAmbil = async (table, sql, params) => {
+    const key = (await pool.query(sql, params)).rows[0]?.storage_key
+    return key ? { storage_key: key, data: await isiTersegel(table, { storage_key: key, body: null }) } : null
+  }
+  /** W2: di dalam transaksi pakai hasil praAmbil tanpa I/O; isi yang berganti di sela itu -> 409 version_conflict. */
+  const isiDariPra = (pra, row) => {
+    if (!row.storage_key) return row.body
+    if (pra?.storage_key === row.storage_key) return pra.data
+    throw new HttpError(409, 'version_conflict')
+  }
   /** Simpan amplop SDL1 SEBELUM transaksi; objek dibatalkan bila transaksi melempar (semua non-sukses = HttpError). */
   async function denganBatal(table, sealed, fn) {
     let s
@@ -140,7 +154,7 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     try {
       return await fn(s)
     } catch (error) {
-      await s.batalkan()
+      await s.batalkan(error)
       throw error
     }
   }
@@ -391,11 +405,12 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 201, { ok: true, sha256: digest })
   }))
 
-  async function openBerkas(runner, did) {
+  /** `pra` (dari praAmbil) diberikan saat dipanggil DI DALAM transaksi: tidak ada I/O object storage (W2). */
+  async function openBerkas(runner, did, pra) {
     const r = await runner.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_dokumen_berkas WHERE dokumen_id=$1::uuid', [did])
     if (r.rowCount !== 1) return null
     let plain
-    const tersegel = await isiTersegel('sdl_ren_dokumen_berkas', r.rows[0])
+    const tersegel = pra === undefined ? await isiTersegel('sdl_ren_dokumen_berkas', r.rows[0]) : isiDariPra(pra, r.rows[0])
     try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
     if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
     return { filename: r.rows[0].filename, plain }
@@ -443,6 +458,9 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     if (v.keputusan !== 'disahkan' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
     const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
     const ver = version(v.version)
+    const pra = v.keputusan === 'disahkan'
+      ? await praAmbil('sdl_ren_dokumen_berkas', 'SELECT storage_key FROM sdl_ren_dokumen_berkas WHERE dokumen_id=$1::uuid', [did])
+      : null
     await withTransaction(pool, async (c) => {
       const cur = await c.query('SELECT status,version,created_by::text,jenis FROM sdl_ren_dokumen WHERE id=$1::uuid FOR UPDATE', [did])
       if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
@@ -451,7 +469,7 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
       if (o.status !== 'draft') throw new HttpError(409, 'dokumen_not_draft')
       if (o.version !== ver) throw new HttpError(409, 'version_conflict')
       if (o.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
-      if (v.keputusan === 'disahkan' && !(await openBerkas(c, did)) && !(await signedFromTahap(c, did, o.jenis))) throw new HttpError(409, 'berkas_required')
+      if (v.keputusan === 'disahkan' && !(await openBerkas(c, did, pra)) && !(await signedFromTahap(c, did, o.jenis))) throw new HttpError(409, 'berkas_required')
       await c.query(
         `UPDATE sdl_ren_dokumen SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),version=version+1,updated_at=now()
           WHERE id=$1::uuid`, [did, v.keputusan, catatan, req.actor])

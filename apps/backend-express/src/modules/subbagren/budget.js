@@ -184,17 +184,29 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
   const evidenceKey = config?.evidenceKey
 
   /**
-   * R6C: isi tersegel bukti untuk pemeriksaan DI DALAM transaksi. Mengembalikan { data } atau outcome
-   * { kind: 'integrity' } (objek hilang/rusak; kontrak lama) / { kind: 'storage' } (RustFS tak terjangkau).
+   * R6C review W2: isi bukti yang ada di RustFS diambil SEBELUM transaksi (setelah evidenceAuth, K15), supaya
+   * I/O object storage tidak menahan koneksi pool dan kunci baris. Galat objek DISIMPAN, bukan dilempar, agar
+   * dilaporkan di titik yang sama seperti sebelum R6C (urutan outcome tidak berubah). null = isi di kolom lama.
    */
-  async function isiDalamTransaksi(row) {
+  async function praAmbilBukti(sql, params) {
+    const key = (await pool.query(sql, params)).rows[0]?.storage_key
+    if (!key) return null
     try {
-      return { data: await store.ambil(EVIDENCE_TABLE, row.storage_key, row.body) }
+      return { storage_key: key, data: await store.ambil(EVIDENCE_TABLE, key, null) }
     } catch (error) {
-      if (error instanceof FileIntegrityError) return { kind: 'integrity' }
-      if (error instanceof FileStorageUnavailable) return { kind: 'storage' }
+      if (error instanceof FileIntegrityError) return { storage_key: key, kind: 'integrity' }
+      if (error instanceof FileStorageUnavailable) return { storage_key: key, kind: 'storage' }
       throw error
     }
+  }
+  /**
+   * Isi tersegel untuk pemeriksaan DI DALAM transaksi, tanpa I/O object storage. Mengembalikan { data } atau
+   * outcome { kind: 'integrity' } (kontrak lama) / { kind: 'storage' } / { kind: 'conflict' } (isi berganti di sela).
+   */
+  function isiDalamTransaksi(row, pra) {
+    if (!row.storage_key) return { data: row.body }
+    if (pra?.storage_key !== row.storage_key) return { kind: 'conflict' }
+    return pra.kind ? { kind: pra.kind } : { data: pra.data }
   }
 
   const permitted = createPermitted(pool)
@@ -762,6 +774,20 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     const id = req.params.id
     const user = req.actor
 
+    // R6C review W2: bukti disetujui diambil sebelum transaksi, HANYA bila aktor berhak (K15). Hak tetap
+    // diputus otoritatif di dalam transaksi seperti sebelumnya; tanpa hak di sini, tidak ada objek diambil.
+    let pra = null
+    if (input.decision === 'verified') {
+      try {
+        const auth = await evidenceAuth(user, 'subbagren.anggaran.realisasi.verify', id)
+        if (auth.ok) {
+          pra = await praAmbilBukti("SELECT storage_key FROM sdl_subbagren_evidence WHERE realisasi_id::text=$1 AND status='approved'", [id])
+        }
+      } catch {
+        pra = null
+      }
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -811,7 +837,7 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
           if (approved.rows.length === 0) return { kind: 'evidence_required' }
 
           // Integritas diperiksa ULANG di sini, tidak dipercaya dari saat unggah.
-          const tersegel = await isiDalamTransaksi(approved.rows[0])
+          const tersegel = isiDalamTransaksi(approved.rows[0], pra)
           if (tersegel.kind) return tersegel
           let plain
           try {
@@ -1011,8 +1037,8 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
         await evidenceEvent(client, proofId, user, 'uploaded', reason)
         return { kind: 'ok', id: proofId }
       })
-    } catch {
-      await stored.batalkan()
+    } catch (error) {
+      await stored.batalkan(error)
       fail(res, 503, 'unavailable')
       return
     }
@@ -1148,6 +1174,16 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
       return
     }
 
+    // R6C review W2: isi bukti diambil SETELAH evidenceAuth di atas dan sebelum transaksi.
+    let pra = null
+    if (input.decision === 'approved') {
+      try {
+        pra = await praAmbilBukti('SELECT storage_key FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2', [proofId, id])
+      } catch {
+        pra = null
+      }
+    }
+
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
@@ -1189,7 +1225,7 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
         if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
 
         if (input.decision === 'approved') {
-          const tersegel = await isiDalamTransaksi(row)
+          const tersegel = isiDalamTransaksi(row, pra)
           if (tersegel.kind) return tersegel
           let plain
           try {

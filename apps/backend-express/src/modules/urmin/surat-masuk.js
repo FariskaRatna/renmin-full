@@ -554,7 +554,7 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
         return { status: 201, id }
       })
     } catch (error) {
-      await stored.batalkan()
+      await stored.batalkan(error)
       if (error instanceof AuthzUnavailable) throw error
       fail(res, 503, 'unavailable')
       return
@@ -908,7 +908,7 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
 
     // R6C K8: semua isi disimpan SEBELUM transaksi. Gagal di tengah -> yang sudah tersimpan dibatalkan.
     const stored = []
-    const batalkanSemua = async () => { for (const s of stored) await s.batalkan() }
+    const batalkanSemua = async (error) => { for (const s of stored) await s.batalkan(error) }
     try {
       for (const f of files) stored.push(await store.simpan(ATTACHMENT_TABLE, f.body))
     } catch (error) {
@@ -1049,7 +1049,7 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
         return { status: 201, item: doc, routeStatus: route, filesSaved: files.length }
       })
     } catch (error) {
-      await batalkanSemua()
+      await batalkanSemua(error)
       if (error instanceof AuthzUnavailable) throw error
       fail(res, 503, 'unavailable')
       return

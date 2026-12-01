@@ -67,7 +67,7 @@ export async function simpanLampiran(store, table, sealed, fn) {
   try {
     return await fn(s)
   } catch (error) {
-    await s.batalkan()
+    await s.batalkan(error)
     throw error
   }
 }

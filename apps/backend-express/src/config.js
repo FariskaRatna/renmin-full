@@ -82,6 +82,9 @@ export function loadConfig(env = process.env) {
   if (fileStorage !== 'db' && fileStorage !== 's3') throw new Error('SDL_FILE_STORAGE must be "db" or "s3"')
   const useS3 = fileStorage === 's3'
   const fileKey = hexKey(env, 'SDL_FILE_KEY', { required: useS3 })
+  // Review S8: di mode db kunci yang terisi tapi tidak sah tidak menggagalkan start, tapi WAJIB tercatat di log
+  // (berkas #1-#5 di RustFS akan 503 setelah rollback). Nilainya tidak pernah dicatat.
+  const fileKeyIssue = !fileKey && (env.SDL_FILE_KEY ?? '').trim() !== '' ? 'invalid' : ''
   if (fileKey && ((secret && fileKey.equals(secret)) || (evidenceKey && fileKey.equals(evidenceKey)))) {
     throw new Error('SDL_FILE_KEY must differ from SDL_AUTH_SECRET and SDL_EVIDENCE_KEY')
   }
@@ -102,6 +105,7 @@ export function loadConfig(env = process.env) {
     fileKey,
     s3,
     s3Issue,
+    fileKeyIssue,
     isProduction,
     secureCookie,
     allowedOrigins,

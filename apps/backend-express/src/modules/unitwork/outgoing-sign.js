@@ -228,107 +228,116 @@ export function registerOutgoingSignRoutes(router, { pool, config, handle, loadO
       return
     }
 
-    // R6C K11: naskah dibaca dan hasil TTD disimpan lewat lapisan penyimpanan, DI DALAM transaksi pemegang
-    // kunci (byte baru ada setelah kunci diambil). Objek yang terlanjur diunggah dibatalkan bila hasilnya
-    // bukan 'ok' atau transaksi gagal.
+    /**
+     * Pemeriksaan keadaan surat, urutan kode galat sama dengan sebelum R6C. `kunci`=true di dalam transaksi
+     * (FOR UPDATE, otoritatif); false untuk fase persiapan tanpa transaksi (gagal cepat, tidak otoritatif).
+     */
+    async function periksa(runner, kunci) {
+      const forUpdate = kunci ? ' FOR UPDATE' : ''
+      const locked = await runner.query(
+        `SELECT id::text AS id FROM sdl_unit_work_records WHERE id::text=$1 AND deleted_at IS NULL${forUpdate}`,
+        [record.workRecordId],
+      )
+      if (locked.rows.length === 0) throw new NotFoundError()
+      const workflow = await runner.query(
+        `SELECT stage,version,COALESCE(content_sha256,'') AS content_sha256
+           FROM sdl_outgoing_workflows WHERE register_id::text=$1${forUpdate}`,
+        [id],
+      )
+      if (workflow.rows.length === 0) throw new NotFoundError()
+      const { stage, content_sha256: storedHash } = workflow.rows[0]
+      if (stage !== 'submitted' || Number(workflow.rows[0].version) !== version) return { kind: 'workflow_state_changed' }
+      const currentHash = await contentHash(runner, id, record.workRecordId)
+      if (currentHash !== storedHash) return { kind: 'document_integrity_changed' }
+      const already = await runner.query('SELECT 1 FROM sdl_outgoing_signed_files WHERE register_id::text=$1 LIMIT 1', [id])
+      if (already.rows.length > 0) return { kind: 'already_signed' }
+      // Naskah = lampiran PDF aktif. SETIAP PDF wajib ditandatangani, dan
+      // tidak boleh ada penempatan untuk berkas lain.
+      const files = await runner.query(
+        `SELECT id::text AS id,file_name,sha256,file_data,storage_key FROM sdl_unit_work_files
+          WHERE record_id::text=$1 AND removed_at IS NULL AND purpose='lampiran'
+            AND media_type='application/pdf' ORDER BY id`,
+        [record.workRecordId],
+      )
+      const pdfIds = new Set(files.rows.map((f) => f.id))
+      if (files.rows.length === 0) return { kind: 'pdf_required' }
+      if (plan.size !== pdfIds.size || [...plan.keys()].some((k) => !pdfIds.has(k))) return { kind: 'placements_mismatch' }
+      return { storedHash, files: files.rows }
+    }
+    const jejak = (rows) => rows.map((f) => `${f.id}:${f.sha256}:${f.storage_key ?? ''}`).join('|')
+
+    // R6C review W2: SEMUA I/O object storage (unduh naskah, unggah hasil) terjadi di LUAR transaksi, supaya
+    // RustFS yang menggantung tidak menahan koneksi pool dan kunci baris. Transaksi lalu memeriksa ulang
+    // keadaan secara otoritatif dan memastikan naskah tidak berubah sejak disiapkan (id + sha256 + kunci).
     const tersimpan = []
     let outcome
     try {
-      outcome = await withTransaction(pool, async (client) => {
-        const locked = await client.query(
-          'SELECT id::text AS id FROM sdl_unit_work_records WHERE id::text=$1 AND deleted_at IS NULL FOR UPDATE',
-          [record.workRecordId],
-        )
-        if (locked.rows.length === 0) throw new NotFoundError()
-
-        const workflow = await client.query(
-          `SELECT stage,version,COALESCE(content_sha256,'') AS content_sha256
-             FROM sdl_outgoing_workflows WHERE register_id::text=$1 FOR UPDATE`,
-          [id],
-        )
-        if (workflow.rows.length === 0) throw new NotFoundError()
-        const { stage, content_sha256: storedHash } = workflow.rows[0]
-        if (stage !== 'submitted' || Number(workflow.rows[0].version) !== version) {
-          return { kind: 'workflow_state_changed' }
-        }
-        const currentHash = await contentHash(client, id, record.workRecordId)
-        if (currentHash !== storedHash) return { kind: 'document_integrity_changed' }
-
-        const already = await client.query(
-          'SELECT 1 FROM sdl_outgoing_signed_files WHERE register_id::text=$1 LIMIT 1',
-          [id],
-        )
-        if (already.rows.length > 0) return { kind: 'already_signed' }
-
-        // Naskah = lampiran PDF aktif. SETIAP PDF wajib ditandatangani, dan
-        // tidak boleh ada penempatan untuk berkas lain.
-        const files = await client.query(
-          `SELECT id::text AS id,file_name,sha256,file_data,storage_key FROM sdl_unit_work_files
-            WHERE record_id::text=$1 AND removed_at IS NULL AND purpose='lampiran'
-              AND media_type='application/pdf' ORDER BY id`,
-          [record.workRecordId],
-        )
-        const pdfIds = new Set(files.rows.map((f) => f.id))
-        if (files.rows.length === 0) return { kind: 'pdf_required' }
-        if (plan.size !== pdfIds.size || [...plan.keys()].some((k) => !pdfIds.has(k))) {
-          return { kind: 'placements_mismatch' }
-        }
-
+      const pra = await periksa(pool, false)
+      if (pra.kind) {
+        outcome = pra
+      } else {
         // SEMUA naskah ditandatangani di memori lebih dulu; baru ditulis kalau
-        // seluruhnya berhasil. withTransaction meng-COMMIT setiap nilai yang
-        // dikembalikan (hanya error yang di-rollback), jadi menulis di dalam
-        // loop lalu "return" saat naskah berikutnya gagal akan menyimpan
-        // sebagian -- tertangkap oleh verify/r5h7-flow.js.
+        // seluruhnya berhasil -- tertangkap oleh verify/r5h7-flow.js.
         const when = jakartaStamp(new Date())
-        const code = storedHash.slice(0, 8).toUpperCase()
+        const code = pra.storedHash.slice(0, 8).toUpperCase()
         const results = []
-        for (const file of files.rows) {
+        for (const file of pra.files) {
           let source
           try {
             source = await store.ambil(SOURCE_TABLE, file.storage_key, file.file_data)
           } catch (error) {
-            if (error instanceof FileIntegrityError) return { kind: 'integrity_mismatch' }
+            if (error instanceof FileIntegrityError) { outcome = { kind: 'integrity_mismatch' }; break }
             throw error
           }
-          if (sha256(source) !== file.sha256) return { kind: 'integrity_mismatch' }
+          if (sha256(source) !== file.sha256) { outcome = { kind: 'integrity_mismatch' }; break }
           try {
             results.push({ file, signed: await signPdf(source, image, plan.get(file.id), { signer: signerName, when, code }) })
           } catch (error) {
-            if (error instanceof PdfUnreadableError) return { kind: 'pdf_unreadable', file: file.file_name, reason: error.message }
+            if (error instanceof PdfUnreadableError) { outcome = { kind: 'pdf_unreadable', file: file.file_name, reason: error.message }; break }
             throw error
           }
         }
-        for (const { file, signed } of results) {
-          const stored = await store.simpan(SIGNED_TABLE, signed)
-          tersimpan.push(stored)
-          await client.query(
-            `INSERT INTO sdl_outgoing_signed_files
-               (register_id,source_file_id,source_sha256,file_name,byte_size,sha256,file_data,placements,signed_by,storage_key)
-             VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::jsonb,$9::uuid,$10)`,
-            [id, file.id, file.sha256, signedName(file.file_name), signed.length, sha256(signed), stored.body,
-              JSON.stringify(plan.get(file.id)), req.actor, stored.storageKey],
-          )
+        if (!outcome) {
+          for (const r of results) {
+            const stored = await store.simpan(SIGNED_TABLE, r.signed)
+            tersimpan.push(stored)
+            r.stored = stored
+          }
+          outcome = await withTransaction(pool, async (client) => {
+            const kini = await periksa(client, true)
+            if (kini.kind) return kini
+            if (kini.storedHash !== pra.storedHash || jejak(kini.files) !== jejak(pra.files)) return { kind: 'document_integrity_changed' }
+            for (const { file, signed, stored } of results) {
+              await client.query(
+                `INSERT INTO sdl_outgoing_signed_files
+                   (register_id,source_file_id,source_sha256,file_name,byte_size,sha256,file_data,placements,signed_by,storage_key)
+                 VALUES($1::uuid,$2::uuid,$3,$4,$5,$6,$7,$8::jsonb,$9::uuid,$10)`,
+                [id, file.id, file.sha256, signedName(file.file_name), signed.length, sha256(signed), stored.body,
+                  JSON.stringify(plan.get(file.id)), req.actor, stored.storageKey],
+              )
+            }
+
+            if (!useSaved && saveAsMine === true) await storeSignature(client, config.evidenceKey, req.actor, image)
+
+            const eventNote = (note || `Ditandatangani dan disetujui (${kini.files.length} naskah).`).slice(0, 500)
+            await client.query(
+              `UPDATE sdl_outgoing_workflows
+                  SET stage='approved',version=version+1,approved_at=now(),
+                      last_actor=$2::uuid,last_note=$3,updated_at=now()
+                WHERE register_id::text=$1`,
+              [id, req.actor, eventNote],
+            )
+            await client.query(
+              `INSERT INTO sdl_outgoing_events(register_id,actor_id,event_key,note)
+               VALUES($1::uuid,$2::uuid,'approved',$3)`,
+              [id, req.actor, eventNote],
+            )
+            return { kind: 'ok', signed: kini.files.length }
+          })
         }
-
-        if (!useSaved && saveAsMine === true) await storeSignature(client, config.evidenceKey, req.actor, image)
-
-        const eventNote = (note || `Ditandatangani dan disetujui (${files.rows.length} naskah).`).slice(0, 500)
-        await client.query(
-          `UPDATE sdl_outgoing_workflows
-              SET stage='approved',version=version+1,approved_at=now(),
-                  last_actor=$2::uuid,last_note=$3,updated_at=now()
-            WHERE register_id::text=$1`,
-          [id, req.actor, eventNote],
-        )
-        await client.query(
-          `INSERT INTO sdl_outgoing_events(register_id,actor_id,event_key,note)
-           VALUES($1::uuid,$2::uuid,'approved',$3)`,
-          [id, req.actor, eventNote],
-        )
-        return { kind: 'ok', signed: files.rows.length }
-      })
+      }
     } catch (error) {
-      for (const s of tersimpan) await s.batalkan()
+      for (const s of tersimpan) await s.batalkan(error)
       if (error instanceof EvidenceKeyError) return fail(res, 503, 'signature_key_unavailable')
       const mapped = fileErrorResponse(error, 'integrity_mismatch')
       if (mapped) return fail(res, mapped.status, mapped.code)

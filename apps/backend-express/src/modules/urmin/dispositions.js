@@ -1081,9 +1081,11 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       )
       return { status: 201, id }
       })
-    } finally {
-      if (outcome?.status !== 201) await stored.batalkan()
+    } catch (error) {
+      await stored.batalkan(error)
+      throw error
     }
+    if (outcome.status !== 201) await stored.batalkan()
 
     if (outcome.status !== 201) {
       fail(res, outcome.status, outcome.code)
