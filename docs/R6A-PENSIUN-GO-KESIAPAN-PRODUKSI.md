@@ -163,8 +163,9 @@ R6B dikerjakan setelah R6A stabil minimal satu hari kerja.
   host-only, CSRF memeriksa `Origin` terhadap `SDL_ALLOWED_ORIGINS` (`auth/csrf.js:16-18`).
 - `API-CONTRACT.md`: catatan kepala bahwa dokumen ini acuan sejak R6A (K5); tidak ada entri endpoint.
 - **Rollback ke Go (tag `pre-pensiun-go`)**: DB tidak berubah; `.env` tetap `SDL_EXPRESS_PATHS=/api/*` (K11), jadi
-  seluruh `/api` tetap ke Express. **Jendela rollback tertutup begitu migrasi pertama sesudah R6A (074) diterapkan**
-  (K12).
+  seluruh `/api` tetap ke Express. **Jendela rollback tertutup begitu ada baris yang isinya di object storage** (K12, diperbarui
+  R6C 2026-12-01): migrasi 074 (R6C) aditif dan Go tetap start di atasnya, tetapi Go tidak mengenal `storage_key`,
+  jadi berkas yang diunggah setelah `SDL_FILE_STORAGE=s3` tidak bisa diunduh lewat Go (gagal tertutup, tidak bocor).
 
 ### 4. Migrasi (tidak ada SQL baru)
 
@@ -258,7 +259,7 @@ Perkakas seed/reset tetap memaksa `SDL_ENV=development` sendiri.
 | K9 | `compose.prod.yaml` | Overlay di atas `compose.dev.yaml` (bukan pengganti; risiko volume DB kosong). Ganti nama berkas di rilis penghapusan Go |
 | K10 | Perintah migrasi di deploy | `run --rm --no-deps api-express --migrate` |
 | K11 | Peninggalan untuk rollback | `SDL_COMPOSE_EXTRA` (GitHub) dan `SDL_EXPRESS_PATHS=/api/*` (`.env`) dibiarkan sampai rilis penghapusan Go; jangan `docker image prune -a` selama masa cadangan |
-| K12 | Jendela rollback ke Go | Tertutup saat migrasi 074 (R5H15) diterapkan; tunda 074 sampai yakin |
+| K12 | Jendela rollback ke Go | ~~Tertutup saat migrasi 074 (R5H15) diterapkan~~ **Diperbarui R6C (2026-12-01):** 074 kini milik R6C (R5H15 → 075) dan aditif — Go start normal di atasnya. Jendela tertutup saat baris pertama ber-`storage_key` ada (tahap 2 K24 R6C, `SDL_FILE_STORAGE=s3`) |
 | K13 | Header | Tanpa HSTS (IP + sertifikat self-signed); CSP langsung ditegakkan setelah gladi |
 | K14 | Penjaga migrasi | Di CI + stage build image Express; tidak dipanggil saat runtime |
 | K15 | Backup | Uji restore di container sementara terisolasi. **Backup tidak memuat `.env`**: tanpa `SDL_EVIDENCE_KEY` lampiran terenkripsi di dump tidak terbaca; simpan salinan `.env` terpisah secara offline |

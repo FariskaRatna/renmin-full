@@ -121,8 +121,8 @@ docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --ent
 dan laporannya jatuh ke `0.sekerips/reports/`:
 
 ```bash
-bash scripts/security-test-express.sh   # 28/28 per 2026-11-30: 21 skenario 1:1 dengan suite Go
-                                        #   lama + x1–x7 khusus Express
+bash scripts/security-test-express.sh   # 33/33 per 2026-12-01: 21 skenario 1:1 dengan suite Go
+                                        #   lama + x1–x12 khusus Express (x8–x12 = R6C, RustFS sekali pakai)
 ```
 
 Port Express-nya satu-lawan-satu dengan nama skenario yang identik. Skenario
@@ -177,7 +177,7 @@ identik, satu diproses Go dan satu Express, lalu keadaan akhirnya dibandingkan
 baris per baris — seed 171/171 baris cocok, reset 7/7 cocok, dan hash yang
 ditulis Express diterima `auth.VerifyPassword` Go.
 
-73 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
+74 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
 `compose.express.yaml` (padanan `//go:embed`), sehingga `--migrate` berguna di
 dalam container, bukan hanya dari checkout source. Skema tetap satu sumber.
 
@@ -199,7 +199,7 @@ masih lewat Vite (R6B menggantinya dengan build statis). Proxy Vite hanya untuk 
 ### Database
 
 126 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
-**73 file SQL** di `db/migrations/` (`001_core.sql` … `073_*.sql`), dipindah dari folder Go saat R6A.
+**74 file SQL** di `db/migrations/` (`001_core.sql` … `074_*.sql`), dipindah dari folder Go saat R6A.
 
 Runner (`apps/backend-express/src/migrations/index.js`) menerapkan secara transaksional, memegang advisory
 lock, mencatat SHA-256 per file di `sdl_schema_migrations`, dan **menolak kalau
@@ -268,6 +268,16 @@ Di kode **default MATI** (menuntut `SDL_EMAIL_WORKER_ENABLED=true`); di produksi
 dikunci oleh `infra/compose.prod.yaml` (R6A), dan `scripts/server-check.sh post` menggagalkan deploy
 kalau worker tidak aktif. Alasan worker tidak menyala selalu dicatat di log saat start.
 
+### Object storage lampiran (R6C)
+
+Isi lampiran 20 tabel berkas bisa disimpan di RustFS (overlay `infra/compose.rustfs.yaml`, bucket `sdl-files`,
+network `storage` internal yang hanya diikuti `api-express`). Saklar `SDL_FILE_STORAGE=db|s3` (bawaan `db`) hanya
+mengatur ke mana unggahan BARU ditulis; jalur baca selalu mendukung kolom lama maupun objek. Modul tidak pernah
+memanggil S3 langsung — semua lewat `src/storage/files.js` (`simpan`/`ambil`), dan objek baru diambil SETELAH
+query ber-RBAC mengembalikan baris. I/O object storage tidak pernah terjadi di dalam transaksi (review W2).
+Pembersih objek yatim harian (`src/storage/pembersih.js`, advisory lock `20261130`) hanya menyala di mode `s3`.
+Rincian dan keputusan: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`.
+
 ### Pengerasan container
 
 Service `api-express`: `read_only: true`, `cap_drop: [ALL]`, `no-new-privileges`, tmpfs eksplisit
@@ -328,6 +338,10 @@ mendiagnosis hal lain.
 `SDL_AUTH_SECRET` dan `SDL_EVIDENCE_KEY` keduanya 64 hex (32 byte) dan **harus
 berbeda**. Evidence key yang invalid membuat operasi file fail-closed, bukan
 fallback plaintext.
+
+`SDL_FILE_KEY` (R6C, 64 hex) menyegel lampiran yang tadinya polos sebelum masuk RustFS; **wajib berbeda** dari
+dua kunci di atas, dan **hilang = berkas itu tidak terbaca selamanya** (sama seperti batasan 6–7). Simpan salinan
+`.env` offline. Mode `s3` tanpa `SDL_FILE_KEY`/`SDL_S3_*` yang sah membuat proses menolak start.
 
 ---
 

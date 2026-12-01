@@ -471,3 +471,26 @@ Masih terbuka:
 2. **#6 bukti anggaran di mode s3** — endpoint anggaran tidak terjangkau akun produksi
    (`docs/PERTANYAAN-KONFIGURASI-AKSES.md`); jalur kodenya lulus skenario 09h/09i di mode db, belum di mode s3.
 3. K25 backup bucket, `server-check.sh`/`deploy-layout.sh`, `CLAUDE.md`.
+
+## Hasil /review (2026-12-01) dan perbaikannya
+
+Review `migration-guard` + `security-reviewer` atas `git diff main...HEAD`. Dua temuan dinaikkan ke **wajib**; keduanya
+sudah diperbaiki dan diuji ulang.
+
+| # | Temuan | Perbaikan |
+|---|---|---|
+| W1 | COMMIT yang ambigu (sudah diterapkan server, balasan hilang) memicu `batalkan()` → baris permanen menunjuk objek yang terhapus | `withTransaction` menandai galat SAAT COMMIT (`commitUncertain`); `batalkan(error)` tidak menghapus objek untuk galat itu (pembersih K10 menyapunya bila ternyata yatim). 13 titik pemanggilan meneruskan galatnya. Unit test |
+| W2 | I/O S3 di dalam transaksi pemegang kunci → RustFS yang menggantung menghabiskan pool 8 koneksi (melanggar K19) | TTD unit-work, `ttd-setujui`, `dari-urmin`: unduh/tanda tangan/segel/unggah di LUAR transaksi; transaksi memeriksa ulang keadaan + sidik naskah (id, sha256, kunci). Review realisasi ×2, pengesahan dokumen, verifikasi & review bukti anggaran: isi diambil sebelum transaksi SETELAH pemeriksaan hak (anggaran: `evidenceAuth` lebih dulu, K15); galat objek ditunda ke titik yang sama sehingga urutan outcome tetap; isi berganti di sela → 409 `version_conflict` / `conflict` |
+
+Saran yang dikerjakan: S1 klien S3 `redirect: 'error'` (+ test) · S2 skenario **x12** dengan klien mata-mata (setiap penolakan
+NOL GET, kontrol positif tepat satu GET; mutasi "ambil sebelum filter" hanya memerahkan x12) · S4 R6A K12 diperbarui ·
+S6 `DEVIATIONS.md` C13 · S7 + `version_conflict` dicatat di `API-CONTRACT.md` · S8 `SDL_FILE_KEY` tidak sah di mode db
+dicatat di log start (`fileKey: invalid`, tanpa nilai) · S5 `CLAUDE.md` (disetujui pemilik).
+
+Uji setelah perbaikan: `npm test` **22/22** · suite keamanan **33/33** · verify r6c **224/224** · r5h7 39, r5h21 62, r5h12 31,
+r5h13 42, r5h9 15, r5h1 28, r5h28 66, r5h32 140 (semua 0 gagal, mode db).
+
+Tetap **syarat sebelum tahap 2 (mode s3)**: K25 backup volume RustFS; `server-check.sh` + `deploy-layout.sh`.
+Catatan reviewer yang tidak diubah: pembersih memegang satu koneksi pool selama sapuan; GET tanpa batas ukuran; timeout 10 s
+untuk 100 MiB di bawah beban; console RustFS berkredensial root di 127.0.0.1:9001, network `console` ber-egress, image
+dipin per tag; audit unduhan persuratan dicatat sebelum isi diambil (pola lama); `harness` kini selalu menyalakan `rustfs-uji`.

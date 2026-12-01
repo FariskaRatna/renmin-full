@@ -5,7 +5,7 @@
 | Suite | Menguji | Perintah | Status |
 |---|---|---|---|
 | Go | `apps/backend` (**pensiun sejak R6A**, 2026-11-30) | hanya dari tag `pre-pensiun-go` | 21 subtest |
-| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **32/32 LULUS, 2026-12-01** (21 skenario 1:1 + x1–x11 khusus Express; x8–x11 = R6C object storage) |
+| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **33/33 LULUS, 2026-12-01** (21 skenario 1:1 + x1–x12 khusus Express; x8–x12 = R6C object storage) |
 
 Suite Express adalah port satu-lawan-satu dari yang Go, dengan nama skenario
 yang identik supaya kedua laporan bisa ditaruh berdampingan. Skenario berawalan
@@ -55,6 +55,8 @@ dicabut saat sesi sedang hidup.
   alih-alih `FileStorageUnavailable` → hanya `x11_r6c_bad_s3_credentials_fail_closed` merah. Satu mutasi awal
   (kolom ekstra di SELECT saja) TIDAK membocorkan apa pun karena respons dipetakan per kolom — dicatat agar tidak
   disalahbaca sebagai celah x10. x9 memakai guard yang sudah dimutasi skenario 08/13; tidak dimutasi ulang.
+- (R6C review S2) mengambil objek RustFS SEBELUM filter SQL di unduhan arsip (respons tetap sama) → hanya
+  `x12_r6c_sql_filter_happens_before_object_fetch` merah (x8 tetap hijau: respons byte-identik tidak membuktikan urutan).
 
 Keduanya dipulihkan sesudahnya. Suite yang lulus pada percobaan pertama tanpa
 pernah dibuktikan bisa merah tidak membuktikan apa-apa.

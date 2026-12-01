@@ -1990,5 +1990,12 @@ Kode integritas TIDAK berubah per tabel: objek hilang/rusak dijawab dengan kode 
 (`attachment_integrity_failure`, `integrity_mismatch`, `unavailable` untuk arahan, `evidence_integrity_failure`;
 verifikasi/review bukti anggaran tetap 409 `evidence_integrity_failure`).
 
+Urutan status saat RustFS mati: 503 `file_storage_unavailable` dapat **mendahului** 409 yang diperiksa di dalam
+transaksi (mis. `attachment_limit`, `batas_lampiran`, `outgoing_locked`), karena isi disimpan sebelum transaksi.
+Otorisasi (403/404) tetap diperiksa lebih dulu. Saat RustFS hidup, urutannya sama dengan sebelum R6C.
+
+`POST /persuratan/dari-urmin/:rid` (dan `ttd-setujui`, review realisasi Subbagren, pengesahan dokumen) dapat menjawab
+409 `version_conflict` bila isi berkas sumber berganti di antara persiapan berkas (di luar transaksi) dan transaksi.
+
 Rollback: `SDL_FILE_STORAGE=db` (unggahan baru kembali ke kolom lama; baris di RustFS tetap terbaca selama
 `SDL_S3_*` dan `SDL_FILE_KEY` dibiarkan).
