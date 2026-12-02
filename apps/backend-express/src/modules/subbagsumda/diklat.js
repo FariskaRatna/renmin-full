@@ -221,7 +221,7 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
       item,
       peserta: peserta.map((p) => ({
         id: p.id, personelId: p.personel_id, nrp: p.nrp, nama: p.nama, personelStatus: p.personel_status, terarsip: p.terarsip,
-        pangkatLabel: p.pangkat_label, unitKerja: p.unit_kerja, hasil: p.hasil, nomorSertifikat: p.nomor_sertifikat,
+        pangkatLabel: p.pangkat_label, bagian: p.unit_kerja, hasil: p.hasil, nomorSertifikat: p.nomor_sertifikat,
         keterangan: p.keterangan, version: p.version, kompetensiId: p.kompetensi_id ?? null,
         lampiran: lampiran.filter((l) => l.peserta_id === p.id).map(mapL),
       })),
@@ -335,7 +335,7 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
           WHERE id = ANY($1::uuid[]) ORDER BY id FOR SHARE`, [unik])).rows
       if (ps.length !== unik.length) throw new HttpError(404, 'not_found')
       if (ps.some((p) => p.terarsip)) throw new HttpError(409, 'personel_terarsip') // K16
-      if (ps.some((p) => !['Aktif', 'MPP'].includes(p.status))) throw new HttpError(409, 'personel_tidak_aktif') // K9
+      if (ps.some((p) => p.status !== 'Aktif')) throw new HttpError(409, 'personel_tidak_aktif') // K9
       await c.query(
         `INSERT INTO sdl_sumda_diklat_peserta(diklat_id,personel_id,created_by,updated_by)
          SELECT $1::uuid, x::uuid, $2, $2 FROM unnest($3::text[]) AS x`, [id, req.actor, unik])

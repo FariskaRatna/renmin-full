@@ -44,11 +44,11 @@ const tahunSah = (raw) => {
   return t
 }
 
-/** K38: 15 unit kerja teratas + "Lainnya (n unit)"; teks kosong → "Belum diisi". */
+/** K38: 15 bagian teratas + "Lainnya (n bagian)"; teks kosong → "Belum diisi" (R5H33: unit kerja = Bagian). */
 function ringkasUnit(rows) {
   const atas = rows.slice(0, MAKS_UNIT).map((r) => ({ label: r.label === '' ? 'Belum diisi' : r.label, jumlah: r.n }))
   const sisa = rows.slice(MAKS_UNIT)
-  if (sisa.length) atas.push({ label: `Lainnya (${sisa.length} unit)`, jumlah: sisa.reduce((s, r) => s + r.n, 0) })
+  if (sisa.length) atas.push({ label: `Lainnya (${sisa.length} bagian)`, jumlah: sisa.reduce((s, r) => s + r.n, 0) })
   return atas
 }
 
@@ -56,11 +56,11 @@ function ringkasUnit(rows) {
 async function ringkasan(c, tahun, actor, hak) {
   const q = async (text, args = []) => (await c.query(text, args)).rows
   const satu = async (text, args = []) => (await q(text, args))[0]
-  const AKTIF = "p.deleted_at IS NULL AND p.status IN ('Aktif','MPP')"
+  const AKTIF = "p.deleted_at IS NULL AND p.status='Aktif'"
 
-  const per = await satu(`SELECT count(*) FILTER (WHERE status='Aktif')::int AS aktif, count(*) FILTER (WHERE status='MPP')::int AS mpp,
+  const per = await satu(`SELECT count(*) FILTER (WHERE status='Aktif')::int AS aktif, count(*) FILTER (WHERE status='Tidak aktif')::int AS tidak_aktif,
     count(*)::int AS total FROM sdl_sumda_personel p WHERE p.deleted_at IS NULL`)
-  const perUnit = ringkasUnit(await q(`SELECT p.unit_kerja AS label, count(*)::int AS n FROM sdl_sumda_personel p WHERE ${AKTIF}
+  const perBagian = ringkasUnit(await q(`SELECT p.unit_kerja AS label, count(*)::int AS n FROM sdl_sumda_personel p WHERE ${AKTIF}
     GROUP BY p.unit_kerja ORDER BY n DESC, p.unit_kerja`))
   const polri = (await q(`SELECT coalesce(rm.short_name, nullif(p.pangkat,''), 'Belum diisi') AS label, count(*)::int AS n, min(rm.sort_order) AS urut
       FROM sdl_sumda_personel p LEFT JOIN sdl_polri_rank_master rm ON rm.code=p.pangkat
@@ -143,7 +143,7 @@ async function ringkasan(c, tahun, actor, hak) {
   }
 
   return {
-    personel: { aktif: per.aktif, mpp: per.mpp, total: per.total, perUnit, perPangkat: { polri, pns }, proyeksi },
+    personel: { aktif: per.aktif, tidakAktif: per.tidak_aktif, total: per.total, perBagian, perPangkat: { polri, pns }, proyeksi }, // R5H33 K25
     pensiun30,
     layananBerjalan: { ...layanan, total: layanan.karier + layanan.cuti + layanan.kesejahteraan },
     cuti: { perBulan: cuti },

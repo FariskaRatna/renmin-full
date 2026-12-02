@@ -40,19 +40,25 @@ export const MODUL_EKSPOR = Object.freeze({
   personel: {
     hak: 'subbagsumda.personel.read',
     filter: { status: STATUS },
-    header: ['NRP/NIP', 'Nama', 'Jenis', 'Pangkat/Golongan', 'Jabatan', 'Unit kerja', 'TMT dinas', 'Tanggal pensiun', 'Status'],
+    // R5H33: kolom notulen. Tanggal lahir, agama, dan status pernikahan TIDAK diekspor (K40).
+    header: ['NRP/NIP', 'Nama', 'Jenis', 'Pangkat/Golongan', 'Jabatan', 'Nivelering', 'Bagian', 'TMT pangkat pertama', 'Pangkat pertama',
+      'TMT pangkat terakhir', 'Dikum', 'Dikbang akhir', 'Tanggal pensiun', 'Status'],
     sql: (f) => {
       const args = []
       const w = where(f, { status: (n) => `p.status=${n}` }, args, ['p.deleted_at IS NULL'])
-      return { text: `SELECT p.nrp,p.nama,p.jenis,${PANGKAT_LABEL},p.jabatan,p.unit_kerja,p.tmt_dinas::text AS tmt,p.tanggal_pensiun::text AS tp,p.status
-        FROM sdl_sumda_personel p ${PANGKAT} WHERE ${w} ORDER BY lower(p.nama), p.nrp, p.id ${LIMIT}`, args }
+      return { text: `SELECT p.nrp,p.nama,p.jenis,${PANGKAT_LABEL},p.jabatan,p.nivelering,p.unit_kerja,p.tmt_dinas::text AS tmt,
+          coalesce(rp.short_name,p.pangkat_pertama) AS pangkat_pertama,p.tmt_pangkat_terakhir::text AS tpt,p.dikum,p.dikbang_akhir,
+          p.tanggal_pensiun::text AS tp,p.status
+        FROM sdl_sumda_personel p ${PANGKAT}
+        LEFT JOIN sdl_polri_rank_master rp ON p.jenis IS DISTINCT FROM 'PNS' AND rp.code=p.pangkat_pertama WHERE ${w} ORDER BY lower(p.nama), p.nrp, p.id ${LIMIT}`, args }
     },
-    baris: (r) => [r.nrp, r.nama, r.jenis ?? '', r.pangkat_label ?? '', r.jabatan, r.unit_kerja, r.tmt ?? '', r.tp ?? '', r.status],
+    baris: (r) => [r.nrp, r.nama, r.jenis ?? '', r.pangkat_label ?? '', r.jabatan, r.nivelering, r.unit_kerja, r.tmt ?? '', r.pangkat_pertama ?? '',
+      r.tpt ?? '', r.dikum, r.dikbang_akhir, r.tp ?? '', r.status],
   },
   pensiun: {
     hak: 'subbagsumda.personel.read',
     filter: { tahap: TAHAP },
-    header: ['NRP/NIP', 'Nama', 'Pangkat/Golongan', 'Unit kerja', 'Tanggal pensiun', 'Sisa hari', 'Tahap', 'Sudah ditinjau'],
+    header: ['NRP/NIP', 'Nama', 'Pangkat/Golongan', 'Bagian', 'Tanggal pensiun', 'Sisa hari', 'Tahap', 'Sudah ditinjau'],
     sql: (f) => {
       const args = []
       const w = where(f, { tahap: (n) => `${tahapSql()}=${n}` }, args, ['p.deleted_at IS NULL', `${tahapSql()} IS NOT NULL`])
@@ -67,7 +73,7 @@ export const MODUL_EKSPOR = Object.freeze({
   karier: {
     hak: 'subbagsumda.personel.read',
     filter: { tahun: 'tahun', status: STATUS_KARIER, jenis: JENIS_KARIER },
-    header: ['NRP/NIP', 'Nama', 'Jenis', 'Nomor referensi', 'Tanggal usulan', 'Tanggal efektif', 'Usulan pangkat', 'Usulan jabatan', 'Usulan unit kerja', 'Status'],
+    header: ['NRP/NIP', 'Nama', 'Jenis', 'Nomor referensi', 'Tanggal usulan', 'Tanggal efektif', 'Usulan pangkat', 'Usulan jabatan', 'Usulan bagian', 'Status'],
     sql: (f) => {
       const args = []
       const w = where(f, { tahun: (n) => `extract(year FROM k.tanggal_usulan)=${n}`, status: (n) => `k.status=${n}`, jenis: (n) => `k.jenis=${n}` }, args)

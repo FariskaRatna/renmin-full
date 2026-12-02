@@ -10,6 +10,8 @@ import { riwayatDiklatPersonel } from './diklat.js'
 import { LAYANAN_MENUNGGU_SQL, kesejahteraanPersonel } from './kesejahteraan.js'
 import { PEMBINAAN_LEWAT_TENGGAT_SQL, kinerjaPersonel } from './kinerja.js'
 import { KOMPETENSI_60_SQL, kompetensiPersonel } from './kompetensi.js'
+import { pasangImporPersonel } from './personel-impor.js'
+import { pasangOpsiPersonel } from './personel-opsi.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -47,8 +49,15 @@ import { GOLONGAN_PNS, HARI_INI, HttpError, UUID_RE, hariDari, body, cekPangkat,
 // NRP/NIP: ASCII sempit. NRP lama (hasil salinan registry) yang sudah tersimpan boleh dipertahankan.
 const NRP_RE = /^[A-Za-z0-9 ._/()[\]-]+$/
 
-export const STATUS = Object.freeze(['Aktif', 'MPP', 'Pensiun', 'Nonaktif'])
-export const STATUS_DIPANTAU = Object.freeze(['Aktif', 'MPP']) // K7
+// R5H33 K2 (migrasi 075): Aktif / Tidak aktif murni. MPP -> Aktif, Pensiun/Nonaktif -> Tidak aktif (satu arah).
+export const STATUS = Object.freeze(['Aktif', 'Tidak aktif'])
+export const STATUS_DIPANTAU = Object.freeze(['Aktif']) // K7 R5H27
+// R5H33 K12/K35 (sementara): nilai enumerasi kolom kepegawaian; '' = belum diisi.
+export const TANDA = Object.freeze(['', 'Polki', 'Polwan', 'PNS Wanita'])
+export const AGAMA = Object.freeze(['', 'Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'])
+export const SL = Object.freeze(['', 'Ada', 'Sudah'])
+export const STATUS_PERNIKAHAN = Object.freeze(['', 'Menikah', 'Belum menikah'])
+export const USIA_PENSIUN = 58 // K3/K32 (sementara): saran tanggal pensiun = tanggal lahir + 58 tahun
 export const JENIS = Object.freeze(['Polri', 'PNS'])
 export const TAHAP = Object.freeze(['H-60', 'H-30', 'H-14', 'H-7', 'JATUH_TEMPO'])
 export { GOLONGAN_PNS }
@@ -61,11 +70,11 @@ export { HARI_INI, hariDari }
 /**
  * SATU-SATUNYA rumus tahap (K6/K7): dipakai daftar, alert, dashboard, dan tinjau.
  * H-60 (31–60 hari) · H-30 (15–30) · H-14 (8–14) · H-7 (1–7) · JATUH_TEMPO (≤ 0).
- * Hanya status Aktif/MPP bertanggal pensiun; selainnya NULL.
+ * Hanya status Aktif bertanggal pensiun (R5H33 K2); selainnya NULL.
  */
 export function tahapSql(alias = 'p', hari = HARI_INI) {
   const sisa = `(${alias}.tanggal_pensiun - ${hari})`
-  return `CASE WHEN ${alias}.status IN ('Aktif','MPP') AND ${alias}.tanggal_pensiun IS NOT NULL THEN
+  return `CASE WHEN ${alias}.status='Aktif' AND ${alias}.tanggal_pensiun IS NOT NULL THEN
     CASE WHEN ${sisa} <= 0 THEN 'JATUH_TEMPO' WHEN ${sisa} <= 7 THEN 'H-7' WHEN ${sisa} <= 14 THEN 'H-14'
          WHEN ${sisa} <= 30 THEN 'H-30' WHEN ${sisa} <= 60 THEN 'H-60' END END`
 }
@@ -73,12 +82,12 @@ export const sisaSql = (alias = 'p', hari = HARI_INI) => `(${alias}.tanggal_pens
 
 /**
  * K19 R5H27 / K37 R5H32: proyeksi pensiun per bulan mulai bulan berjalan (WIB). Dashboard memakai 6 bulan,
- * Laporan & Analitik 12 bulan. Untuk bulan=6 string-nya identik dengan SQL dashboard sebelum R5H32 (diuji di verify).
+ * Laporan & Analitik 12 bulan. Sejak R5H33 hanya personel berstatus Aktif.
  */
 export const proyeksiPensiunSql = (bulan, hari = HARI_INI) => `
       SELECT to_char(b.m,'YYYY-MM') AS bulan, count(p.id)::int AS jumlah
         FROM generate_series(date_trunc('month', ${hari}), date_trunc('month', ${hari}) + interval '${bulan - 1} months', interval '1 month') AS b(m)
-        LEFT JOIN sdl_sumda_personel p ON p.deleted_at IS NULL AND p.status IN ('Aktif','MPP')
+        LEFT JOIN sdl_sumda_personel p ON p.deleted_at IS NULL AND p.status='Aktif'
              AND p.tanggal_pensiun >= b.m::date AND p.tanggal_pensiun < (b.m + interval '1 month')::date
        GROUP BY b.m ORDER BY b.m`
 
@@ -92,7 +101,34 @@ const P = {
 
 const handle = makeHandle({ sdl_sumda_personel_nrp_aktif_idx: 'duplicate_nrp' })
 
-const FIELD_INPUT = ['nrp', 'nama', 'jenis', 'pangkat', 'jabatan', 'unitKerja', 'tmtDinas', 'tanggalPensiun', 'status', 'catatan']
+// R5H33: isian notulen (K12). `unitKerja`/`tmtDinas`/`catatan` tidak lagi diterima (400 invalid_body, K15/K25).
+// Kolom DB tetap (K24): bagian -> unit_kerja, tmtPangkatPertama -> tmt_dinas.
+const FIELD_TANGGAL = ['tanggalLahir', 'tmtPangkatTerakhir', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb']
+const FIELD_INPUT = ['nrp', 'nama', 'jenis', 'pangkat', 'jabatan', 'nivelering', 'bagian', 'tmtPangkatPertama', 'tanggalPensiun', 'status',
+  'pangkatPertama', 'tanda', 'agama', 'dikpolPertama', 'dikbangAkhir', 'dikum', 'kgb', 'tandaKehormatan',
+  'sl8', 'sl16', 'sl24', 'sl25', 'sl32', 'statusPernikahan', ...FIELD_TANGGAL]
+/** Nama kolom DB untuk tiap isian (urutan = urutan parameter INSERT/UPDATE). */
+export const KOLOM_ISIAN = Object.freeze({
+  nrp: 'nrp', nama: 'nama', jenis: 'jenis', pangkat: 'pangkat', jabatan: 'jabatan', nivelering: 'nivelering', bagian: 'unit_kerja',
+  tmtPangkatPertama: 'tmt_dinas', tanggalPensiun: 'tanggal_pensiun', status: 'status', pangkatPertama: 'pangkat_pertama',
+  tanda: 'tanda', agama: 'agama', dikpolPertama: 'dikpol_pertama', dikbangAkhir: 'dikbang_akhir', dikum: 'dikum', kgb: 'kgb',
+  tandaKehormatan: 'tanda_kehormatan', sl8: 'sl_8', sl16: 'sl_16', sl24: 'sl_24', sl25: 'sl_25', sl32: 'sl_32',
+  statusPernikahan: 'status_pernikahan', tanggalLahir: 'tanggal_lahir', tmtPangkatTerakhir: 'tmt_pangkat_terakhir', tmtMds: 'tmt_mds',
+  tmtPangkatPerwira: 'tmt_pangkat_perwira', tmtKgb: 'tmt_kgb',
+})
+const KOLOM_TANGGAL_DB = new Set(['tmt_dinas', 'tanggal_pensiun', 'tanggal_lahir', 'tmt_pangkat_terakhir', 'tmt_mds', 'tmt_pangkat_perwira', 'tmt_kgb'])
+
+/**
+ * K28: Jabatan/Bagian wajib nama dari master (`sumda-jabatan`/`sumda-bagian`), kecuali kosong atau SAMA dengan nilai
+ * lama (data salinan/lama boleh dipertahankan). Mengembalikan nama kanonik dari master.
+ */
+export async function namaMaster(c, set, nilai, lama = null) {
+  if (nilai === '' || nilai === lama) return nilai
+  const rapat = nilai.split(/\s+/).filter(Boolean).join(' ')
+  const r = (await c.query('SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2)', [set, rapat])).rows[0]
+  if (!r) throw new HttpError(400, 'pilihan_tidak_dikenal')
+  return r.name
+}
 
 /**
  * Validasi badan penuh (POST dan PATCH, K18). `lama` = baris yang sudah tersimpan (PATCH):
@@ -106,36 +142,76 @@ async function validasi(c, b, lama = null) {
     jenis: pilihan(b.jenis, JENIS),
     pangkat: teks(b.pangkat, 0, 200),
     jabatan: teks(b.jabatan, 0, 200),
-    unitKerja: teks(b.unitKerja, 0, 200),
-    tmtDinas: tanggal(b.tmtDinas, 1950, 2100),
+    nivelering: teks(b.nivelering, 0, 100),
+    bagian: teks(b.bagian, 0, 200),
+    tmtPangkatPertama: tanggal(b.tmtPangkatPertama, 1940, 2100),
     tanggalPensiun: tanggal(b.tanggalPensiun, 2000, 2100),
     status: pilihan(b.status, STATUS),
-    catatan: teks(b.catatan, 0, 1000, { multiline: true }),
+    pangkatPertama: teks(b.pangkatPertama, 0, 40),
+    tanda: pilihan(b.tanda ?? '', TANDA),
+    agama: pilihan(b.agama ?? '', AGAMA),
+    dikpolPertama: teks(b.dikpolPertama, 0, 100),
+    dikbangAkhir: teks(b.dikbangAkhir, 0, 100),
+    dikum: teks(b.dikum, 0, 60),
+    kgb: teks(b.kgb, 0, 20),
+    tandaKehormatan: teks(b.tandaKehormatan, 0, 300),
+    sl8: pilihan(b.sl8 ?? '', SL), sl16: pilihan(b.sl16 ?? '', SL), sl24: pilihan(b.sl24 ?? '', SL),
+    sl25: pilihan(b.sl25 ?? '', SL), sl32: pilihan(b.sl32 ?? '', SL),
+    statusPernikahan: pilihan(b.statusPernikahan ?? '', STATUS_PERNIKAHAN),
   }
+  for (const f of FIELD_TANGGAL) v[f] = tanggal(b[f], 1940, 2100)
+  v.jabatan = await namaMaster(c, 'sumda-jabatan', v.jabatan, lama?.jabatan ?? null)
+  v.bagian = await namaMaster(c, 'sumda-bagian', v.bagian, lama?.bagian ?? null)
   // K1: tanggal pensiun diisi manual, wajib bagi personel yang masih dipantau.
   if (STATUS_DIPANTAU.includes(v.status) && !v.tanggalPensiun) throw new HttpError(400, 'invalid_input')
   if (!NRP_RE.test(v.nrp) && v.nrp !== lama?.nrp) throw new HttpError(400, 'invalid_input')
   const pangkatTetap = lama !== null && v.pangkat === lama.pangkat && v.jenis === lama.jenis
   if (v.pangkat !== '' && !pangkatTetap) await cekPangkat(c, v.jenis, v.pangkat)
+  const pangkatPertamaTetap = lama !== null && v.pangkatPertama === lama.pangkatPertama && v.jenis === lama.jenis
+  if (v.pangkatPertama !== '' && !pangkatPertamaTetap) await cekPangkat(c, v.jenis, v.pangkatPertama)
   return v
 }
 
 const KOLOM = `p.id::text,p.nrp,p.nama,p.jenis,p.pangkat,coalesce(rm.short_name,p.pangkat) AS pangkat_label,
-  p.jabatan,p.unit_kerja,p.tmt_dinas::text AS tmt_dinas,p.tanggal_pensiun::text AS tanggal_pensiun,
-  p.status,p.catatan,p.version,p.source_registry_id IS NOT NULL AS salinan,p.created_at,p.updated_at,
+  p.jabatan,p.nivelering,p.unit_kerja,p.tmt_dinas::text AS tmt_dinas,p.tanggal_pensiun::text AS tanggal_pensiun,
+  p.status,p.version,p.source_registry_id IS NOT NULL AS salinan,p.created_at,p.updated_at,
   ${sisaSql()} AS sisa_hari,${tahapSql()} AS tahap`
+/**
+ * K12/K40: kolom kepegawaian lengkap HANYA untuk detail (GET /:id dan respons tulis). Tanggal lahir, agama, dan status
+ * pernikahan tidak pernah dipilih di daftar, pencarian, alert, atau ekspor.
+ */
+const KOLOM_DETAIL = `${KOLOM},p.tanggal_lahir::text AS tanggal_lahir,p.tanda,p.agama,p.pangkat_pertama,
+  coalesce(rp.short_name,p.pangkat_pertama) AS pangkat_pertama_label,p.tmt_pangkat_terakhir::text AS tmt_pangkat_terakhir,
+  p.tmt_mds::text AS tmt_mds,p.tmt_pangkat_perwira::text AS tmt_pangkat_perwira,p.dikpol_pertama,p.dikbang_akhir,p.dikum,
+  p.tmt_kgb::text AS tmt_kgb,p.kgb,p.tanda_kehormatan,p.sl_8,p.sl_16,p.sl_24,p.sl_25,p.sl_32,p.status_pernikahan,
+  extract(year FROM p.tmt_dinas)::int AS tahun_dikpol,
+  CASE WHEN p.tmt_dinas IS NOT NULL THEN extract(year FROM age(${HARI_INI}, p.tmt_dinas))::int END AS lama_dinas,
+  (p.tanggal_lahir + interval '${USIA_PENSIUN} years')::date::text AS saran_pensiun`
 const DARI = `FROM sdl_sumda_personel p
   LEFT JOIN sdl_polri_rank_master rm ON p.jenis IS DISTINCT FROM 'PNS' AND rm.code=p.pangkat`
-const BELUM_LENGKAP = `(p.status IN ('Aktif','MPP') AND (p.tanggal_pensiun IS NULL OR p.jenis IS NULL))`
+const DARI_DETAIL = `${DARI}
+  LEFT JOIN sdl_polri_rank_master rp ON p.jenis IS DISTINCT FROM 'PNS' AND rp.code=p.pangkat_pertama`
+const BELUM_LENGKAP = `(p.status='Aktif' AND (p.tanggal_pensiun IS NULL OR p.jenis IS NULL))`
 
-function mapPersonel(r) {
-  return {
+export function mapPersonel(r) {
+  const out = {
     id: r.id, nrp: r.nrp, nama: r.nama, jenis: r.jenis ?? '', pangkat: r.pangkat, pangkatLabel: r.pangkat_label,
-    jabatan: r.jabatan, unitKerja: r.unit_kerja, tmtDinas: r.tmt_dinas ?? '', tanggalPensiun: r.tanggal_pensiun ?? '',
-    status: r.status, catatan: r.catatan, version: r.version, salinan: r.salinan,
+    jabatan: r.jabatan, nivelering: r.nivelering ?? '', bagian: r.unit_kerja, tmtPangkatPertama: r.tmt_dinas ?? '',
+    tanggalPensiun: r.tanggal_pensiun ?? '', status: r.status, version: r.version, salinan: r.salinan,
     perluDilengkapi: STATUS_DIPANTAU.includes(r.status) && (!r.tanggal_pensiun || !r.jenis),
     sisaHari: r.sisa_hari ?? null, tahap: r.tahap ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
   }
+  if (Object.hasOwn(r, 'tanda')) {
+    Object.assign(out, {
+      tanggalLahir: r.tanggal_lahir ?? '', tanda: r.tanda, agama: r.agama, pangkatPertama: r.pangkat_pertama,
+      pangkatPertamaLabel: r.pangkat_pertama_label, tmtPangkatTerakhir: r.tmt_pangkat_terakhir ?? '', tmtMds: r.tmt_mds ?? '',
+      tmtPangkatPerwira: r.tmt_pangkat_perwira ?? '', dikpolPertama: r.dikpol_pertama, dikbangAkhir: r.dikbang_akhir, dikum: r.dikum,
+      tmtKgb: r.tmt_kgb ?? '', kgb: r.kgb, tandaKehormatan: r.tanda_kehormatan, sl8: r.sl_8, sl16: r.sl_16, sl24: r.sl_24,
+      sl25: r.sl_25, sl32: r.sl_32, statusPernikahan: r.status_pernikahan, tahunDikpol: r.tahun_dikpol ?? null,
+      lamaDinas: r.lama_dinas ?? null, saranTanggalPensiun: r.saran_pensiun ?? '',
+    })
+  }
+  return out
 }
 
 async function audit(c, actor, event, subject, metadata = {}) {
@@ -146,12 +222,17 @@ async function audit(c, actor, event, subject, metadata = {}) {
 }
 
 async function ambil(c, id) {
-  const r = await c.query(`SELECT ${KOLOM} ${DARI} WHERE p.id=$1::uuid AND p.deleted_at IS NULL`, [id])
+  const r = await c.query(`SELECT ${KOLOM_DETAIL} ${DARI_DETAIL} WHERE p.id=$1::uuid AND p.deleted_at IS NULL`, [id])
   if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
   return mapPersonel(r.rows[0])
 }
 
-export function createSumdaPersonelRouter({ pool }) {
+/** K17: [kunci query, kolom DB, panjang maks]. */
+const FILTER_KOLOM = [['bagian', 'unit_kerja', 200], ['pangkat', 'pangkat', 200], ['jenis', 'jenis', 8], ['jabatan', 'jabatan', 200],
+  ['nivelering', 'nivelering', 100], ['tanda', 'tanda', 12], ['agama', 'agama', 12], ['dikum', 'dikum', 60], ['dikbang', 'dikbang_akhir', 100]]
+const FILTER_DITERIMA = new Set(['q', 'status', 'lengkap', 'page', 'size', ...FILTER_KOLOM.map(([k]) => k)])
+
+export function createSumdaPersonelRouter({ pool, config }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.SUMDA)
   const { can, need } = permit(pool)
@@ -160,15 +241,26 @@ export function createSumdaPersonelRouter({ pool }) {
   router.get('/capabilities', handle(async (req, res) => {
     const [read, create, update, archive, review] = await Promise.all(
       [P.read, P.create, P.update, P.archive, P.review].map((k) => can(req.actor, k)))
-    respond(res, 200, { canRead: read, canCreate: create, canUpdate: update, canArchive: archive, canReview: review })
+    respond(res, 200, {
+      canRead: read, canCreate: create, canUpdate: update, canArchive: archive, canReview: review,
+      canImport: create && update, canManageOpsi: update, // R5H33 K1/K27
+    })
   }))
+
+  // R5H33 K26/K27: master Jabatan/Bagian (sebelum /:id).
+  pasangOpsiPersonel(router, { pool, need, json, P, AGAMA, TANDA, USIA_PENSIUN })
+  // R5H33 K1/K5–K9: impor Excel (sebelum /:id).
+  pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN })
 
   router.get('/', handle(async (req, res) => {
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
     const status = String(req.query.status ?? '')
     if (status !== '' && !STATUS.includes(status)) throw new HttpError(400, 'invalid_input')
-    const unitKerja = teks(req.query.unitKerja ?? '', 0, 200)
+    // R5H33 K17: filter per kolom (nilai dicocokkan persis); `unitKerja` diganti `bagian`.
+    const filter = {}
+    for (const [k, kol, maks] of FILTER_KOLOM) filter[kol] = [k, teks(req.query[k] ?? '', 0, maks)]
+    for (const k of Object.keys(req.query)) if (!FILTER_DITERIMA.has(k)) throw new HttpError(400, 'invalid_input')
     const lengkap = String(req.query.lengkap ?? '')
     if (lengkap !== '' && lengkap !== 'belum') throw new HttpError(400, 'invalid_input')
     const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
@@ -181,19 +273,21 @@ export function createSumdaPersonelRouter({ pool }) {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
       const n = `$${args.length}`
       where.push(`(p.nama ILIKE ${n} OR p.nrp ILIKE ${n} OR p.pangkat ILIKE ${n} OR coalesce(rm.short_name,'') ILIKE ${n}
-        OR p.jabatan ILIKE ${n} OR p.unit_kerja ILIKE ${n})`)
+        OR p.jabatan ILIKE ${n} OR p.unit_kerja ILIKE ${n} OR p.nivelering ILIKE ${n})`)
     }
     if (status !== '') { args.push(status); where.push(`p.status=$${args.length}`) }
-    if (unitKerja !== '') { args.push(unitKerja); where.push(`p.unit_kerja=$${args.length}`) }
+    for (const [kol, [, nilai]] of Object.entries(filter)) {
+      if (nilai === '') continue
+      args.push(nilai)
+      where.push(kol === 'pangkat' ? `(p.pangkat=$${args.length} OR rm.short_name=$${args.length})` : `p.${kol}=$${args.length}`)
+    }
     if (lengkap === 'belum') where.push(BELUM_LENGKAP)
     const w = where.join(' AND ')
 
     const total = Number((await pool.query(`SELECT count(*) ${DARI} WHERE ${w}`, args)).rows[0].count)
     const rows = (await pool.query(
       `SELECT ${KOLOM} ${DARI} WHERE ${w} ORDER BY lower(p.nama), p.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
-    const units = (await pool.query(
-      `SELECT DISTINCT unit_kerja FROM sdl_sumda_personel WHERE deleted_at IS NULL AND unit_kerja<>'' ORDER BY 1`)).rows
-    respond(res, 200, { items: rows.map(mapPersonel), total, page, size, unitKerja: units.map((u) => u.unit_kerja) })
+    respond(res, 200, { items: rows.map(mapPersonel), total, page, size })
   }))
 
   router.post('/', json, handle(async (req, res) => {
@@ -201,10 +295,11 @@ export function createSumdaPersonelRouter({ pool }) {
     const b = body(req, FIELD_INPUT)
     const item = await withTransaction(pool, async (c) => {
       const v = await validasi(c, b)
+      const isian = Object.keys(KOLOM_ISIAN)
       const r = await c.query(
-        `INSERT INTO sdl_sumda_personel(nrp,nama,jenis,pangkat,jabatan,unit_kerja,tmt_dinas,tanggal_pensiun,status,catatan,created_by,updated_by)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$11) RETURNING id::text`,
-        [v.nrp, v.nama, v.jenis, v.pangkat, v.jabatan, v.unitKerja, v.tmtDinas, v.tanggalPensiun, v.status, v.catatan, req.actor])
+        `INSERT INTO sdl_sumda_personel(${isian.map((k) => KOLOM_ISIAN[k]).join(',')},created_by,updated_by)
+         VALUES(${isian.map((_, i) => `$${i + 1}`).join(',')},$${isian.length + 1},$${isian.length + 1}) RETURNING id::text`,
+        [...isian.map((k) => v[k]), req.actor])
       const id = r.rows[0].id
       await audit(c, req.actor, 'subbagsumda.personel.create', id, { status: v.status })
       return ambil(c, id)
@@ -248,23 +343,20 @@ export function createSumdaPersonelRouter({ pool }) {
     const b = body(req, [...FIELD_INPUT, 'version'])
     if (!Number.isSafeInteger(b.version) || b.version < 1) throw new HttpError(400, 'invalid_input')
     const item = await withTransaction(pool, async (c) => {
+      const isian = Object.keys(KOLOM_ISIAN)
       const cur = (await c.query(
-        `SELECT nrp,nama,jenis,pangkat,jabatan,unit_kerja,tmt_dinas::text,tanggal_pensiun::text,status,catatan,version
+        `SELECT ${isian.map((k) => `${KOLOM_ISIAN[k]}${KOLOM_TANGGAL_DB.has(KOLOM_ISIAN[k]) ? '::text' : ''} AS "${k}"`).join(',')},version
            FROM sdl_sumda_personel WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
       if (!cur) throw new HttpError(404, 'not_found')
       if (cur.version !== b.version) throw new HttpError(409, 'version_conflict')
       const v = await validasi(c, b, cur)
-      const lama = {
-        nrp: cur.nrp, nama: cur.nama, jenis: cur.jenis, pangkat: cur.pangkat, jabatan: cur.jabatan, unitKerja: cur.unit_kerja,
-        tmtDinas: cur.tmt_dinas, tanggalPensiun: cur.tanggal_pensiun, status: cur.status, catatan: cur.catatan,
-      }
       // Audit hanya NAMA field yang berubah, tanpa nilainya (R4: data pribadi tidak masuk audit).
-      const berubah = FIELD_INPUT.filter((k) => (lama[k] ?? null) !== (v[k] ?? null))
+      const berubah = isian.filter((k) => (cur[k] ?? null) !== (v[k] ?? null))
+      // K15: kolom catatan TIDAK disentuh.
       await c.query(
-        `UPDATE sdl_sumda_personel SET nrp=$2,nama=$3,jenis=$4,pangkat=$5,jabatan=$6,unit_kerja=$7,tmt_dinas=$8,
-                tanggal_pensiun=$9,status=$10,catatan=$11,updated_by=$12,updated_at=now(),version=version+1
-          WHERE id=$1::uuid`,
-        [id, v.nrp, v.nama, v.jenis, v.pangkat, v.jabatan, v.unitKerja, v.tmtDinas, v.tanggalPensiun, v.status, v.catatan, req.actor])
+        `UPDATE sdl_sumda_personel SET ${isian.map((k, i) => `${KOLOM_ISIAN[k]}=$${i + 2}`).join(',')},
+                updated_by=$${isian.length + 2},updated_at=now(),version=version+1 WHERE id=$1::uuid`,
+        [id, ...isian.map((k) => v[k]), req.actor])
       await audit(c, req.actor, 'subbagsumda.personel.update', id, { fields: berubah, version: cur.version + 1 })
       return ambil(c, id)
     })
@@ -364,7 +456,7 @@ export function createSumdaPensiunRouter({ pool }) {
 }
 
 /** Hanya kunci metadata tanpa data pribadi yang diteruskan ke klien (termasuk Kabagrenmin). */
-const RINCIAN_KUNCI = ['fields', 'status', 'tahap', 'version', 'sumber', 'disalin']
+const RINCIAN_KUNCI = ['fields', 'status', 'tahap', 'version', 'sumber', 'disalin', 'baru', 'berubah', 'sama', 'galat', 'baris', 'mpp', 'pensiun', 'nonaktif', 'set']
 function rincianAman(m) {
   const out = {}
   for (const k of RINCIAN_KUNCI) if (m && Object.hasOwn(m, k)) out[k] = m[k]
@@ -374,6 +466,7 @@ function rincianAman(m) {
 const AKTIVITAS_EVENT = [
   'subbagsumda.personel.create', 'subbagsumda.personel.update', 'subbagsumda.personel.archive',
   'subbagsumda.pensiun.review', 'subbagsumda.personel.salin_registry',
+  'subbagsumda.personel.impor', 'subbagsumda.personel.konversi_status', // R5H33 K39: bukan event per baris impor
 ]
 
 export function createSumdaDashboardRouter({ pool }) {
@@ -386,7 +479,9 @@ export function createSumdaDashboardRouter({ pool }) {
       WITH a AS (${ALERT_SQL})
       SELECT (SELECT count(*) FROM sdl_sumda_personel WHERE deleted_at IS NULL) AS personel,
              (SELECT count(*) FROM sdl_sumda_personel WHERE deleted_at IS NULL AND status='Aktif') AS aktif,
-             (SELECT count(*) FROM sdl_sumda_personel WHERE deleted_at IS NULL AND status='MPP') AS mpp,
+             (SELECT count(*) FROM sdl_sumda_personel WHERE deleted_at IS NULL AND status='Tidak aktif') AS tidak_aktif,
+             (SELECT count(*) FROM sdl_sumda_cuti c JOIN sdl_sumda_personel cp ON cp.id=c.personel_id
+               WHERE c.status='Diproses' AND cp.deleted_at IS NULL) AS cuti_menunggu,
              (SELECT count(*) FROM sdl_sumda_personel p WHERE p.deleted_at IS NULL AND ${BELUM_LENGKAP}) AS belum_lengkap,
              (SELECT count(*) FROM a) AS alert,
              (SELECT count(*) FROM a WHERE reviewed_at IS NULL) AS belum_ditinjau,
@@ -396,7 +491,7 @@ export function createSumdaDashboardRouter({ pool }) {
     const proyeksi = (await pool.query(proyeksiPensiunSql(6))).rows
     const alertTerdekat = (await pool.query(`${ALERT_SQL} ORDER BY sisa_hari, lower(p.nama), p.id LIMIT 5`)).rows.map(mapAlert)
     const terdekat = (await pool.query(
-      `SELECT ${KOLOM} ${DARI} WHERE p.deleted_at IS NULL AND p.status IN ('Aktif','MPP') AND ${sisaSql()} >= 0
+      `SELECT ${KOLOM} ${DARI} WHERE p.deleted_at IS NULL AND p.status='Aktif' AND ${sisaSql()} >= 0
         ORDER BY p.tanggal_pensiun, lower(p.nama), p.id LIMIT 5`)).rows.map(mapPersonel)
     const aktivitas = (await pool.query(`
       SELECT e.event_key, e.subject_id, e.metadata, e.created_at, u.display_name, p.nama
@@ -407,10 +502,11 @@ export function createSumdaDashboardRouter({ pool }) {
        ORDER BY e.created_at DESC, e.id DESC LIMIT 5`, [AKTIVITAS_EVENT])).rows
     respond(res, 200, {
       totals: {
-        personel: Number(tot.personel), aktif: Number(tot.aktif), mpp: Number(tot.mpp),
+        personel: Number(tot.personel), aktif: Number(tot.aktif), tidakAktif: Number(tot.tidak_aktif), // R5H33 K25
         alert: Number(tot.alert), belumDitinjau: Number(tot.belum_ditinjau), belumLengkap: Number(tot.belum_lengkap),
         enamBulan: proyeksi.reduce((s, b) => s + b.jumlah, 0),
         karierMenunggu: Number(tot.karier_menunggu), // R5H28 K14 (aditif)
+        cutiMenunggu: Number(tot.cuti_menunggu), // R5H33 K41 (aditif): pengganti kartu layanan saat Kesejahteraan disembunyikan
         kompetensiKedaluwarsa60: (await pool.query(KOMPETENSI_60_SQL)).rows[0].n, // R5H29 K18/K31 (aditif)
         cutiHariIni: (await pool.query(CUTI_HARI_INI_SQL)).rows[0].n, // R5H30 K21/K40 (aditif)
         layananMenunggu: Number((await pool.query(LAYANAN_MENUNGGU_SQL)).rows[0].n),
@@ -428,7 +524,7 @@ export function createSumdaDashboardRouter({ pool }) {
       terdekat,
       aktivitas: aktivitas.map((a) => ({
         jenis: a.event_key.replace(/^subbagsumda\./, ''),
-        personelId: a.event_key.endsWith('salin_registry') ? null : a.subject_id,
+        personelId: /salin_registry|impor|konversi_status/.test(a.event_key) ? null : a.subject_id,
         personelNama: a.nama ?? null,
         oleh: a.display_name ?? 'Sistem (migrasi)',
         pada: a.created_at,

@@ -1,3 +1,4 @@
+import { kodeOpsi } from '../../src/modules/subbagsumda/personel-opsi.js'
 import { createServer } from 'node:http'
 
 import { createApp } from '../../src/app.js'
@@ -39,6 +40,10 @@ async function appLain(env, configLain) {
 
 export async function verifyR5H28SumdaKarier({ env }) {
   const BACA = 'subbagsumda.personel.read'
+  // R5H33 K28: jabatan/bagian personel dan usulan karier wajib nama master (DB uji sekali pakai).
+  for (const [set, prefix, names] of [['sumda-jabatan', 'JB', ['Kaur', 'Staf']], ['sumda-bagian', 'BG', ['Unit', 'Unit A', 'Unit B', 'Unit Baru', 'Unit W1', 'Unit W1 Dikoreksi']]]) {
+    for (const n of names) await env.pool.query('INSERT INTO sdl_opsi_dropdown(set_key,code,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [set, kodeOpsi(prefix, n), n])
+  }
   const roles = {
     br_r5h28_penuh: [BACA, 'subbagsumda.personel.create', 'subbagsumda.personel.update', 'subbagsumda.personel.archive', 'subbagsumda.karier.manage', 'subbagsumda.karier.approve'],
     br_r5h28_op: [BACA, 'subbagsumda.personel.update', 'subbagsumda.karier.manage'],
@@ -69,7 +74,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
     ['ka_r5h28', 'op_r5h28', 'opx_r5h28', 'baca_r5h28', 'appr_r5h28', 'luar_r5h28'].map((u) => env.newSession(u)))
   const sa = await env.loginSuperadmin()
 
-  const per = await ka.call('POST', PER, { nrp: 'SEC-K-001', nama: 'Personel Uji Karier', jenis: 'Polri', pangkat: '', jabatan: 'Staf', unitKerja: 'Unit', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '' }, true)
+  const per = await ka.call('POST', PER, { nrp: 'SEC-K-001', nama: 'Personel Uji Karier', jenis: 'Polri', pangkat: '', jabatan: 'Staf', bagian: 'Unit', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
   status(per, 201, 'Kasubbag buat personel uji')
   const pid = JSON.parse(per.text).item.id
   const isi = (jenis = 'KGB', extra = {}) => ({ personelId: pid, jenis, nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: {}, catatan: '', ...extra })
@@ -106,13 +111,13 @@ export async function verifyR5H28SumdaKarier({ env }) {
   status(await appr.call('POST', `${K}/${k1.id}/aksi`, { aksi: 'proses', catatan: '', version: k1.version }, true), 403, 'approver-saja proses')
   k1 = item(await aksi(op, k1, 'proses'))
   status(await op.call('POST', `${K}/${k1.id}/aksi`, { aksi: 'setujui', catatan: '', version: k1.version }, true), 403, 'operator tanpa approve setujui')
-  const r2 = await ka.call('POST', K, isi('MUTASI', { usulan: { unitKerja: 'Unit Baru' } }), true); status(r2, 201, 'Kasubbag buat MUTASI')
+  const r2 = await ka.call('POST', K, isi('MUTASI', { usulan: { bagian: 'Unit Baru' } }), true); status(r2, 201, 'Kasubbag buat MUTASI')
   let k2 = item(await aksi(op, item(r2), 'proses'))
   const self = await aksi(ka, k2, 'setujui')
   status(self, 403, 'pencatat dengan approve menyetujui sendiri'); contains(self, 'self_review_forbidden', 'kode self_review')
   k2 = item(await aksi(appr, k2, 'setujui')); equal(k2.status, 'Disetujui', 'approver lain menyetujui')
-  status(await appr.call('POST', `${K}/${k2.id}/aksi`, { aksi: 'selesai', catatan: '', version: k2.version, tanggalEfektif: '2026-12-01', terapkan: { unitKerja: 'Unit Baru', personelVersion: 1 } }, true), 403, 'approver-saja selesai')
-  status(await opx.call('POST', `${K}/${k2.id}/aksi`, { aksi: 'selesai', catatan: '', version: k2.version, tanggalEfektif: '2026-12-01', terapkan: { unitKerja: 'Unit Baru', personelVersion: 1 } }, true), 403, 'selesai tanpa personel.update')
+  status(await appr.call('POST', `${K}/${k2.id}/aksi`, { aksi: 'selesai', catatan: '', version: k2.version, tanggalEfektif: '2026-12-01', terapkan: { bagian: 'Unit Baru', personelVersion: 1 } }, true), 403, 'approver-saja selesai')
+  status(await opx.call('POST', `${K}/${k2.id}/aksi`, { aksi: 'selesai', catatan: '', version: k2.version, tanggalEfektif: '2026-12-01', terapkan: { bagian: 'Unit Baru', personelVersion: 1 } }, true), 403, 'selesai tanpa personel.update')
 
   // ---- 3. CSRF / Origin ----
   const r3 = await op.call('POST', K, isi('PENYESUAIAN_JABATAN', { usulan: { jabatan: 'Kaur' } }), true)
@@ -163,7 +168,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
   let urut = 0
   const perBaru = async () => {
     urut += 1
-    const r = await ka.call('POST', PER, { nrp: `SEC-K-1${String(urut).padStart(2, '0')}`, nama: `Personel Uji Review ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '' }, true)
+    const r = await ka.call('POST', PER, { nrp: `SEC-K-1${String(urut).padStart(2, '0')}`, nama: `Personel Uji Review ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
     status(r, 201, `buat personel uji review ${urut}`)
     return JSON.parse(r.text).item
   }
@@ -171,15 +176,15 @@ export async function verifyR5H28SumdaKarier({ env }) {
 
   // K19 lewat PATCH: Kasubbag menyunting pengajuan operator, lalu tidak boleh memutusnya.
   const pA = await perBaru()
-  const a0 = item(await op.call('POST', K, isi('MUTASI', { personelId: pA.id, usulan: { unitKerja: 'Unit A' } }), true))
-  const a1 = item(await ka.call('PATCH', `${K}/${a0.id}`, { nomorReferensi: 'EDIT', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: { unitKerja: 'Unit B' }, catatan: '', version: a0.version }, true))
+  const a0 = item(await op.call('POST', K, isi('MUTASI', { personelId: pA.id, usulan: { bagian: 'Unit A' } }), true))
+  const a1 = item(await ka.call('PATCH', `${K}/${a0.id}`, { nomorReferensi: 'EDIT', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: { bagian: 'Unit B' }, catatan: '', version: a0.version }, true))
   const a2 = item(await aksi(op, a1, 'proses'))
   const sA = await aksi(ka, a2, 'setujui'); status(sA, 403, 'K19: pengubah via PATCH menyetujui'); contains(sA, 'self_review_forbidden', 'kode K19 PATCH')
   equal((await ambil(a0.id)).status, 'Diproses', 'status tetap Diproses setelah K19 ditolak')
 
   // W1: approver mengganti lampiran operator lalu menyetujui → harus ditolak.
   const pB = await perBaru()
-  const b0 = item(await op.call('POST', K, isi('MUTASI', { personelId: pB.id, usulan: { unitKerja: 'Unit W1' } }), true))
+  const b0 = item(await op.call('POST', K, isi('MUTASI', { personelId: pB.id, usulan: { bagian: 'Unit W1' } }), true))
   const lB = JSON.parse((await op.upload(`${K}/${b0.id}/lampiran`, { filename: 'bukti.pdf', data: PDF })).text).id
   await aksi(op, await ambil(b0.id), 'proses')
   status(await ka.call('DELETE', `${K}/${b0.id}/lampiran/${lB}`, null, true), 200, 'approver menghapus lampiran operator')
@@ -191,19 +196,19 @@ export async function verifyR5H28SumdaKarier({ env }) {
   const pvB = JSON.parse((await op.call('GET', `${PER}/${pB.id}`)).text).item.version
   const selesai = (t) => op.call('POST', `${K}/${b0.id}/aksi`, raw(`{"aksi":"selesai","catatan":"","version":${bOk.version},"tanggalEfektif":"2026-12-01","terapkan":${t}}`), true)
   for (const [label, t] of [
-    ['terapkan __proto__', `{"__proto__":{"x":1},"unitKerja":"U","personelVersion":${pvB}}`],
-    ['terapkan kunci asing (pangkat pada MUTASI)', `{"pangkat":"X","unitKerja":"U","personelVersion":${pvB}}`],
-    ['terapkan nilai angka', `{"unitKerja":123,"personelVersion":${pvB}}`],
-    ['terapkan nilai objek', `{"unitKerja":{"a":1},"personelVersion":${pvB}}`],
-    ['personelVersion string', '{"unitKerja":"U","personelVersion":"1"}'],
-    ['personelVersion pecahan', '{"unitKerja":"U","personelVersion":1.5}'],
+    ['terapkan __proto__', `{"__proto__":{"x":1},"bagian":"U","personelVersion":${pvB}}`],
+    ['terapkan kunci asing (pangkat pada MUTASI)', `{"pangkat":"X","bagian":"U","personelVersion":${pvB}}`],
+    ['terapkan nilai angka', `{"bagian":123,"personelVersion":${pvB}}`],
+    ['terapkan nilai objek', `{"bagian":{"a":1},"personelVersion":${pvB}}`],
+    ['personelVersion string', '{"bagian":"U","personelVersion":"1"}'],
+    ['personelVersion pecahan', '{"bagian":"U","personelVersion":1.5}'],
     ['terapkan array', '[1,2]'],
   ]) status(await selesai(t), 400, label)
   equal(Object.getOwnPropertyNames(Object.prototype).filter((k) => !PROTO_ASLI.has(k)).join(','), '', 'prototipe bersih setelah probe terapkan')
   equal((await ambil(b0.id)).status, 'Disetujui', 'probe terapkan tidak mengubah status')
   // Koreksi saat selesai ditandai (review S4).
-  const dB = item(await selesai(`{"unitKerja":"Unit W1 Dikoreksi","personelVersion":${pvB}}`))
-  equal(JSON.stringify(dB.diterapkan.dikoreksi), '["unitKerja"]', 'diterapkan.dikoreksi saat nilai berbeda dari usulan')
+  const dB = item(await selesai(`{"bagian":"Unit W1 Dikoreksi","personelVersion":${pvB}}`))
+  equal(JSON.stringify(dB.diterapkan.dikoreksi), '["bagian"]', 'diterapkan.dikoreksi saat nilai berbeda dari usulan')
 
   // KGB tidak menerima terapkan.
   const pC = await perBaru()

@@ -312,7 +312,7 @@ export function createSumdaCutiRouter({ pool, config, files: store = createFileS
     const catatan = teks(b.catatan, 0, 1000, { multiline: true })
     const out = await withTransaction(pool, async (c) => {
       const p = await kunciPersonel(c, b.personelId) // K11: serialisasi per personel
-      if (!['Aktif', 'MPP'].includes(p.status)) throw new HttpError(409, 'personel_tidak_aktif') // K13
+      if (p.status !== 'Aktif') throw new HttpError(409, 'personel_tidak_aktif') // K13
       await tolakBertumpuk(c, b.personelId, r.mulai, r.selesai, null)
       const peringatan = await peringatanJatah(c, b.personelId, jenis, r.mulai, r.jumlah, null)
       const id = (await c.query(
@@ -365,7 +365,7 @@ export function createSumdaCutiRouter({ pool, config, files: store = createFileS
       if (k.status !== 'Diajukan') throw new HttpError(409, 'status_tidak_sesuai')
       const r = rentang(k.jenis, b.tanggalMulai, b.tanggalSelesai, b.jumlahHari)
       const p = await kunciPersonel(c, k.personel_id)
-      if (!['Aktif', 'MPP'].includes(p.status)) throw new HttpError(409, 'personel_tidak_aktif') // K13 (review C5)
+      if (p.status !== 'Aktif') throw new HttpError(409, 'personel_tidak_aktif') // K13 (review C5)
       await tolakBertumpuk(c, k.personel_id, r.mulai, r.selesai, id)
       const peringatan = await peringatanJatah(c, k.personel_id, k.jenis, r.mulai, r.jumlah, id)
       await c.query(

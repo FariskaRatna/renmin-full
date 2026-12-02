@@ -64,8 +64,8 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   const sTanpa = await env.newSession('tanpaunit_r5h27')
   const sa = await env.loginSuperadmin()
   const isi = (nrp, extra = {}) => ({
-    nrp, nama: 'Personel Uji Keamanan', jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '',
-    tmtDinas: '', tanggalPensiun: '2030-01-01', status: 'Aktif', catatan: '', ...extra,
+    nrp, nama: 'Personel Uji Keamanan', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '',
+    tmtPangkatPertama: '', tanggalPensiun: '2030-01-01', status: 'Aktif', ...extra,
   })
 
   // ---- 1. Guard ----
@@ -135,7 +135,7 @@ export async function verifyR5H27SumdaPersonel({ env }) {
     equal(JSON.parse(r.text).total, 0, `pencarian ${JSON.stringify(q)} tidak mencocokkan semua baris`)
   }
   // Parser query Express 5 ("simple") tidak mengenal `q[]=`; array muncul dari parameter ganda.
-  for (const qs of ['size=10;DROP', 'size=7', 'page=0', 'page=1e3', 'q=a&q=b', 'unitKerja=a&unitKerja=b', 'status=Aktif&status=MPP']) {
+  for (const qs of ['size=10;DROP', 'size=7', 'page=0', 'page=1e3', 'q=a&q=b', 'bagian=a&bagian=b', 'status=Aktif&status=MPP']) {
     status(await op.call('GET', `${PER}?${qs}`), 400, `query ${qs}`)
   }
   equal(await total(), semua, 'jumlah baris tidak berubah setelah probe')

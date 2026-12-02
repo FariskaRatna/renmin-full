@@ -37,7 +37,7 @@ export const sisaKompetensiSql = (k = 'k', hari = HARI_INI) => `(${k}.berlaku_sa
 /** SATU-SATUNYA rumus tahap kompetensi: dipakai daftar, alert, dashboard, dan detail personel. */
 export function tahapKompetensiSql(k = 'k', p = 'p', hari = HARI_INI) {
   const sisa = sisaKompetensiSql(k, hari)
-  return `CASE WHEN ${k}.deleted_at IS NULL AND ${p}.deleted_at IS NULL AND ${p}.status IN ('Aktif','MPP')
+  return `CASE WHEN ${k}.deleted_at IS NULL AND ${p}.deleted_at IS NULL AND ${p}.status='Aktif'
         AND ${k}.berlaku_sampai IS NOT NULL
         AND NOT EXISTS(SELECT 1 FROM sdl_sumda_kompetensi k2 WHERE k2.personel_id=${k}.personel_id AND k2.id<>${k}.id
               AND k2.deleted_at IS NULL AND lower(btrim(k2.nama))=lower(btrim(${k}.nama))

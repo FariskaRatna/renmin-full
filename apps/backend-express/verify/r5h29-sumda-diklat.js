@@ -79,7 +79,7 @@ async function main() {
   let urut = 0
   const personel = async (extra = {}) => {
     urut += 1
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${urut}`, nama: `Uji Diklat ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${urut}`, nama: `Uji Diklat ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel: ${short(r)}`)
     return r.body.item
   }
@@ -99,7 +99,7 @@ async function main() {
               (SELECT NULL::timestamptz AS deleted_at, $3::text AS status) p`, ['2026-11-22T17:00:00Z', berlaku, statusP])).rows[0].t
     const kasus = [['2026-11-23', 'KEDALUWARSA'], ['2026-11-24', 'H-30'], ['2026-12-23', 'H-30'], ['2026-12-24', 'H-60'], ['2027-01-22', 'H-60'], ['2027-01-23', null], [null, null]]
     for (const [b, want] of kasus) { const got = await t(b); check(`berlaku ${b ?? 'kosong'} → ${want ?? 'tanpa tahap'}`, got === want, String(got)) }
-    check('personel Pensiun → tanpa tahap', (await t('2026-11-23', 'Pensiun')) === null)
+    check('personel Tidak aktif → tanpa tahap (R5H33 K2)', (await t('2026-11-23', 'Tidak aktif')) === null)
 
     log('\n1. Salinan registry pendidikan (invarian)')
     const inv = (await sql.query(`SELECT count(*) FILTER (WHERE d.catatan NOT LIKE 'Kode lama:%') AS tanpa_kode,
@@ -121,7 +121,7 @@ async function main() {
 
     log('\n3. Peserta')
     const [pA, pB, pC] = [await personel(), await personel(), await personel()]
-    const pPensiun = await personel({ status: 'Pensiun' })
+    const pPensiun = await personel({ status: 'Tidak aktif' })
     const add = (k, ids) => call(op, 'POST', `${D}/${k.id}/peserta`, { personelIds: ids, version: k.version })
     const r3 = await add(k1, [pA.id, pB.id, pC.id])
     check('tambah 3 peserta → 201, versi kegiatan naik', r3.status === 201 && r3.body.item.jumlahPeserta === 3 && r3.body.item.version === k1.version + 1, short(r3))

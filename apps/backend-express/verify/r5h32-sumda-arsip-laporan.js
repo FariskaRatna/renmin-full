@@ -9,7 +9,7 @@
  * (K13/K34) · Aktif ⇄ Inaktif → Musnah (K32) · tautan surat R5H21 (K30/K31, balapan) · lampiran (K33) · aditif R5H27
  * (K24/K25) · audit tanpa PII (K49).
  * Laporan (irisan B): angka cocok dengan SQL/endpoint acuan · blok null tanpa hak (K37) · selisih 0 arsip TERBATAS (K36)
- *   · unit kerja 15 + Lainnya (K38) · pangkat terurut (K39). Ekspor: matriks hak (K4) · format K20/K44 · formula injection
+ *   · bagian 15 + Lainnya (K38; R5H33) · pangkat terurut (K39). Ekspor: matriks hak (K4) · format K20/K44 · formula injection
  *   · jumlah = total daftar · tanpa UUID · filter K42 · audit {modul,jumlah,filter} (K22/K49).
  * Akun tanpa arsip.read/inventaris.read/kinerja.read (role uji) diuji di skenario keamanan x7 (DB sekali pakai).
  *
@@ -26,6 +26,7 @@ import { BOM, sel } from '../src/modules/subbagsumda/csv.js'
 import { MODUL_EKSPOR } from '../src/modules/subbagsumda/ekspor.js'
 import { proyeksiPensiunSql } from '../src/modules/subbagsumda/personel.js'
 import { hariDari } from '../src/modules/subbagsumda/umum.js'
+import { hapusMaster, siapkanMaster } from './sumda-master-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -81,11 +82,13 @@ async function main() {
   if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}`)
   const [op, staf, ka, kabag] = await Promise.all(nama.map(actorFor))
   await bersihkan()
+  // R5H33 K28: bagian personel wajib nama master (16 bagian uji untuk komposisi laporan).
+  const masterUji = await siapkanMaster(sql, { jabatan: ['Baru'], bagian: Array.from({ length: 16 }, (_, i) => `${PREFIX}Unit ${String(i + 1).padStart(2, '0')}`) })
   const hari = (await sql.query("SELECT ((now() AT TIME ZONE 'Asia/Jakarta')::date)::text AS d")).rows[0].d
   let urut = 0
   const personel = async (extra = {}) => {
     const s = String(++urut).padStart(2, '0')
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Arsip ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Arsip ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${s}: ${short(r)}`)
     return r.body.item
   }
@@ -289,7 +292,7 @@ async function main() {
     await buat(op, { personelId: pC.id, catatan: 'Catatan arsip personel' })
     const pd1 = (await call(op, 'GET', `${PER}/${pC.id}`)).body.item.arsip
     check('detail personel arsip[] bertambah 1, tanpa catatan', pd0.length === 0 && pd1.length === 1 && !Object.hasOwn(pd1[0], 'catatan'), JSON.stringify(pd1))
-    const pu = await call(ka, 'PATCH', `${PER}/${pC.id}`, { nrp: pC.nrp, nama: pC.nama, jenis: 'Polri', pangkat: '', jabatan: 'Baru', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', version: pC.version })
+    const pu = await call(ka, 'PATCH', `${PER}/${pC.id}`, { nrp: pC.nrp, nama: pC.nama, jenis: 'Polri', pangkat: '', jabatan: 'Baru', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', version: pC.version })
     check('PATCH personel tidak membawa arsip', pu.status === 200 && !Object.hasOwn(pu.body.item, 'arsip'), short(pu))
     check('dashboard: arsipRetensi30 berupa bilangan bagi pemegang arsip.read', typeof (await call(staf, 'GET', DASH)).body.totals.arsipRetensi30 === 'number')
 
@@ -306,9 +309,9 @@ async function main() {
     check('register: kinerja hanya bagi Rk', !rs.body.register.some((r) => r.modul === 'kinerja') && rk.body.register.some((r) => r.modul === 'kinerja'))
     check('arsip.terbatas null bagi staf (tanpa Xa), bilangan bagi Kasubbag', rs.body.arsip.terbatas === null && typeof rk.body.arsip.terbatas === 'number')
     check('tahun bawaan = tahun WIB', rs.body.tahun === Number(hari.slice(0, 4)) && rs.body.tahunIni === rs.body.tahun && rs.body.hariIni === hari)
-    const acuan = (await sql.query(`SELECT count(*) FILTER (WHERE status='Aktif')::int AS aktif, count(*) FILTER (WHERE status='MPP')::int AS mpp
+    const acuan = (await sql.query(`SELECT count(*) FILTER (WHERE status='Aktif')::int AS aktif, count(*) FILTER (WHERE status='Tidak aktif')::int AS tidak_aktif
       FROM sdl_sumda_personel WHERE deleted_at IS NULL`)).rows[0]
-    check('kartu personel aktif/MPP = SQL acuan', rs.body.personel.aktif === acuan.aktif && rs.body.personel.mpp === acuan.mpp, `${JSON.stringify(acuan)} vs ${rs.body.personel.aktif}/${rs.body.personel.mpp}`)
+    check('kartu personel aktif/tidak aktif = SQL acuan (R5H33)', rs.body.personel.aktif === acuan.aktif && rs.body.personel.tidakAktif === acuan.tidak_aktif, `${JSON.stringify(acuan)} vs ${rs.body.personel.aktif}/${rs.body.personel.tidakAktif}`)
     const alert = (await call(staf, 'GET', '/api/v1/subbagsumda/pensiun/alert')).body
     const n30 = (alert.items ?? []).filter((x) => ['H-30', 'H-14', 'H-7', 'JATUH_TEMPO'].includes(x.tahap)).length
     check('pensiun ≤ 30 hari = jumlah alert H-30..JATUH_TEMPO', rs.body.pensiun30 === n30, `${rs.body.pensiun30} vs ${n30}`)
@@ -323,15 +326,15 @@ async function main() {
       WHERE status IN ('Disetujui','Selesai') AND extract(year FROM tanggal_mulai)=$1`, [rs.body.tahun])).rows[0]
     check('cuti per bulan: jumlah & hari = SQL acuan', rs.body.cuti.perBulan.length === 12 && rs.body.cuti.perBulan.reduce((s, b) => s + b.pengajuan, 0) === cutiAcuan.n
       && rs.body.cuti.perBulan.reduce((s, b) => s + b.hari, 0) === cutiAcuan.h, JSON.stringify(cutiAcuan))
-    for (let i = 1; i <= 16; i++) await personel({ unitKerja: `${PREFIX}Unit ${String(i).padStart(2, '0')}` })
+    for (let i = 1; i <= 16; i++) await personel({ bagian: `${PREFIX}Unit ${String(i).padStart(2, '0')}` })
     const ru = (await lap(staf)).body.personel
-    const jUnit = (await sql.query("SELECT count(DISTINCT unit_kerja)::int AS n FROM sdl_sumda_personel WHERE deleted_at IS NULL AND status IN ('Aktif','MPP')")).rows[0].n
-    check('unit kerja: 15 teratas + "Lainnya (n unit)", jumlah = aktif + MPP', ru.perUnit.length === 16 && ru.perUnit[15].label === `Lainnya (${jUnit - 15} unit)`
-      && ru.perUnit.reduce((s, u) => s + u.jumlah, 0) === ru.aktif + ru.mpp && !ru.perUnit.some((u) => u.label === ''), JSON.stringify(ru.perUnit.slice(-2)))
+    const jUnit = (await sql.query("SELECT count(DISTINCT unit_kerja)::int AS n FROM sdl_sumda_personel WHERE deleted_at IS NULL AND status='Aktif'")).rows[0].n
+    check('bagian: 15 teratas + "Lainnya (n bagian)", jumlah = aktif', ru.perBagian.length === 16 && ru.perBagian[15].label === `Lainnya (${jUnit - 15} bagian)`
+      && ru.perBagian.reduce((s, u) => s + u.jumlah, 0) === ru.aktif && !ru.perBagian.some((u) => u.label === ''), JSON.stringify(ru.perBagian.slice(-2)))
     const urut = (await sql.query('SELECT short_name, sort_order FROM sdl_polri_rank_master')).rows
     const so = (l) => urut.find((r) => r.short_name === l)?.sort_order ?? 1e9
     check('pangkat Polri terurut sort_order; jumlah Polri+PNS = aktif + MPP', ru.perPangkat.polri.every((x, i, a) => i === 0 || so(a[i - 1].label) <= so(x.label))
-      && [...ru.perPangkat.polri, ...ru.perPangkat.pns].reduce((s, x) => s + x.jumlah, 0) === ru.aktif + ru.mpp)
+      && [...ru.perPangkat.polri, ...ru.perPangkat.pns].reduce((s, x) => s + x.jumlah, 0) === ru.aktif)
     const arsS0 = (await lap(staf)).body.arsip
     const arsK0 = (await lap(ka)).body.arsip
     await buat(op, { kerahasiaan: 'TERBATAS', retensiSampai: tambah(hari, 4), tanggal: `${hari.slice(0, 4)}-01-03`, jenis: 'NOTA_DINAS' })
@@ -398,6 +401,7 @@ async function main() {
     check('metadata update memuat daftar fields', ev.some((e) => e.event_key.endsWith('.update') && e.m.includes('"fields"') && e.m.includes('kerahasiaan')))
   } finally {
     await bersihkan()
+    await hapusMaster(sql, masterUji)
   }
 }
 
