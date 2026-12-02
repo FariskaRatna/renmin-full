@@ -21,15 +21,16 @@ const berkas = (rows) => buildXlsx([{ name: 'DATA KGB DAN SL', rows: [JUDUL.map(
 /** Zip mentah; entri ber-`deflate: true` dimampatkan (zip bom). */
 function zip(files) {
   const lokal = []; const pusat = []; let off = 0
-  for (const { name, text, deflate = false, raw } of files) {
+  // `usize` = ukuran asli yang DIAKUI header (bom yang berbohong); `flags` 0x1 = terenkripsi.
+  for (const { name, text, deflate = false, raw, usize, flags = 0 } of files) {
     const plain = raw ?? Buffer.from(text, 'utf8')
     const data = deflate ? deflateRawSync(plain) : plain
-    const nm = Buffer.from(name); const crc = crc32(plain)
-    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(deflate ? 8 : 0, 8); h.writeUInt32LE(crc, 14)
-    h.writeUInt32LE(data.length, 18); h.writeUInt32LE(plain.length, 22); h.writeUInt16LE(nm.length, 26)
+    const nm = Buffer.from(name); const crc = crc32(plain); const aku = usize ?? plain.length
+    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(flags, 6); h.writeUInt16LE(deflate ? 8 : 0, 8); h.writeUInt32LE(crc, 14)
+    h.writeUInt32LE(data.length, 18); h.writeUInt32LE(aku, 22); h.writeUInt16LE(nm.length, 26)
     lokal.push(h, nm, data)
-    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(deflate ? 8 : 0, 10)
-    c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(plain.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42)
+    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(flags, 8); c.writeUInt16LE(deflate ? 8 : 0, 10)
+    c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(aku, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42)
     pusat.push(c, nm)
     off += 30 + nm.length + data.length
   }
@@ -49,7 +50,8 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   const R = 'subbagsumda.personel.read'
   const C = 'subbagsumda.personel.create'
   const U = 'subbagsumda.personel.update'
-  const roles = { br_r5h33_penuh: [R, C, U], br_r5h33_buat: [R, C], br_r5h33_ubah: [R, U], br_r5h33_baca: [R] }
+  // `penuh` juga memegang laporan.export untuk membuktikan penetralan formula di CSV.
+  const roles = { br_r5h33_penuh: [R, C, U, 'subbagsumda.laporan.export'], br_r5h33_buat: [R, C], br_r5h33_ubah: [R, U], br_r5h33_baca: [R] }
   for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
   // Batas CAPTCHA 60/menit per IP lintas skenario (pola x6/x7).
   await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
@@ -62,8 +64,13 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   const luar = await env.createUser('luar_r5h33')
   await env.attachUnit(luar.id, 'subbagren')
   await env.grant(luar.id, 'br_r5h33_penuh', 'subbagren', 'unit', { reason: 'Isolated R5H33 grant only' })
+  // Grant subbagsumda TANPA keanggotaan sdl_user_units (pola r5h27).
+  const tanpaUnit = await env.createUser('tanpaunit_r5h33')
+  await env.attachUnit(tanpaUnit.id, 'subbagren')
+  await env.grant(tanpaUnit.id, 'br_r5h33_penuh', 'subbagsumda', 'unit', { reason: 'Isolated R5H33 grant only' })
   const anon = await env.newBrowser()
-  const [penuh, buat, ubah, baca, sLuar] = await Promise.all(['penuh_r5h33', 'buat_r5h33', 'ubah_r5h33', 'baca_r5h33', 'luar_r5h33'].map((u) => env.newSession(u)))
+  const [penuh, buat, ubah, baca, sLuar, sTanpaUnit] = await Promise.all(
+    ['penuh_r5h33', 'buat_r5h33', 'ubah_r5h33', 'baca_r5h33', 'luar_r5h33', 'tanpaunit_r5h33'].map((u) => env.newSession(u)))
   const sa = await env.loginSuperadmin()
   const json = (r) => JSON.parse(r.text)
   const pratinjau = (s, data, csrf = true) => s.upload(`${IMPOR}?mode=pratinjau`, { filename: 'data.xlsx', data, csrf })
@@ -77,6 +84,8 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   status(await sa.upload(`${IMPOR}?mode=pratinjau`, { filename: 'data.xlsx', data: sah }), 403, 'Superadmin pratinjau impor')
   status(await sa.call('POST', `${PER}/opsi/bagian`, { name: 'Bagian SA' }, true), 403, 'Superadmin tambah opsi')
   status(await pratinjau(sLuar, sah), 403, 'grant unit lain pratinjau impor')
+  status(await pratinjau(sTanpaUnit, sah), 403, 'grant subbagsumda tanpa keanggotaan unit')
+  status(await sTanpaUnit.call('GET', `${PER}/opsi`), 403, 'tanpa keanggotaan unit GET opsi')
 
   // ---- 2. Matriks (K1: create DAN update) ----
   for (const [s, label] of [[buat, 'create saja'], [ubah, 'update saja'], [baca, 'baca saja']]) {
@@ -104,11 +113,20 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
 
   // ---- 4. Masukan berbahaya ----
   contains(await pratinjau(penuh, Buffer.from('bukan zip sama sekali')), 'bukan_xlsx', 'bukan zip → 400')
-  const t0 = Date.now()
-  const bom = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', raw: Buffer.alloc(200 << 20, 0x20), deflate: true }])
-  equal(bom.length < 1 << 20, true, 'zip bom < 1 MB terkirim')
-  contains(await pratinjau(penuh, bom), 'bukan_xlsx', 'zip bom (200 MB setelah inflate) → 400')
-  equal(Date.now() - t0 < 5000, true, 'zip bom ditolak cepat (inflate dibatasi)')
+  const lembar = sheetXml('Uji Zip')
+  const utuh = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar }])
+  contains(await pratinjau(penuh, utuh.subarray(0, utuh.length - 40)), 'bukan_xlsx', 'zip terpotong → 400')
+  contains(await pratinjau(penuh, zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar, flags: 1 }])), 'bukan_xlsx', 'entri terenkripsi → 400')
+  // Zip bom: 200 MB spasi → ~200 KB. Dua varian: header jujur (ditolak dari ukuran yang diakui) dan header BERBOHONG
+  // (mengaku 100 byte; hanya `maxOutputLength` inflate yang menahannya).
+  const isiBom = Buffer.alloc(200 << 20, 0x20)
+  for (const [label, usize] of [['header jujur', undefined], ['header berbohong', 100]]) {
+    const bom = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', raw: isiBom, deflate: true, usize }])
+    equal(bom.length < 1 << 20, true, `zip bom ${label} < 1 MB terkirim`)
+    const t0 = Date.now()
+    contains(await pratinjau(penuh, bom), 'bukan_xlsx', `zip bom ${label} (200 MB setelah inflate) → 400`)
+    equal(Date.now() - t0 < 3000, true, `zip bom ${label} ditolak < 3 dtk (inflate dibatasi)`)
+  }
   const entity = zip([
     { name: 'xl/workbook.xml', text: '<?xml version="1.0"?><!DOCTYPE w [<!ENTITY a "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">]><workbook><sheets><sheet name="DATA KGB DAN SL" sheetId="1" r:id="rId1"/></sheets></workbook>' },
     wb()[1], { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji &a;&a;&a; Entitas') },
@@ -126,6 +144,9 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   equal((await env.pool.query("SELECT count(*)::int AS n FROM sdl_sumda_personel WHERE lower(nrp)='sec-imp-002'")).rows[0].n, 0, 'NRP ganda tidak tersimpan')
   const f = (await env.pool.query("SELECT nama FROM sdl_sumda_personel WHERE nrp='SEC-IMP-003'")).rows[0]
   equal(f?.nama, '=HYPERLINK("http://contoh.invalid","klik")', 'formula tersimpan sebagai teks')
+  const csv = await penuh.call('GET', '/api/v1/subbagsumda/laporan/ekspor/personel')
+  status(csv, 200, 'ekspor personel')
+  contains(csv, `"'=HYPERLINK(""http://contoh.invalid"",""klik"")"`, 'ekspor CSV menetralkan formula dengan awalan \'')
   // Data pribadi (K40) tidak muncul di daftar.
   const daftar = await baca.call('GET', `${PER}?size=100`)
   equal(/"agama"|"statusPernikahan"|"tanggalLahir"/.test(daftar.text), false, 'daftar tanpa data pribadi')
