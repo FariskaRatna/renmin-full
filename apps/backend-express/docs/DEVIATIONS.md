@@ -81,6 +81,19 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C11 | Master data persuratan dikelola Superadmin: jenis surat + kode arsip | **038** | endpoint **148–152** baru | **Selesai 2026-11-03** |
 | C12 | Nomor surat keluar dirakit sistem saat draf dibuat | **039** | `nomorSurat` tidak lagi diisi pemanggil di 44; empat field wajib baru | **Selesai 2026-11-03** · lihat `PENOMORAN-SURAT-KELUAR.md` |
 | C13 | **R6C** object storage RustFS untuk lampiran 20 tabel (Express saja, sejak R6A) | **074** | kode galat baru 503 `file_storage_unavailable`; `version_conflict` (409) pada `dari-urmin`; urutan 503 vs 409 saat RustFS mati | **Kode di branch R6C 2026-12-01** · lihat `docs/R6C-OBJECT-STORAGE-RUSTFS.md` |
+| C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
+
+### C14 — R5H33: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+- **T1** `'Tidak aktif'` (11 karakter) tidak muat di `status VARCHAR(10)` (068) → kolom diperlebar ke 12 lewat pernyataan
+  yang ditinjau di `src/migrations/safety.js` (`R5H33_STATUS_STATEMENTS`).
+- **T2/T3** `src/http/xlsx.js` hanya **penulis**; pembaca myinterest (`subbagren/myinterest-xlsx.js`) hanya membaca sheet
+  pertama, tidak mengenal tanggal Excel/`date1904`, batas 2 MB → pembaca baru `src/http/xlsx-baca.js`.
+- **T4** Pembaca myinterest tidak menangkap `<si/>` (indeks shared string bisa bergeser). **Tidak diperbaiki** di R5H33
+  (myinterest tidak disentuh); pembaca baru menanganinya.
+- **T5** Penjaga memecah klausa `ALTER TABLE` per koma → CHECK kolom baru 075 memakai regex/`BETWEEN`, bukan `IN (…)`.
+- **T7** (dikoreksi) Berkas sumber impor `DATABASE KGB, SL, UKP` berukuran 550 KB; batas 5 MB (K7) tetap.
+- **T8** Sheet sumber tidak punya tanggal pensiun → personel hasil impor berstatus "perlu dilengkapi" (K31).
 
 ### C13 — R6C: yang sengaja TIDAK diseragamkan
 

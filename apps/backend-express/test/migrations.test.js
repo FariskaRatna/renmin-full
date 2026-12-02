@@ -109,8 +109,50 @@ test('R6C 074: hanya pernyataan object storage yang ditinjau yang diterima', () 
     'UPDATE sdl_unit_work_files SET file_data = NULL;',
     'ALTER TABLE sdl_unit_work_files DROP COLUMN file_data;',
   ]) assert.notEqual(migrationSafetyIssue(name, sql), '', sql)
-  // Pernyataan yang sama di berkas lain ditolak.
+  // Pernyataan yang sama di berkas lain ditolak (nama berbeda dari 075_sumda_personel_notulen.sql).
   assert.notEqual(migrationSafetyIssue('sql/075_lain.sql', ok), '')
+})
+
+test('R5H33 075: hanya konversi status personel yang ditinjau yang diterima', () => {
+  const name = 'sql/075_sumda_personel_notulen.sql'
+  const [lebar, ubah, sahkan] = [
+    "ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_status_check, ALTER COLUMN status TYPE VARCHAR(12),\n" +
+      "  ADD CONSTRAINT sdl_sumda_personel_status_check CHECK (status IN ('Aktif','Tidak aktif')) NOT VALID;",
+    "UPDATE sdl_sumda_personel SET status = CASE WHEN status = 'MPP' THEN 'Aktif' ELSE 'Tidak aktif' END,\n" +
+      "  version = version + 1, updated_at = now() WHERE status IN ('MPP','Pensiun','Nonaktif');",
+    'ALTER TABLE sdl_sumda_personel VALIDATE CONSTRAINT sdl_sumda_personel_status_check;',
+  ]
+  const kolom = "ALTER TABLE sdl_sumda_personel ADD COLUMN tanggal_lahir DATE CHECK (tanggal_lahir BETWEEN DATE '1940-01-01' AND DATE '2100-12-31'),\n" +
+    "  ADD COLUMN agama VARCHAR(12) NOT NULL DEFAULT '' CHECK (agama ~ '^(|Islam|Kristen)$');"
+  assert.equal(migrationSafetyIssue(name, [kolom, lebar, ubah, sahkan].join('\n')), '')
+  for (const sql of [
+    'UPDATE sdl_sumda_personel SET status = \'Aktif\';', // tanpa WHERE
+    "UPDATE sdl_sumda_personel SET status = CASE WHEN status = 'MPP' THEN 'Aktif' ELSE 'Tidak aktif' END, catatan = '', version = version + 1, updated_at = now() WHERE status IN ('MPP','Pensiun','Nonaktif');",
+    "UPDATE sdl_sumda_personel SET status = CASE WHEN status = 'MPP' THEN 'Tidak aktif' ELSE 'Aktif' END, version = version + 1, updated_at = now() WHERE status IN ('MPP','Pensiun','Nonaktif');", // peta tertukar
+    "ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_status_check, ALTER COLUMN status TYPE VARCHAR(12), ADD CONSTRAINT sdl_sumda_personel_status_check CHECK (status IN ('Aktif','MPP','Tidak aktif')) NOT VALID;",
+    "ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_status_check, ALTER COLUMN status TYPE VARCHAR(12), ADD CONSTRAINT sdl_sumda_personel_status_check CHECK (status IN ('Aktif','Tidak aktif'));", // tanpa NOT VALID
+    'ALTER TABLE sdl_sumda_personel ALTER COLUMN status TYPE TEXT;',
+    'DELETE FROM sdl_sumda_personel;',
+    'ALTER TABLE sdl_sumda_personel DROP COLUMN catatan;',
+    'ALTER TABLE sdl_sumda_personel RENAME COLUMN unit_kerja TO bagian;',
+    'ALTER TABLE sdl_users ADD COLUMN catatan TEXT;',
+    // T5: CHECK ... IN ('a','b') di ADD COLUMN terpecah di koma dan ditolak — 075 memakai regex.
+    "ALTER TABLE sdl_sumda_personel ADD COLUMN x VARCHAR(5) CHECK (x IN ('a','b'));",
+  ]) assert.notEqual(migrationSafetyIssue(name, sql), '', sql)
+  // Pernyataan yang sama di berkas lain ditolak.
+  assert.notEqual(migrationSafetyIssue('sql/076_lain.sql', ubah), '')
+})
+
+test('R5H33 075: berkas memuat ketiga pernyataan tinjau, berurutan', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H33_STATUS_STATEMENTS } = await import('../src/migrations/safety.js')
+  const stmts = pernyataanTernormal(await readFile(join(migrationsDir({}), '075_sumda_personel_notulen.sql'), 'utf8'))
+  const idx = R5H33_STATUS_STATEMENTS.map((s) => stmts.indexOf(s))
+  assert.ok(idx.every((i) => i >= 0), `pernyataan tinjau hilang: ${idx}`)
+  assert.ok(idx[0] < idx[1] && idx[1] < idx[2], `urutan salah: ${idx}`)
+  // Indeks pensiun baru tidak lagi memuat MPP.
+  assert.ok(stmts.some((s) => s.startsWith('CREATE INDEX SDL_SUMDA_PERSONEL_PENSIUN_IDX') && s.endsWith("STATUS = 'AKTIF'")))
+  assert.ok(!stmts.some((s) => s.startsWith('CREATE INDEX') && s.includes("'MPP'")))
 })
 
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
