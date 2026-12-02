@@ -1,6 +1,6 @@
 # R5H33 — Subbagsumda: Master Personel versi notulen + impor Excel "DATA KGB DAN SL"
 
-Status: **rancangan (2026-12-02)**. K1–K4 dijawab pemilik 2026-12-02; K5–K21 (usulan) disetujui pemilik 2026-12-02 ("lanjut ke /rencana"); K22–K45 (rencana) disetujui pemilik 2026-12-02 ("oke lanjutkan saja ya"), K29 gugur (T7 dikoreksi), **K32 dan K35 sementara** (pertanyaan aturan usia pensiun dan nilai enumerasi data asli belum dijawab). Gladi konversi status di DB lokal; gladi dengan salinan produksi menunggu dump dari pemilik.
+Status: **backend selesai (2026-12-02), frontend menunggu persetujuan wireframe**. Branch `feat/r5h33-sumda-personel-impor` (tag `pre-r5h33`); migrasi 075 + backend + verify (84 cek LULUS) + skenario x13 (suite 34/34) + uji mutasi; belum di-push. K1–K4 dijawab pemilik 2026-12-02; K5–K21 (usulan) disetujui pemilik 2026-12-02 ("lanjut ke /rencana"); K22–K45 (rencana) disetujui pemilik 2026-12-02 ("oke lanjutkan saja ya"), K29 gugur (T7 dikoreksi), **K32 dan K35 sementara** (pertanyaan aturan usia pensiun dan nilai enumerasi data asli belum dijawab). Gladi konversi status di DB lokal; gladi dengan salinan produksi menunggu dump dari pemilik.
 Khusus Express (sejak R6A satu-satunya backend). Migrasi **075** (R5H15 digeser lagi ke **076**).
 Lanjutan R5H27 (Master Personel, migrasi 068). Rilis pertama dari rangkaian notulen rapat Subbagsumda
 (`panduan/notulen.txt`); rilis berikutnya (Absen & Gabungan Absen, KGB/Satyalancana/UKP, laporan KGB selesai,
@@ -699,3 +699,27 @@ Catatan isi:
 | K43 | Cara deploy | Hentikan `api-express` → `--migrate` → start (jeda singkat), bukan migrasi sambil kode lama melayani | Kode lama yang masih hidup akan menulis status lama dan ditolak CHECK |
 | K44 | Batas daftar galat | Respons pratinjau memuat ≤ 1.000 galat + jumlah total (`galatTerpotong`) | Berkas 5.000 baris yang galat semua tidak menghasilkan JSON raksasa |
 | K45 | Versi personel saat konversi | Konversi 075 menaikkan `version` baris yang dikonversi | Form yang terbuka saat deploy mendapat 409, bukan menimpa dengan status lama |
+
+## Menyimpang dari rencana
+
+Dicatat saat /implementasi (2026-12-02). Tidak ada yang mengubah keputusan K1–K45.
+
+1. **Uji mutasi (c)** — rencana: `PETA_TERAPKAN` dikembalikan → x5 merah. Kenyataan: x5 tetap hijau, karena CHECK
+   status 075 menolak `UPDATE status='Pensiun'` (23514 → 400) sehingga respons yang diuji x5 tidak berubah. Mutasi itu
+   ditangkap `verify/r5h30` (2 cek `statusUsulan null`). Pertahanan lapis kedua di DB, bukan celah.
+2. **Uji mutasi (d)** — tidak dijalankan: hook melarang menyunting migrasi yang sudah di-commit, dan itu benar.
+   Predikat indeks `status = 'Aktif'` dan larangan `'MPP'` dijaga langsung oleh `test/migrations.test.js` (2 asersi).
+3. **Mutasi (e) ditambahkan**: membuang `maxOutputLength` di `xlsx-baca.js` → hanya x13 merah (bom ber-header bohong).
+4. **Zip bom di x13**: 200 MB setelah inflate (bukan 1 GB) agar runner uji tidak mengalokasikan 1 GB; dua varian (header
+   jujur dan header berbohong), batas waktu < 3 dtk. Kenaikan RSS container tidak diukur dari skenario (tidak ada akses
+   ke proses API); yang dibuktikan adalah inflate berhenti di 16 MB (mutasi e).
+5. **403 sebelum body dibaca** dibuktikan dengan berkas 6 MB di atas batas: akun tanpa hak → 403, akun berhak → 413.
+   Urutan status itu hanya mungkin bila hak diperiksa sebelum body dibaca.
+6. **Teks sel**: baris baru/tab di dalam sel dirapatkan menjadi satu spasi (data asli memuat jabatan dengan baris baru di
+   dalam sel). Tidak ada di rencana; tanpa itu nilai tersebut gagal cocok dengan master.
+7. **Uji normalisasi dan pembaca** ada di verify script (dipanggil langsung), bukan di `npm test`, sesuai pola rencana §9;
+   `npm test` tetap hanya penjaga migrasi.
+
+Temuan data dummy yang masih menunggu keputusan pemilik: PANGKAT PERTAMA `CAPEG` (14 baris → galat), tanggal
+`00/01/1900` (sel tanggal kosong dari Excel → galat), tanggal rusak seperti `1029-03-04` (→ galat). Dari berkas dummy
+dengan NRP dibuat unik: 2.953 dari 2.972 baris sah.
