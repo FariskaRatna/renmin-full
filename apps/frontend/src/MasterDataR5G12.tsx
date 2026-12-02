@@ -25,6 +25,7 @@ import MasterDataTahapR5H25 from './MasterDataTahapR5H25'
 type Row = { code: string; name: string }
 type SetKey = 'jenis-surat' | 'kode-arsip' | 'disposisi' | 'jalur-surat' | 'penandatangan' | 'pemberi-nomor' | 'verifikator' | 'tembusan' | 'tipe-surat'
   | 'arsip-jenis' | 'arsip-status' | 'agenda-hadir' | 'personel-status' | 'kondisi-barang' | 'sop-jenis' | 'sop-status' | 'pid-kategori' | 'pid-tingkat-akses' | 'pid-status' | 'rb-status'
+  | 'sumda-jabatan' | 'sumda-bagian'
 type Group = 'persuratan' | 'sumda' | 'binfung' | 'subbagren'
 
 // R5H8: kelompok tampilan halaman Master Data, satu tab per kelompok.
@@ -127,6 +128,9 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     ['arsip-status', 'Status Arsip', 'Pilihan "Status" pada formulir Arsip (Urmin).', 'persuratan'],
     ['agenda-hadir', 'Yang Menghadiri', 'Pilihan "Yang Menghadiri" pada Agenda & Rapat (boleh lebih dari satu). Nama tidak boleh memuat koma.', 'persuratan'],
     ['personel-status', 'Status Personel', 'Pilihan "Status Personel" pada Data Administrasi Personel.', 'sumda'],
+    // R5H33 K27: Jabatan dan Bagian Master Personel (juga bisa ditambah Kasubbag/operator dari formulir personel).
+    ['sumda-jabatan', 'Jabatan Personel', 'Pilihan "Jabatan" pada Master Personel dan usulan Karier & Mutasi. Tidak bisa dihapus selama dipakai personel.', 'sumda'],
+    ['sumda-bagian', 'Bagian Personel', 'Pilihan "Bagian" pada Master Personel dan usulan mutasi. Tidak bisa dihapus selama dipakai personel.', 'sumda'],
     ['kondisi-barang', 'Kondisi Barang', 'Pilihan kondisi pada registry Inventaris lama (cadangan saat rollback). Inventaris & BMN baru memakai kondisi baku.', 'sumda'],
     ['sop-jenis', 'Jenis Dokumen SOP', 'Pilihan "Jenis Dokumen" pada SOP, Regulasi & Metode.', 'binfung'],
     ['sop-status', 'Status Dokumen SOP', 'Pilihan "Status" pada SOP, Regulasi & Metode.', 'binfung'],

@@ -48,6 +48,8 @@ type Theme = 'light' | 'dark'
 class CaptchaRejected extends Error { constructor(){ super('CAPTCHA kedaluwarsa atau sudah dipakai. Verifikasi lagi.') } }
 type Screen = { view: 'portal' | 'executive' | 'arahan' | 'executive' | 'inbox' | 'tasks' | 'workspace' | 'roadmap' | 'security' | 'roles' | 'users' | 'master' | 'delegations' | 'profile' | 'login-preview'; unit?: UnitKey; menu?: string; tab?: string; recordID?: string; create?: boolean; sub?: RenSub }
 type IconName = 'grid'|'inbox'|'send'|'clipboard'|'calendar'|'archive'|'chart'|'users'|'book'|'file'|'fileCheck'|'layers'|'target'|'shield'|'folder'|'package'|'wrench'|'graduation'|'search'|'arrow'|'back'|'chevron'|'menu'|'x'|'sun'|'moon'|'bell'|'user'|'lock'|'clock'|'check'|'refresh'|'activity'|'database'|'settings'|'eye'|'list'|'info'|'external'|'key'|'mail'|'plus'|'handshake'
+/** R5H33 K14 (notulen "hide dulu"): menu Sumda yang disembunyikan. Data, endpoint, dan cabang render tetap ada. */
+const SUMDA_TERSEMBUNYI=['kesejahteraan','kinerja']
 type UnitKey = 'urmin' | 'ren' | 'sumda' | 'binfung'
 // SUBBAGREN dibagi dua ruang kerja. Klik SUBBAGREN membuka halaman pilihan
 // dulu; modul di sidebar hanya yang termasuk ruang kerja yang dipilih.
@@ -157,12 +159,12 @@ const units: Unit[] = [
     {id:'realisasi',title:'Realisasi Anggaran Dokumen',icon:'chart',description:'Catatan internal: realisasi yang memotong anggaran dokumen final, dengan bukti bayar dan verifikasi. Angka resmi LRA ada di Data myinterest.',columns:['Program','Periode','Pagu','Realisasi','Status']}
   ]},
   {id:'sumda',title:'SUBBAGSUMDA',name:'Subbagian Sumber Daya',subtitle:'Administrasi personel dan pengelolaan logistik',description:'Administrasi SDM, layanan kepegawaian, pendidikan, BMN dan pemeliharaan.',icon:'users',accent:'#956db9',soft:'#f3effd',modules:[
-    {id:'personel',title:'Master Personel',icon:'users',description:'Data dasar personel, status kepegawaian, dan tanggal pensiun.',columns:['Personel','Pangkat / Jabatan','Unit Kerja','Tanggal Pensiun','Status']},
-    {id:'pensiun',title:'Monitoring Pensiun',icon:'clock',description:'Alert otomatis H-60, H-30, H-14, H-7, dan jatuh tempo berdasarkan tanggal pensiun.',columns:['Personel','Unit Kerja','Tanggal Pensiun','Tahap','Tinjau']},
+    {id:'personel',title:'Master Personel',icon:'users',description:'Data dasar personel, status kepegawaian, dan tanggal pensiun.',columns:['Personel','Pangkat / Jabatan','Bagian','Nivelering','Tanggal Pensiun','Status']},
+    {id:'pensiun',title:'Monitoring Pensiun',icon:'clock',description:'Alert otomatis H-60, H-30, H-14, H-7, dan jatuh tempo berdasarkan tanggal pensiun.',columns:['Personel','Bagian','Tanggal Pensiun','Tahap','Tinjau']},
     {id:'karier',title:'Karier & Mutasi',icon:'file',description:'Usulan kenaikan pangkat (UKP), kenaikan gaji berkala (KGB), mutasi, dan penyesuaian jabatan.',columns:['Personel','Jenis','Usulan','Tanggal','Status']},
     {id:'diklat',title:'Diklat & Kompetensi',icon:'graduation',description:'Kegiatan diklat, peserta dan hasilnya, serta kompetensi/sertifikat personel dengan alert masa berlaku.',columns:['Kegiatan','Jenis','Tanggal','Peserta','Status']},
     {id:'cuti',title:'Cuti & Perizinan',icon:'calendar',description:'Pengajuan cuti dan izin personel, jatah cuti tahunan, persetujuan Kasubbag, dan kalender ketidakhadiran.',columns:['Personel','Jenis','Tanggal','Hari','Status']},
-    {id:'kesejahteraan',title:'Kesejahteraan',icon:'handshake',description:'Layanan persiapan pensiun, MPP, ASABRI, kartu/identitas, dan layanan personel lain beserta tindak lanjutnya.',columns:['Personel','Layanan','Target','Status']},
+    {id:'kesejahteraan',title:'Kesejahteraan',icon:'handshake',description:'Layanan persiapan pensiun, ASABRI, kartu/identitas, dan layanan personel lain beserta tindak lanjutnya.',columns:['Personel','Layanan','Target','Status']},
     {id:'kinerja',title:'Kinerja & Pembinaan',icon:'clipboard',description:'Penilaian kinerja personel per periode, persetujuan Kasubbag, dan tindak lanjut pembinaan.',columns:['Personel','Periode','Hasil','Status']},
     {id:'inventaris',title:'Inventaris & BMN',icon:'package',description:'Barang milik negara: kode BMN, kondisi, penanggung jawab, jadwal & riwayat pemeliharaan, dan usulan penghapusan.',columns:['Aset','Kategori','Lokasi','Kondisi','Pemeliharaan','Status']},
     {id:'arsip',title:'Persuratan & Arsip',icon:'archive',description:'Register arsip dokumen Subbagsumda (SK, nota dinas, surat eksternal, berita acara): lokasi simpan, retensi, dan tautan Surat Masuk/Keluar.',columns:['Dokumen','Jenis','Tanggal','Lokasi','Retensi','Status']},
@@ -441,7 +443,8 @@ function App() {
   const [routeTick,setRouteTick]=useState(0)
   const navigateRef=useRef(navigate)
   navigateRef.current=navigate
-  const menuIdsOf=(u:UnitKey)=>[...(u==='urmin'?urminNav.map(i=>i.id):[]),...(units.find(x=>x.id===u)?.modules.map(m=>m.id)??[])]
+  // R5H33 K14: menu Sumda yang disembunyikan tidak dikenali sebagai alamat, jadi deep link jatuh ke dashboard.
+  const menuIdsOf=(u:UnitKey)=>[...(u==='urmin'?urminNav.map(i=>i.id):[]),...(units.find(x=>x.id===u)?.modules.map(m=>m.id).filter(id=>u!=='sumda'||!SUMDA_TERSEMBUNYI.includes(id))??[])]
   const routeTarget=account&&!account.mustChangePassword?urlToScreen(window.location.pathname,window.location.search,menuIdsOf):null
   const waitExecutive=routeTarget?.view==='executive'&&!executiveChecked
   useEffect(()=>{
@@ -591,7 +594,7 @@ function App() {
             <div className="sidebar-group">PERSURATAN</div>
             {persuratanLinks(renSub)}
           </> : unit.id==='sumda' ? <>
-            {([['WORKSPACE SUBBAGSUMDA',['personel','pensiun']],['ADMINISTRASI SDM',['karier','diklat','cuti','kesejahteraan','kinerja']],['DUKUNGAN & LAPORAN',['inventaris','arsip','laporan']]] as [string,string[]][]).map(([judul,ids],gi)=><Fragment key={judul}>
+            {([['WORKSPACE SUBBAGSUMDA',['personel','pensiun']],['ADMINISTRASI SDM',['karier','diklat','cuti'].filter(id=>!SUMDA_TERSEMBUNYI.includes(id))],['DUKUNGAN & LAPORAN',['inventaris','arsip','laporan']]] as [string,string[]][]).map(([judul,ids],gi)=><Fragment key={judul}>
               <div className="sidebar-group">{judul}</div>
               {gi===0&&<button type="button" title="Dashboard" className={`side-link ${!chosenModule&&!workMenu?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:'sumda'})}><Icon name="grid" size={18}/><span>Dashboard</span></button>}
               {ids.map(id=>unit.modules.find(m=>m.id===id)).filter((m):m is Module=>Boolean(m)).map(m=>m.id==='arsip'
@@ -625,7 +628,7 @@ function App() {
           ? <><p className="sdl-r5f5-context">Riwayat distribusi yang telah diterima oleh akun Anda. Detail setiap surat menampilkan perjalanan penerimaannya.</p><InboxDistribusi key="history" workspaceMode="history"/></>
           : workMenu==='__unitwork' ? <UnitWorkR5A key={unit.id} unit={{urmin:'urmin',ren:'subbagren',sumda:'subbagsumda',binfung:'subbagbinfung'}[unit.id] as 'urmin'|'subbagren'|'subbagsumda'|'subbagbinfung'} userID={account.id} initialRecordID={effectiveScreen.recordID} demoAdmin={isSuperadmin&&demoAdminEnabled}/>
           : unit.id==='sumda'&&chosenModule?.id==='karier' ? <SumdaKarierR5H28 key={`karier:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} userId={account.id}/>
-          : unit.id==='sumda'&&(chosenModule?.id==='personel'||chosenModule?.id==='pensiun') ? <SumdaPersonelR5H27 key={`${chosenModule.id}:${effectiveScreen.recordID??''}`} mode={chosenModule.id==='pensiun'?'pensiun':'master'} initialID={effectiveScreen.recordID} onNavigate={(menu,o)=>navigate({view:'workspace',unit:'sumda',menu,recordID:o?.recordID,tab:o?.tab})} legacy={<SumdaR5B kind="personel" openFiles={recordID=>navigate({view:'workspace',unit:'sumda',menu:'__unitwork',recordID})}/>}/>
+          : unit.id==='sumda'&&(chosenModule?.id==='personel'||chosenModule?.id==='pensiun') ? <SumdaPersonelR5H27 key={`${chosenModule.id}:${effectiveScreen.tab??''}:${effectiveScreen.recordID??''}`} mode={chosenModule.id==='pensiun'?'pensiun':'master'} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={(menu,o)=>navigate({view:'workspace',unit:'sumda',menu,recordID:o?.recordID,tab:o?.tab})} legacy={<SumdaR5B kind="personel" openFiles={recordID=>navigate({view:'workspace',unit:'sumda',menu:'__unitwork',recordID})}/>}/>
           : unit.id==='sumda'&&chosenModule?.id==='diklat' ? <SumdaDiklatR5H29 key={`diklat:${effectiveScreen.tab??''}:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} onTab={t=>navigate({view:'workspace',unit:'sumda',menu:'diklat',tab:t})} initialID={effectiveScreen.recordID} userId={account.id} legacy={<SumdaR5B kind="pendidikan" openFiles={recordID=>navigate({view:'workspace',unit:'sumda',menu:'__unitwork',recordID})}/>}/>
           : unit.id==='sumda'&&chosenModule?.id==='cuti' ? <SumdaCutiR5H30 key={`cuti:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} onTab={t=>navigate({view:'workspace',unit:'sumda',menu:'cuti',tab:t})} initialID={effectiveScreen.recordID} userId={account.id}/>
           : unit.id==='sumda'&&chosenModule?.id==='kesejahteraan' ? <SumdaKesejahteraanR5H30 key={`kesejahteraan:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} userId={account.id}/>

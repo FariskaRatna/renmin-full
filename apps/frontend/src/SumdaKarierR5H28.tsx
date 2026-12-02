@@ -18,8 +18,10 @@ import './SumdaKarierR5H28.css'
 
 type Jenis = 'UKP' | 'KGB' | 'MUTASI' | 'PENYESUAIAN_JABATAN'
 type Status = 'Diajukan' | 'Diproses' | 'Disetujui' | 'Ditolak' | 'Selesai' | 'Dibatalkan'
-type PersonelRingkas = { id: string; nrp: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string; jabatan: string; unitKerja: string; status: string; version: number; terarsip?: boolean }
-type Nilai = { pangkat: string; jabatan: string; unitKerja: string }
+type PersonelRingkas = { id: string; nrp: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string; jabatan: string; bagian: string; status: string; version: number; terarsip?: boolean }
+type Nilai = { pangkat: string; jabatan: string; bagian: string }
+/** R5H33 K28: jabatan/bagian usulan wajib nama master (`/personel/opsi`). */
+type OpsiMaster = { jabatan: { code: string; name: string }[]; bagian: { code: string; name: string }[] }
 type Karier = {
   id: string; jenis: Jenis; nomorReferensi: string; tanggalUsulan: string; tanggalEfektif: string; status: Status; catatan: string; version: number
   usulan: Nilai & { pangkatLabel: string }; ringkas: string; diterapkan: { fields?: Record<string, { lama: string; baru: string }>; dikoreksi?: string[] } | null
@@ -40,8 +42,8 @@ const JENIS: { key: Jenis; label: string; bantuan: string }[] = [
 ]
 const JENIS_LABEL: Record<Jenis, string> = { UKP: 'UKP', KGB: 'KGB', MUTASI: 'Mutasi', PENYESUAIAN_JABATAN: 'Penyesuaian jabatan' }
 const STATUS: Status[] = ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan']
-const FIELD: Record<Jenis, (keyof Nilai)[]> = { UKP: ['pangkat'], KGB: [], MUTASI: ['jabatan', 'unitKerja'], PENYESUAIAN_JABATAN: ['jabatan'] }
-const FIELD_LABEL: Record<keyof Nilai, string> = { pangkat: 'Pangkat / golongan', jabatan: 'Jabatan', unitKerja: 'Unit kerja' }
+const FIELD: Record<Jenis, (keyof Nilai)[]> = { UKP: ['pangkat'], KGB: [], MUTASI: ['jabatan', 'bagian'], PENYESUAIAN_JABATAN: ['jabatan'] }
+const FIELD_LABEL: Record<keyof Nilai, string> = { pangkat: 'Pangkat / golongan', jabatan: 'Jabatan', bagian: 'Bagian' }
 const GOLONGAN_PNS = ['I', 'II', 'III', 'IV'].flatMap(g => (g === 'IV' ? ['a', 'b', 'c', 'd', 'e'] : ['a', 'b', 'c', 'd']).map(r => `${g}/${r}`))
 const MAKS_PDF = 5 * 1024 * 1024
 
@@ -56,7 +58,8 @@ const ERRORS: Record<string, string> = {
   pengajuan_ganda: 'Personel ini masih punya pengajuan terbuka dengan jenis yang sama.',
   personel_berubah: 'Data Master Personel berubah sejak dialog dibuka. Nilai terkini dimuat ulang; periksa lalu simpan lagi.',
   personel_terarsip: 'Personel sudah diarsipkan; pengajuan hanya bisa dibatalkan.',
-  personel_tidak_aktif: 'Pengajuan hanya untuk personel berstatus Aktif atau MPP.',
+  personel_tidak_aktif: 'Pengajuan hanya untuk personel berstatus Aktif.',
+  pilihan_tidak_dikenal: 'Jabatan atau bagian harus dipilih dari daftar master.',
   personel_belum_lengkap: 'Lengkapi jenis personel (Polri/PNS) di Master Personel sebelum mengajukan UKP.',
   batas_lampiran: 'Batas 10 lampiran per pengajuan sudah tercapai.',
   file_too_large: 'Berkas lebih dari 5 MB.',
@@ -154,11 +157,22 @@ function opsiPangkat(jenisPersonel: string, ranks: Rank[]) {
   return jenisPersonel === 'PNS' ? GOLONGAN_PNS.map(g => ({ value: g, label: `Golongan ${g}` })) : ranks.map(r => ({ value: r.code, label: `${r.shortName} — ${r.fullName}` }))
 }
 
-function NilaiFields({ jenis, jenisPersonel, v, set, ranks }: { jenis: Jenis; jenisPersonel: string; v: Nilai; set: (k: keyof Nilai, x: string) => void; ranks: Rank[] }) {
+function useOpsiMaster() {
+  const [opsi, setOpsi] = useState<OpsiMaster | null>(null)
+  useEffect(() => { api<OpsiMaster>('/personel/opsi').then(setOpsi).catch(() => setOpsi(null)) }, [])
+  return opsi
+}
+
+/** `tetap` = nilai di luar master yang masih boleh dipertahankan (nilai sekarang / usulan lama, K28). */
+function NilaiFields({ jenis, jenisPersonel, v, set, ranks, opsi, tetap = {} }: { jenis: Jenis; jenisPersonel: string; v: Nilai; set: (k: keyof Nilai, x: string) => void; ranks: Rank[]; opsi: OpsiMaster | null; tetap?: Partial<Nilai> }) {
   return <>{FIELD[jenis].map(f => <label key={f}><span>{FIELD_LABEL[f]} baru{(jenis === 'UKP' || jenis === 'PENYESUAIAN_JABATAN') && <b aria-hidden="true"> *</b>}</span>
     {f === 'pangkat'
       ? <select value={v.pangkat} onChange={e => set('pangkat', e.target.value)}><option value="">— Pilih —</option>{opsiPangkat(jenisPersonel, ranks).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select>
-      : <input value={v[f]} maxLength={200} onChange={e => set(f, e.target.value)} />}
+      : <select value={v[f]} onChange={e => set(f, e.target.value)}>
+        <option value="">— Pilih —</option>
+        {tetap[f] && !(opsi?.[f] ?? []).some(o => o.name === tetap[f]) && <option value={tetap[f]}>{tetap[f]} (data lama)</option>}
+        {(opsi?.[f] ?? []).map(o => <option key={o.code} value={o.name}>{o.name}</option>)}
+      </select>}
   </label>)}</>
 }
 
@@ -166,12 +180,13 @@ function NilaiFields({ jenis, jenisPersonel, v, set, ranks }: { jenis: Jenis; je
 
 function FormPengajuan({ onClose, onSaved }: { onClose: () => void; onSaved: (k: Karier) => void }) {
   const ranks = useRanks()
+  const opsi = useOpsiMaster()
   const [cari, setCari] = useState('')
   const [hasil, setHasil] = useState<PersonelRingkas[]>([])
   const [personel, setPersonel] = useState<PersonelRingkas | null>(null)
   const [jenis, setJenis] = useState<Jenis>('UKP')
   const [v, setV] = useState({ nomorReferensi: '', tanggalUsulan: '', tanggalEfektif: '', catatan: '' })
-  const [nilai, setNilai] = useState<Nilai>({ pangkat: '', jabatan: '', unitKerja: '' })
+  const [nilai, setNilai] = useState<Nilai>({ pangkat: '', jabatan: '', bagian: '' })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
@@ -179,8 +194,8 @@ function FormPengajuan({ onClose, onSaved }: { onClose: () => void; onSaved: (k:
     const t = setTimeout(() => {
       const term = cari.trim()
       if (term.length < 2) { setHasil([]); return }
-      Promise.all(['Aktif', 'MPP'].map(st => api<{ items: PersonelRingkas[] }>(`/personel?${new URLSearchParams({ q: term, status: st, size: '10' })}`)))
-        .then(r => setHasil(r.flatMap(x => x.items).slice(0, 10))).catch(() => setHasil([]))
+      api<{ items: PersonelRingkas[] }>(`/personel?${new URLSearchParams({ q: term, status: 'Aktif', size: '10' })}`)
+        .then(r => setHasil(r.items.slice(0, 10))).catch(() => setHasil([]))
     }, 300)
     return () => clearTimeout(t)
   }, [cari])
@@ -205,20 +220,20 @@ function FormPengajuan({ onClose, onSaved }: { onClose: () => void; onSaved: (k:
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label className="sdl-sumda__wide"><span>Personel<b aria-hidden="true"> *</b></span>
           {personel
-            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{personel.nrp}</span><small className="sdl-sumda__sub">{personel.pangkatLabel || '—'} · {personel.jabatan || '—'} · {personel.unitKerja || '—'}</small></span>
+            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{personel.nrp}</span><small className="sdl-sumda__sub">{personel.pangkatLabel || '—'} · {personel.jabatan || '—'} · {personel.bagian || '—'}</small></span>
               <button type="button" className="btn" onClick={() => { setPersonel(null); setCari('') }}>Ganti</button></div>
             : <><input type="search" value={cari} autoFocus placeholder="Ketik nama atau NRP (min. 2 huruf)…" onChange={e => setCari(e.target.value)} />
               {hasil.length > 0 && <ul className="sdl-karier__hasil" role="listbox" aria-label="Hasil pencarian personel">{hasil.map(p => <li key={p.id}>
                 <button type="button" role="option" aria-selected="false" onClick={() => { setPersonel(p); setHasil([]) }}><strong>{p.nama}</strong> <span className="sdl-sumda__mono">{p.nrp}</span><small>{p.status}</small></button></li>)}</ul>}
-              <small>Hanya personel berstatus Aktif atau MPP.</small></>}
+              <small>Hanya personel berstatus Aktif.</small></>}
         </label>
         <label><span>Jenis pengajuan<b aria-hidden="true"> *</b></span>
-          <select value={jenis} onChange={e => { setJenis(e.target.value as Jenis); setNilai({ pangkat: '', jabatan: '', unitKerja: '' }) }}>{JENIS.map(j => <option key={j.key} value={j.key}>{j.label}</option>)}</select>
+          <select value={jenis} onChange={e => { setJenis(e.target.value as Jenis); setNilai({ pangkat: '', jabatan: '', bagian: '' }) }}>{JENIS.map(j => <option key={j.key} value={j.key}>{j.label}</option>)}</select>
           <small>{JENIS.find(j => j.key === jenis)?.bantuan}</small></label>
         <label><span>No. referensi / SK</span><input value={v.nomorReferensi} maxLength={100} onChange={e => setV(s => ({ ...s, nomorReferensi: e.target.value }))} /></label>
         <label><span>Tanggal usulan<b aria-hidden="true"> *</b></span><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalUsulan} onChange={e => setV(s => ({ ...s, tanggalUsulan: e.target.value }))} /></label>
         <label><span>Tanggal efektif (TMT)</span><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalEfektif} onChange={e => setV(s => ({ ...s, tanggalEfektif: e.target.value }))} /><small>Wajib saat menandai Selesai.</small></label>
-        {personel && <NilaiFields jenis={jenis} jenisPersonel={personel.jenis} v={nilai} set={(k, x) => setNilai(s => ({ ...s, [k]: x }))} ranks={ranks} />}
+        {personel && <NilaiFields jenis={jenis} jenisPersonel={personel.jenis} v={nilai} set={(k, x) => setNilai(s => ({ ...s, [k]: x }))} ranks={ranks} opsi={opsi} />}
         <label className="sdl-sumda__wide"><span>Catatan</span><textarea rows={3} maxLength={1000} value={v.catatan} onChange={e => setV(s => ({ ...s, catatan: e.target.value }))} /></label>
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
@@ -288,7 +303,7 @@ function DetailPengajuan({ id, caps, userId, onClose, onChanged, onLost }: { id:
     {k.jenis !== 'KGB' && <table className="sdl-karier__banding">
       <thead><tr><th></th><th>Sekarang (Master Personel)</th><th>{k.status === 'Selesai' ? 'Diterapkan' : 'Usulan'}</th></tr></thead>
       <tbody>{FIELD[k.jenis].map(f => {
-        const now = f === 'pangkat' ? k.personel.pangkatLabel : f === 'jabatan' ? k.personel.jabatan : k.personel.unitKerja
+        const now = f === 'pangkat' ? k.personel.pangkatLabel : f === 'jabatan' ? k.personel.jabatan : k.personel.bagian
         const ditr = k.diterapkan?.fields?.[f]
         const usul = f === 'pangkat' ? k.usulan.pangkatLabel : k.usulan[f]
         // Pangkat disimpan sebagai kode; tampilkan label bila kode baru sama dengan usulan.
@@ -342,9 +357,10 @@ function DetailPengajuan({ id, caps, userId, onClose, onChanged, onLost }: { id:
 /** Konfirmasi nilai yang diterapkan ke Master Personel (K2/K10). */
 function SelesaiDialog({ k, onClose, onDone, onReload }: { k: Karier; onClose: () => void; onDone: () => void; onReload: () => void }) {
   const ranks = useRanks()
+  const opsi = useOpsiMaster()
   const [tmt, setTmt] = useState(k.tanggalEfektif)
   const [catatan, setCatatan] = useState('')
-  const [nilai, setNilai] = useState<Nilai>({ pangkat: k.usulan.pangkat, jabatan: k.usulan.jabatan, unitKerja: k.usulan.unitKerja })
+  const [nilai, setNilai] = useState<Nilai>({ pangkat: k.usulan.pangkat, jabatan: k.usulan.jabatan, bagian: k.usulan.bagian })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   async function submit(e: FormEvent) {
@@ -365,10 +381,11 @@ function SelesaiDialog({ k, onClose, onDone, onReload }: { k: Karier; onClose: (
     <form onSubmit={e => void submit(e)} className="sdl-sumda__form">
       <header><span className="sdl-progar__eyebrow">KARIER &amp; MUTASI</span><h2>Tandai selesai</h2>
         <p>{k.jenis === 'KGB' ? 'KGB tidak mengubah Master Personel.' : 'Periksa nilai baru. Setelah disimpan, Master Personel diperbarui dan tidak bisa dibatalkan dari sini.'}</p></header>
-      {k.personel.status !== 'Aktif' && k.personel.status !== 'MPP' && <p className="sdl-sumda__notice is-warn">Status personel saat ini {k.personel.status}. Pastikan penerapan ini memang dimaksud.</p>}
+      {k.personel.status !== 'Aktif' && <p className="sdl-sumda__notice is-warn">Status personel saat ini {k.personel.status}. Pastikan penerapan ini memang dimaksud.</p>}
       <div className="sdl-progar__fields sdl-sumda__grid">
-        {FIELD[k.jenis].map(f => <label key={`now-${f}`}><span>{FIELD_LABEL[f]} sekarang</span><input value={(f === 'pangkat' ? k.personel.pangkatLabel : f === 'jabatan' ? k.personel.jabatan : k.personel.unitKerja) || '—'} disabled /></label>)}
-        <NilaiFields jenis={k.jenis} jenisPersonel={k.personel.jenis} v={nilai} set={(kk, x) => setNilai(s => ({ ...s, [kk]: x }))} ranks={ranks} />
+        {FIELD[k.jenis].map(f => <label key={`now-${f}`}><span>{FIELD_LABEL[f]} sekarang</span><input value={(f === 'pangkat' ? k.personel.pangkatLabel : f === 'jabatan' ? k.personel.jabatan : k.personel.bagian) || '—'} disabled /></label>)}
+        <NilaiFields jenis={k.jenis} jenisPersonel={k.personel.jenis} v={nilai} set={(kk, x) => setNilai(s => ({ ...s, [kk]: x }))} ranks={ranks} opsi={opsi}
+          tetap={{ jabatan: k.usulan.jabatan, bagian: k.usulan.bagian }} />
         <label><span>Tanggal efektif (TMT)<b aria-hidden="true"> *</b></span><input type="date" min="2000-01-01" max="2100-12-31" value={tmt} onChange={e => setTmt(e.target.value)} /></label>
         <label className="sdl-sumda__wide"><span>Catatan</span><textarea rows={2} maxLength={1000} value={catatan} onChange={e => setCatatan(e.target.value)} /></label>
       </div>

@@ -16,7 +16,7 @@ import './SumdaR5H32.css'
 type Bar = { label: string; jumlah: number }
 type Ringkasan = {
   tahun: number; tahunIni: number; hariIni: string
-  personel: { aktif: number; mpp: number; total: number; perUnit: Bar[]; perPangkat: { polri: Bar[]; pns: Bar[] }; proyeksi: { bulan: string; jumlah: number }[] }
+  personel: { aktif: number; tidakAktif: number; total: number; perBagian: Bar[]; perPangkat: { polri: Bar[]; pns: Bar[] }; proyeksi: { bulan: string; jumlah: number }[] }
   pensiun30: number
   layananBerjalan: { karier: number; cuti: number; kesejahteraan: number; total: number }
   cuti: { perBulan: { bulan: string; pengajuan: number; hari: number }[] }
@@ -50,6 +50,8 @@ const MODUL: Record<string, { label: string; diproses: string; tahun: boolean }>
   aset: { label: 'Inventaris & BMN', diproses: 'pemeliharaan/usulan hapus', tahun: false },
   arsip: { label: 'Persuratan & Arsip', diproses: 'retensi ≤ 30 hari', tahun: true },
 }
+/** R5H33 K14/K41: modul yang menunya disembunyikan tidak tampil di register maupun unduhan (data tetap ada). */
+const DISEMBUNYIKAN = ['kesejahteraan', 'kinerja']
 const KATEGORI: Record<string, string> = { BAIK_SEKALI: 'Baik sekali', BAIK: 'Baik', CUKUP: 'Cukup', PERLU_PEMBINAAN: 'Perlu pembinaan' }
 const bulanLabel = (b: string) => `${BULAN[Number(b.slice(5, 7)) - 1]} ${b.slice(2, 4)}`
 const angka = (n: number) => n.toLocaleString('id-ID')
@@ -116,7 +118,7 @@ export default function SumdaLaporanR5H32() {
   if (!data) return <p className="sdl-sumda__muted" aria-live="polite">Memuat laporan…</p>
   const d = data
   const pilihanTahun = Array.from({ length: 7 }, (_, i) => d.tahunIni + 1 - i)
-  const ekspotModul = caps?.canExport ? Object.keys(MODUL).filter(m => caps.modul[m]) : []
+  const ekspotModul = caps?.canExport ? Object.keys(MODUL).filter(m => caps.modul[m] && !DISEMBUNYIKAN.includes(m)) : []
   return <section className="sdl-sumda sdl-r5h32">
     <div className="sdl-sumda__toolbar sdl-r5h32__alat">
       <label><span>Tahun</span> <select value={d.tahun} onChange={e => setTahun(Number(e.target.value))}>{pilihanTahun.map(t => <option key={t} value={t}>{t}</option>)}</select></label>
@@ -127,21 +129,20 @@ export default function SumdaLaporanR5H32() {
     <h2 className="sdl-r5h32__judul-cetak">Laporan Subbagsumda — tahun {d.tahun} (data per {d.hariIni})</h2>
 
     <dl className="sdl-sumda__summary" aria-label="Ringkasan Subbagsumda">
-      <div><dt>Personel aktif</dt><dd>{angka(d.personel.aktif + d.personel.mpp)}</dd><small>{angka(d.personel.aktif)} aktif · {angka(d.personel.mpp)} MPP</small></div>
+      <div><dt>Personel aktif</dt><dd>{angka(d.personel.aktif)}</dd><small>{angka(d.personel.tidakAktif)} tidak aktif</small></div>
       <div className={d.pensiun30 ? 'is-attention' : ''}><dt>Pensiun ≤ 30 hari</dt><dd>{angka(d.pensiun30)}</dd><small>Termasuk yang sudah jatuh tempo</small></div>
-      <div><dt>Layanan SDM berjalan</dt><dd>{angka(d.layananBerjalan.total)}</dd><small>{d.layananBerjalan.karier} karier · {d.layananBerjalan.cuti} cuti · {d.layananBerjalan.kesejahteraan} kesejahteraan</small></div>
+      <div><dt>Layanan SDM berjalan</dt><dd>{angka(d.layananBerjalan.karier + d.layananBerjalan.cuti)}</dd><small>{d.layananBerjalan.karier} karier · {d.layananBerjalan.cuti} cuti</small></div>
       {d.aset && <div><dt>Aset terdaftar</dt><dd>{angka(d.aset.terdaftar)}</dd><small>{d.aset.pemeliharaan14} pemeliharaan ≤ 14 hari</small></div>}
       {d.arsip && <div className={d.arsip.retensi30 ? 'is-attention' : ''}><dt>Arsip aktif</dt><dd>{angka(d.arsip.aktif)}</dd><small>{d.arsip.inaktif} inaktif · {d.arsip.retensi30} retensi ≤ 30 hari</small></div>}
     </dl>
 
     <div className="sdl-r5h32__grid">
-      <Batang judul="Personel aktif per unit kerja" label data={d.personel.perUnit} />
+      <Batang judul="Personel aktif per bagian" label data={d.personel.perBagian} />
       <Batang judul="Pangkat Polri" label data={d.personel.perPangkat.polri} kosong="Tidak ada personel Polri aktif." />
       <Batang judul="Golongan PNS" label data={d.personel.perPangkat.pns} kosong="Tidak ada PNS aktif." />
       <Batang judul="Proyeksi pensiun 12 bulan" data={d.personel.proyeksi.map(b => ({ label: bulanLabel(b.bulan), jumlah: b.jumlah }))} satuan="personel" />
       <Batang judul={`Cuti disetujui per bulan ${d.tahun}`} data={d.cuti.perBulan.map(b => ({ label: bulanLabel(b.bulan), jumlah: b.pengajuan, ket: b.hari ? `${b.hari} hr` : undefined }))} satuan="pengajuan" />
       <Batang judul={`Diklat per bulan ${d.tahun}`} data={d.diklat.perBulan.map(b => ({ label: bulanLabel(b.bulan), jumlah: b.kegiatan, ket: b.peserta ? `${b.peserta} peserta` : undefined }))} satuan="kegiatan" />
-      {d.kinerja && <Batang judul={`Kategori kinerja ${d.tahun}`} label data={d.kinerja.perKategori.map(k => ({ label: KATEGORI[k.kategori] ?? k.kategori, jumlah: k.jumlah }))} satuan="disetujui/selesai" />}
       {d.aset && <Batang judul="Aset per kondisi" label data={d.aset.perKondisi} satuan="belum dihapus" />}
       {d.arsip && <Batang judul={`Arsip per jenis ${d.tahun}`} label data={d.arsip.perJenis.map(j => ({ label: JENIS_ARSIP[j.label] ?? j.label, jumlah: j.jumlah }))} />}
     </div>
@@ -150,7 +151,7 @@ export default function SumdaLaporanR5H32() {
       <header><h2 id="sdl-r5h32-reg">Ringkasan register</h2></header>
       <div className="table-scroll"><table className="data-table sdl-sumda__table">
         <thead><tr><th>Modul</th><th className="is-num">Tercatat {d.tahun}</th><th className="is-num">Sedang diproses</th><th>Arti “diproses”</th></tr></thead>
-        <tbody>{d.register.map(r => <tr key={r.modul}><td>{MODUL[r.modul]?.label ?? r.modul}</td><td className="is-num sdl-sumda__mono">{angka(r.jumlah)}</td>
+        <tbody>{d.register.filter(r => !DISEMBUNYIKAN.includes(r.modul)).map(r => <tr key={r.modul}><td>{MODUL[r.modul]?.label ?? r.modul}</td><td className="is-num sdl-sumda__mono">{angka(r.jumlah)}</td>
           <td className="is-num sdl-sumda__mono">{angka(r.diproses)}</td><td className="sdl-sumda__muted">{MODUL[r.modul]?.diproses}</td></tr>)}</tbody>
       </table></div>
     </section>
