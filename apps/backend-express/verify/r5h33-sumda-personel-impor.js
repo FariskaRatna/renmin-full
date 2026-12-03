@@ -211,6 +211,18 @@ async function main() {
     const r3 = (await sql.query(`SELECT status, nivelering, dikum, tanggal_lahir::text, version FROM sdl_sumda_personel WHERE id=$1::uuid`, [id3.id])).rows[0]
     check('003: status Tidak aktif tetap, dikum tetap SMA, tanggal lahir tetap, versi +1', s3.status === 200 && r3.status === 'Tidak aktif' && r3.nivelering === 'IVA' && r3.dikum === 'SMA' && r3.tanggal_lahir === '1990-05-05' && r3.version === id3.version + 1, JSON.stringify(r3))
     check('001 baru & 002 berubah: tanggal lahir dari kolom opsional (K3)', (await sql.query(`SELECT string_agg(tanggal_lahir::text, ',' ORDER BY nrp) AS t FROM sdl_sumda_personel WHERE nrp IN ($1,$2)`, [`${PREFIX}001`, `${PREFIX}002`])).rows[0].t === '1995-08-17,1995-08-17')
+    const pensiunDua = async () => (await sql.query(`SELECT string_agg(tanggal_pensiun::text, ',' ORDER BY nrp) AS t FROM sdl_sumda_personel WHERE nrp IN ($1,$2)`, [`${PREFIX}001`, `${PREFIX}002`])).rows[0].t
+    check('K32: tanggal pensiun otomatis = lahir + 60 (baru & pensiun kosong)', (await pensiunDua()) === '2055-08-17,2055-08-17')
+    check('K32: personel tanpa tanggal lahir di berkas tetap tanpa tanggal pensiun', r3.tanggal_lahir === '1990-05-05' && (await sql.query('SELECT tanggal_pensiun FROM sdl_sumda_personel WHERE id=$1::uuid', [id3.id])).rows[0].tanggal_pensiun === null)
+    // Koreksi manual (mis. sesuai SK) bertahan selama tanggal lahir di berkas tidak berubah.
+    await sql.query(`UPDATE sdl_sumda_personel SET tanggal_pensiun='2056-01-01' WHERE nrp=$1`, [`${PREFIX}002`])
+    const pK = await pratinjau(op, f2)
+    await simpan(op, f2, pK.body)
+    check('K32: impor ulang dengan tanggal lahir sama tidak menimpa koreksi manual', (await pensiunDua()) === '2055-08-17,2056-01-01' && pK.body?.ringkasan?.berubah === 0, JSON.stringify(pK.body?.ringkasan))
+    const f2b = berkas(ubah.map((r, i) => [...r, i === 1 ? '01/02/1996' : i === 0 ? '17/08/1995' : '']), { judul: judulLahir })
+    const pL = await pratinjau(op, f2b)
+    await simpan(op, f2b, pL.body)
+    check('K32: tanggal lahir berubah → tanggal pensiun dihitung ulang (lahir + 60)', (await pensiunDua()) === '2055-08-17,2056-02-01')
 
     log('\n6. Sidik & pratinjau kedaluwarsa (K6/K38) — atomik')
     const f3 = berkas([baris(1, `${PREFIX}101`), baris(2, `${PREFIX}102`)])
@@ -232,7 +244,7 @@ async function main() {
     const id1 = (await sql.query('SELECT id::text FROM sdl_sumda_personel WHERE nrp=$1', [`${PREFIX}001`])).rows[0].id
     const det = (await call(staf, 'GET', `${PER}/${id1}`)).body.item
     check('detail memuat K12 + turunan (tahunDikpol, lamaDinas, saran pensiun)', det.tanggalLahir === '1995-08-17' && det.agama === 'Islam' && det.statusPernikahan === 'Menikah'
-      && det.sl8 === 'Ada' && det.tahunDikpol === 2015 && typeof det.lamaDinas === 'number' && det.saranTanggalPensiun === '2053-08-17' && det.pangkatPertama === 'BRIPDA', JSON.stringify(det).slice(0, 300))
+      && det.sl8 === 'Ada' && det.tahunDikpol === 2015 && typeof det.lamaDinas === 'number' && det.saranTanggalPensiun === '2055-08-17' && det.tanggalPensiun === '2055-08-17' && det.pangkatPertama === 'BRIPDA', JSON.stringify(det).slice(0, 300))
     check('detail tetap memuat riwayat kesejahteraan & kinerja (K14: data tidak dihapus)', Array.isArray(det.riwayatKesejahteraan) && Array.isArray(det.kinerja))
     const daftar = (await call(staf, 'GET', `${PER}?q=${encodeURIComponent(PREFIX)}&size=100`)).body
     check('daftar tanpa data pribadi (tanggal lahir/agama/pernikahan) dan tanpa catatan', daftar.items.length > 0 && daftar.items.every((x) => !('tanggalLahir' in x) && !('agama' in x) && !('statusPernikahan' in x) && !('catatan' in x)))
@@ -243,7 +255,7 @@ async function main() {
 
     log('\n9. Master Jabatan/Bagian (K26/K27/K28)')
     const opsi = (await call(staf, 'GET', `${PER}/opsi`)).body
-    check('GET /opsi memuat master baru dari impor', opsi.jabatan.some((x) => x.name === `${MASTER}Pamin Urkeu` && /^JB[0-9A-F]{12}$/.test(x.code)) && opsi.usiaPensiun === 58)
+    check('GET /opsi memuat master baru dari impor', opsi.jabatan.some((x) => x.name === `${MASTER}Pamin Urkeu` && /^JB[0-9A-F]{12}$/.test(x.code)) && opsi.usiaPensiun === 60)
     check('Kabag POST opsi → 403', (await call(kabag, 'POST', `${PER}/opsi/bagian`, { name: `${MASTER}Kabag` })).status === 403)
     const ob = await call(op, 'POST', `${PER}/opsi/bagian`, { name: `${MASTER}Bagian  Dua` })
     check('op tambah bagian → 201 (spasi dirapatkan)', ob.status === 201 && ob.body.item.name === `${MASTER}Bagian Dua`, short(ob))
@@ -253,6 +265,13 @@ async function main() {
     const dipakai = opsi.bagian.find((x) => x.name === `${MASTER}Bagian Satu`)
     check('hapus yang dipakai personel → 409 code_in_use', (await call(op, 'DELETE', `${PER}/opsi/bagian/${dipakai.code}`)).body?.error === 'code_in_use')
     check('set tak dikenal → 400', (await call(op, 'POST', `${PER}/opsi/pangkat`, { name: 'X Y' })).status === 400)
+
+    log('\n9b. Tanggal pensiun dari tanggal lahir lewat formulir (K32, pemilik 2026-12-03)')
+    const fA = await call(op, 'POST', PER, { nrp: `${PREFIX}F01`, nama: 'Uji Form Lahir', jenis: 'Polri', status: 'Aktif', tanggalLahir: '1968-02-29' })
+    check('POST tanpa tanggal pensiun + lahir 29 Feb 1968 → pensiun 29 Feb 2028 (tepat 60 tahun)', fA.status === 201 && fA.body?.item?.tanggalPensiun === '2028-02-29', short(fA))
+    const fB = await call(op, 'POST', PER, { nrp: `${PREFIX}F02`, nama: 'Uji Form Koreksi', jenis: 'Polri', status: 'Aktif', tanggalLahir: '1970-03-10', tanggalPensiun: '2030-04-01' })
+    check('POST dengan tanggal pensiun koreksi → nilai koreksi dipakai', fB.status === 201 && fB.body?.item?.tanggalPensiun === '2030-04-01', short(fB))
+    check('POST Aktif tanpa lahir dan tanpa pensiun → 400 (K1 tetap)', (await call(op, 'POST', PER, { nrp: `${PREFIX}F03`, nama: 'Uji Form Kosong', jenis: 'Polri', status: 'Aktif' })).status === 400)
 
     log('\n10. Contoh format & konversi 075')
     const ct = await call(op, 'GET', `${IMPOR}/contoh`)

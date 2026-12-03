@@ -210,7 +210,7 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
           <button type="button" className="btn primary" disabled={!pratinjau || ditulis === 0 || Boolean(busy)} onClick={() => void simpan()}>
             {busy === 'simpan' ? 'Menyimpan…' : pratinjau ? `Simpan ${angka(ditulis)} baris` : 'Simpan'}</button>
           <span className="sdl-sumda__muted">{pratinjau
-            ? ditulis === 0 ? 'Tidak ada baris baru atau berubah.' : `Baris galat (${angka(r!.galat)}) dan baris yang sama dilewati. Personel baru berstatus Aktif; tanggal pensiun dilengkapi lewat formulir.`
+            ? ditulis === 0 ? 'Tidak ada baris baru atau berubah.' : `Baris galat (${angka(r!.galat)}) dan baris yang sama dilewati. Personel baru berstatus Aktif; tanggal pensiun dihitung otomatis dari tanggal lahir (+60 tahun), yang tanpa tanggal lahir dilengkapi lewat formulir.`
             : 'Tersedia setelah pratinjau.'}</span>
         </div>}
       </li>

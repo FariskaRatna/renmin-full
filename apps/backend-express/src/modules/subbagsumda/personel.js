@@ -12,7 +12,7 @@ import { PEMBINAAN_LEWAT_TENGGAT_SQL, kinerjaPersonel } from './kinerja.js'
 import { KOMPETENSI_60_SQL, kompetensiPersonel } from './kompetensi.js'
 import { pasangImporPersonel } from './personel-impor.js'
 import { pasangOpsiPersonel } from './personel-opsi.js'
-import { GOLONGAN_PNS, HARI_INI, HttpError, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
+import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks } from './umum.js'
 
 /**
  * R5H27: Subbagsumda — Master Personel, Monitoring Pensiun, Dashboard.
@@ -57,7 +57,7 @@ export const TANDA = Object.freeze(['', 'Polki', 'Polwan', 'PNS Wanita'])
 export const AGAMA = Object.freeze(['', 'Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'])
 export const SL = Object.freeze(['', 'Ada', 'Sudah'])
 export const STATUS_PERNIKAHAN = Object.freeze(['', 'Menikah', 'Belum menikah'])
-export const USIA_PENSIUN = 58 // K3/K32 (sementara): saran tanggal pensiun = tanggal lahir + 58 tahun
+export { USIA_PENSIUN } // K32 (pemilik 2026-12-03): tanggal pensiun = tanggal lahir + 60 tahun, otomatis tetapi bisa dikoreksi
 export const JENIS = Object.freeze(['Polri', 'PNS'])
 export const TAHAP = Object.freeze(['H-60', 'H-30', 'H-14', 'H-7', 'JATUH_TEMPO'])
 export { GOLONGAN_PNS }
@@ -162,7 +162,10 @@ async function validasi(c, b, lama = null) {
   for (const f of FIELD_TANGGAL) v[f] = tanggal(b[f], 1940, 2100)
   v.jabatan = await namaMaster(c, 'sumda-jabatan', v.jabatan, lama?.jabatan ?? null)
   v.bagian = await namaMaster(c, 'sumda-bagian', v.bagian, lama?.bagian ?? null)
-  // K1: tanggal pensiun diisi manual, wajib bagi personel yang masih dipantau.
+  // K32 (pemilik 2026-12-03): tanggal pensiun kosong + tanggal lahir ada -> lahir + 60 tahun. Nilai yang dikirim
+  // (koreksi manual, mis. sesuai SK) selalu dihormati.
+  if (!v.tanggalPensiun && v.tanggalLahir) v.tanggalPensiun = pensiunDariLahir(v.tanggalLahir)
+  // K1: tanggal pensiun wajib bagi personel yang masih dipantau.
   if (STATUS_DIPANTAU.includes(v.status) && !v.tanggalPensiun) throw new HttpError(400, 'invalid_input')
   if (!NRP_RE.test(v.nrp) && v.nrp !== lama?.nrp) throw new HttpError(400, 'invalid_input')
   const pangkatTetap = lama !== null && v.pangkat === lama.pangkat && v.jenis === lama.jenis

@@ -8,7 +8,7 @@ import { BacaError, bacaXlsx } from '../../http/xlsx-baca.js'
 import { respond } from '../subbagren/shared.js'
 import { kodeOpsi } from './personel-opsi.js'
 import { KOLOM_IMPOR, cariJudul, normJudul, normalisasiBaris } from './personel-normalisasi.js'
-import { HttpError, makeHandle, teks } from './umum.js'
+import { HttpError, USIA_PENSIUN, makeHandle, pensiunDariLahir, teks } from './umum.js'
 
 /**
  * R5H33: impor Excel "DATA KGB DAN SL" ke Master Personel (K1, K5–K9, K30, K31, K36–K39, K44).
@@ -21,7 +21,8 @@ import { HttpError, makeHandle, teks } from './umum.js'
  * sama (sidik SHA-256, 409 berkas_berubah) dan menghitung ulang klasifikasi di dalam transaksi (409
  * pratinjau_kedaluwarsa bila berbeda dari yang dilihat pemakai). Baris galat tidak disimpan (K7).
  * K30: sel kosong tidak menghapus nilai tersimpan; kolom yang tidak ada di berkas tidak disentuh.
- * K31/K19: personel baru berstatus Aktif tanpa tanggal pensiun; status personel lama tidak pernah diubah impor.
+ * K31/K19: personel baru berstatus Aktif; tanggal pensiun = tanggal lahir + 60 bila kolom TANGGAL LAHIR terisi
+ * (K32, pemilik 2026-12-03), selainnya kosong ("perlu dilengkapi"); status personel lama tidak pernah diubah impor.
  */
 
 export const SHEET_BAWAAN = 'DATA KGB DAN SL'
@@ -110,6 +111,11 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
       if (kanon) nilai[f] = kanon
       else if (!cur || cur[f] !== nilai[f]) masterBaru[f].set(nilai[f].toLowerCase(), nilai[f])
     }
+    // K31/K32 (pemilik 2026-12-03): tanggal pensiun = lahir + 60, otomatis tetapi bisa dikoreksi lewat form. Diisi
+    // untuk personel baru, atau bila tanggal pensiun masih kosong, atau bila tanggal lahir di berkas BERBEDA dari yang
+    // tersimpan. Koreksi manual tidak ditimpa selama tanggal lahirnya tetap.
+    const pensiun = pensiunDariLahir(nilai.tanggalLahir)
+    if (pensiun && (!cur || !cur.tanggalPensiun || cur.tanggalLahir !== nilai.tanggalLahir)) nilai.tanggalPensiun = pensiun
     if (!cur) { out.baru.push({ baris: b.baris, nilai }); continue }
     const gabung = Object.fromEntries(isian.map((f) => [f, cur[f]]))
     const fields = []
@@ -146,7 +152,7 @@ async function simpan(c, k, KOLOM_ISIAN, actor) {
   const isian = Object.keys(KOLOM_ISIAN)
   const audit = []
   if (k.baru.length) {
-    // K31/K19: status Aktif, tanggal pensiun kosong; isian yang tidak ada di berkas = bawaan kolom.
+    // K31/K19: status Aktif, tanggal pensiun = lahir + 60 bila ada (K32), selainnya kosong; isian yang tidak ada di berkas = bawaan kolom.
     const nilaiKolom = (f, n) => (f === 'status' ? 'Aktif' : n[f] ?? (tgl.has(f) ? null : ''))
     const r = await c.query(
       `INSERT INTO sdl_sumda_personel(${isian.map((f) => KOLOM_ISIAN[f]).join(',')},created_by,updated_by)
@@ -193,7 +199,7 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
         ['AGAMA', 'ISLAM, KRISTEN, KATOLIK, HINDU, BUDDHA, KONGHUCU, atau kosong.'],
         ['SL 8 ... SL 32', 'ADA, SUDAH, atau kosong.'],
         ['STATUS', 'Status pernikahan: MENIKAH, BELUM MENIKAH, atau kosong (BUKAN status aktif).'],
-        ['TANGGAL LAHIR', 'Opsional. Saran tanggal pensiun = tanggal lahir + 58 tahun (diisi lewat formulir).'],
+        ['TANGGAL LAHIR', `Sangat dianjurkan. Tanggal pensiun otomatis = tanggal lahir + ${USIA_PENSIUN} tahun (bisa dikoreksi lewat formulir).`],
         ['NO, TAHUN DIKPOL, LAMA DINAS', 'Diabaikan (dihitung sistem).'],
         ['Sel kosong', 'Tidak menghapus data yang sudah tersimpan.'],
       ] },

@@ -173,8 +173,7 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
       {/* R5H33 K14/K41: Kesejahteraan dan Kinerja disembunyikan; kartu layanan diganti cuti saja, kartu pembinaan dihapus. */}
       {t.cutiMenunggu !== undefined && <div className={t.cutiMenunggu ? 'is-attention' : ''}><dt>Cuti menunggu keputusan</dt><dd>{t.cutiMenunggu}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti')}>Cuti &amp; Perizinan</button></small></div>}
-      {typeof t.pemeliharaanJatuhTempo14 === 'number' && <div className={t.pemeliharaanJatuhTempo14 ? 'is-attention' : ''}><dt>Pemeliharaan jatuh tempo ≤ 14 hari</dt><dd>{t.pemeliharaanJatuhTempo14}</dd>
-        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('inventaris', { tab: 'jadwal' })}>Jadwal pemeliharaan</button></small></div>}
+      {/* R5H35: kartu pemeliharaan BMN pindah ke dashboard ruang kerja Logistik (SumdaRuangR5H35). */}
       {typeof t.arsipRetensi30 === 'number' && <div className={t.arsipRetensi30 ? 'is-attention' : ''}><dt>Arsip retensi ≤ 30 hari</dt><dd>{t.arsipRetensi30}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('arsip')}>Persuratan &amp; Arsip</button> · <button type="button" className="sdl-sumda__link" onClick={() => onNavigate('laporan')}>Laporan &amp; Analitik</button></small></div>}
     </dl>
@@ -471,11 +470,12 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
   </Shade>
 }
 
-/** Saran pensiun = tanggal lahir + usia pensiun (sama dengan SQL `tanggal_lahir + interval '58 years'`; 29 Feb → 28 Feb). */
+/** Tanggal pensiun otomatis = tanggal lahir + usia pensiun (K32: 60 th; sama dengan backend `pensiunDariLahir`; 29 Feb → 28 Feb). */
 function saranPensiun(lahir: string, usia: number) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lahir)
   if (!m) return ''
   const th = Number(m[1]) + usia
+  if (th < 2000 || th > 2100) return ''
   const kabisat = (th % 4 === 0 && th % 100 !== 0) || th % 400 === 0
   const hari = m[2] === '02' && m[3] === '29' && !kabisat ? '28' : m[3]
   return `${th}-${m[2]}-${hari}`
@@ -515,7 +515,8 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const dipantau = v.status === 'Aktif'
   const opsiPangkat = v.jenis === 'PNS' ? GOLONGAN_PNS.map(g => ({ value: g, label: `Golongan ${g}` })) : ranks.map(r => ({ value: r.code, label: `${r.shortName} — ${r.fullName}` }))
   const lamaTetap = (k: 'pangkat' | 'pangkatPertama') => asal && asal[k] && !opsiPangkat.some(o => o.value === asal[k]) && v[k] === asal[k] && v.jenis === asal.jenis
-  const saran = saranPensiun(v.tanggalLahir, opsi?.usiaPensiun ?? 58)
+  const usia = opsi?.usiaPensiun ?? 60
+  const saran = saranPensiun(v.tanggalLahir, usia)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -564,11 +565,12 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             <select value={v.status} onChange={set('status')}>{STATUS.map(s => <option key={s}>{s}</option>)}</select>
             <small>Hanya personel Aktif yang dipantau alert pensiun.</small></label>
           {tanggal('tmtPangkatPertama', 'TMT pangkat pertama')}
-          <label><span>Tanggal lahir</span><input type="date" min="1940-01-01" max="2100-12-31" value={v.tanggalLahir} onChange={set('tanggalLahir')} />
-            {saran && saran !== v.tanggalPensiun && <button type="button" className="sdl-sumda__link" onClick={() => setV(s => ({ ...s, tanggalPensiun: saran }))}>
-              Pakai saran tanggal pensiun: <span className="sdl-sumda__mono">{tgl(saran)}</span></button>}</label>
+          <label><span>Tanggal lahir</span><input type="date" min="1940-01-01" max="2100-12-31" value={v.tanggalLahir}
+            onChange={e => { const lahir = e.target.value; const otomatis = saranPensiun(lahir, usia); setV(s => ({ ...s, tanggalLahir: lahir, tanggalPensiun: otomatis || s.tanggalPensiun })) }} /></label>
           <label><span>Tanggal pensiun{dipantau && <b aria-hidden="true"> *</b>}</span><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalPensiun} onChange={set('tanggalPensiun')} />
-            {saran && <small>Saran dari tanggal lahir + {opsi?.usiaPensiun ?? 58} tahun; periksa dengan SK.</small>}</label>
+            {saran && saran === v.tanggalPensiun && <small>Otomatis: tanggal lahir + {usia} tahun. Bisa dikoreksi bila SK berbeda.</small>}
+            {saran && saran !== v.tanggalPensiun && <small>Dikoreksi manual (hitungan otomatis <span className="sdl-sumda__mono">{tgl(saran)}</span>).{' '}
+              <button type="button" className="sdl-sumda__link" onClick={() => setV(s => ({ ...s, tanggalPensiun: saran }))}>Kembalikan ke otomatis</button></small>}</label>
         </div>
         <details className="sdl-sumda__lipat" open={Boolean(item)}>
           <summary>Data kepegawaian lainnya</summary>

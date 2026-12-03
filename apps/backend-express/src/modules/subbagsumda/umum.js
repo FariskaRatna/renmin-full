@@ -116,6 +116,23 @@ export function teks(v, min, max, { multiline = false } = {}) {
   return t
 }
 
+/** R5H33 K32 (pemilik 2026-12-03): batas usia pensiun, tepat 60 tahun dari tanggal lahir (Polri dan PNS). */
+export const USIA_PENSIUN = 60
+
+/**
+ * Tanggal pensiun dari tanggal lahir = lahir + USIA_PENSIUN tahun, tanggal persis (29 Feb -> 28 Feb pada tahun
+ * bukan kabisat; sama dengan SQL `tanggal_lahir + interval '60 years'`). '' / null bila lahir kosong atau hasilnya di
+ * luar rentang tanggal pensiun (2000-2100).
+ */
+export function pensiunDariLahir(lahir) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lahir ?? '')
+  if (!m) return null
+  const th = Number(m[1]) + USIA_PENSIUN
+  if (th < 2000 || th > 2100) return null
+  const kabisat = (th % 4 === 0 && th % 100 !== 0) || th % 400 === 0
+  return `${th}-${m[2]}-${m[2] === '02' && m[3] === '29' && !kabisat ? '28' : m[3]}`
+}
+
 /** Tanggal YYYY-MM-DD yang benar-benar ada, dalam rentang tahun. '' -> null. */
 export function tanggal(v, minYear, maxYear) {
   if (v === undefined || v === null || v === '') return null
