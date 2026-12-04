@@ -34,6 +34,7 @@ import { verifyR5H30SumdaLayanan } from './scenarios/r5h30.js'
 import { verifyR5H31SumdaKinerjaAset } from './scenarios/r5h31.js'
 import { verifyR5H32SumdaArsipLaporan } from './scenarios/r5h32.js'
 import { verifyR5H33SumdaPersonelImpor } from './scenarios/r5h33.js'
+import { verifyR5H36SumdaPengadaan } from './scenarios/r5h36.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -85,6 +86,8 @@ const SCENARIOS = [
   ['x12_r6c_sql_filter_happens_before_object_fetch', verifyR6CFilterBeforeFetch],
   // R5H33: impor Excel Master Personel + master Jabatan/Bagian (setelah urutan R6C).
   ['x13_r5h33_sumda_personel_impor_guard', verifyR5H33SumdaPersonelImpor],
+  // R5H36: Pengadaan barang/jasa. Nomor x14 dicadangkan untuk R5H34 (Animo/UKP).
+  ['x15_r5h36_sumda_pengadaan_guard', verifyR5H36SumdaPengadaan],
 ]
 
 function line(text = '') {
