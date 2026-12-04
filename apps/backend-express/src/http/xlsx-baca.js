@@ -1,5 +1,7 @@
 import { inflateRawSync } from 'node:zlib'
 
+import { atribut, elemen, pertama, tanpa } from './xml-pindai.js'
+
 /**
  * R5H33 (K40a): pembaca XLSX umum tanpa dependensi, untuk impor Master Personel.
  * Diturunkan dari pembaca myinterest (modules/subbagren/myinterest-xlsx.js), yang TIDAK diubah, dengan tambahan:
@@ -9,7 +11,8 @@ import { inflateRawSync } from 'node:zlib'
  *  - workbook `date1904`.
  * Keamanan: tidak ada DTD/entity kustom yang diekspansi (hanya lima entity bawaan + numerik; titik kode tidak sah
  * -> bukan_xlsx), setiap entri setelah inflate <= 16 MB dan total <= 40 MB (anti zip bomb), target relasi sheet
- * dibatasi ke xl/worksheets/*.xml (tidak ada path traversal).
+ * dibatasi ke xl/worksheets/*.xml (tidak ada path traversal). Elemen dipindai LINEAR lewat xml-pindai.js (review
+ * R5H36 W1): tag yang tidak ditutup tidak lagi membuat waktu proses kuadratik.
  */
 
 const MAX_ENTRY = 16 << 20
@@ -66,7 +69,7 @@ function unxml(s) {
       e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e.toLowerCase()])
   } catch { return fail('bukan_xlsx') } // titik kode di luar Unicode (&#x110000;)
 }
-const textOf = (xml) => unxml([...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => m[1]).join(''))
+const textOf = (xml) => unxml([...elemen(tanpa(xml, 'rPh'), 't')].map((e) => e.inner ?? '').join(''))
 
 function colIndex(letters) {
   let n = 0
@@ -83,31 +86,33 @@ export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity } = {}) {
   const budget = { sisa: MAX_TOTAL }
   const first = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']), budget)
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
-  const date1904 = /<workbookPr\b[^>]*\bdate1904="(1|true)"/i.test(wb)
-  const daftar = [...wb.matchAll(/<sheet\b([^>]*?)\/?>/g)].map((m) => ({
-    name: unxml(m[1].match(/\bname="([^"]*)"/)?.[1] ?? ''),
-    rid: m[1].match(/\br:id="([^"]+)"/)?.[1] ?? '',
+  const pr = pertama(wb, 'workbookPr')
+  const date1904 = ['1', 'true'].includes(String((pr && atribut(pr.attrs, 'date1904')) ?? '').toLowerCase())
+  const daftar = [...elemen(wb, 'sheet')].map((e) => ({
+    name: unxml(atribut(e.attrs, 'name') ?? ''),
+    rid: atribut(e.attrs, 'r:id') ?? '',
   }))
   const sheets = daftar.map((d) => d.name)
   const pilih = daftar.find((d) => d.name.trim().toUpperCase() === String(namaSheet ?? '').trim().toUpperCase())
   if (!pilih) fail('sheet_tidak_ditemukan', { sheets })
   const rels = first.get('xl/_rels/workbook.xml.rels') ?? fail('bukan_xlsx')
-  const rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0]).find((r) => r.includes(`Id="${pilih.rid}"`)) ?? fail('bukan_xlsx')
-  let target = rel.match(/Target="([^"]+)"/)?.[1] ?? fail('bukan_xlsx')
+  const rel = (pilih.rid && [...elemen(rels, 'Relationship')].find((e) => atribut(e.attrs, 'Id') === pilih.rid)) || fail('bukan_xlsx')
+  let target = atribut(rel.attrs, 'Target') || fail('bukan_xlsx')
   target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
   if (!/^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target)) fail('bukan_xlsx')
   const xml = readZip(buf, new Set([target]), budget).get(target) ?? fail('bukan_xlsx')
-  const shared = [...(first.get('xl/sharedStrings.xml') ?? '').matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)].map((m) => (m[1] ? textOf(m[1]) : ''))
+  const shared = [...elemen(first.get('xl/sharedStrings.xml') ?? '', 'si')].map((e) => (e.inner ? textOf(e.inner) : ''))
 
   const rows = new Map()
-  for (const m of xml.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-    const ref = m[1].match(/\br="([A-Z]{1,3})(\d+)"/)
-    if (!ref || !m[2]) continue
-    const type = m[1].match(/\bt="(\w+)"/)?.[1] ?? 'n'
-    const raw = m[2].match(/<v>([\s\S]*?)<\/v>/)?.[1]
+  for (const c of elemen(xml, 'c')) {
+    const ref = /^([A-Z]{1,3})(\d+)$/.exec(atribut(c.attrs, 'r') ?? '')
+    if (!ref || !c.inner) continue
+    const t = atribut(c.attrs, 't')
+    const type = t && /^\w+$/.test(t) ? t : 'n'
+    const raw = pertama(c.inner, 'v')?.inner ?? undefined
     let v; let galat = false
     if (type === 's') v = shared[Number(raw)] ?? ''
-    else if (type === 'inlineStr') v = textOf(m[2])
+    else if (type === 'inlineStr') v = textOf(c.inner)
     else if (raw === undefined) continue
     else if (type === 'e') { v = ''; galat = true } // #N/A, #VALUE!, dst.
     else v = unxml(raw) // n, b, str (cache hasil rumus)

@@ -127,6 +127,20 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
     contains(await pratinjau(penuh, bom), 'bukan_xlsx', `zip bom ${label} (200 MB setelah inflate) → 400`)
     equal(Date.now() - t0 < 3000, true, `zip bom ${label} ditolak < 3 dtk (inflate dibatasi)`)
   }
+  // Review R5H36 W1: tag tanpa penutup (4 MB, ~10 KB terkirim) dulu membuat regex kuadratik dan membekukan event loop.
+  // Kini selesai < 3 dtk, dan permintaan lain (status sistem) tetap terlayani bersamaan.
+  for (const [label, entri] of [
+    ['<si> tanpa penutup', { name: 'xl/sharedStrings.xml', raw: Buffer.from('<sst>' + '<si>'.repeat(1 << 20)), deflate: true }],
+    ['<c> tanpa penutup', { name: 'xl/worksheets/sheet1.xml', raw: Buffer.from('<worksheet><sheetData>' + '<c r="A1">'.repeat(1 << 20)), deflate: true }],
+  ]) {
+    const isi = zip([...wb(), ...(entri.name.includes('worksheets') ? [] : [{ name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji Pindai') }]), entri])
+    equal(isi.length < 64 << 10, true, `XML jahat ${label} < 64 KB terkirim`)
+    const t0 = Date.now()
+    const [r, st] = await Promise.all([pratinjau(penuh, isi), anon.call('GET', '/api/v1/system/status')])
+    equal(Date.now() - t0 < 3000, true, `XML jahat ${label} selesai < 3 dtk (pemindai linear)`)
+    equal(r.status < 500, true, `XML jahat ${label} tidak membuat 5xx (HTTP ${r.status})`)
+    status(st, 200, `status sistem tetap menjawab selama XML jahat ${label}`)
+  }
   const entity = zip([
     { name: 'xl/workbook.xml', text: '<?xml version="1.0"?><!DOCTYPE w [<!ENTITY a "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">]><workbook><sheets><sheet name="DATA KGB DAN SL" sheetId="1" r:id="rId1"/></sheets></workbook>' },
     wb()[1], { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji &a;&a;&a; Entitas') },
