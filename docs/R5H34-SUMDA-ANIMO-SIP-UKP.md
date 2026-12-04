@@ -4,7 +4,11 @@ Status: **rencana disusun (2026-12-03), menunggu persetujuan pemilik (K25–K44)
 K6–K24 usulan. Belum ada kode. Bergantung pada R5H33 (migrasi 075, kolom kepegawaian Master Personel, dan aturan pensiun K32 = lahir + 60), yang belum
 di-merge. Branch nanti: `feat/r5h34-sumda-animo-ukp` dari ujung `feat/r5h33-sumda-personel-impor` (atau dari `main`
 setelah R5H33 masuk).
-Khusus Express (sejak R6A satu-satunya backend). Migrasi **076** (R5H15 digeser ke **077**).
+Khusus Express (sejak R6A satu-satunya backend). Migrasi **077** (R5H15 digeser ke **078**).
+
+> **Penomoran bergeser (2026-12-04):** R5H36 Pengadaan masuk lebih dulu dan memakai `076_sumda_pengadaan.sql`.
+> Di seluruh dokumen ini baca `076_sumda_animo_ukp.sql` sebagai **`077_sumda_animo_ukp.sql`** dan R5H15 sebagai **078**.
+> Nama `sql/076_lain.sql` di uji R5H33 tidak terkait dan tetap.
 
 Sumber:
 - `panduan/DATABASE KGB, SL, UKP - DUMMY.xlsx`. Workbook ini berisi 4 sheet. Analisis hubungan antar sheet dilakukan

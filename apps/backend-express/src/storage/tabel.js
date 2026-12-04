@@ -9,7 +9,7 @@
  *     'file'     -> isi di kolom lama POLOS; di bucket disegel SDL_FILE_KEY oleh lapisan ini (K2).
  *     'evidence' -> modul sudah menyegel dengan SDL_EVIDENCE_KEY; diunggah BYTE-IDENTIK, dibuka modul.
  *
- * Daftar tabel+kolom harus sama dengan R6C_FILE_TABLES di migrations/safety.js (dijaga test).
+ * Daftar tabel+kolom harus sama dengan R6C_FILE_TABLES + FILE_TABLES_SESUDAH_074 di migrations/safety.js (dijaga test).
  */
 export const FILE_TABLES = Object.freeze({
   sdl_urmin_incoming_attachments: { prefix: 'um', column: 'body', segel: 'file' },
@@ -32,6 +32,8 @@ export const FILE_TABLES = Object.freeze({
   sdl_sumda_kinerja_lampiran: { prefix: 'sd-kn', column: 'body', segel: 'evidence' },
   sdl_sumda_aset_lampiran: { prefix: 'sd-as', column: 'body', segel: 'evidence' },
   sdl_sumda_arsip_lampiran: { prefix: 'sd-ar', column: 'body', segel: 'evidence' },
+  // R5H36: dokumen pengadaan (PDF opsional per dokumen).
+  sdl_sumda_pengadaan_dokumen: { prefix: 'sd-pg', column: 'body', segel: 'evidence' },
 })
 
 /** Pola kunci objek yang sah (dipakai sebelum GET/DELETE agar kunci asing tidak pernah diteruskan). */

@@ -7,7 +7,7 @@ import './SumdaR5H32.css'
 
 /**
  * R5H35 (pemilik 2026-12-03): SUBBAGSUMDA dibagi tiga ruang kerja seperti SUBBAGREN — SDM, Logistik, Pengadaan.
- * Berkas ini berisi dashboard ruang kerja Logistik dan Pengadaan. Dashboard SDM tetap SumdaPersonelR5H27.
+ * Berkas ini berisi dashboard ruang kerja Logistik. Dashboard SDM tetap SumdaPersonelR5H27; Pengadaan = SumdaPengadaanR5H36 (R5H36).
  *
  * Logistik hanya membaca endpoint Inventaris & BMN yang sudah ada (`/aset`, `/aset/jadwal`, hak
  * subbagsumda.inventaris.read). Tidak ada endpoint atau permission baru; ini pengelompokan NAVIGASI.
@@ -91,17 +91,6 @@ export function SumdaLogistikR5H35({ onNavigate }: { onNavigate: (menu: MenuLogi
           </tr>)}</tbody>
         </table>
       </section>
-    </div>
-  </section>
-}
-
-/** Ruang kerja Pengadaan: belum ada modul (keputusan pemilik: kartu tetap tampil, isinya "belum tersedia"). */
-export function SumdaPengadaanR5H35({ onNavigate }: { onNavigate: (menu: 'arsip') => void }) {
-  return <section className="sdl-sumda">
-    <div className="panel sdl-sumda__notice" role="note">
-      <strong>Modul Pengadaan belum tersedia.</strong>
-      <p>Pencatatan pengadaan barang dan jasa akan dibuat pada rilis berikutnya. Surat masuk, surat keluar, dan arsip
-        dokumen pengadaan sudah bisa dikelola di <button type="button" className="sdl-sumda__link" onClick={() => onNavigate('arsip')}>Persuratan &amp; Arsip</button>.</p>
     </div>
   </section>
 }

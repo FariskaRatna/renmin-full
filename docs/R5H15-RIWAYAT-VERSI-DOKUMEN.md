@@ -103,7 +103,7 @@ bagian R5H15.
 
 ## Migrasi
 
-`076_riwayat_versi_dokumen.sql` (baru; **051 tidak disentuh**). Daftarkan di
+`078_riwayat_versi_dokumen.sql` (baru; **051 tidak disentuh**; nomor bergeser 2026-12-04: 076 = R5H36 Pengadaan, 077 = R5H34). Daftarkan di
 **kedua** manifes — `apps/backend/internal/migrations/migrate_test.go` dan
 `apps/backend-express/src/migrations/index.js` — dalam commit yang sama dengan
 file SQL-nya (pelajaran insiden 050, 2026-11-13).

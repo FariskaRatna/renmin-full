@@ -40,6 +40,14 @@ export const R6C_FILE_TABLES = [
   ['sdl_sumda_arsip_lampiran', 'body'],
 ]
 
+/**
+ * R5H36 (2026-12-04): tabel berkas yang LAHIR sesudah 074 dengan kolom storage_key sejak CREATE TABLE.
+ * Tidak ikut pernyataan tinjauan 074 (daftar di atas khusus 074); registri storage/tabel.js = gabungan keduanya.
+ */
+export const FILE_TABLES_SESUDAH_074 = [
+  ['sdl_sumda_pengadaan_dokumen', 'body'],
+]
+
 const r6cStatements = R6C_FILE_TABLES.map(([table, col]) => {
   const t = table.toUpperCase()
   const c = col.toUpperCase()

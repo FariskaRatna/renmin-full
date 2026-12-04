@@ -38,7 +38,8 @@ import SumdaKinerjaR5H31 from './SumdaKinerjaR5H31'
 import SumdaAsetR5H31 from './SumdaAsetR5H31'
 import SumdaArsipR5H32 from './SumdaArsipR5H32'
 import SumdaLaporanR5H32 from './SumdaLaporanR5H32'
-import { SumdaLogistikR5H35, SumdaPengadaanR5H35 } from './SumdaRuangR5H35'
+import { SumdaLogistikR5H35 } from './SumdaRuangR5H35'
+import SumdaPengadaanR5H36, { type ViewPengadaan } from './SumdaPengadaanR5H36'
 import BinfungR5C from './BinfungR5C'
 import UrminR5D from './UrminR5D'
 import SmartUnitDashboard from './SmartUnitDashboard'
@@ -66,7 +67,7 @@ const renSubs: SubDef[] = [
 const sumdaSubs: SubDef[] = [
   {id:'sdm',title:'SDM',name:'Sumber Daya Manusia',description:'Master personel, monitoring pensiun, karier dan mutasi, diklat, serta cuti dan perizinan.',icon:'users',modules:['personel','pensiun','karier','diklat','cuti','kesejahteraan','kinerja','arsip','laporan']},
   {id:'logistik',title:'LOGISTIK',name:'Logistik',description:'Inventaris dan barang milik negara: kondisi, penanggung jawab, jadwal pemeliharaan, dan usulan penghapusan.',icon:'package',modules:['inventaris','arsip','laporan']},
-  {id:'pengadaan',title:'PENGADAAN',name:'Pengadaan',description:'Pengadaan barang dan jasa. Modul pencatatan belum tersedia.',icon:'clipboard',modules:['arsip']}
+  {id:'pengadaan',title:'PENGADAAN',name:'Pengadaan',description:'Paket pengadaan barang dan jasa: tahapan, progres fisik, dokumen, serah terima, dan rekap.',icon:'clipboard',modules:['paket','dokumen','rekap','arsip']}
 ]
 const unitSubs: Partial<Record<UnitKey,SubDef[]>> = {ren:renSubs,sumda:sumdaSubs}
 function renSubOf(s:Screen):RenSub|undefined{
@@ -182,6 +183,9 @@ const units: Unit[] = [
     {id:'kesejahteraan',title:'Kesejahteraan',icon:'handshake',description:'Layanan persiapan pensiun, ASABRI, kartu/identitas, dan layanan personel lain beserta tindak lanjutnya.',columns:['Personel','Layanan','Target','Status']},
     {id:'kinerja',title:'Kinerja & Pembinaan',icon:'clipboard',description:'Penilaian kinerja personel per periode, persetujuan Kasubbag, dan tindak lanjut pembinaan.',columns:['Personel','Periode','Hasil','Status']},
     {id:'inventaris',title:'Inventaris & BMN',icon:'package',description:'Barang milik negara: kode BMN, kondisi, penanggung jawab, jadwal & riwayat pemeliharaan, dan usulan penghapusan.',columns:['Aset','Kategori','Lokasi','Kondisi','Pemeliharaan','Status']},
+    {id:'paket',title:'Daftar Pengadaan',icon:'clipboard',description:'Paket pengadaan barang/jasa: referensi REN, nilai, tahapan, progres fisik, dan status.',columns:['Paket','Referensi REN','Nilai','Tahap','Progres','Status']},
+    {id:'dokumen',title:'Dokumen Pengadaan',icon:'file',description:'Register dokumen pengadaan per paket beserta berkas PDF-nya.',columns:['Dokumen','Jenis','Tanggal','Paket']},
+    {id:'rekap',title:'Laporan & Rekap',icon:'chart',description:'Rekap status, nilai paket, serah terima, dan ekspor register pengadaan (CSV).',columns:['Status','Paket','Nilai']},
     {id:'arsip',title:'Persuratan & Arsip',icon:'archive',description:'Register arsip dokumen Subbagsumda (SK, nota dinas, surat eksternal, berita acara): lokasi simpan, retensi, dan tautan Surat Masuk/Keluar.',columns:['Dokumen','Jenis','Tanggal','Lokasi','Retensi','Status']},
     {id:'laporan',title:'Laporan & Analitik',icon:'chart',description:'Ringkasan dan grafik lintas modul Subbagsumda, ringkasan register, cetak, dan unduh data CSV.',columns:['Modul','Jumlah','Diproses']}
   ]},
@@ -612,7 +616,7 @@ function App() {
             {persuratanLinks(renSub)}
           </> : unit.id==='sumda' ? <>
             {((sumdaRuang==='logistik' ? [['MENU UTAMA',['inventaris']],['DUKUNGAN & LAPORAN',['arsip','laporan']]]
-              : sumdaRuang==='pengadaan' ? [['MENU UTAMA',[]],['PERSURATAN',['arsip']]]
+              : sumdaRuang==='pengadaan' ? [['MENU UTAMA',['paket','dokumen']],['DUKUNGAN & LAPORAN',['rekap','arsip']]]
               : [['MENU UTAMA',['personel','pensiun']],['ADMINISTRASI SDM',['karier','diklat','cuti'].filter(id=>!SUMDA_TERSEMBUNYI.includes(id))],['DUKUNGAN & LAPORAN',['arsip','laporan']]]) as [string,string[]][]).map(([judul,ids],gi)=><Fragment key={judul}>
               <div className="sidebar-group">{judul}</div>
               {gi===0&&<button type="button" title="Dashboard" className={`side-link ${!chosenModule&&!workMenu?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:'sumda',sub:sumdaRuang})}><Icon name="grid" size={18}/><span>Dashboard</span></button>}
@@ -654,6 +658,7 @@ function App() {
           : unit.id==='sumda'&&chosenModule?.id==='kinerja' ? <SumdaKinerjaR5H31 key={`kinerja:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} userId={account.id}/>
           : unit.id==='sumda'&&chosenModule?.id==='inventaris' ? <SumdaAsetR5H31 key={`aset:${effectiveScreen.tab??''}:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} onTab={t=>navigate({view:'workspace',unit:'sumda',menu:'inventaris',tab:t})} initialID={effectiveScreen.recordID} userId={account.id} onOpenFiles={()=>navigate({view:'workspace',unit:'sumda',menu:'__unitwork'})} legacy={<SumdaR5B kind="inventaris" openFiles={recordID=>navigate({view:'workspace',unit:'sumda',menu:'__unitwork',recordID})}/>}/>
           : unit.id==='sumda'&&chosenModule?.id==='arsip' ? <SumdaArsipR5H32 key={`arsip:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} userId={account.id} onOpenSurat={(arah,id)=>navigate({view:'workspace',unit:'sumda',menu:arah==='masuk'?'__surat-masuk':'__surat-keluar',recordID:id})}/>
+          : unit.id==='sumda'&&['paket','dokumen','rekap'].includes(chosenModule?.id||'') ? <SumdaPengadaanR5H36 key={`ada:${chosenModule!.id}:${effectiveScreen.recordID??''}`} view={chosenModule!.id as ViewPengadaan} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={(view,o)=>navigate({view:'workspace',unit:'sumda',menu:view==='dashboard'?undefined:view,recordID:o?.recordID,tab:o?.tab,sub:'pengadaan'})}/>
           : unit.id==='sumda'&&chosenModule?.id==='laporan' ? <SumdaLaporanR5H32 key={`laporan:${sumdaRuang}`} ruang={sumdaRuang==='logistik'?'logistik':'sdm'}/>
           : unit.id==='urmin'&&['surat-keluar','agenda','arsip'].includes(chosenModule?.id||'') ? <UrminR5D key={chosenModule?.id} initialID={effectiveScreen.recordID} initialCreate={effectiveScreen.create} kind={({'surat-keluar':'surat_keluar',agenda:'agenda',arsip:'arsip'} as Record<string,'surat_keluar'|'agenda'|'arsip'>)[chosenModule!.id]} openFiles={recordID=>navigate({view:'workspace',unit:'urmin',menu:'__unitwork',recordID})} isKabagrenmin={isKabagrenmin}/>
           : unit.id==='binfung'&&['sop','pid','rb','abk','pembinaan','evaluasi'].includes(chosenModule?.id||'') ? <BinfungR5C key={chosenModule?.id} kind={chosenModule!.id as 'sop'|'pid'|'rb'|'abk'|'pembinaan'|'evaluasi'} openFiles={recordID=>navigate({view:'workspace',unit:'binfung',menu:'__unitwork',recordID})}/>
@@ -672,7 +677,7 @@ function App() {
           : chosenModule ? <><div className="panel table-panel"><div className="table-toolbar"><label className="search-box"><Icon name="search" size={17}/><input disabled placeholder="Cari data (tersedia setelah API aktif)" aria-label="Cari data" /></label><Label>0 data tersambung</Label><button className="btn primary" disabled title="Fitur tambah data memerlukan backend dan autentikasi"><Icon name="plus" size={15}/> Tambah Data</button></div><div className="table-scroll"><table className="data-table"><thead><tr>{chosenModule.columns.map(col=><th key={col}>{col}</th>)}</tr></thead></table></div><EmptyState title="Belum ada data operasional" description={`${chosenModule.title} sedang dipersiapkan. Pencarian, tambah/edit dan ekspor baru akan aktif setelah API, permission, dan modul ini selesai.`} icon={chosenModule.icon}/></div><div className="info-strip"><Icon name="info" size={18}/>  </div></>
           : unit.id==='urmin' ? <UrminCommandDashboard accountID={account.id} onOpen={(menu,recordID,create)=>navigate({view:'workspace',unit:'urmin',menu,recordID,create})} onInbox={(distributionID)=>navigate({view:'workspace',unit:'urmin',menu:'disposisi',tab:'mine',recordID:distributionID})} onTask={(taskID)=>navigate({view:'workspace',unit:'urmin',menu:'disposisi',tab:'mine',recordID:taskID})}/>
           : unit.id==='sumda'&&sumdaRuang==='logistik' ? <SumdaLogistikR5H35 onNavigate={(menu,o)=>navigate({view:'workspace',unit:'sumda',menu,tab:o?.tab,recordID:o?.recordID,sub:'logistik'})}/>
-          : unit.id==='sumda'&&sumdaRuang==='pengadaan' ? <SumdaPengadaanR5H35 onNavigate={menu=>navigate({view:'workspace',unit:'sumda',menu,sub:'pengadaan'})}/>
+          : unit.id==='sumda'&&sumdaRuang==='pengadaan' ? <SumdaPengadaanR5H36 view="dashboard" onNavigate={(view,o)=>navigate({view:'workspace',unit:'sumda',menu:view==='dashboard'?undefined:view,recordID:o?.recordID,tab:o?.tab,sub:'pengadaan'})}/>
           : unit.id==='sumda' ? <SumdaPersonelR5H27 mode="dashboard" onNavigate={(menu,o)=>navigate({view:'workspace',unit:'sumda',menu,recordID:o?.recordID,tab:o?.tab,sub:'sdm'})} legacy={<SumdaR5B kind="personel" openFiles={recordID=>navigate({view:'workspace',unit:'sumda',menu:'__unitwork',recordID})}/>}/>
           : <SmartUnitDashboard unit={unit.id} title={unit.name} accent={unit.accent} onOpen={menu=>navigate({view:'workspace',unit:unit.id,menu,sub:renSub})}/>
         }

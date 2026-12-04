@@ -155,6 +155,19 @@ test('R5H33 075: berkas memuat ketiga pernyataan tinjau, berurutan', async () =>
   assert.ok(!stmts.some((s) => s.startsWith('CREATE INDEX') && s.includes("'MPP'")))
 })
 
+test('R5H36 076: hanya CREATE TABLE/INDEX pengadaan dan seed permission, dengan payload_check', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const stmts = pernyataanTernormal(await readFile(join(migrationsDir({}), '076_sumda_pengadaan.sql'), 'utf8'))
+  const boleh = /^(CREATE TABLE SDL_SUMDA_PENGADAAN|CREATE (UNIQUE )?INDEX SDL_SUMDA_PENGADAAN|INSERT INTO SDL_PERMISSIONS|INSERT INTO SDL_ROLE_PERMISSIONS)/
+  for (const s of stmts) assert.match(s, boleh)
+  assert.ok(stmts.some((s) => s.includes('SDL_SUMDA_PENGADAAN_DOKUMEN_PAYLOAD_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_PENGADAAN_DOKUMEN_STORAGE_KEY_UQ')))
+  // T5: klausa ON UPDATE di FK ikut tertangkap penjaga "UPDATE ".
+  assert.notEqual(migrationSafetyIssue('sql/076_sumda_pengadaan.sql',
+    'CREATE TABLE sdl_sumda_pengadaan_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

@@ -1,6 +1,8 @@
 # R5H36 — Subbagsumda: modul Pengadaan barang dan jasa
 
-Status: **/rencana disusun 2026-12-03; menunggu persetujuan K16–K29 dan jawaban K8.** Belum ada kode.
+Status: **diimplementasikan 2026-12-04 mengikuti mockup** (`docs/reference/sumda-pengadaan.html`), atas arahan pemilik
+"gas dibuat sesuai dengan mockupnya". Migrasi **076**. Verify 90/90. **Menunggu persetujuan UI pemilik** dan /verifikasi + /review.
+Keputusan akhir: lihat [Hasil implementasi](#hasil-implementasi-2026-12-04), yang mengungguli usulan K8–K29 di bawah.
 Ruang kerja: **Pengadaan** (R5H35). Modul ini menggantikan pesan "Modul Pengadaan belum tersedia"
 (`SumdaPengadaanR5H35`).
 
@@ -149,7 +151,7 @@ MANIFEST di `apps/backend-express/src/migrations/index.js` diperbarui; penjagany
 
 ## Rencana Implementasi
 
-Status: **/rencana 2026-12-03, menunggu persetujuan K16–K29 dan jawaban K8.** Belum ada kode.
+Status: rencana 2026-12-03; **diganti** oleh [Hasil implementasi](#hasil-implementasi-2026-12-04) di bagian akhir dokumen.
 Dasar cabang: `feat/r5h36-sumda-pengadaan` dibuat dari `main` **setelah** R5H33 (075) dan R5H35 masuk. R5H35 belum
 di-commit, padahal rilis ini mengganti isinya (`App.tsx`, `SumdaRuangR5H35.tsx`). Tag `pre-r5h36` dipasang di titik cabang.
 
@@ -628,3 +630,31 @@ Berkas `security/scenarios/r5h36.js`. **Suite menjadi 36/36 dengan R5H34, 35/35 
 | K27 | Mekanisme K8 | Cek role `br_kasubbagsumda` di SQL | Alternatif: permission ketiga `subbagsumda.pengadaan.reopen`, lebih tahan perubahan role |
 | K28 | Dashboard perhatian | Satu angka sesuai K12, label alasan per baris, batang tenggat seperti mockup | Mockup memisahkan dua angka |
 | K29 | Kode galat syarat serah terima | 409 karena bergantung pada keadaan paket; 400 hanya untuk bentuk masukan yang salah | Bagian Rencana uji diperbarui |
+
+## Hasil implementasi (2026-12-04)
+
+Pemilik meminta modul dibuat **sesuai mockup**. Di setiap titik di mana rencana berbeda dari mockup, mockup yang dipakai:
+
+| # | Rencana | Yang dibangun (mockup) |
+|---|---|---|
+| K8/K27 | Kasubbag membuka kembali Selesai/Dibatalkan lewat irisan khusus | **Tanpa irisan khusus.** Form "Update progres" boleh dipakai pada paket mana pun; paket Selesai yang diberi status lain kembali aktif (tanggal serah terima dikosongkan). UI meminta konfirmasi. Tidak ada paket yang terkunci permanen |
+| K12/K28 | Satu angka perhatian: 14 hari & fisik < 100 | "Perlu perhatian" = **Tertunda atau lewat target**; "mendekati" (≤ 14 hari) dihitung terpisah, seperti mockup |
+| K15 | Dokumen boleh dihapus selama paket belum terkunci | Dokumen boleh dihapus selama paket **belum Selesai** |
+| K17 | Ekspor lewat `/laporan/ekspor/pengadaan`, op/staf tidak bisa | **`GET /pengadaan/ekspor.csv` untuk semua pemegang read** (termasuk Kabag), audit `subbagsumda.pengadaan.export` |
+| K23 | Catatan progres tidak menimpa catatan paket | Catatan progres **menggantikan** catatan paket (mockup); riwayat tetap mencatat setiap perubahan. Alasan batal = catatan (CHECK ≥ 3) |
+| K24 | Referensi REN opsional | **Referensi REN wajib** |
+| — | Filter bulan | Menurut **tanggal mulai** |
+
+Yang tetap seperti rencana: permission `read`/`manage` (K16, read ATAU manage cukup untuk membaca), dua langkah unggah
+dokumen (K18), batas 10 PDF / 50 dokumen (K19), kode jenis dokumen (K20), aturan serah terima (K21: BAST ber-PDF wajib,
+fisik 100, tanggal ≤ hari ini WIB dan ≥ mulai), nilai `NUMERIC(18,0)` (K22), nomor `ADA-YYYY-NNN` (K25), alamat
+`/subbagsumda/pengadaan{,/paket,/dokumen,/rekap}` + `?id=` (K26), 409 untuk syarat keadaan (K29), tanpa persetujuan Kasubbag.
+
+Berkas: `db/migrations/076_sumda_pengadaan.sql`, `src/modules/subbagsumda/pengadaan.js`, `verify/r5h36-sumda-pengadaan.js`,
+`apps/frontend/src/SumdaPengadaanR5H36.tsx` + `SumdaR5H36.css`; diubah: `app.js`, MANIFEST, `safety.js`
+(`FILE_TABLES_SESUDAH_074`), `storage/tabel.js` (prefix `sd-pg`), `seed-bagrenmin.js`, uji migrasi/storage, `App.tsx`,
+`SumdaRuangR5H35.tsx` (placeholder Pengadaan dihapus). Kontrak: `apps/backend-express/docs/API-CONTRACT.md` § R5H36.
+
+Belum: skenario keamanan `x15_r5h36_sumda_pengadaan_guard` (§7.2), suite keamanan penuh dan harness (/verifikasi),
+/review, perekaman ulang golden 127/128 (pemilik), angka di CLAUDE.md (jumlah berkas SQL, tabel, dan tabel berkas — perlu
+persetujuan pemilik). Penomoran: R5H34 → 077, R5H15 → 078.
