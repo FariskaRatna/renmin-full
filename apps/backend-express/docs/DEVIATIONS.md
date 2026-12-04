@@ -81,6 +81,38 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C11 | Master data persuratan dikelola Superadmin: jenis surat + kode arsip | **038** | endpoint **148–152** baru | **Selesai 2026-11-03** |
 | C12 | Nomor surat keluar dirakit sistem saat draf dibuat | **039** | `nomorSurat` tidak lagi diisi pemanggil di 44; empat field wajib baru | **Selesai 2026-11-03** · lihat `PENOMORAN-SURAT-KELUAR.md` |
 | C13 | **R6C** object storage RustFS untuk lampiran 20 tabel (Express saja, sejak R6A) | **074** | kode galat baru 503 `file_storage_unavailable`; `version_conflict` (409) pada `dari-urmin`; urutan 503 vs 409 saat RustFS mati | **Kode di branch R6C 2026-12-01** · lihat `docs/R6C-OBJECT-STORAGE-RUSTFS.md` |
+| C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
+| C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
+
+### C15 — R5H36: penyimpangan dari rencana dan temuan (aturan kontrak no. 3)
+
+- **Mockup menang atas rencana** (arahan pemilik 2026-12-04, "gas dibuat sesuai dengan mockupnya"): referensi REN wajib;
+  filter bulan memakai tanggal mulai; "perlu perhatian" = Tertunda atau lewat target, terpisah dari "mendekati";
+  ekspor CSV `/pengadaan/ekspor.csv` untuk semua pemegang read; catatan progres menggantikan catatan paket; tidak ada
+  irisan "buka kembali" Kasubbag (K8) — paket Selesai diaktifkan lagi lewat `/progres`, tanggal serah terima dikosongkan.
+- **Selesai hanya lewat `/serah-terima`** (mockup juga mengizinkan lewat form progres bila serah terima pernah dicatat);
+  setelah dibuka kembali serah terima harus dicatat ulang. BAST ber-PDF wajib (keputusan pemilik, lebih ketat dari mockup).
+- **T1** `bacaPdf` membuang field multipart → dokumen dua langkah (metadata JSON, lalu PDF); `lampiran.js` tidak diubah.
+- **T2** Pola Sumda diikuti: status dicek di luar transaksi lalu diulang `FOR UPDATE` di dalam.
+- **T4** Berkas dokumen opsional → `payload_check` tiga keadaan (bukan CHECK 074 apa adanya).
+- **T7** (dikoreksi) Laporan Sumda R5H32 **tidak** diubah: `hakModul`/`MODUL` tetap; rekap Pengadaan punya halaman sendiri.
+- **T12** Tanpa penguncian: hapus dokumen hanya diblokir saat paket Selesai; tambah dokumen tetap boleh.
+- **T14** Router frontend: id rekaman lewat `?id=`, tab sebagai segmen ke-3 (`/subbagsumda/pengadaan/paket/status-Tertunda`).
+- **Review keamanan W1** (2026-12-04): regex pembaca XLSX (`xlsx-baca.js`, juga `myinterest-xlsx.js` yang sudah di produksi)
+  kuadratik pada tag tanpa penutup — ~16 KB terkompres membekukan event loop. Diganti pemindai linear
+  `src/http/xml-pindai.js`; output identik pada 62 sheet berkas Excel nyata; dijaga `test/xml-pindai.test.js` dan x13.
+
+### C14 — R5H33: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+- **T1** `'Tidak aktif'` (11 karakter) tidak muat di `status VARCHAR(10)` (068) → kolom diperlebar ke 12 lewat pernyataan
+  yang ditinjau di `src/migrations/safety.js` (`R5H33_STATUS_STATEMENTS`).
+- **T2/T3** `src/http/xlsx.js` hanya **penulis**; pembaca myinterest (`subbagren/myinterest-xlsx.js`) hanya membaca sheet
+  pertama, tidak mengenal tanggal Excel/`date1904`, batas 2 MB → pembaca baru `src/http/xlsx-baca.js`.
+- **T4** Pembaca myinterest tidak menangkap `<si/>` (indeks shared string bisa bergeser). **Tidak diperbaiki** di R5H33
+  (myinterest tidak disentuh); pembaca baru menanganinya.
+- **T5** Penjaga memecah klausa `ALTER TABLE` per koma → CHECK kolom baru 075 memakai regex/`BETWEEN`, bukan `IN (…)`.
+- **T7** (dikoreksi) Berkas sumber impor `DATABASE KGB, SL, UKP` berukuran 550 KB; batas 5 MB (K7) tetap.
+- **T8** Sheet sumber tidak punya tanggal pensiun → personel hasil impor berstatus "perlu dilengkapi" (K31).
 
 ### C13 — R6C: yang sengaja TIDAK diseragamkan
 

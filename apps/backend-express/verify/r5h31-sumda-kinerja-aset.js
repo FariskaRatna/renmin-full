@@ -81,7 +81,7 @@ async function main() {
   let urut = 0
   const personel = async (extra = {}) => {
     const s = String(++urut).padStart(2, '0')
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Kinerja ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Kinerja ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${s}: ${short(r)}`)
     return r.body.item
   }
@@ -192,7 +192,7 @@ async function main() {
     const pR = await personel()
     const [r1, r2] = await Promise.all([nilai(op, pR.id), nilai(staf, pR.id)])
     check('balapan dua POST → tepat satu 201 + satu 409', [r1.status, r2.status].sort().join(',') === '201,409', `${r1.status},${r2.status}`)
-    const pP = await personel({ status: 'Pensiun' })
+    const pP = await personel({ status: 'Tidak aktif' })
     check('personel Pensiun → 409 personel_tidak_aktif', (await nilai(op, pP.id)).body?.error === 'personel_tidak_aktif')
 
     log('\n5. Personel terarsip (K14/K37)')
@@ -229,7 +229,7 @@ async function main() {
     check('detail personel: staf hanya DINILAI tanpa kategori; Kasubbag dengan kategori', detSt.length === 1 && detSt[0].statusRingkas === 'DINILAI' && detSt[0].kategori === null && detKa[0].kategori === 'PERLU_PEMBINAAN', JSON.stringify({ detSt, detKa }))
     const detA = (await call(staf, 'GET', `${PER}/${pA.id}`)).body.item.kinerja
     check('detail personel: penilaian Diajukan milik orang lain tidak tampil bagi staf', detA.length === 0, JSON.stringify(detA))
-    const pr = await call(ka, 'PATCH', `${PER}/${pA.id}`, { nrp: pA.nrp, nama: pA.nama, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', version: (await call(ka, 'GET', `${PER}/${pA.id}`)).body.item.version })
+    const pr = await call(ka, 'PATCH', `${PER}/${pA.id}`, { nrp: pA.nrp, nama: pA.nama, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', version: (await call(ka, 'GET', `${PER}/${pA.id}`)).body.item.version })
     check('respons PATCH personel tanpa field kinerja', pr.status === 200 && !('kinerja' in pr.body.item), short(pr))
 
     await bagianAset({ op, staf, ka, kabag, personel, hari })

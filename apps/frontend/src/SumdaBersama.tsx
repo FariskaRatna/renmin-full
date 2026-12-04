@@ -116,7 +116,7 @@ export function LampiranPdf({ judul, items, urlUnduh, unggah, hapus, bisaUnggah,
 export type PersonelCari = { id: string; nrp: string; nama: string; status: string; tanggalPensiun?: string }
 const apiCari = makeApi({}, 'Master Personel tidak tersedia di server saat ini.')
 
-/** Pencarian personel (nama/NRP) dari Master Personel; `statusAktif` membatasi ke Aktif/MPP (R5H30). */
+/** Pencarian personel (nama/NRP) dari Master Personel; `statusAktif` membatasi ke Aktif (R5H30; R5H33 K2). */
 export function CariPersonel({ onPilih, statusAktif }: { onPilih: (p: PersonelCari) => void; statusAktif: boolean }) {
   const [cari, setCari] = useState('')
   const [hasil, setHasil] = useState<PersonelCari[]>([])
@@ -124,9 +124,8 @@ export function CariPersonel({ onPilih, statusAktif }: { onPilih: (p: PersonelCa
     const t = setTimeout(() => {
       const term = cari.trim()
       if (term.length < 2) { setHasil([]); return }
-      const daftar = statusAktif ? ['Aktif', 'MPP'] : ['']
-      Promise.all(daftar.map(st => apiCari<{ items: PersonelCari[] }>(`/personel?${new URLSearchParams({ q: term, size: '10', ...(st ? { status: st } : {}) })}`)))
-        .then(r => setHasil(r.flatMap(x => x.items).slice(0, 10))).catch(() => setHasil([]))
+      apiCari<{ items: PersonelCari[] }>(`/personel?${new URLSearchParams({ q: term, size: '10', ...(statusAktif ? { status: 'Aktif' } : {}) })}`)
+        .then(r => setHasil(r.items.slice(0, 10))).catch(() => setHasil([]))
     }, 300)
     return () => clearTimeout(t)
   }, [cari, statusAktif])

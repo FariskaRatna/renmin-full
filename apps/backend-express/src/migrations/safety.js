@@ -40,6 +40,14 @@ export const R6C_FILE_TABLES = [
   ['sdl_sumda_arsip_lampiran', 'body'],
 ]
 
+/**
+ * R5H36 (2026-12-04): tabel berkas yang LAHIR sesudah 074 dengan kolom storage_key sejak CREATE TABLE.
+ * Tidak ikut pernyataan tinjauan 074 (daftar di atas khusus 074); registri storage/tabel.js = gabungan keduanya.
+ */
+export const FILE_TABLES_SESUDAH_074 = [
+  ['sdl_sumda_pengadaan_dokumen', 'body'],
+]
+
 const r6cStatements = R6C_FILE_TABLES.map(([table, col]) => {
   const t = table.toUpperCase()
   const c = col.toUpperCase()
@@ -47,11 +55,33 @@ const r6cStatements = R6C_FILE_TABLES.map(([table, col]) => {
     `ADD CONSTRAINT ${t}_PAYLOAD_CHECK CHECK ((${c} IS NULL) <> (STORAGE_KEY IS NULL))`
 })
 
+/** Penormal yang sama dengan `migrationSafetyIssue`: komentar baris dibuang, spasi tunggal, huruf besar. */
+export function pernyataanTernormal(body) {
+  const clean = body.split('\n').map((line) => {
+    const i = line.indexOf('--')
+    return i < 0 ? line : line.slice(0, i)
+  }).join('\n')
+  return clean.split(';').map((raw) => raw.split(/\s+/).filter(Boolean).join(' ').toUpperCase()).filter((x) => x !== '')
+}
+
+/**
+ * R5H33 (2026-12-02): konversi status Master Personel yang SATU ARAH (K2, K22, K45). Tiga pernyataan persis dan
+ * berurutan (diuji): lebarkan kolom + CHECK baru NOT VALID, ubah MPP -> Aktif dan Pensiun/Nonaktif -> Tidak aktif,
+ * lalu VALIDATE. Tidak menyentuh kolom lain selain status/version/updated_at; tidak ada DELETE.
+ */
+export const R5H33_STATUS_STATEMENTS = [
+  "ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_status_check, ALTER COLUMN status TYPE VARCHAR(12), ADD CONSTRAINT sdl_sumda_personel_status_check CHECK (status IN ('Aktif','Tidak aktif')) NOT VALID",
+  "UPDATE sdl_sumda_personel SET status = CASE WHEN status = 'MPP' THEN 'Aktif' ELSE 'Tidak aktif' END, version = version + 1, updated_at = now() WHERE status IN ('MPP','Pensiun','Nonaktif')",
+  'ALTER TABLE sdl_sumda_personel VALIDATE CONSTRAINT sdl_sumda_personel_status_check',
+].map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
   // R6C: object storage. Tidak memindahkan/menghapus data; hanya kolom baru + NOT NULL dilepas + CHECK.
   'sql/074_object_storage.sql': r6cStatements,
+  // R5H33: konversi status personel (lihat R5H33_STATUS_STATEMENTS).
+  'sql/075_sumda_personel_notulen.sql': R5H33_STATUS_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.
@@ -87,6 +117,8 @@ export const REVIEWED_ALTERS = {
   'sql/060_laporan_revisi_rpd.sql': ['SDL_REN_DOKUMEN'],
   'sql/061_revisi_rpd_dipa.sql': ['SDL_REN_DOKUMEN'],
   'sql/065_tahap_sumber_surat.sql': ['SDL_REN_DOKUMEN_TAHAP'],
+  // R5H33: kolom K12 Master Personel (semua ADD COLUMN; CHECK tanpa koma).
+  'sql/075_sumda_personel_notulen.sql': ['SDL_SUMDA_PERSONEL'],
 }
 
 /** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */

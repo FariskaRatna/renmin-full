@@ -60,7 +60,7 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   const item = (r) => JSON.parse(r.text).item
   const json = (r) => JSON.parse(r.text)
 
-  const per = item(await ka.call('POST', PER, { nrp: 'SEC-C-001', nama: 'Personel Uji Cuti', jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '' }, true))
+  const per = item(await ka.call('POST', PER, { nrp: 'SEC-C-001', nama: 'Personel Uji Cuti', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isiC = (extra = {}) => ({ personelId: per.id, jenis: 'TAHUNAN', tanggalMulai: '2027-02-01', tanggalSelesai: '2027-02-02', catatan: '', ...extra })
   const aksi = (s, base, it, act, extra = {}) => s.call('POST', `${base}/${it.id}/aksi`, { aksi: act, catatan: '', version: it.version, ...extra }, true)
 
@@ -216,7 +216,7 @@ export async function verifyR5H30SumdaLayanan({ env }) {
 
 /** Irisan B: kesejahteraan — matriks, maker-checker, terapkan butuh personel.update, id silang antar-modul, bentuk. */
 async function bagianKesejahteraan({ ka, op, op2, apr, baca, aksi, item, json, lidS }) {
-  const p2 = item(await ka.call('POST', PER, { nrp: 'SEC-C-002', nama: 'Personel Uji Kesejahteraan', jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '' }, true))
+  const p2 = item(await ka.call('POST', PER, { nrp: 'SEC-C-002', nama: 'Personel Uji Kesejahteraan', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isiK = (extra = {}) => ({ personelId: p2.id, jenis: 'PERSIAPAN_PENSIUN', nomorReferensi: '', targetSelesai: '', catatan: '', ...extra })
   status(await baca.call('POST', KS, isiK(), true), 403, 'baca saja catat layanan')
   status(await apr.call('POST', KS, isiK(), true), 403, 'setuju-saja catat layanan')
@@ -233,11 +233,12 @@ async function bagianKesejahteraan({ ka, op, op2, apr, baca, aksi, item, json, l
   status(await aksi(op, KS, k1, 'selesai', { terapkan: { status: 'Pensiun', personelVersion: v } }), 403, 'terapkan status tanpa personel.update')
   equal(item(await ka.call('GET', `${PER}/${p2.id}`)).status, 'Aktif', 'status personel tidak berubah setelah ditolak')
   status(await aksi(op, KS, k1, 'proses', { terapkan: { status: 'Pensiun', personelVersion: v } }), 400, 'terapkan pada aksi proses (sesudah cek hak)')
-  const sel = await aksi(ka, KS, k1, 'selesai', { terapkan: { status: 'Pensiun', personelVersion: v } })
-  status(sel, 200, 'Kasubbag (punya personel.update) selesai + terapkan')
-  equal(item(await ka.call('GET', `${PER}/${p2.id}`)).status, 'Pensiun', 'status personel menjadi Pensiun')
+  // R5H33 K42: status personel Aktif/Tidak aktif murni — tidak ada status yang bisa diterapkan lagi.
+  status(await aksi(ka, KS, k1, 'selesai', { terapkan: { status: 'Pensiun', personelVersion: v } }), 400, 'selesai + terapkan ditolak (K42)')
+  status(await aksi(ka, KS, k1, 'selesai'), 200, 'Kasubbag selesai tanpa terapkan')
+  equal(item(await ka.call('GET', `${PER}/${p2.id}`)).status, 'Aktif', 'status personel tetap Aktif')
 
-  const p3 = item(await ka.call('POST', PER, { nrp: 'SEC-C-003', nama: 'Personel Uji Layanan Lain', jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '' }, true))
+  const p3 = item(await ka.call('POST', PER, { nrp: 'SEC-C-003', nama: 'Personel Uji Layanan Lain', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   let k2 = item(await ka.call('POST', KS, isiK({ personelId: p3.id, jenis: 'ASABRI' }), true))
   k2 = item(await aksi(op, KS, k2, 'proses'))
   contains(await aksi(ka, KS, k2, 'setujui'), 'self_review_forbidden', 'pencatat yang punya setuju tidak boleh memutus layanan')

@@ -43,7 +43,7 @@ const ERRORS: Record<string, string> = {
   tindak_lanjut_wajib: 'Kategori Perlu Pembinaan wajib punya rencana tindak lanjut sebelum disetujui.',
   tindak_lanjut_terbuka: 'Masih ada tindak lanjut yang belum selesai (atau belum ada yang selesai).',
   batas_tindak_lanjut: 'Batas 20 tindak lanjut tercapai.',
-  personel_tidak_aktif: 'Penilaian hanya untuk personel berstatus Aktif atau MPP.',
+  personel_tidak_aktif: 'Penilaian hanya untuk personel berstatus Aktif.',
   personel_terarsip: 'Personel sudah diarsipkan; penilaian hanya bisa dibatalkan atau tindak lanjutnya ditutup.',
   batas_lampiran: 'Batas 10 lampiran tercapai.',
   file_too_large: 'Berkas lebih dari 5 MB.',

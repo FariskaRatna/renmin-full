@@ -36,7 +36,7 @@ const ERRORS: Record<string, string> = {
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
   status_tidak_sesuai: 'Status sudah berubah atau tindakan belum berlaku (Selesai baru bisa mulai hari pertama cuti).',
   cuti_bertumpuk: 'Personel ini sudah punya cuti lain pada rentang tanggal tersebut.',
-  personel_tidak_aktif: 'Cuti hanya untuk personel berstatus Aktif atau MPP.',
+  personel_tidak_aktif: 'Cuti hanya untuk personel berstatus Aktif.',
   personel_terarsip: 'Personel sudah diarsipkan; pengajuan hanya bisa dibatalkan.',
   batas_lampiran: 'Batas 10 lampiran tercapai.',
   file_too_large: 'Berkas lebih dari 5 MB.',

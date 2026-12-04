@@ -65,7 +65,7 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
   const sa = await env.loginSuperadmin()
   const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
   const json = (r) => JSON.parse(r.text)
-  const personel = async (nrp) => item(await ka.call('POST', PER, { nrp, nama: `Personel ${nrp}`, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '' }, true))
+  const personel = async (nrp) => item(await ka.call('POST', PER, { nrp, nama: `Personel ${nrp}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const per = await personel('SEC-KN-001')
   const isiK = (extra = {}) => ({ personelId: per.id, tahun: 2027, periode: 'TAHUNAN', kategori: 'BAIK', penilai: '', tanggalPenilaian: '', catatan: '', ...extra })
   const aksi = (s, base, it, act, extra = {}) => s.call('POST', `${base}/${it.id}/aksi`, { aksi: act, catatan: '', version: it.version, ...extra }, true)

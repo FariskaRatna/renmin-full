@@ -11,6 +11,8 @@
  *   /subbagren/dalgar/myinterest        Subbagren DALGAR -> Data myinterest
  *   /subbagren/progar/surat-masuk       menu internal `__surat-masuk` (awalan __ tidak ditulis)
  *   /subbagren/inbox, /subbagren/tugas  Inbox dan Disposisi/Tugas dalam konteks unit
+ *   /subbagsumda                        Subbagsumda (pilihan SDM/Logistik/Pengadaan, R5H35)
+ *   /subbagsumda/logistik/arsip         menu bersama dibuka dari ruang kerja Logistik
  *   /arahan, /dashboard, /profil, /admin/pengguna, /admin/role, /admin/master-data, …
  *
  * Server tidak perlu diubah: Vite (di belakang Caddy) sudah mengembalikan index.html untuk path
@@ -21,11 +23,13 @@
 
 export type RouteView = 'portal' | 'executive' | 'arahan' | 'inbox' | 'tasks' | 'workspace' | 'roadmap' | 'security' | 'roles' | 'users' | 'master' | 'delegations' | 'profile' | 'login-preview'
 export type RouteUnit = 'urmin' | 'ren' | 'sumda' | 'binfung'
-export type RouteSub = 'progar' | 'pagu'
+export type RouteSub = 'progar' | 'pagu' | 'sdm' | 'logistik' | 'pengadaan'
 export type RouteScreen = { view: RouteView; unit?: RouteUnit; menu?: string; tab?: string; recordID?: string; create?: boolean; sub?: RouteSub }
 
 const UNIT_SLUG: Record<RouteUnit, string> = { urmin: 'urmin', ren: 'subbagren', sumda: 'subbagsumda', binfung: 'subbagbinfung' }
-const SUB_SLUG: Record<RouteSub, string> = { progar: 'progar', pagu: 'dalgar' }
+const SUB_SLUG: Record<RouteSub, string> = { progar: 'progar', pagu: 'dalgar', sdm: 'sdm', logistik: 'logistik', pengadaan: 'pengadaan' }
+/** Ruang kerja yang sah per unit (R5H35: Subbagsumda menyusul pola Subbagren). */
+const UNIT_SUBS: Partial<Record<RouteUnit, RouteSub[]>> = { ren: ['progar', 'pagu'], sumda: ['sdm', 'logistik', 'pengadaan'] }
 const VIEW_PATH: Partial<Record<RouteView, string>> = {
   executive: 'dashboard', arahan: 'arahan', roadmap: 'roadmap', security: 'admin/kewenangan', roles: 'admin/role',
   users: 'admin/pengguna', master: 'admin/master-data', delegations: 'delegasi', profile: 'profil', 'login-preview': 'login-preview',
@@ -46,7 +50,7 @@ export function screenToUrl(s: RouteScreen): string {
   if (s.view === 'inbox' || s.view === 'tasks') return `/${unit ? `${unit}/` : ''}${UNIT_VIEW_SLUG[s.view]}${query}`
   // workspace
   const parts = [unit]
-  if (s.unit === 'ren' && s.sub) parts.push(SUB_SLUG[s.sub])
+  if (s.unit && s.sub && UNIT_SUBS[s.unit]?.includes(s.sub)) parts.push(SUB_SLUG[s.sub])
   if (s.menu) parts.push(enc(s.menu.replace(/^__/, '')))
   if (s.menu && s.tab) parts.push(enc(s.tab))
   return `/${parts.filter(Boolean).join('/')}${query}`
@@ -78,8 +82,9 @@ export function urlToScreen(pathname: string, search: string, menuIds: (u: Route
   if (rest.length === 1 && rest[0] === UNIT_VIEW_SLUG.inbox) return { view: 'inbox', unit, ...extra }
   if (rest.length === 1 && rest[0] === UNIT_VIEW_SLUG.tasks) return { view: 'tasks', unit, ...extra }
   const out: RouteScreen = { view: 'workspace', unit, ...extra }
-  if (unit === 'ren') {
-    const sub = (Object.entries(SUB_SLUG) as [RouteSub, string][]).find(([, slug]) => slug === rest[0])?.[0]
+  const subs = UNIT_SUBS[unit]
+  if (subs) {
+    const sub = subs.find((x) => SUB_SLUG[x] === rest[0])
     if (sub) { out.sub = sub; rest = rest.slice(1) }
   }
   if (rest[0]) {

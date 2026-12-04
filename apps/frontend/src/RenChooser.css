@@ -19,3 +19,8 @@
 .work-sidebar .sidebar-scroll::-webkit-scrollbar-track{background:transparent}
 .work-sidebar .sidebar-scroll::-webkit-scrollbar-thumb{background:#ffffff30;border-radius:6px}
 .sdl-ren-chooser__footer{display:flex;justify-content:center;margin-top:24px}.sdl-ren-chooser__footer .sdl-ren-back{margin:0}
+
+/* R5H35: SUBBAGSUMDA punya tiga ruang kerja (SDM, Logistik, Pengadaan). */
+.sdl-ren-chooser--tiga{max-width:1080px}
+.sdl-ren-chooser--tiga .sdl-ren-chooser__grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:900px){.sdl-ren-chooser--tiga .sdl-ren-chooser__grid{grid-template-columns:1fr}.sdl-ren-chooser--tiga .sdl-ren-chooser__grid .unit-card{min-height:0}}

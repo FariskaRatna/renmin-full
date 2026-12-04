@@ -9,7 +9,8 @@ import './SumdaLayananR5H30.css'
 
 /**
  * R5H30: Subbagsumda — Kesejahteraan (layanan personel & pensiun). Backend /api/v1/subbagsumda/kesejahteraan.
- * Alur sama dengan Cuti; Kasubbagsumda memutus. Selesai untuk MPP/Persiapan Pensiun dapat memperbarui status
+ * R5H33 K14/K42: menu disembunyikan; status personel kini Aktif/Tidak aktif dan layanan TIDAK lagi menerapkan status.
+ * Alur sama dengan Cuti; Kasubbagsumda memutus. (Dulu:) Selesai untuk MPP/Persiapan Pensiun dapat memperbarui status
  * Master Personel (dikonfirmasi petugas, butuh hak ubah personel). "Proses Pensiun" dari Monitoring Pensiun
  * memakai `prosesPensiun()` di bawah. Aturan bisnis masih versi sementara untuk paparan (K25–K43).
  */
@@ -26,8 +27,6 @@ type Caps = { canRead: boolean; canManage: boolean; canApprove: boolean }
 
 export const JENIS_LAYANAN: Record<string, string> = { PERSIAPAN_PENSIUN: 'Persiapan pensiun', MPP: 'MPP', ASABRI: 'Administrasi ASABRI', KARTU_IDENTITAS: 'Kartu / identitas', LAINNYA: 'Layanan lain' }
 const STATUS: Status[] = ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan']
-/** K33: status asal yang boleh diterapkan. */
-const ASAL: Record<string, string[]> = { MPP: ['Aktif'], Pensiun: ['Aktif', 'MPP'] }
 
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
@@ -37,10 +36,10 @@ const ERRORS: Record<string, string> = {
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
   status_tidak_sesuai: 'Status sudah berubah; tindakan ini tidak berlaku lagi.',
   pengajuan_ganda: 'Personel ini masih punya layanan terbuka dengan jenis yang sama.',
-  personel_tidak_aktif: 'Status personel tidak sesuai untuk tindakan ini (layanan baru hanya untuk Aktif/MPP).',
+  personel_tidak_aktif: 'Layanan baru hanya untuk personel berstatus Aktif.',
   personel_terarsip: 'Personel sudah diarsipkan; layanan hanya bisa dibatalkan.',
   personel_berubah: 'Data Master Personel berubah sejak dialog dibuka. Dimuat ulang; periksa lalu ulangi.',
-  personel_belum_lengkap: 'Tanggal pensiun personel belum diisi di Master Personel; lengkapi dulu sebelum menetapkan MPP.',
+  personel_belum_lengkap: 'Tanggal pensiun personel belum diisi di Master Personel.',
   batas_lampiran: 'Batas 10 lampiran tercapai.',
   file_too_large: 'Berkas lebih dari 5 MB.',
   one_file_required: 'Unggah tepat satu berkas.',
@@ -231,24 +230,12 @@ function DetailLayanan({ id, caps, bolehUbahPersonel, userId, onClose, onChanged
   </Shade>
 }
 
-function SelesaiLayanan({ x, bolehUbahPersonel, busy, onClose, onSubmit }: { x: Layanan; bolehUbahPersonel: boolean; busy: boolean; onClose: () => void; onSubmit: (extra: Record<string, unknown>) => Promise<void> }) {
-  const usulan = x.statusUsulan
-  const sudah = usulan !== null && x.personel.status === usulan
-  const asalSah = usulan !== null && (ASAL[usulan] ?? []).includes(x.personel.status)
-  const kurang = usulan === 'MPP' && !x.personel.tanggalPensiun
-  const bisa = usulan !== null && asalSah && !kurang && bolehUbahPersonel
-  const [terapkan, setTerapkan] = useState(bisa)
+function SelesaiLayanan({ busy, onClose, onSubmit }: { x: Layanan; bolehUbahPersonel: boolean; busy: boolean; onClose: () => void; onSubmit: (extra: Record<string, unknown>) => Promise<void> }) {
+  // R5H33 K42: tidak ada status yang diterapkan ke Master Personel lagi (`terapkan` → 400 di server).
   return <Shade onClose={onClose} label="Tandai layanan selesai" busy={busy}>
-    <form className="sdl-sumda__form" onSubmit={e => { e.preventDefault(); void onSubmit(terapkan && bisa ? { terapkan: { status: usulan, personelVersion: x.personel.version } } : {}) }}>
+    <form className="sdl-sumda__form" onSubmit={e => { e.preventDefault(); void onSubmit({}) }}>
       <header><span className="sdl-progar__eyebrow">KESEJAHTERAAN</span><h2>Tandai selesai</h2></header>
-      {usulan === null ? <p>Layanan ini tidak mengubah Master Personel.</p> : <div className="sdl-layanan__terapkan">
-        <p>Status personel sekarang <strong>{x.personel.status}</strong>{!sudah && <> → usulan <strong>{usulan}</strong></>}.</p>
-        {sudah ? <p className="sdl-sumda__muted">Status personel sudah {usulan}; tidak ada yang perlu diubah.</p>
-          : !asalSah ? <p className="sdl-sumda__muted">Status {x.personel.status} tidak bisa diubah menjadi {usulan} dari sini.</p>
-            : kurang ? <p className="sdl-sumda__notice is-warn">Tanggal pensiun belum diisi di Master Personel; lengkapi dulu bila ingin menetapkan MPP.</p>
-              : !bolehUbahPersonel ? <p className="sdl-sumda__muted">Akun ini tidak punya hak mengubah Master Personel; status personel tidak diubah.</p>
-                : <label className="sdl-layanan__cek"><input type="checkbox" checked={terapkan} onChange={e => setTerapkan(e.target.checked)} /> Perbarui status di Master Personel menjadi <strong>{usulan}</strong></label>}
-      </div>}
+      <p>Layanan ini tidak mengubah Master Personel. Status personel (Aktif / Tidak aktif) diubah lewat formulir Master Personel.</p>
       <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Kembali</button><button type="submit" className="btn primary" disabled={busy}>Tandai selesai</button></footer>
     </form>
   </Shade>

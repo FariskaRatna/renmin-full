@@ -1654,6 +1654,8 @@ perlu dibalik.
 
 ## R5H27 — Subbagsumda: Master Personel & Monitoring Pensiun (2026-11-23, EXPRESS SAJA)
 
+**Berubah R5H33:** status `Aktif`\|`Tidak aktif`; `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `catatan` dihapus, kolom kepegawaian baru, `totals.mpp`→`totals.tidakAktif`. Lihat § R5H33.
+
 Migrasi `068_sumda_personel_pensiun.sql` (`sdl_sumda_personel`, `sdl_sumda_pensiun_tinjau`,
 permission `subbagsumda.personel.archive` dan `subbagsumda.pensiun.review`, salinan sekali dari
 registry personel R5B); rancangan `docs/R5H27-SUMDA-PERSONEL-PENSIUN.md`; uji
@@ -1703,6 +1705,8 @@ mengembalikan registry saja, ganti pola dengan `/api/v1/subbagsumda/personel*
 
 ## R5H28 — Subbagsumda: Karier & Mutasi (2026-11-23, EXPRESS SAJA)
 
+**Berubah R5H33:** `unitKerja`→`bagian` di usulan/terapkan/personel; jabatan/bagian wajib nama master; syarat `Aktif`. Lihat § R5H33.
+
 Migrasi `069_sumda_karier_mutasi.sql` (`sdl_sumda_karier`, `sdl_sumda_karier_riwayat`, `sdl_sumda_karier_lampiran`,
 permission `subbagsumda.karier.manage`/`.approve`); rancangan `docs/R5H28-SUMDA-KARIER-MUTASI.md`; uji
 `verify/r5h28-sumda-karier.js` dan skenario keamanan `x3_r5h28_sumda_karier_guard`. Guard operasional (**O**). Hak =
@@ -1750,6 +1754,8 @@ menampilkan "tidak tersedia" (tanpa cadangan registry). Tabel 069 diam; skema ti
 /api/v1/subbagsumda/opsi-dropdown/*`.
 
 ## R5H29 — Subbagsumda: Diklat & Kompetensi (2026-11-23, EXPRESS SAJA)
+
+**Berubah R5H33:** peserta `unitKerja`→`bagian`; syarat/tahap hanya personel `Aktif`. Lihat § R5H33.
 
 Migrasi `070_sumda_diklat_kompetensi.sql` (`sdl_sumda_diklat`, `sdl_sumda_diklat_peserta`, `sdl_sumda_kompetensi`,
 `sdl_sumda_diklat_lampiran`, `sdl_sumda_diklat_riwayat`; permission `subbagsumda.diklat.manage`/`.archive`; salinan
@@ -1806,6 +1812,8 @@ perlu dibalik. **Usang sejak R5H30** (belum memuat `/cuti*`, `/kesejahteraan*`; 
 
 ## R5H30 — Subbagsumda: Cuti & Perizinan + Kesejahteraan (2026-11-24, EXPRESS SAJA)
 
+**Berubah R5H33:** syarat `Aktif`; kesejahteraan `statusUsulan` selalu `null` dan `terapkan` → 400 (K42). Lihat § R5H33.
+
 Migrasi `071_sumda_cuti_kesejahteraan.sql` (`sdl_sumda_cuti`, `sdl_sumda_cuti_riwayat`, `sdl_sumda_cuti_lampiran`,
 `sdl_sumda_kesejahteraan`, `sdl_sumda_kesejahteraan_riwayat`, `sdl_sumda_kesejahteraan_lampiran`; permission
 `subbagsumda.cuti.manage`/`.approve`, `subbagsumda.kesejahteraan.manage`/`.approve`); rancangan
@@ -1860,6 +1868,8 @@ layar menampilkan "tidak tersedia" (tanpa cadangan). Tabel 071 diam; skema tidak
 /api/v1/subbagsumda/opsi-dropdown/*`. **Usang sejak R5H31** (belum memuat `/kinerja*`, `/aset*`; pakai pola di § R5H31).
 
 ## R5H31 — Subbagsumda: Kinerja & Pembinaan + Inventaris/BMN (2026-11-24, EXPRESS SAJA)
+
+**Berubah R5H33:** kinerja hanya untuk personel `Aktif`. Lihat § R5H33.
 
 Migrasi `072_sumda_kinerja_aset.sql` (`sdl_sumda_kinerja` + `_tindak_lanjut`/`_riwayat`/`_lampiran`, `sdl_sumda_aset` +
 `_pemeliharaan`/`_riwayat`/`_lampiran`; permission `subbagsumda.kinerja.read|manage|approve`, `subbagsumda.aset.manage|
@@ -1920,6 +1930,8 @@ selama rollback tidak tersalin ke `sdl_sumda_aset`** (input ulang manual setelah
 
 ## R5H32 — Subbagsumda: Persuratan & Arsip + Laporan & Analitik (2026-11-24, EXPRESS SAJA)
 
+**Berubah R5H33:** ringkasan `personel.mpp`→`tidakAktif`, `perUnit`→`perBagian`; header ekspor personel/pensiun/karier baru. Lihat § R5H33.
+
 Migrasi `073_sumda_arsip_laporan.sql` (`sdl_sumda_arsip` + `_riwayat`/`_lampiran`; `surat_id` **tanpa FK**; permission
 `subbagsumda.arsip.read|manage|restricted`, `subbagsumda.laporan.export`); rancangan `docs/R5H32-SUMDA-ARSIP-LAPORAN.md`;
 uji `verify/r5h32-sumda-arsip-laporan.js` dan skenario `x7_r5h32_sumda_arsip_laporan_guard`. Guard operasional (**O**).
@@ -1970,11 +1982,112 @@ dikembalikan, arsip tetap jalan (membaca tabel 064 langsung). Rollback sempit:
 /api/v1/subbagsumda/kinerja* /api/v1/subbagsumda/aset* /api/v1/subbagsumda/arsip* /api/v1/subbagsumda/laporan*
 /api/v1/subbagsumda/opsi-dropdown/*`.
 
+## R5H33 — Subbagsumda: Master Personel versi notulen + impor Excel (2026-12-02, EXPRESS SAJA)
+
+Migrasi `075_sumda_personel_notulen.sql` (kolom K12 di `sdl_sumda_personel`, status menjadi `Aktif`\|`Tidak aktif`
+dengan konversi MPP→Aktif dan Pensiun/Nonaktif→Tidak aktif, set master `sumda-jabatan`/`sumda-bagian` di
+`sdl_opsi_dropdown`); rancangan `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md`; uji `verify/r5h33-sumda-personel-impor.js` dan
+skenario `x13_r5h33_sumda_personel_impor_guard`. Guard operasional (**O**). Hak: `R`/`C`/`U` =
+`subbagsumda.personel.read`/`.create`/`.update` pada grant `subbagsumda`. Validasi strict; semua respons `no-store`.
+**Perubahan bersifat langsung tanpa masa transisi**: frontend satu-satunya konsumen dan dideploy bersamaan.
+
+### Endpoint baru
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| POST | `/api/v1/subbagsumda/personel/impor?mode=pratinjau[&sheet=]` | C **dan** U | multipart, tepat satu berkas `*.xlsx` (nama `[huruf angka spasi ._()-,]`, ≤ 5 MB) → 200 `{sidik,harap,sheet,sheets[],kolom:{dikenali[],diabaikan[],opsionalHilang[]},ringkasan:{baris,baru,berubah,sama,galat},galat:[{baris,nrp?,kode,kolom?,barisLain?,barisLainJumlah?}] (≤ 1.000),galatTerpotong,perubahan:[{baris,nrp,kolom[]}] (≤ 50),masterBaru:{jabatan[],bagian[]}}`. Sheet bawaan `DATA KGB DAN SL`. **Tidak menulis DB** |
+| POST | `/api/v1/subbagsumda/personel/impor?mode=simpan&sidik=<sha256 hex>&harap=<baru>.<berubah>.<sama>.<galat>[&sheet=]` | C dan U | berkas yang sama → 200 `{baris,baru,berubah,sama,galat,masterBaru}`. Satu transaksi, advisory lock (satu impor pada satu waktu), `statement_timeout` 10 s. Baris bergalat dilewati; baris sah disimpan. SHA-256 berkas ≠ `sidik` → 409 `berkas_berubah`; hitungan ulang ≠ `harap` → 409 `pratinjau_kedaluwarsa`; nama master yang hendak dibuat bentrok → 409 `master_bentrok`. **K32 (2026-12-03):** bila kolom `TANGGAL LAHIR` terisi, `tanggal_pensiun` = lahir + 60 tahun untuk personel baru, personel yang tanggal pensiunnya masih kosong, atau yang tanggal lahirnya berbeda dari yang tersimpan; koreksi manual tidak ditimpa selama tanggal lahir sama (perubahan itu ikut dihitung "berubah" di pratinjau) |
+| GET | `/api/v1/subbagsumda/personel/impor/contoh` | C dan U | `.xlsx` `contoh-impor-master-personel.xlsx`: sheet `DATA KGB DAN SL` (baris judul saja) + sheet `Petunjuk`. Tanpa data pribadi |
+| GET | `/api/v1/subbagsumda/personel/opsi` | R | `{jabatan:[{code,name}],bagian:[{code,name}],filter:{nivelering[],dikum[],dikbang[],agama[],tanda[]},usiaPensiun:60}` (nilai filter = nilai yang ada pada personel belum terarsip, ≤ 500) |
+| POST | `/api/v1/subbagsumda/personel/opsi/:set` | U | `set` ∈ `jabatan`\|`bagian`; `{name}` 2–120 (spasi dirapatkan) → 201 `{item:{code,name}}`; kode `JB`/`BG` + 12 hex md5(lower(name)); nama ganda (abaikan huruf besar) → 409 `duplicate` |
+| PATCH | `/api/v1/subbagsumda/personel/opsi/:set/:code` | U | `{name}` → 200 `{item}`; kode tidak ada → 404. Personel yang memakai nama lama **tidak** ikut berubah (nilai lama tetap boleh dipertahankan, K28) |
+| DELETE | `/api/v1/subbagsumda/personel/opsi/:set/:code` | U | 200 `{ok:true}`; masih dipakai personel belum terarsip (status apa pun) → 409 `code_in_use` |
+
+Urutan pemeriksaan impor: guard → hak (C dan U) **sebelum body dibaca** → kunci query (hanya `mode,sheet,sidik,harap`) →
+batas ukuran → baca XLSX. Pembaca XLSX (`src/http/xlsx-baca.js`) tanpa pustaka luar: inflate per entri dibatasi 16 MB
+(total 40 MB), entity XML kustom tidak diekspansi, titik kode tidak sah dan relasi sheet keluar folder `xl/` → 400
+`bukan_xlsx`, berkas terenkripsi → 400 `bukan_xlsx`. > 5.000 baris → 413 `terlalu_banyak`.
+
+**Aturan isi impor:** baris judul dicari di 10 baris pertama; `NO`, `TAHUN DIKPOL`, `LAMA DINAS` diabaikan (dihitung
+sistem). Kunci = NRP/NIP (sel angka ≥ 8 digit dibaca utuh; dibandingkan tanpa beda huruf, abaikan spasi tepi). NRP ganda
+di dalam berkas → **semua** baris itu galat `nrp_ganda`. Sel kosong tidak menghapus data tersimpan. Pangkat Polri lewat
+alias ke kode master rank; PNS dari golongan atau nama pangkat. Tanggal: serial Excel (1900/1904), `dd/mm/yyyy`,
+`dd-mm-yyyy`, `yyyy-mm-dd`, `d Bulan yyyy`; tahun 1940–2100. Jabatan/Bagian yang belum ada di master dibuat otomatis saat
+simpan (dilaporkan di `masterBaru`). Teks: baris baru/tab dalam sel dirapatkan menjadi satu spasi. Sel berawalan `=`
+disimpan apa adanya sebagai teks (rumus tidak dievaluasi; ekspor CSV menetralkannya, § R5H32). Kode galat per baris:
+`nrp_ganda`, `nrp_tidak_sah`, `nrp_terarsip`, `nama_tidak_sah`, `pangkat_tidak_dikenal`, `jenis_tidak_konsisten`,
+`tanggal_tidak_sah`, `nilai_tidak_dikenal`, `teks_terlalu_panjang` (+`kolom`).
+
+### Endpoint lama yang berubah
+
+| Endpoint (modul) | Perubahan |
+|---|---|
+| `GET /personel/capabilities` (R5H27) | Bertambah `canImport` (C∧U) dan `canManageOpsi` (U) |
+| `GET /personel` (R5H27) | Query `unitKerja` diganti `bagian`; baru `pangkat,jenis,jabatan,nivelering,tanda,agama,dikum,dikbang`; kunci lain → 400. `status` ∈ `Aktif`\|`Tidak aktif`. Respons tanpa `unitKerja:[…]` (pilihan pindah ke `/opsi`). Item: `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `catatan` dihapus, bertambah `nivelering`. Tanggal lahir, agama, status pernikahan **tidak** ada di daftar |
+| `GET /personel/:id` (R5H27) | Item bertambah `tanggalLahir,tanda,agama,pangkatPertama,pangkatPertamaLabel,tmtPangkatTerakhir,tmtMds,tmtPangkatPerwira,dikpolPertama,dikbangAkhir,dikum,tmtKgb,kgb,tandaKehormatan,sl8,sl16,sl24,sl25,sl32,statusPernikahan` + turunan `tahunDikpol`, `lamaDinas` (SQL, `HARI_INI` WIB), `saranTanggalPensiun` (lahir + 60 tahun, K32) |
+| `POST`/`PATCH /personel[/:id]` (R5H27) | Badan: `{nrp,nama,jenis,pangkat,jabatan,nivelering,bagian,tmtPangkatPertama,tanggalPensiun,status,tanggalLahir,tanda,agama,pangkatPertama,tmtPangkatTerakhir,tmtMds,tmtPangkatPerwira,dikpolPertama,dikbangAkhir,dikum,tmtKgb,kgb,tandaKehormatan,sl8,sl16,sl24,sl25,sl32,statusPernikahan}` (+`version` pada PATCH). Kunci `unitKerja`/`tmtDinas`/`catatan` → 400 `invalid_body`. `jabatan`/`bagian` wajib nama master atau sama dengan nilai lama → 400 `pilihan_tidak_dikenal`. Enumerasi (persis, peka huruf): `tanda` `Polki`\|`Polwan`\|`PNS Wanita`, `agama` `Islam`\|`Kristen`\|`Katolik`\|`Hindu`\|`Buddha`\|`Konghucu`, `sl*` `Ada`\|`Sudah`, `statusPernikahan` `Menikah`\|`Belum menikah` (semua boleh kosong; impor menerima varian huruf besar dan menormalkannya). Tanggal 1940–2100. PATCH tidak menyentuh kolom `catatan`. **K32 (2026-12-03):** `tanggalPensiun` kosong + `tanggalLahir` terisi → server mengisi lahir + 60 tahun (tanggal persis; 29 Feb → 28 Feb bila tahun tujuan bukan kabisat); `tanggalPensiun` yang dikirim (koreksi manual) selalu dipakai apa adanya |
+| `GET /pensiun/alert`, `POST /pensiun/alert/tinjau` (R5H27) | Tahap hanya untuk status `Aktif`; item personel berbentuk baru |
+| `GET /dashboard` (R5H27…R5H32) | `totals.mpp` diganti `totals.tidakAktif`; bertambah `totals.cutiMenunggu`. `layananMenunggu`/`pembinaanLewatTenggat` tetap dikirim. `aktivitas` memuat event `impor` dan `konversi_status` |
+| Karier `/karier*` (R5H28) | `usulan.unitKerja`/`terapkan.unitKerja`/`personel.unitKerja` → `bagian` (riwayat `diterapkan` lama dinormalkan saat dibaca). Jabatan/bagian usulan wajib nama master (K28). Syarat personel `Aktif` |
+| Diklat `/diklat*`, Kompetensi (R5H29) | Peserta: `unitKerja`→`bagian`. Syarat/tahap hanya personel `Aktif` |
+| Cuti `/cuti*` (R5H30) | Syarat `Aktif` (409 `personel_tidak_aktif` tetap) |
+| Kesejahteraan `/kesejahteraan*` (R5H30) | Syarat `Aktif`; `statusUsulan` selalu `null`; `terapkan` pada `selesai` → 400 `invalid_input` (K42). Jenis `MPP` tetap sah (data lama) |
+| Kinerja `/kinerja*` (R5H31) | Syarat `Aktif` |
+| Laporan `/laporan/ringkasan` (R5H32) | `personel.mpp`→`personel.tidakAktif`; `personel.perUnit`→`personel.perBagian` (`Lainnya (n bagian)`); hitungan aktif = `Aktif` |
+| Ekspor `/laporan/ekspor/personel` (R5H32) | Header `NRP/NIP;Nama;Jenis;Pangkat/Golongan;Jabatan;Nivelering;Bagian;TMT pangkat pertama;Pangkat pertama;TMT pangkat terakhir;Dikum;Dikbang akhir;Tanggal pensiun;Status`. Tanggal lahir, agama, status pernikahan tidak diekspor |
+| Ekspor `/pensiun`, `/karier` (R5H32) | Header "Unit kerja" → "Bagian" / "Usulan bagian" |
+| `/subbagsumda/opsi-dropdown/` (R5H8), `/admin/master/:set` (R5G12) | Aditif: set `sumda-jabatan`, `sumda-bagian`; hapus dari admin diblokir (409) selama dipakai personel |
+
+Kode galat baru: 400 `bukan_xlsx`, `sheet_tidak_ditemukan` (+`sheets`), `kolom_wajib_hilang`, `kolom_ganda`,
+`pilihan_tidak_dikenal`, `one_file_required`, `invalid_file_type`; 409 `berkas_berubah`, `pratinjau_kedaluwarsa`,
+`master_bentrok`, `code_in_use`, `duplicate`; 413 `file_too_large`, `terlalu_banyak`. `EXTRA_GALAT` (`umum.js`) = `id,sheets`.
+
+Audit: `subbagsumda.personel.impor` (subject = sidik berkas; metadata `{baru,berubah,sama,galat,baris}`, tanpa NRP/nama),
+`subbagsumda.personel.impor_create` / `.impor_update` per baris yang ditulis (metadata `{status}` / `{fields,version}`;
+kunci terpisah agar tidak membanjiri Aktivitas terakhir, K39),
+`subbagsumda.personel.opsi.{create,update,delete}`, dan `subbagsumda.personel.konversi_status` (migrasi 075, hitungan saja).
+Pratinjau dan 4xx tidak diaudit.
+
+**Rollback.** Go pensiun; rollback = image `pre-r5h33`. Kode lama tetap start di atas skema 075, tetapi personel
+`Tidak aktif` tidak bisa disunting lewat form lama dan status MPP/Pensiun/Nonaktif ditolak CHECK (400). Konversi status 075
+satu arah: rollback penuh butuh restore `pg_dump` sebelum `--migrate`. Rinciannya di dokumen rilis § Rencana Implementasi 3.
+
+## R5H36 — Subbagsumda: Pengadaan barang dan jasa (2026-12-04, EXPRESS SAJA)
+
+Migrasi `076_sumda_pengadaan.sql` (tabel `sdl_sumda_pengadaan_nomor`, `sdl_sumda_pengadaan`, `sdl_sumda_pengadaan_dokumen`,
+`sdl_sumda_pengadaan_riwayat`; permission `subbagsumda.pengadaan.read`/`.manage`); rancangan `docs/R5H36-SUMDA-PENGADAAN.md`;
+alur mengikuti mockup pemilik `docs/reference/sumda-pengadaan.html`; uji `verify/r5h36-sumda-pengadaan.js` (90/90).
+Guard operasional (**O**). Hak: `R` = `read` **atau** `manage`, `M` = `manage`, pada grant `subbagsumda` (pola PERMIT_SQL
+`umum.js`; Superadmin 403). Validasi strict (kunci asing → 400); semua respons `no-store`. Prefix `/api/v1/subbagsumda/pengadaan`.
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,canExport,ambangHari:14,maksLampiran:10,opsi:{jenis[],status[],tahap:[{kode,label}],jenisDokumen:[{kode,label}]}}`. `canExport` = `canRead` |
+| GET | `/ringkasan` | R | Tanpa query. Satu snapshot REPEATABLE READ: `hariIni` (WIB), `total{paket,nilai}`, `aktif`, `perluPerhatian`, `mendekati`, `selesai{jumlah,persen}`, `perStatus`, `perTahap`, `tenggat{lewat,h7,h14,lebih}`, `ketepatan`, `tren` (6 bulan menurut **tanggal mulai**), `tindakLanjut` (≤ 10, `alasan` ∈ `tertunda`\|`lewat_target`\|`mendekati`). `nilai` = string digit |
+| GET | `/` | R | Query `q,status,jenis,tahap,bulan(YYYY-MM, tanggal mulai),perhatian(=1),page,size∈{10,25,50,100}` → `{items,total,page,size}`. "Perhatian" = `Tertunda` atau lewat target (belum Selesai/Dibatalkan) |
+| GET | `/ekspor.csv` | R | Filter sama dengan daftar (tanpa page/size), ≤ 20.000 baris (413 `terlalu_banyak`). Header `Nomor Paket;Nama Paket;Referensi REN;Jenis;Nilai;Penanggung Jawab;Penyedia;Mulai;Target;Tahap;Progres Fisik;Status;Serah Terima`; BOM, `;`, sel berawalan `= + - @` diberi `'`. Audit `subbagsumda.pengadaan.export` ditulis **sebelum** berkas dikirim (gagal → 503) |
+| GET | `/dokumen` | R | Register dokumen lintas paket: `q,jenis,page,size` → `{items:[{id,paketId,paketNomor,paketNama,nama,nomor,jenis,jenisLabel,tanggal,berkas:{filename,size}\|null}],total,page,size}` |
+| POST | `/` | M | `{nama,referensiRen,jenis,nilai,penanggungJawab,penyedia,tanggalMulai,targetSelesai,catatan}` → 201 `{item}`. Nomor `ADA-YYYY-NNN` (tahun registrasi WIB, tanpa celah, tidak dipakai ulang). **Referensi REN wajib** (2–200). `nilai` string digit (bilangan bulat aman juga diterima) < 10^15. Target < mulai → 400 `target_sebelum_mulai` |
+| GET | `/:id` | R | `{item,dokumen[],riwayat[] (≤ 200),riwayatTerpotong}` |
+| PATCH | `/:id` | M | Badan sama dengan POST + `version`; 409 `version_conflict`. Status/tahap/fisik tidak diubah di sini. Paket `Dibatalkan` dengan catatan < 3 karakter → 400 `alasan_wajib` (catatan = alasan batal). Paket Selesai tetap boleh disunting (mockup) |
+| POST | `/:id/progres` | M | `{tahap 0–3, fisik 0–100, status, catatan, version}`. `status=Selesai` → 400 `selesai_wajib_serah_terima`; `Dibatalkan` tanpa alasan ≥ 3 → 400 `alasan_wajib`. Catatan menggantikan catatan paket (mockup). Paket Selesai **boleh dibuka kembali** lewat jalur ini (tanggal serah terima dikosongkan; UI meminta konfirmasi). Audit `.progres` atau `.batal` |
+| POST | `/:id/serah-terima` | M | `{tanggal,catatan≥3,version}`. Dibatalkan → 409 `status_tidak_sesuai`; fisik ≠ 100 → 409 `fisik_belum_100`; tanpa dokumen `SERAH_TERIMA` ber-PDF → 409 `bast_wajib`; tanggal > hari ini WIB → 400 `tanggal_masa_depan`; < mulai → 400. Sukses: tahap 4, Selesai |
+| POST | `/:id/dokumen` | M | `{nama,nomor,jenis(kode),tanggal}` → 201 `{item:{id}}`; ≤ 50 per paket (409 `batas_dokumen`). Juga diterima pada paket Selesai (mockup tidak membatasi; hanya hapus yang diblokir) |
+| POST | `/:id/dokumen/:dokId/berkas` | M | → 201 `{id,sha256}`. Dokumen bukan milik paket ini → 404. multipart satu PDF ≤ 5 MB (413 `file_too_large`); hak diperiksa **sebelum** body dibaca; satu berkas per dokumen (409 `berkas_sudah_ada`); ≤ 10 PDF per paket (409 `batas_lampiran`). Disegel `SDL_EVIDENCE_KEY` (mode db) atau objek RustFS `sd-pg/` (mode s3) |
+| GET | `/:id/dokumen/:dokId/berkas` | R | PDF `inline`; objek diambil setelah query ber-RBAC; dokumen paket lain → 404. Audit `.berkas.download` |
+| DELETE | `/:id/dokumen/:dokId` | M | Paket Selesai → 409 `status_tidak_sesuai`. Paket tidak pernah dihapus |
+
+Audit: `subbagsumda.pengadaan.{create,update,progres,batal,serah_terima,dokumen.add,berkas.add,berkas.download,dokumen.delete,export}`
+(metadata whitelist; tanpa nama paket/penyedia). Riwayat per paket (`sdl_sumda_pengadaan_riwayat`) disusun server.
+Endpoint lama tidak berubah. Golden harness 127/128 (daftar permission/role) berubah karena dua permission baru: rekam ulang oleh pemilik.
+
+**Rollback.** Image sebelum R5H36. Kode lama tetap start di atas skema 076 (hanya tabel baru); data pengadaan tetap di DB.
+
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:

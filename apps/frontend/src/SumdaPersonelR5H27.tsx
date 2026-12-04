@@ -3,8 +3,7 @@ import { Pager, type PagerState } from './PaginationR5H5'
 import { confirmDialog, showToast } from './UIFeedback'
 import { ApiError, BULAN, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
 import { JENIS_CUTI } from './SumdaCutiR5H30'
-import { JENIS_LAYANAN, kesejahteraanCaps, prosesPensiun } from './SumdaKesejahteraanR5H30'
-import { KATEGORI as KATEGORI_KINERJA, PERIODE as PERIODE_KINERJA, RINGKAS as RINGKAS_KINERJA } from './SumdaKinerjaR5H31'
+import SumdaPersonelImporR5H33 from './SumdaPersonelImporR5H33'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 
@@ -23,38 +22,54 @@ import './SumdaPersonelR5H27.css'
  */
 
 type Tahap = 'H-60' | 'H-30' | 'H-14' | 'H-7' | 'JATUH_TEMPO'
-type Status = 'Aktif' | 'MPP' | 'Pensiun' | 'Nonaktif'
+// R5H33 K2: status murni Aktif/Tidak aktif (MPP→Aktif, Pensiun/Nonaktif→Tidak aktif di migrasi 075).
+type Status = 'Aktif' | 'Tidak aktif'
 type RiwayatKarier = { id: string; jenis: string; status: string; tanggalUsulan: string; tanggalEfektif: string; ringkas: string }
 type RiwayatDiklat = { diklatId: string; pesertaId: string; nama: string; jenis: string; status: string; tanggalMulai: string; tanggalSelesai: string; hasil: string; nomorSertifikat: string }
 type KompetensiRingkas = { id: string; nama: string; kategori: string; nomor: string; berlakuSampai: string; sisaHari: number | null; tahap: 'H-60' | 'H-30' | 'KEDALUWARSA' | null }
 type CutiTahunIni = { tahun: number; jatah: number; terpakai: number; dalamProses: number; sisa: number; items: { id: string; jenis: string; status: string; tanggalMulai: string; tanggalSelesai: string; tanggalKembali: string; jumlahHari: number }[] }
-type LayananRingkas = { id: string; jenis: string; status: string; targetSelesai: string; nomorReferensi: string; selesaiAt: string | null }
 type ArsipRingkas = { id: string; nomor: string; jenis: string; perihal: string; tanggal: string; status: string; kerahasiaan: 'BIASA' | 'TERBATAS'; retensiSampai: string; tahapRetensi: 'H-30' | 'JATUH_TEMPO' | null }
-type KinerjaRingkas = { id: string; tahun: number; periode: string; statusRingkas: 'BELUM_DINILAI' | 'DIAJUKAN' | 'DINILAI'; dibatasi: boolean; status: string | null; kategori: string | null }
+/** R5H33 K12: isian kepegawaian notulen. Hanya dikirim di detail (GET /personel/:id) dan respons tulis. */
+type Kepegawaian = {
+  tanggalLahir: string; tanda: string; agama: string; pangkatPertama: string; pangkatPertamaLabel: string
+  tmtPangkatTerakhir: string; tmtMds: string; tmtPangkatPerwira: string; dikpolPertama: string; dikbangAkhir: string; dikum: string
+  tmtKgb: string; kgb: string; tandaKehormatan: string; sl8: string; sl16: string; sl24: string; sl25: string; sl32: string
+  statusPernikahan: string; tahunDikpol: number | null; lamaDinas: number | null; saranTanggalPensiun: string
+}
 type Personel = {
   id: string; nrp: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string
-  jabatan: string; unitKerja: string; tmtDinas: string; tanggalPensiun: string; status: Status; catatan: string
+  jabatan: string; nivelering: string; bagian: string; tmtPangkatPertama: string; tanggalPensiun: string; status: Status
   version: number; salinan: boolean; perluDilengkapi: boolean; sisaHari: number | null; tahap: Tahap | null
+} & Partial<Kepegawaian> & {
   riwayatKarier?: RiwayatKarier[]
   riwayatDiklat?: RiwayatDiklat[]
   kompetensi?: KompetensiRingkas[]
   cutiTahunIni?: CutiTahunIni
-  riwayatKesejahteraan?: LayananRingkas[]
-  kinerja?: KinerjaRingkas[]
   arsip?: ArsipRingkas[] | null
 }
 type Alert = { personel: Personel; sisaHari: number; tahap: Tahap; ditinjau: { oleh: string; pada: string } | null }
-type Caps = { canRead: boolean; canCreate: boolean; canUpdate: boolean; canArchive: boolean; canReview: boolean }
+type Caps = { canRead: boolean; canCreate: boolean; canUpdate: boolean; canArchive: boolean; canReview: boolean; canImport: boolean; canManageOpsi: boolean }
+/** R5H33 K11/K17: pilihan master Jabatan/Bagian + nilai filter yang benar-benar ada. */
+export type OpsiPersonel = {
+  jabatan: { code: string; name: string }[]; bagian: { code: string; name: string }[]
+  filter: { nivelering: string[]; dikum: string[]; dikbang: string[]; agama: string[]; tanda: string[] }; usiaPensiun: number
+}
 type Aktivitas = { jenis: string; personelId: string | null; personelNama: string | null; oleh: string; pada: string; rincian: Record<string, unknown> }
 type Dashboard = {
-  totals: { personel: number; aktif: number; mpp: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null }
+  totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null }
   proyeksi: { bulan: string; jumlah: number }[]; alertTerdekat: Alert[]; terdekat: Personel[]; aktivitas: Aktivitas[]
 }
 type Rank = { code: string; shortName: string; fullName: string; group: string }
 type Mode = 'dashboard' | 'master' | 'pensiun'
 export type SumdaNav = (menu: 'personel' | 'pensiun' | 'karier' | 'diklat' | 'cuti' | 'kesejahteraan' | 'kinerja' | 'inventaris' | 'arsip' | 'laporan', opts?: { recordID?: string; tab?: string }) => void
 
-const STATUS: Status[] = ['Aktif', 'MPP', 'Pensiun', 'Nonaktif']
+const STATUS: Status[] = ['Aktif', 'Tidak aktif']
+// Nilai persis backend (personel.js); kosong = belum diisi.
+const TANDA = ['Polki', 'Polwan', 'PNS Wanita']
+const AGAMA = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu']
+const SL = ['Ada', 'Sudah']
+const PERNIKAHAN = ['Menikah', 'Belum menikah']
+const SL_KOLOM = [['sl8', 'SL 8'], ['sl16', 'SL 16'], ['sl24', 'SL 24'], ['sl25', 'SL 25'], ['sl32', 'SL 32']] as const
 const TAHAP: { key: Tahap; label: string; rentang: string }[] = [
   { key: 'H-60', label: '2 bulan lagi', rentang: '31–60 hari' },
   { key: 'H-30', label: '1 bulan lagi', rentang: '15–30 hari' },
@@ -65,7 +80,10 @@ const TAHAP: { key: Tahap; label: string; rentang: string }[] = [
 const GOLONGAN_PNS = ['I', 'II', 'III', 'IV'].flatMap(g => (g === 'IV' ? ['a', 'b', 'c', 'd', 'e'] : ['a', 'b', 'c', 'd']).map(r => `${g}/${r}`))
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
-  invalid_input: 'Isian belum lengkap atau tidak sesuai. Personel Aktif/MPP wajib bertanggal pensiun.',
+  invalid_input: 'Isian belum lengkap atau tidak sesuai. Personel Aktif wajib bertanggal pensiun.',
+  pilihan_tidak_dikenal: 'Jabatan atau bagian harus dipilih dari daftar master.',
+  duplicate: 'Nama tersebut sudah ada di daftar.',
+  code_in_use: 'Pilihan ini masih dipakai personel, jadi tidak bisa dihapus.',
   invalid_body: 'Isian tidak dapat diproses.',
   invalid_rank: 'Pilih pangkat/golongan dari daftar yang tersedia.',
   duplicate_nrp: 'NRP/NIP tersebut sudah terdaftar pada personel lain.',
@@ -86,7 +104,8 @@ function TahapBadge({ tahap }: { tahap: Tahap | null }) {
   return <span className={`sdl-sumda__tahap is-${tahap === 'JATUH_TEMPO' ? 'due' : tahap.toLowerCase()}`}>{tahap === 'JATUH_TEMPO' ? 'Jatuh tempo' : tahap}</span>
 }
 function StatusBadge({ status }: { status: Status }) {
-  return <span className={`sdl-sumda__status is-${status.toLowerCase()}`}>{status}</span>
+  // 'Tidak aktif' → is-tidak-aktif (kelas tanpa spasi).
+  return <span className={`sdl-sumda__status is-${status.toLowerCase().replace(/\s+/g, '-')}`}>{status}</span>
 }
 function NamaSel({ p }: { p: Personel }) {
   return <div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nrp}</span></div>
@@ -98,7 +117,15 @@ function useCaps() {
   return caps
 }
 
-export default function SumdaPersonelR5H27({ mode, initialID, onNavigate, legacy }: { mode: Mode; initialID?: string; onNavigate: SumdaNav; legacy?: ReactNode }) {
+/** Muat ulang dengan `muat()` setelah pilihan master ditambah dari formulir. */
+function useOpsi() {
+  const [opsi, setOpsi] = useState<OpsiPersonel | null>(null)
+  const muat = useCallback(() => { api<OpsiPersonel>('/personel/opsi').then(setOpsi).catch(() => setOpsi(null)) }, [])
+  useEffect(() => { muat() }, [muat])
+  return [opsi, muat] as const
+}
+
+export default function SumdaPersonelR5H27({ mode, tab, initialID, onNavigate, legacy }: { mode: Mode; tab?: string; initialID?: string; onNavigate: SumdaNav; legacy?: ReactNode }) {
   const [unavailable, setUnavailable] = useState(false)
   const [showLegacy, setShowLegacy] = useState(false)
   const lost = useCallback(() => setUnavailable(true), [])
@@ -114,16 +141,15 @@ export default function SumdaPersonelR5H27({ mode, initialID, onNavigate, legacy
   }
   return mode === 'dashboard' ? <DashboardView onNavigate={onNavigate} onLost={lost} />
     : mode === 'pensiun' ? <PensiunView onNavigate={onNavigate} onLost={lost} />
-      : <MasterView initialID={initialID} onLost={lost} onNavigate={onNavigate} />
+      // R5H33: Impor Excel = halaman sendiri di bawah Master Personel (pilihan pemilik, 2026-12-02).
+      : tab === 'impor' ? <SumdaPersonelImporR5H33 onBack={() => onNavigate('personel')} onLost={lost} />
+        : <MasterView initialID={initialID} onLost={lost} onNavigate={onNavigate} />
 }
 
 /* --------------------------------------------------------------- Dashboard */
 
 function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: () => void }) {
   const [data, setData] = useState<Dashboard | null>(null)
-  // R5H31 K33: kartu pembinaan hanya bisa diklik pemegang kinerja.read.
-  const [isiKinerja, setIsiKinerja] = useState(false)
-  useEffect(() => { fetch('/api/v1/subbagsumda/kinerja/capabilities', { credentials: 'same-origin', cache: 'no-store' }).then(r => r.ok ? r.json() : null).then((c: { canReadDetail?: boolean } | null) => setIsiKinerja(Boolean(c?.canReadDetail))).catch(() => setIsiKinerja(false)) }, [])
   const [error, setError] = useState('')
   useEffect(() => {
     api<Dashboard>('/dashboard').then(setData).catch(e => { if (e instanceof TidakTersedia) onLost(); else setError(e.message) })
@@ -134,9 +160,9 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
   const max = Math.max(1, ...data.proyeksi.map(b => b.jumlah))
   return <section className="sdl-sumda">
     <dl className="sdl-sumda__summary" aria-label="Ringkasan personel">
-      <div><dt>Personel terdata</dt><dd>{t.personel}</dd><small>{t.aktif} aktif · {t.mpp} MPP</small></div>
+      <div><dt>Personel terdata</dt><dd>{t.personel}</dd><small>{t.aktif} aktif · {t.tidakAktif} tidak aktif</small></div>
       <div className={t.belumDitinjau ? 'is-attention' : ''}><dt>Alert pensiun ≤ 60 hari</dt><dd>{t.alert}</dd><small>{t.belumDitinjau} belum ditinjau</small></div>
-      <div><dt>Data belum lengkap</dt><dd>{t.belumLengkap}</dd><small>Aktif/MPP tanpa tanggal pensiun atau jenis</small></div>
+      <div><dt>Data belum lengkap</dt><dd>{t.belumLengkap}</dd><small>Aktif tanpa tanggal pensiun atau jenis</small></div>
       <div><dt>Pensiun 6 bulan</dt><dd>{t.enamBulan}</dd><small>Bulan ini s.d. 5 bulan ke depan</small></div>
       {t.karierMenunggu !== undefined && <div className={t.karierMenunggu ? 'is-attention' : ''}><dt>Karier menunggu keputusan</dt><dd>{t.karierMenunggu}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('karier')}>Karier &amp; Mutasi</button></small></div>}
@@ -144,12 +170,10 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('diklat', { tab: 'kompetensi' })}>Diklat &amp; Kompetensi</button></small></div>}
       {t.cutiHariIni !== undefined && <div><dt>Sedang cuti hari ini</dt><dd>{t.cutiHariIni}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti', { tab: 'kalender' })}>Kalender cuti</button></small></div>}
-      {t.layananMenunggu !== undefined && <div className={t.layananMenunggu ? 'is-attention' : ''}><dt>Cuti &amp; layanan menunggu keputusan</dt><dd>{t.layananMenunggu}</dd>
-        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti')}>Cuti</button> · <button type="button" className="sdl-sumda__link" onClick={() => onNavigate('kesejahteraan')}>Kesejahteraan</button></small></div>}
-      {typeof t.pembinaanLewatTenggat === 'number' && <div className={t.pembinaanLewatTenggat ? 'is-attention' : ''}><dt>Pembinaan lewat tenggat</dt><dd>{t.pembinaanLewatTenggat}</dd>
-        <small>{isiKinerja && <button type="button" className="sdl-sumda__link" onClick={() => onNavigate('kinerja')}>Kinerja &amp; Pembinaan</button>}</small></div>}
-      {typeof t.pemeliharaanJatuhTempo14 === 'number' && <div className={t.pemeliharaanJatuhTempo14 ? 'is-attention' : ''}><dt>Pemeliharaan jatuh tempo ≤ 14 hari</dt><dd>{t.pemeliharaanJatuhTempo14}</dd>
-        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('inventaris', { tab: 'jadwal' })}>Jadwal pemeliharaan</button></small></div>}
+      {/* R5H33 K14/K41: Kesejahteraan dan Kinerja disembunyikan; kartu layanan diganti cuti saja, kartu pembinaan dihapus. */}
+      {t.cutiMenunggu !== undefined && <div className={t.cutiMenunggu ? 'is-attention' : ''}><dt>Cuti menunggu keputusan</dt><dd>{t.cutiMenunggu}</dd>
+        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti')}>Cuti &amp; Perizinan</button></small></div>}
+      {/* R5H35: kartu pemeliharaan BMN pindah ke dashboard ruang kerja Logistik (SumdaRuangR5H35). */}
       {typeof t.arsipRetensi30 === 'number' && <div className={t.arsipRetensi30 ? 'is-attention' : ''}><dt>Arsip retensi ≤ 30 hari</dt><dd>{t.arsipRetensi30}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('arsip')}>Persuratan &amp; Arsip</button> · <button type="button" className="sdl-sumda__link" onClick={() => onNavigate('laporan')}>Laporan &amp; Analitik</button></small></div>}
     </dl>
@@ -170,7 +194,7 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
       <section className="panel sdl-sumda__block" aria-labelledby="sumda-proj-h">
         <header><h2 id="sumda-proj-h">Proyeksi pensiun 6 bulan</h2></header>
         <table className="sdl-sumda__bars">
-          <caption className="sdl-sumda__sr">Jumlah personel Aktif/MPP yang pensiun per bulan</caption>
+          <caption className="sdl-sumda__sr">Jumlah personel Aktif yang pensiun per bulan</caption>
           <tbody>{data.proyeksi.map(b => <tr key={b.bulan}>
             <th scope="row">{BULAN[Number(b.bulan.slice(5, 7)) - 1]} {b.bulan.slice(2, 4)}</th>
             <td><span className="sdl-sumda__bar" style={{ width: `${(b.jumlah / max) * 100}%` }} /></td>
@@ -185,9 +209,9 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
         <header><h2 id="sumda-near-h">Terdekat pensiun</h2><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('personel')}>Master Personel</button></header>
         {data.terdekat.length === 0 ? <p className="sdl-sumda__muted">Belum ada tanggal pensiun yang tercatat.</p>
           : <div className="table-scroll"><table className="data-table sdl-sumda__table">
-            <thead><tr><th>Personel</th><th>Unit kerja</th><th className="is-num">Tanggal pensiun</th></tr></thead>
+            <thead><tr><th>Personel</th><th>Bagian</th><th className="is-num">Tanggal pensiun</th></tr></thead>
             <tbody>{data.terdekat.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => onNavigate('personel', { recordID: p.id })}>
-              <td><NamaSel p={p} /></td><td>{p.unitKerja || <span className="sdl-sumda__muted">—</span>}</td>
+              <td><NamaSel p={p} /></td><td>{p.bagian || <span className="sdl-sumda__muted">—</span>}</td>
               <td className="is-num sdl-sumda__mono">{tgl(p.tanggalPensiun)}<small>{sisaTeks(p.sisaHari)}</small></td>
             </tr>)}</tbody>
           </table></div>}
@@ -212,28 +236,38 @@ function aktivitasTeks(a: Aktivitas) {
     case 'personel.archive': return `Mengarsipkan ${siapa}`
     case 'pensiun.review': return `Meninjau alert ${String(a.rincian.tahap ?? '').replace('JATUH_TEMPO', 'jatuh tempo')} ${siapa}`
     case 'personel.salin_registry': return `Menyalin ${String(a.rincian.disalin ?? 0)} personel dari registry lama`
+    case 'personel.impor': return `Mengimpor Excel: ${String(a.rincian.baru ?? 0)} baru, ${String(a.rincian.berubah ?? 0)} diperbarui`
+    case 'personel.konversi_status': return 'Status personel disederhanakan menjadi Aktif / Tidak aktif'
     default: return a.jenis
   }
 }
 
 /* ------------------------------------------------------------------ Master */
 
-type ListResp = { items: Personel[]; total: number; page: number; size: number; unitKerja: string[] }
+type ListResp = { items: Personel[]; total: number; page: number; size: number }
+/** R5H33 K17: kunci query = kunci filter backend. Tiga utama tampil di baris alat, sisanya di "Filter lain". */
+type FilterKey = 'bagian' | 'pangkat' | 'jenis' | 'jabatan' | 'nivelering' | 'tanda' | 'agama' | 'dikum' | 'dikbang'
+const FILTER_LAIN: { key: Exclude<FilterKey, 'bagian'>; label: string }[] = [
+  { key: 'pangkat', label: 'Pangkat' }, { key: 'jenis', label: 'Jenis' }, { key: 'jabatan', label: 'Jabatan' }, { key: 'nivelering', label: 'Nivelering' },
+  { key: 'tanda', label: 'Polwan / PNS wanita' }, { key: 'agama', label: 'Agama' }, { key: 'dikum', label: 'Dikum' }, { key: 'dikbang', label: 'Dikbang' },
+]
+const FILTER_KOSONG: Record<FilterKey, string> = { bagian: '', pangkat: '', jenis: '', jabatan: '', nivelering: '', tanda: '', agama: '', dikum: '', dikbang: '' }
 
-/** R5H30 K34: hak kelola layanan kesejahteraan, untuk tombol "Proses Pensiun". */
-function useKesejahteraanManage() {
-  const [boleh, setBoleh] = useState(false)
-  useEffect(() => { void kesejahteraanCaps().then(c => setBoleh(Boolean(c?.canManage))) }, [])
-  return boleh
+function useRanks() {
+  const [ranks, setRanks] = useState<Rank[]>([])
+  useEffect(() => { api<{ items: Rank[] }>('/registry/ranks').then(r => setRanks(r.items)).catch(() => setRanks([])) }, [])
+  return ranks
 }
 
 function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onLost: () => void; onNavigate: SumdaNav }) {
-  const bolehProses = useKesejahteraanManage()
   const caps = useCaps()
+  const [opsi, muatOpsi] = useOpsi()
+  const ranks = useRanks()
   const [q, setQ] = useState('')
   const [qLive, setQLive] = useState('')
   const [status, setStatus] = useState('')
-  const [unitKerja, setUnitKerja] = useState('')
+  const [filter, setFilter] = useState<Record<FilterKey, string>>(FILTER_KOSONG)
+  const [lainTerbuka, setLainTerbuka] = useState(false)
   const [belum, setBelum] = useState(false)
   const [page, setPage] = useState(1)
   const [size, setSize] = useState(10)
@@ -241,20 +275,23 @@ function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onL
   const [error, setError] = useState('')
   const [detail, setDetail] = useState<Personel | null>(null)
   const [form, setForm] = useState<{ item: Personel | null } | null>(null)
+  const kunciFilter = JSON.stringify(filter)
+  const jumlahLain = FILTER_LAIN.filter(f => filter[f.key]).length
+  const adaFilter = Boolean(q || status || belum || Object.values(filter).some(Boolean))
 
   useEffect(() => { const t = setTimeout(() => setQ(qLive.trim()), 300); return () => clearTimeout(t) }, [qLive])
-  useEffect(() => { setPage(1) }, [q, status, unitKerja, belum, size])
+  useEffect(() => { setPage(1) }, [q, status, kunciFilter, belum, size])
 
   const load = useCallback(async () => {
     const p = new URLSearchParams({ page: String(page), size: String(size) })
     if (q) p.set('q', q)
     if (status) p.set('status', status)
-    if (unitKerja) p.set('unitKerja', unitKerja)
+    for (const [k, v] of Object.entries(JSON.parse(kunciFilter) as Record<string, string>)) if (v) p.set(k, v)
     if (belum) p.set('lengkap', 'belum')
     try { setData(await api<ListResp>(`/personel?${p}`)); setError('') } catch (e) {
       if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message)
     }
-  }, [q, status, unitKerja, belum, page, size, onLost])
+  }, [q, status, kunciFilter, belum, page, size, onLost])
   useEffect(() => { void load() }, [load])
 
   useEffect(() => {
@@ -279,31 +316,56 @@ function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onL
     } catch (e) { showToast((e as Error).message, 'error'); if (e instanceof ApiError && e.code === 'version_conflict') { setDetail(null); void load() } }
   }
 
+  const setF = (k: FilterKey) => (e: { target: { value: string } }) => setFilter(s => ({ ...s, [k]: e.target.value }))
+  const pilihanFilter = (k: Exclude<FilterKey, 'bagian'>): { value: string; label: string }[] => {
+    const teks = (xs: string[]) => xs.map(x => ({ value: x, label: x }))
+    switch (k) {
+      case 'pangkat': return [...ranks.map(r => ({ value: r.code, label: r.shortName })), ...GOLONGAN_PNS.map(g => ({ value: g, label: `Golongan ${g}` }))]
+      case 'jenis': return teks(['Polri', 'PNS'])
+      case 'jabatan': return teks((opsi?.jabatan ?? []).map(o => o.name))
+      case 'nivelering': return teks(opsi?.filter.nivelering ?? [])
+      case 'tanda': return teks(opsi?.filter.tanda ?? TANDA)
+      case 'agama': return teks(opsi?.filter.agama ?? AGAMA)
+      case 'dikum': return teks(opsi?.filter.dikum ?? [])
+      case 'dikbang': return teks(opsi?.filter.dikbang ?? [])
+    }
+  }
+  function hapusFilter() { setQLive(''); setQ(''); setStatus(''); setFilter(FILTER_KOSONG); setBelum(false) }
+
   return <section className="sdl-sumda">
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari personel</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP/NIP, pangkat, jabatan, unit…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP/NIP, pangkat, jabatan, bagian…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Status</span>
         <select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
-      <label><span className="sdl-sumda__sr">Unit kerja</span>
-        <select value={unitKerja} onChange={e => setUnitKerja(e.target.value)}><option value="">Semua unit kerja</option>{(data?.unitKerja ?? []).map(u => <option key={u}>{u}</option>)}</select></label>
-      <label className="sdl-sumda__check"><input type="checkbox" checked={belum} onChange={e => setBelum(e.target.checked)} /> Belum lengkap saja</label>
+      <label><span className="sdl-sumda__sr">Bagian</span>
+        <select value={filter.bagian} onChange={setF('bagian')}><option value="">Semua bagian</option>{(opsi?.bagian ?? []).map(o => <option key={o.code}>{o.name}</option>)}</select></label>
+      <button type="button" className={`btn sdl-sumda__more${jumlahLain ? ' is-on' : ''}`} aria-expanded={lainTerbuka} aria-controls="sumda-filter-lain" onClick={() => setLainTerbuka(v => !v)}>
+        Filter lain{jumlahLain ? <span className="sdl-sumda__mono"> ({jumlahLain})</span> : null}</button>
       <span className="sdl-sumda__grow" />
+      {caps?.canImport && <button type="button" className="btn" onClick={() => onNavigate('personel', { tab: 'impor' })}>Impor Excel</button>}
       {caps?.canCreate && <button type="button" className="btn primary" onClick={() => setForm({ item: null })}>Tambah personel</button>}
     </div>
+    {lainTerbuka && <div id="sumda-filter-lain" className="sdl-sumda__filters" role="group" aria-label="Filter lain">
+      {FILTER_LAIN.map(f => <label key={f.key}><span>{f.label}</span>
+        <select value={filter[f.key]} onChange={setF(f.key)}><option value="">Semua</option>{pilihanFilter(f.key).map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select></label>)}
+      <label className="sdl-sumda__check"><input type="checkbox" checked={belum} onChange={e => setBelum(e.target.checked)} /> Belum lengkap saja</label>
+      {adaFilter && <button type="button" className="sdl-sumda__link" onClick={hapusFilter}>Hapus semua filter</button>}
+    </div>}
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
     <div className="panel table-panel">
       <div className="table-scroll"><table className="data-table sdl-sumda__table">
-        <thead><tr><th>Personel</th><th>Pangkat / jabatan</th><th>Unit kerja</th><th className="is-num">Tanggal pensiun</th><th>Status</th><th><span className="sdl-sumda__sr">Aksi</span></th></tr></thead>
+        <thead><tr><th>Personel</th><th>Pangkat / jabatan</th><th>Bagian</th><th>Nivelering</th><th className="is-num">Tanggal pensiun</th><th>Status</th><th><span className="sdl-sumda__sr">Aksi</span></th></tr></thead>
         <tbody>
-          {data === null ? <tr><td colSpan={6} className="sdl-sumda__muted">Memuat…</td></tr>
-            : data.items.length === 0 ? <tr><td colSpan={6} className="sdl-sumda__empty"><strong>Tidak ada personel yang cocok.</strong> Ubah kata kunci atau filter.</td></tr>
+          {data === null ? <tr><td colSpan={7} className="sdl-sumda__muted">Memuat…</td></tr>
+            : data.items.length === 0 ? <tr><td colSpan={7} className="sdl-sumda__empty"><strong>Tidak ada personel yang cocok.</strong> {adaFilter ? 'Ubah kata kunci atau filter.' : caps?.canImport ? 'Mulai dengan Impor Excel.' : ''}</td></tr>
               : data.items.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => setDetail(p)}>
                 <td><NamaSel p={p} />{p.perluDilengkapi && <span className="sdl-sumda__flag">Perlu dilengkapi</span>}</td>
                 <td>{p.pangkatLabel
                   ? <><span>{p.pangkatLabel}</span>{p.jabatan && <small className="sdl-sumda__sub">{p.jabatan}</small>}</>
                   : p.jabatan || <span className="sdl-sumda__muted">—</span>}</td>
-                <td>{p.unitKerja || <span className="sdl-sumda__muted">—</span>}</td>
+                <td>{p.bagian || <span className="sdl-sumda__muted">—</span>}</td>
+                <td>{p.nivelering || <span className="sdl-sumda__muted">—</span>}</td>
                 <td className="is-num"><span className="sdl-sumda__mono">{p.tanggalPensiun ? tgl(p.tanggalPensiun) : 'Belum diisi'}</span>
                   <small className="sdl-sumda__sub">{p.tahap ? <TahapBadge tahap={p.tahap} /> : sisaTeks(p.sisaHari)}</small></td>
                 <td><StatusBadge status={p.status} /></td>
@@ -315,45 +377,58 @@ function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onL
       </table></div>
       <Pager pager={pager} label="personel" />
     </div>
-    {detail && <DetailDialog p={detail} caps={caps} onClose={() => setDetail(null)} onEdit={() => { setForm({ item: detail }); setDetail(null) }} onArchive={() => void arsip(detail)}
-      onProsesPensiun={bolehProses && ['Aktif', 'MPP'].includes(detail.status) ? async () => { const id = await prosesPensiun(detail); if (id) onNavigate('kesejahteraan', { recordID: id }) } : undefined} />}
-    {form && <PersonelForm item={form.item} onClose={() => setForm(null)} onSaved={(saved, conflict) => { setForm(null); if (!conflict) { showToast(form.item ? 'Perubahan disimpan.' : 'Personel ditambahkan.'); setDetail(saved) } void load() }} />}
+    {detail && <DetailDialog p={detail} caps={caps} onClose={() => setDetail(null)} onEdit={full => { setForm({ item: full }); setDetail(null) }} onArchive={() => void arsip(detail)} />}
+    {form && <PersonelForm item={form.item} opsi={opsi} ranks={ranks} bolehTambahOpsi={Boolean(caps?.canManageOpsi)} onOpsiBerubah={muatOpsi} onClose={() => setForm(null)}
+      onSaved={(saved, conflict) => { setForm(null); if (!conflict) { showToast(form.item ? 'Perubahan disimpan.' : 'Personel ditambahkan.'); setDetail(saved) } void load() }} />}
   </section>
 }
 
 const JENIS_KARIER_LABEL: Record<string, string> = { UKP: 'UKP', KGB: 'KGB', MUTASI: 'Mutasi', PENYESUAIAN_JABATAN: 'Penyesuaian jabatan' }
+const isi = (v: string | null | undefined) => v ? v : '—'
+const tglIsi = (v: string | null | undefined) => v ? <span className="sdl-sumda__mono">{tgl(v)}</span> : '—'
 
-function DetailDialog({ p, caps, onClose, onEdit, onArchive, onProsesPensiun }: { p: Personel; caps: Caps | null; onClose: () => void; onEdit: () => void; onArchive: () => void; onProsesPensiun?: () => void }) {
-  // R5H28 K13/K28: riwayat karier hanya ada di GET /personel/:id, jadi dimuat setiap dialog dibuka.
-  // R5H29 K18: riwayat diklat & kompetensi ikut di respons yang sama.
-  const [riwayat, setRiwayat] = useState<RiwayatKarier[] | null>(null)
-  const [diklat, setDiklat] = useState<RiwayatDiklat[]>([])
-  const [kompetensi, setKompetensi] = useState<KompetensiRingkas[]>([])
-  const [cuti, setCuti] = useState<CutiTahunIni | null>(null)
-  const [layanan, setLayanan] = useState<LayananRingkas[]>([])
-  const [kinerja, setKinerja] = useState<KinerjaRingkas[]>([])
-  const [arsip, setArsip] = useState<ArsipRingkas[] | null>(null)
+function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; caps: Caps | null; onClose: () => void; onEdit: (full: Personel) => void; onArchive: () => void }) {
+  // Kolom kepegawaian (K12) dan riwayat hanya ada di GET /personel/:id, jadi dimuat setiap dialog dibuka.
+  const [full, setFull] = useState<Personel | null>(null)
   useEffect(() => {
     if (!UUID_RE.test(p.id)) return
-    api<{ item: Personel }>(`/personel/${encodeURIComponent(p.id)}`).then(r => {
-      setRiwayat(r.item.riwayatKarier ?? []); setDiklat(r.item.riwayatDiklat ?? []); setKompetensi(r.item.kompetensi ?? [])
-      setCuti(r.item.cutiTahunIni ?? null); setLayanan(r.item.riwayatKesejahteraan ?? []); setKinerja(r.item.kinerja ?? [])
-      setArsip(Array.isArray(r.item.arsip) ? r.item.arsip : null) // R5H32 K24/K45: null tanpa arsip.read
-    }).catch(() => setRiwayat([]))
-  }, [p.id])
+    api<{ item: Personel }>(`/personel/${encodeURIComponent(p.id)}`).then(r => setFull(r.item)).catch(() => setFull({ ...p, riwayatKarier: [] }))
+  }, [p])
+  const x = full ?? p
+  const riwayat = full ? full.riwayatKarier ?? [] : null
+  const diklat = full?.riwayatDiklat ?? []
+  const kompetensi = full?.kompetensi ?? []
+  const cuti = full?.cutiTahunIni ?? null
+  const arsip = full && Array.isArray(full.arsip) ? full.arsip : null // R5H32 K24/K45: null tanpa arsip.read
   const rows: [string, ReactNode][] = [
-    ['NRP / NIP', <span className="sdl-sumda__mono">{p.nrp}</span>], ['Jenis', p.jenis || 'Belum diisi'],
-    ['Pangkat / golongan', p.pangkatLabel || '—'], ['Jabatan', p.jabatan || '—'], ['Unit kerja', p.unitKerja || '—'],
-    ['TMT dinas', <span className="sdl-sumda__mono">{tgl(p.tmtDinas)}</span>],
-    ['Tanggal pensiun', <span className="sdl-sumda__mono">{p.tanggalPensiun ? tgl(p.tanggalPensiun) : 'Belum diisi'}</span>],
-    ['Status', <StatusBadge status={p.status} />],
+    ['NRP / NIP', <span className="sdl-sumda__mono">{x.nrp}</span>], ['Jenis', x.jenis || 'Belum diisi'],
+    ['Pangkat / golongan', x.pangkatLabel || '—'], ['Jabatan', x.jabatan || '—'], ['Nivelering', x.nivelering || '—'], ['Bagian', x.bagian || '—'],
+    ['TMT pangkat pertama', tglIsi(x.tmtPangkatPertama)],
+    ['Tanggal pensiun', <span className="sdl-sumda__mono">{x.tanggalPensiun ? tgl(x.tanggalPensiun) : 'Belum diisi'}</span>],
+    ['Status', <StatusBadge status={x.status} />],
   ]
-  return <Shade onClose={onClose} label={`Detail ${p.nama}`}>
-    <header><span className="sdl-progar__eyebrow">MASTER PERSONEL</span><h2>{p.nama}</h2></header>
-    {p.tahap && <p className="sdl-sumda__notice is-warn"><TahapBadge tahap={p.tahap} /> {sisaTeks(p.sisaHari)} menuju tanggal pensiun. Pastikan administrasi pensiun disiapkan.</p>}
-    {p.perluDilengkapi && <p className="sdl-sumda__notice">{p.salinan ? 'Data ini disalin dari registry lama. ' : ''}Lengkapi jenis personel dan tanggal pensiun agar alert pensiun berjalan.</p>}
+  const sl = SL_KOLOM.filter(([k]) => x[k]).map(([k, label]) => `${label}: ${x[k]}`).join(' · ')
+  const kepegawaian: [string, ReactNode][] = full ? [
+    ['Tanggal lahir', tglIsi(full.tanggalLahir)], ['Tanda', isi(full.tanda)],
+    ['Agama', isi(full.agama)], ['Status pernikahan', isi(full.statusPernikahan)],
+    ['Pangkat pertama', isi(full.pangkatPertamaLabel || full.pangkatPertama)], ['TMT pangkat terakhir', tglIsi(full.tmtPangkatTerakhir)],
+    ['TMT MDS', tglIsi(full.tmtMds)], ['TMT pangkat perwira', tglIsi(full.tmtPangkatPerwira)],
+    ['Tahun dikpol', full.tahunDikpol ? <span className="sdl-sumda__mono">{full.tahunDikpol}</span> : '—'],
+    ['Lama dinas', full.lamaDinas !== null && full.lamaDinas !== undefined ? <span className="sdl-sumda__mono">{full.lamaDinas} tahun</span> : '—'],
+    ['Dikpol pertama', isi(full.dikpolPertama)], ['Dikbang akhir', isi(full.dikbangAkhir)],
+    ['Dikum', isi(full.dikum)], ['TMT KGB', tglIsi(full.tmtKgb)],
+    ['KGB', isi(full.kgb)], ['Satyalancana', sl || '—'],
+    ['Tanda kehormatan', isi(full.tandaKehormatan)],
+  ] : []
+  return <Shade onClose={onClose} label={`Detail ${x.nama}`}>
+    <header><span className="sdl-progar__eyebrow">MASTER PERSONEL</span><h2>{x.nama}</h2></header>
+    {x.tahap && <p className="sdl-sumda__notice is-warn"><TahapBadge tahap={x.tahap} /> {sisaTeks(x.sisaHari)} menuju tanggal pensiun. Pastikan administrasi pensiun disiapkan.</p>}
+    {x.perluDilengkapi && <p className="sdl-sumda__notice">{x.salinan ? 'Data ini disalin dari registry lama. ' : ''}Lengkapi jenis personel dan tanggal pensiun agar alert pensiun berjalan.</p>}
     <dl className="sdl-sumda__detail">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-    {p.catatan && <div className="sdl-sumda__catatan"><strong>Catatan</strong><p>{p.catatan}</p></div>}
+    <section className="sdl-sumda__riwayat" aria-label="Data kepegawaian">
+      <strong>Data kepegawaian</strong>
+      {full ? <dl className="sdl-sumda__detail">{kepegawaian.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl> : <p className="sdl-sumda__muted">Memuat…</p>}
+    </section>
     <section className="sdl-sumda__riwayat" aria-label="Riwayat karier dan mutasi">
       <strong>Riwayat karier &amp; mutasi</strong>
       {riwayat === null ? <p className="sdl-sumda__muted">Memuat…</p>
@@ -379,18 +454,7 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive, onProsesPensiun }: 
         : <ol>{cuti.items.map(c => <li key={c.id}><span className="sdl-sumda__mono">{tgl(c.tanggalMulai)}</span>
           <span>{JENIS_CUTI[c.jenis] ?? c.jenis} · {c.jumlahHari} hari</span><span className="sdl-sumda__muted">{c.status}</span></li>)}</ol>}
     </section>}
-    {riwayat !== null && <section className="sdl-sumda__riwayat" aria-label="Layanan kesejahteraan">
-      <strong>Layanan kesejahteraan</strong>
-      {layanan.length === 0 ? <p className="sdl-sumda__muted">Belum ada layanan.</p>
-        : <ol>{layanan.map(l => <li key={l.id}><span className="sdl-sumda__mono">{l.targetSelesai ? tgl(l.targetSelesai) : '—'}</span>
-          <span>{JENIS_LAYANAN[l.jenis] ?? l.jenis}{l.nomorReferensi ? ` · ${l.nomorReferensi}` : ''}</span><span className="sdl-sumda__muted">{l.status}</span></li>)}</ol>}
-    </section>}
-    {riwayat !== null && <section className="sdl-sumda__riwayat" aria-label="Kinerja">
-      <strong>Kinerja</strong>
-      {kinerja.length === 0 ? <p className="sdl-sumda__muted">Belum ada penilaian yang dapat ditampilkan.</p>
-        : <ol>{kinerja.map(k => <li key={k.id}><span className="sdl-sumda__mono">{k.tahun} · {PERIODE_KINERJA[k.periode] ?? k.periode}</span>
-          <span>{k.dibatasi ? RINGKAS_KINERJA[k.statusRingkas] : (k.kategori ? KATEGORI_KINERJA[k.kategori] ?? k.kategori : '—')}</span><span className="sdl-sumda__muted">{k.dibatasi ? 'isi dibatasi' : k.status}</span></li>)}</ol>}
-    </section>}
+    {/* R5H33 K14/K41: riwayat Kesejahteraan dan Kinerja tidak dirender selama menunya disembunyikan (data tetap ada). */}
     {riwayat !== null && arsip !== null && <section className="sdl-sumda__riwayat" aria-label="Arsip dokumen">
       <strong>Arsip dokumen</strong>
       {arsip.length === 0 ? <p className="sdl-sumda__muted">Belum ada arsip dokumen yang menautkan personel ini.</p>
@@ -401,37 +465,69 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive, onProsesPensiun }: 
       {caps?.canArchive && <button type="button" className="btn sdl-progar__danger" onClick={onArchive}>Arsipkan</button>}
       <span className="sdl-sumda__grow" />
       <button type="button" className="btn" onClick={onClose}>Tutup</button>
-      {onProsesPensiun && <button type="button" className="btn" onClick={onProsesPensiun}>Proses pensiun</button>}
-      {caps?.canUpdate && <button type="button" className="btn primary" onClick={onEdit}>Ubah data</button>}
+      {caps?.canUpdate && <button type="button" className="btn primary" disabled={!full} onClick={() => full && onEdit(full)}>Ubah data</button>}
     </footer>
   </Shade>
 }
 
-function PersonelForm({ item, onClose, onSaved }: { item: Personel | null; onClose: () => void; onSaved: (p: Personel | null, conflict?: boolean) => void }) {
-  const [v, setV] = useState(() => ({
-    nrp: item?.nrp ?? '', nama: item?.nama ?? '', jenis: item?.jenis || 'Polri', pangkat: item?.pangkat ?? '',
-    jabatan: item?.jabatan ?? '', unitKerja: item?.unitKerja ?? '', tmtDinas: item?.tmtDinas ?? '',
-    tanggalPensiun: item?.tanggalPensiun ?? '', status: item?.status ?? 'Aktif', catatan: item?.catatan ?? '',
-  }))
-  const [ranks, setRanks] = useState<Rank[]>([])
+/** Tanggal pensiun otomatis = tanggal lahir + usia pensiun (K32: 60 th; sama dengan backend `pensiunDariLahir`; 29 Feb → 28 Feb). */
+function saranPensiun(lahir: string, usia: number) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lahir)
+  if (!m) return ''
+  const th = Number(m[1]) + usia
+  if (th < 2000 || th > 2100) return ''
+  const kabisat = (th % 4 === 0 && th % 100 !== 0) || th % 400 === 0
+  const hari = m[2] === '02' && m[3] === '29' && !kabisat ? '28' : m[3]
+  return `${th}-${m[2]}-${hari}`
+}
+
+const ISIAN_KOSONG = {
+  nrp: '', nama: '', jenis: 'Polri' as '' | 'Polri' | 'PNS', pangkat: '', jabatan: '', nivelering: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '', status: 'Aktif' as Status,
+  tanggalLahir: '', tanda: '', agama: '', pangkatPertama: '', tmtPangkatTerakhir: '', tmtMds: '', tmtPangkatPerwira: '', dikpolPertama: '', dikbangAkhir: '',
+  dikum: '', tmtKgb: '', kgb: '', tandaKehormatan: '', sl8: '', sl16: '', sl24: '', sl25: '', sl32: '', statusPernikahan: '',
+}
+type Isian = typeof ISIAN_KOSONG
+function isianDari(p: Personel): Isian {
+  const out = { ...ISIAN_KOSONG }
+  for (const k of Object.keys(out) as (keyof Isian)[]) {
+    const v = (p as Record<string, unknown>)[k]
+    if (typeof v === 'string') (out as Record<string, string>)[k] = v
+  }
+  if (!out.jenis) out.jenis = 'Polri'
+  return out
+}
+
+function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClose, onSaved }: {
+  item: Personel | null; opsi: OpsiPersonel | null; ranks: Rank[]; bolehTambahOpsi: boolean; onOpsiBerubah: () => void
+  onClose: () => void; onSaved: (p: Personel | null, conflict?: boolean) => void
+}) {
+  // PATCH = badan penuh: isian kepegawaian WAJIB dimuat dulu agar tidak terkirim kosong dan menghapus data.
+  const [asal, setAsal] = useState<Personel | null>(item && item.tanda !== undefined ? item : null)
+  const [v, setV] = useState<Isian>(() => asal ? isianDari(asal) : ISIAN_KOSONG)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  useEffect(() => { api<{ items: Rank[] }>('/registry/ranks').then(r => setRanks(r.items)).catch(() => setRanks([])) }, [])
-  const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
-  const dipantau = v.status === 'Aktif' || v.status === 'MPP'
+  useEffect(() => {
+    if (!item || asal) return
+    api<{ item: Personel }>(`/personel/${encodeURIComponent(item.id)}`).then(r => { setAsal(r.item); setV(isianDari(r.item)) }).catch(e => setError((e as Error).message))
+  }, [item, asal])
+  const siap = !item || asal !== null
+  const set = (k: keyof Isian) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
+  const dipantau = v.status === 'Aktif'
   const opsiPangkat = v.jenis === 'PNS' ? GOLONGAN_PNS.map(g => ({ value: g, label: `Golongan ${g}` })) : ranks.map(r => ({ value: r.code, label: `${r.shortName} — ${r.fullName}` }))
-  const pangkatLama = item && item.pangkat && !opsiPangkat.some(o => o.value === item.pangkat) && v.pangkat === item.pangkat
+  const lamaTetap = (k: 'pangkat' | 'pangkatPertama') => asal && asal[k] && !opsiPangkat.some(o => o.value === asal[k]) && v[k] === asal[k] && v.jenis === asal.jenis
+  const usia = opsi?.usiaPensiun ?? 60
+  const saran = saranPensiun(v.tanggalLahir, usia)
 
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (busy) return
+    if (busy || !siap) return
     if (v.nrp.trim().length < 2) return setError('NRP/NIP wajib diisi (minimal 2 karakter).')
     if (v.nama.trim().length < 3) return setError('Nama lengkap wajib diisi (minimal 3 karakter).')
-    if (dipantau && !v.tanggalPensiun) return setError('Tanggal pensiun wajib diisi untuk personel Aktif atau MPP.')
+    if (dipantau && !v.tanggalPensiun) return setError('Tanggal pensiun wajib diisi untuk personel Aktif.')
     setBusy(true); setError('')
     try {
       const r = item
-        ? await api<{ item: Personel }>(`/personel/${item.id}`, 'PATCH', { ...v, version: item.version })
+        ? await api<{ item: Personel }>(`/personel/${item.id}`, 'PATCH', { ...v, version: asal!.version })
         : await api<{ item: Personel }>('/personel', 'POST', v)
       onSaved(r.item)
     } catch (err) {
@@ -440,37 +536,111 @@ function PersonelForm({ item, onClose, onSaved }: { item: Personel | null; onClo
     } finally { setBusy(false) }
   }
 
+  const pangkatSelect = (k: 'pangkat' | 'pangkatPertama', label: string) => <label><span>{label}</span>
+    <select value={v[k]} onChange={set(k)}>
+      <option value="">— Belum dipilih —</option>
+      {lamaTetap(k) && <option value={asal![k]}>{(k === 'pangkat' ? asal!.pangkatLabel : asal!.pangkatPertamaLabel) || asal![k]} (data lama)</option>}
+      {opsiPangkat.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+    </select></label>
+  const pilih = (k: keyof Isian, label: string, nilai: string[]) => <label><span>{label}</span>
+    <select value={v[k]} onChange={set(k)}><option value="">— Kosong —</option>{nilai.map(n => <option key={n}>{n}</option>)}</select></label>
+  const tanggal = (k: keyof Isian, label: string) => <label><span>{label}</span><input type="date" min="1940-01-01" max="2100-12-31" value={v[k]} onChange={set(k)} /></label>
+  const teks = (k: keyof Isian, label: string, max: number) => <label><span>{label}</span><input value={v[k]} maxLength={max} onChange={set(k)} /></label>
+
   return <Shade onClose={onClose} label={item ? 'Ubah personel' : 'Tambah personel'} busy={busy}>
     <form onSubmit={e => void submit(e)} className="sdl-sumda__form">
       <header><span className="sdl-progar__eyebrow">MASTER PERSONEL</span><h2>{item ? 'Ubah data personel' : 'Tambah personel'}</h2>
-        <p>Isian bertanda * wajib. Tanggal pensiun diisi manual dan dipakai untuk alert H-60 sampai jatuh tempo.</p></header>
-      <div className="sdl-progar__fields sdl-sumda__grid">
-        <label><span>NRP / NIP<b aria-hidden="true"> *</b></span><input value={v.nrp} maxLength={64} autoFocus onChange={set('nrp')} /></label>
-        <label><span>Nama lengkap<b aria-hidden="true"> *</b></span><input value={v.nama} maxLength={200} onChange={set('nama')} /></label>
-        <label><span>Jenis personel<b aria-hidden="true"> *</b></span>
-          <select value={v.jenis} onChange={e => setV(s => ({ ...s, jenis: e.target.value as 'Polri' | 'PNS', pangkat: '' }))}><option>Polri</option><option>PNS</option></select></label>
-        <label><span>{v.jenis === 'PNS' ? 'Golongan' : 'Pangkat'}</span>
-          <select value={v.pangkat} onChange={set('pangkat')}>
-            <option value="">— Belum dipilih —</option>
-            {pangkatLama && <option value={item!.pangkat}>{item!.pangkatLabel} (data lama)</option>}
-            {opsiPangkat.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select></label>
-        <label><span>Jabatan</span><input value={v.jabatan} maxLength={200} onChange={set('jabatan')} /></label>
-        <label><span>Unit kerja</span><input value={v.unitKerja} maxLength={200} onChange={set('unitKerja')} /></label>
-        <label><span>TMT dinas</span><input type="date" min="1950-01-01" max="2100-12-31" value={v.tmtDinas} onChange={set('tmtDinas')} /></label>
-        <label><span>Tanggal pensiun{dipantau && <b aria-hidden="true"> *</b>}</span><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalPensiun} onChange={set('tanggalPensiun')} /></label>
-        <label><span>Status<b aria-hidden="true"> *</b></span>
-          <select value={v.status} onChange={set('status')}>{STATUS.map(s => <option key={s}>{s}</option>)}</select>
-          <small>Aktif dan MPP ikut dipantau alert pensiun.</small></label>
-        <label className="sdl-sumda__wide"><span>Catatan administrasi</span><textarea rows={3} maxLength={1000} value={v.catatan} onChange={set('catatan')} /></label>
-      </div>
+        <p>Isian bertanda * wajib. Tanggal pensiun dipakai untuk alert H-60 sampai jatuh tempo.</p></header>
+      {!siap ? <p className="sdl-sumda__muted" aria-live="polite">Memuat data personel…</p> : <>
+        <div className="sdl-progar__fields sdl-sumda__grid">
+          <label><span>NRP / NIP<b aria-hidden="true"> *</b></span><input value={v.nrp} maxLength={64} autoFocus onChange={set('nrp')} /></label>
+          <label><span>Nama lengkap dan gelar<b aria-hidden="true"> *</b></span><input value={v.nama} maxLength={200} onChange={set('nama')} /></label>
+          <label><span>Jenis personel<b aria-hidden="true"> *</b></span>
+            <select value={v.jenis} onChange={e => setV(s => ({ ...s, jenis: e.target.value as 'Polri' | 'PNS', pangkat: '', pangkatPertama: '' }))}><option>Polri</option><option>PNS</option></select></label>
+          {pangkatSelect('pangkat', v.jenis === 'PNS' ? 'Golongan' : 'Pangkat')}
+          <PilihMaster set="jabatan" label="Jabatan" nilai={v.jabatan} lama={asal?.jabatan ?? ''} opsi={opsi?.jabatan ?? []} bolehTambah={bolehTambahOpsi} onOpsiBerubah={onOpsiBerubah} onChange={n => setV(s => ({ ...s, jabatan: n }))} />
+          {teks('nivelering', 'Nivelering', 100)}
+          <PilihMaster set="bagian" label="Bagian" nilai={v.bagian} lama={asal?.bagian ?? ''} opsi={opsi?.bagian ?? []} bolehTambah={bolehTambahOpsi} onOpsiBerubah={onOpsiBerubah} onChange={n => setV(s => ({ ...s, bagian: n }))} />
+          <label><span>Status<b aria-hidden="true"> *</b></span>
+            <select value={v.status} onChange={set('status')}>{STATUS.map(s => <option key={s}>{s}</option>)}</select>
+            <small>Hanya personel Aktif yang dipantau alert pensiun.</small></label>
+          {tanggal('tmtPangkatPertama', 'TMT pangkat pertama')}
+          <label><span>Tanggal lahir</span><input type="date" min="1940-01-01" max="2100-12-31" value={v.tanggalLahir}
+            onChange={e => { const lahir = e.target.value; const otomatis = saranPensiun(lahir, usia); setV(s => ({ ...s, tanggalLahir: lahir, tanggalPensiun: otomatis || s.tanggalPensiun })) }} /></label>
+          <label><span>Tanggal pensiun{dipantau && <b aria-hidden="true"> *</b>}</span><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalPensiun} onChange={set('tanggalPensiun')} />
+            {saran && saran === v.tanggalPensiun && <small>Otomatis: tanggal lahir + {usia} tahun. Bisa dikoreksi bila SK berbeda.</small>}
+            {saran && saran !== v.tanggalPensiun && <small>Dikoreksi manual (hitungan otomatis <span className="sdl-sumda__mono">{tgl(saran)}</span>).{' '}
+              <button type="button" className="sdl-sumda__link" onClick={() => setV(s => ({ ...s, tanggalPensiun: saran }))}>Kembalikan ke otomatis</button></small>}</label>
+        </div>
+        <details className="sdl-sumda__lipat" open={Boolean(item)}>
+          <summary>Data kepegawaian lainnya</summary>
+          <div className="sdl-progar__fields sdl-sumda__grid">
+            {pangkatSelect('pangkatPertama', 'Pangkat pertama')}
+            {tanggal('tmtPangkatTerakhir', 'TMT pangkat terakhir')}
+            {tanggal('tmtMds', 'TMT MDS')}
+            {tanggal('tmtPangkatPerwira', 'TMT pangkat perwira')}
+            {teks('dikpolPertama', 'Dikpol pertama', 100)}
+            {teks('dikbangAkhir', 'Dikbang akhir', 100)}
+            {teks('dikum', 'Dikum', 60)}
+            {tanggal('tmtKgb', 'TMT KGB')}
+            {teks('kgb', 'KGB', 20)}
+            {pilih('tanda', 'Polwan / PNS wanita', TANDA)}
+            {pilih('agama', 'Agama', AGAMA)}
+            {pilih('statusPernikahan', 'Status pernikahan', PERNIKAHAN)}
+            <label className="sdl-sumda__wide"><span>Tanda kehormatan</span><input value={v.tandaKehormatan} maxLength={300} onChange={set('tandaKehormatan')} /></label>
+            <div className="sdl-sumda__wide sdl-sumda__sl" role="group" aria-labelledby="sumda-sl-h"><span id="sumda-sl-h" className="sdl-sumda__sl-judul">Satyalancana</span>
+              {SL_KOLOM.map(([k, label]) => <label key={k}><span>{label}</span>
+                <select value={v[k]} onChange={set(k)}><option value="">—</option>{SL.map(n => <option key={n}>{n}</option>)}</select></label>)}
+            </div>
+          </div>
+        </details>
+      </>}
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
       <footer>
         <button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button>
-        <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : item ? 'Simpan perubahan' : 'Simpan'}</button>
+        <button type="submit" className="btn primary" disabled={busy || !siap}>{busy ? 'Menyimpan…' : item ? 'Simpan perubahan' : 'Simpan'}</button>
       </footer>
     </form>
   </Shade>
+}
+
+/**
+ * K28: Jabatan/Bagian dipilih dari master. Nilai lama di luar master tetap bisa dipertahankan ("data lama").
+ * Pemegang personel.update (K27) bisa menambah pilihan baru langsung dari sini.
+ */
+function PilihMaster({ set, label, nilai, lama, opsi, bolehTambah, onOpsiBerubah, onChange }: {
+  set: 'jabatan' | 'bagian'; label: string; nilai: string; lama: string; opsi: { code: string; name: string }[]
+  bolehTambah: boolean; onOpsiBerubah: () => void; onChange: (nama: string) => void
+}) {
+  const [tambah, setTambah] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [galat, setGalat] = useState('')
+  const lamaDiLuar = lama && !opsi.some(o => o.name === lama)
+  async function simpan() {
+    const nama = (tambah ?? '').trim()
+    if (nama.length < 2) { setGalat('Minimal 2 karakter.'); return }
+    setBusy(true); setGalat('')
+    try {
+      const r = await api<{ item: { code: string; name: string } }>(`/personel/opsi/${set}`, 'POST', { name: nama })
+      onOpsiBerubah(); onChange(r.item.name); setTambah(null)
+    } catch (e) { setGalat((e as Error).message) } finally { setBusy(false) }
+  }
+  return <label><span>{label}</span>
+    {tambah === null ? <>
+      <select value={nilai} onChange={e => e.target.value === '__tambah' ? setTambah('') : onChange(e.target.value)}>
+        <option value="">— Belum dipilih —</option>
+        {lamaDiLuar && <option value={lama}>{lama} (data lama)</option>}
+        {opsi.map(o => <option key={o.code} value={o.name}>{o.name}</option>)}
+        {bolehTambah && <option value="__tambah">+ Tambah {label.toLowerCase()} baru…</option>}
+      </select>
+    </> : <span className="sdl-sumda__tambah">
+      <input value={tambah} maxLength={120} autoFocus aria-label={`Nama ${label.toLowerCase()} baru`}
+        onChange={e => setTambah(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); void simpan() } if (e.key === 'Escape') { e.stopPropagation(); setTambah(null) } }} />
+      <button type="button" className="btn" disabled={busy} onClick={() => void simpan()}>Tambah</button>
+      <button type="button" className="btn" disabled={busy} onClick={() => { setTambah(null); setGalat('') }}>Batal</button>
+    </span>}
+    {galat && <small className="sdl-sumda__galat" role="alert">{galat}</small>}
+  </label>
 }
 
 /* ----------------------------------------------------------------- Pensiun */
@@ -479,7 +649,6 @@ type AlertResp = { ringkas: Record<Tahap, number>; belumDitinjau: number; items:
 
 function PensiunView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: () => void }) {
   const caps = useCaps()
-  const bolehProses = useKesejahteraanManage()
   const [filter, setFilter] = useState<Tahap | ''>('')
   const [data, setData] = useState<AlertResp | null>(null)
   const [error, setError] = useState('')
@@ -511,7 +680,7 @@ function PensiunView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: () 
       {TAHAP.map(t => <button key={t.key} type="button" className={filter === t.key ? 'is-on' : ''} aria-pressed={filter === t.key} title={t.rentang} onClick={() => setFilter(t.key)}>
         {t.key === 'JATUH_TEMPO' ? 'Jatuh tempo' : `${t.key} · ${t.label}`} <span>{data?.ringkas[t.key] ?? '–'}</span></button>)}
     </nav>
-    <p className="sdl-sumda__rule">Tahap dihitung otomatis dari tanggal pensiun personel Aktif/MPP: H-60 (31–60 hari), H-30 (15–30), H-14 (8–14), H-7 (1–7), Jatuh tempo (hari ini atau terlewat). Tahap baru menggantikan tahap sebelumnya dan muncul lagi sebagai belum ditinjau.</p>
+    <p className="sdl-sumda__rule">Tahap dihitung otomatis dari tanggal pensiun personel Aktif: H-60 (31–60 hari), H-30 (15–30), H-14 (8–14), H-7 (1–7), Jatuh tempo (hari ini atau terlewat). Tahap baru menggantikan tahap sebelumnya dan muncul lagi sebagai belum ditinjau.</p>
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
     <div className="panel table-panel">
       <div className="sdl-sumda__panelhead">
@@ -519,12 +688,12 @@ function PensiunView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: () 
         {caps?.canReview && belum.length > 0 && <button type="button" className="btn" disabled={busy} onClick={() => void tinjau(belum)}>Tinjau semua yang tampil ({belum.length})</button>}
       </div>
       <div className="table-scroll"><table className="data-table sdl-sumda__table">
-        <thead><tr><th>Personel</th><th>Unit kerja</th><th className="is-num">Tanggal pensiun</th><th>Tahap</th><th className="is-num">Hitung mundur</th><th>Tinjau</th>{bolehProses && <th>Tindak lanjut</th>}</tr></thead>
+        <thead><tr><th>Personel</th><th>Bagian</th><th className="is-num">Tanggal pensiun</th><th>Tahap</th><th className="is-num">Hitung mundur</th><th>Tinjau</th></tr></thead>
         <tbody>
-          {data && data.items.length === 0 && <tr><td colSpan={bolehProses ? 7 : 6} className="sdl-sumda__empty"><strong>Tidak ada alert{filter ? ' pada tahap ini' : ''}.</strong> Personel yang pensiun lebih dari 60 hari lagi belum masuk daftar.</td></tr>}
+          {data && data.items.length === 0 && <tr><td colSpan={6} className="sdl-sumda__empty"><strong>Tidak ada alert{filter ? ' pada tahap ini' : ''}.</strong> Personel yang pensiun lebih dari 60 hari lagi belum masuk daftar.</td></tr>}
           {data?.items.map(a => <tr key={a.personel.id}>
             <td><button type="button" className="sdl-sumda__rowlink" onClick={() => onNavigate('personel', { recordID: a.personel.id })}><NamaSel p={a.personel} /></button></td>
-            <td>{a.personel.unitKerja || <span className="sdl-sumda__muted">—</span>}</td>
+            <td>{a.personel.bagian || <span className="sdl-sumda__muted">—</span>}</td>
             <td className="is-num sdl-sumda__mono">{tgl(a.personel.tanggalPensiun)}</td>
             <td><TahapBadge tahap={a.tahap} /></td>
             <td className="is-num sdl-sumda__mono">{sisaTeks(a.sisaHari)}</td>
@@ -532,7 +701,6 @@ function PensiunView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: () 
               ? <span className="sdl-sumda__done">Ditinjau<small>{a.ditinjau.oleh} · {waktu(a.ditinjau.pada)}</small></span>
               : caps?.canReview ? <button type="button" className="btn" disabled={busy} onClick={() => void tinjau([a])}>Tandai tinjau</button>
                 : <span className="sdl-sumda__flag">Belum</span>}</td>
-            {bolehProses && <td><button type="button" className="btn" onClick={async () => { const id = await prosesPensiun(a.personel); if (id) onNavigate('kesejahteraan', { recordID: id }) }}>Proses pensiun</button></td>}
           </tr>)}
         </tbody>
       </table></div>

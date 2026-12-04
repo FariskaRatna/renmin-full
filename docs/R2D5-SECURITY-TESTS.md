@@ -5,7 +5,7 @@
 | Suite | Menguji | Perintah | Status |
 |---|---|---|---|
 | Go | `apps/backend` (**pensiun sejak R6A**, 2026-11-30) | hanya dari tag `pre-pensiun-go` | 21 subtest |
-| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **33/33 LULUS, 2026-12-01** (21 skenario 1:1 + x1–x12 khusus Express; x8–x12 = R6C object storage) |
+| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **35/35 LULUS, 2026-12-04** (21 skenario 1:1 + x1–x13, x15 khusus Express; x8–x12 = R6C object storage, x13 = R5H33 impor personel + XML jahat linear (review R5H36 W1), x15 = R5H36 Pengadaan; x14 dicadangkan R5H34) |
 
 Suite Express adalah port satu-lawan-satu dari yang Go, dengan nama skenario
 yang identik supaya kedua laporan bisa ditaruh berdampingan. Skenario berawalan
@@ -57,6 +57,12 @@ dicabut saat sesi sedang hidup.
   disalahbaca sebagai celah x10. x9 memakai guard yang sudah dimutasi skenario 08/13; tidak dimutasi ulang.
 - (R6C review S2) mengambil objek RustFS SEBELUM filter SQL di unduhan arsip (respons tetap sama) → hanya
   `x12_r6c_sql_filter_happens_before_object_fetch` merah (x8 tetap hijau: respons byte-identik tidak membuktikan urutan).
+- (R5H33, 2026-12-02) menghapus `need(P.update)` dari unduh contoh impor, menerima baris ber-NRP ganda, dan membuang
+  `maxOutputLength` inflate di pembaca XLSX (zip bom ber-header bohong) → masing-masing hanya
+  `x13_r5h33_sumda_personel_impor_guard` merah. Mengembalikan `PETA_TERAPKAN` kesejahteraan (MPP/Pensiun) **tidak**
+  memerahkan x5: CHECK status baru dari migrasi 075 menolak `UPDATE` itu (23514 → 400), jadi respons tetap 400 —
+  pertahanan lapis kedua di DB. Mutasi itu ditangkap `verify/r5h30` (2 cek `statusUsulan null`). Mutasi predikat indeks
+  075 tidak dijalankan (hook melarang menyunting migrasi ter-commit); predikatnya dijaga langsung `test/migrations.test.js`.
 
 Keduanya dipulihkan sesudahnya. Suite yang lulus pada percobaan pertama tanpa
 pernah dibuktikan bisa merah tidak membuktikan apa-apa.

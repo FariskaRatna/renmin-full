@@ -4,6 +4,7 @@ import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { HttpError, UUID_RE, body, cekPangkat, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
+import { namaMaster } from './personel.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
@@ -50,19 +51,25 @@ const handle = makeHandle({ sdl_sumda_karier_terbuka_uq: 'pengajuan_ganda' })
 const FIELD_JENIS = Object.freeze({
   UKP: ['pangkat'],
   KGB: [],
-  MUTASI: ['jabatan', 'unitKerja'],
+  MUTASI: ['jabatan', 'bagian'], // R5H33 K25: unitKerja -> bagian (kolom DB usulan_unit_kerja tetap)
   PENYESUAIAN_JABATAN: ['jabatan'],
 })
-const KOLOM_MASTER = { pangkat: 'pangkat', jabatan: 'jabatan', unitKerja: 'unit_kerja' }
+const KOLOM_MASTER = { pangkat: 'pangkat', jabatan: 'jabatan', bagian: 'unit_kerja' }
+/** R5H33 K28: set master untuk tiap isian usulan. */
+const SET_MASTER = { jabatan: 'sumda-jabatan', bagian: 'sumda-bagian' }
 
 /** Objek usulan/terapkan: kunci strict sesuai jenis, nilai teks <= 200, minimal satu terisi (selain KGB). */
-async function nilaiUsulan(c, raw, jenis, jenisPersonel) {
+async function nilaiUsulan(c, raw, jenis, jenisPersonel, lama = []) {
   const boleh = FIELD_JENIS[jenis]
   if (raw === undefined || raw === null) raw = {}
   if (typeof raw !== 'object' || Array.isArray(raw)) throw new HttpError(400, 'invalid_input')
   for (const k of Object.keys(raw)) if (!boleh.includes(k)) throw new HttpError(400, 'invalid_input')
-  const v = { pangkat: '', jabatan: '', unitKerja: '' }
+  const v = { pangkat: '', jabatan: '', bagian: '' }
   for (const k of boleh) v[k] = teks(raw[k], 0, 200)
+  // K28: jabatan/bagian wajib nama master, kecuali sama dengan nilai lama (usulan tersimpan atau data personel).
+  for (const k of ['jabatan', 'bagian']) {
+    if (v[k] !== '' && !lama.includes(v[k])) v[k] = await namaMaster(c, SET_MASTER[k], v[k], null)
+  }
   if (jenis === 'KGB') return v
   if (!boleh.some((k) => v[k] !== '')) throw new HttpError(400, 'invalid_input')
   if (jenis === 'PENYESUAIAN_JABATAN' && v.jabatan === '') throw new HttpError(400, 'invalid_input')
@@ -114,18 +121,30 @@ function ringkas(r) {
   return 'Kenaikan gaji berkala'
 }
 
+/** R5H33 K25: `diterapkan` lama (JSONB, sebelum 075) memakai kunci `unitKerja`; dinormalkan saat dibaca. */
+function normalDiterapkan(d) {
+  if (!d || typeof d !== 'object') return d ?? null
+  const out = { ...d }
+  if (d.fields && Object.hasOwn(d.fields, 'unitKerja')) {
+    const { unitKerja, ...lain } = d.fields
+    out.fields = { ...lain, bagian: unitKerja }
+  }
+  if (Array.isArray(d.dikoreksi)) out.dikoreksi = d.dikoreksi.map((f) => (f === 'unitKerja' ? 'bagian' : f))
+  return out
+}
+
 function mapKarier(r) {
   return {
     id: r.id, jenis: r.jenis, nomorReferensi: r.nomor_referensi, tanggalUsulan: r.tanggal_usulan,
     tanggalEfektif: r.tanggal_efektif ?? '', status: r.status, catatan: r.catatan, version: r.version,
-    usulan: { pangkat: r.usulan_pangkat, pangkatLabel: r.usulan_pangkat_label, jabatan: r.usulan_jabatan, unitKerja: r.usulan_unit_kerja },
-    ringkas: ringkas(r), diterapkan: r.diterapkan ?? null,
+    usulan: { pangkat: r.usulan_pangkat, pangkatLabel: r.usulan_pangkat_label, jabatan: r.usulan_jabatan, bagian: r.usulan_unit_kerja },
+    ringkas: ringkas(r), diterapkan: normalDiterapkan(r.diterapkan),
     createdBy: r.created_by, createdByName: r.created_name ?? '', updatedBy: r.updated_by,
     decidedByName: r.decided_name ?? null, decidedAt: r.decided_at ?? null, selesaiAt: r.selesai_at ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
     personel: {
       id: r.personel_id, nrp: r.nrp, nama: r.nama, jenis: r.personel_jenis ?? '', pangkat: r.personel_pangkat,
-      pangkatLabel: r.personel_pangkat_label, jabatan: r.personel_jabatan, unitKerja: r.personel_unit_kerja,
+      pangkatLabel: r.personel_pangkat_label, jabatan: r.personel_jabatan, bagian: r.personel_unit_kerja,
       status: r.personel_status, version: r.personel_version, terarsip: r.personel_terarsip,
     },
   }
@@ -219,13 +238,13 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
       const p = (await c.query('SELECT status,jenis,deleted_at IS NOT NULL AS terarsip FROM sdl_sumda_personel WHERE id=$1::uuid', [b.personelId])).rows[0]
       if (!p) throw new HttpError(404, 'not_found')
       if (p.terarsip) throw new HttpError(409, 'personel_terarsip')
-      if (!['Aktif', 'MPP'].includes(p.status)) throw new HttpError(409, 'personel_tidak_aktif') // K20
+      if (p.status !== 'Aktif') throw new HttpError(409, 'personel_tidak_aktif') // K20; R5H33 K2: hanya Aktif
       const u = await nilaiUsulan(c, b.usulan, jenis, p.jenis)
       const r = await c.query(
         `INSERT INTO sdl_sumda_karier(personel_id,jenis,nomor_referensi,tanggal_usulan,tanggal_efektif,usulan_pangkat,usulan_jabatan,
                                       usulan_unit_kerja,catatan,created_by,updated_by)
          VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10,$10) RETURNING id::text`,
-        [b.personelId, jenis, nomor, tglUsulan, tglEfektif, u.pangkat, u.jabatan, u.unitKerja, catatan, req.actor])
+        [b.personelId, jenis, nomor, tglUsulan, tglEfektif, u.pangkat, u.jabatan, u.bagian, catatan, req.actor])
       const id = r.rows[0].id
       await riwayat(c, id, null, 'Diajukan', '', req.actor)
       await audit(c, req.actor, 'subbagsumda.karier.create', 'subbagsumda.karier', id, { jenis, status: 'Diajukan' })
@@ -269,11 +288,11 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
       if (k.status !== 'Diajukan') throw new HttpError(409, 'status_tidak_sesuai')
       await tolakBilaTerarsip(c, k.personel_id)
       const p = (await c.query('SELECT jenis FROM sdl_sumda_personel WHERE id=$1::uuid', [k.personel_id])).rows[0]
-      const u = await nilaiUsulan(c, b.usulan, k.jenis, p?.jenis)
+      const u = await nilaiUsulan(c, b.usulan, k.jenis, p?.jenis, [k.usulan_jabatan, k.usulan_unit_kerja].filter(Boolean))
       await c.query(
         `UPDATE sdl_sumda_karier SET nomor_referensi=$2,tanggal_usulan=$3,tanggal_efektif=$4,usulan_pangkat=$5,usulan_jabatan=$6,
                 usulan_unit_kerja=$7,catatan=$8,updated_by=$9,updated_at=now(),version=version+1 WHERE id=$1::uuid`,
-        [id, nomor, tglUsulan, tglEfektif, u.pangkat, u.jabatan, u.unitKerja, catatan, req.actor])
+        [id, nomor, tglUsulan, tglEfektif, u.pangkat, u.jabatan, u.bagian, catatan, req.actor])
       await audit(c, req.actor, 'subbagsumda.karier.update', 'subbagsumda.karier', id, { jenis: k.jenis, version: version + 1 })
       return ambil(c, id)
     })
@@ -352,8 +371,8 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
       if (t === null || typeof t !== 'object' || Array.isArray(t)) throw new HttpError(400, 'invalid_input')
       const { personelVersion, ...nilai } = t
       if (versi(personelVersion) !== p.version) throw new HttpError(409, 'personel_berubah')
-      const v = await nilaiUsulan(c, nilai, k.jenis, p.jenis)
-      const lama = { pangkat: p.pangkat, jabatan: p.jabatan, unitKerja: p.unit_kerja }
+      const v = await nilaiUsulan(c, nilai, k.jenis, p.jenis, [k.usulan_jabatan, k.usulan_unit_kerja, p.jabatan, p.unit_kerja].filter(Boolean))
+      const lama = { pangkat: p.pangkat, jabatan: p.jabatan, bagian: p.unit_kerja }
       const fields = {}
       for (const f of FIELD_JENIS[k.jenis]) if (v[f] !== '' && v[f] !== lama[f]) fields[f] = { lama: lama[f], baru: v[f] }
       berubah = Object.keys(fields)
@@ -366,7 +385,7 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
         if (r.rowCount !== 1) throw new HttpError(409, 'personel_berubah')
       }
       // Review S4: nilai yang berbeda dari usulan yang disetujui ditandai, supaya "Disetujui" tidak menyesatkan.
-      const usulan = { pangkat: k.usulan_pangkat, jabatan: k.usulan_jabatan, unitKerja: k.usulan_unit_kerja }
+      const usulan = { pangkat: k.usulan_pangkat, jabatan: k.usulan_jabatan, bagian: k.usulan_unit_kerja }
       dikoreksi = FIELD_JENIS[k.jenis].filter((f) => v[f] !== usulan[f])
       diterapkan = { fields, personelVersion: { lama: p.version, baru: berubah.length ? p.version + 1 : p.version }, ...(dikoreksi.length ? { dikoreksi } : {}) }
     } else if (b.terapkan !== undefined) {

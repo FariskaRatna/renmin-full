@@ -1,9 +1,12 @@
 import { inflateRawSync } from 'node:zlib'
 
+import { atribut, elemen, pertama } from '../../http/xml-pindai.js'
+
 /**
  * R5H20: pembaca "Realisasi Belanja per Jenis Kegiatan" (unduhan Excel myinterest).
  * Tanpa dependensi: zip dibaca langsung (central directory + inflate), XML lembar
- * pertama dibaca dengan pola terbatas. Semua ukuran dibatasi (anti zip bomb), dan
+ * pertama dibaca dengan pemindai linear (http/xml-pindai.js; review R5H36 W1 — regex lama
+ * kuadratik pada tag yang tidak ditutup). Semua ukuran dibatasi (anti zip bomb), dan
  * angka diperiksa silang dengan kolom Total dan baris GRAND TOTAL file itu sendiri.
  */
 
@@ -73,7 +76,7 @@ export function zipNames(buf) {
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 const unxml = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) =>
   e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e.toLowerCase()])
-const textOf = (xml) => unxml([...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => m[1]).join(''))
+const textOf = (xml) => unxml([...elemen(xml, 't')].map((e) => e.inner ?? '').join(''))
 
 function colIndex(ref) {
   const letters = ref.match(/^[A-Z]+/)[0]
@@ -86,23 +89,25 @@ function colIndex(ref) {
 function readSheet(buf) {
   const first = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']))
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
-  const rid = wb.match(/<sheet\b[^>]*\br:id="([^"]+)"/)?.[1] ?? fail('bukan_xlsx')
+  const sh = pertama(wb, 'sheet') ?? fail('bukan_xlsx')
+  const rid = atribut(sh.attrs, 'r:id') || fail('bukan_xlsx')
   const rels = first.get('xl/_rels/workbook.xml.rels') ?? fail('bukan_xlsx')
-  const rel = [...rels.matchAll(/<Relationship\b[^>]*>/g)].map((m) => m[0]).find((r) => r.includes(`Id="${rid}"`)) ?? fail('bukan_xlsx')
-  let target = rel.match(/Target="([^"]+)"/)?.[1] ?? fail('bukan_xlsx')
+  const rel = [...elemen(rels, 'Relationship')].find((e) => atribut(e.attrs, 'Id') === rid) ?? fail('bukan_xlsx')
+  let target = atribut(rel.attrs, 'Target') || fail('bukan_xlsx')
   target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
   if (!/^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target)) fail('bukan_xlsx')
   const sheet = readZip(buf, new Set([target])).get(target) ?? fail('bukan_xlsx')
-  const shared = [...(first.get('xl/sharedStrings.xml') ?? '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map((m) => textOf(m[1]))
+  const shared = [...elemen(first.get('xl/sharedStrings.xml') ?? '', 'si')].map((e) => textOf(e.inner ?? ''))
   const rows = new Map()
-  for (const m of sheet.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-    const ref = m[1].match(/\br="([A-Z]+)(\d+)"/)
-    if (!ref || !m[2]) continue
-    const type = m[1].match(/\bt="(\w+)"/)?.[1] ?? 'n'
-    const raw = m[2].match(/<v>([\s\S]*?)<\/v>/)?.[1]
+  for (const c of elemen(sheet, 'c')) {
+    const ref = /^([A-Z]+)(\d+)$/.exec(atribut(c.attrs, 'r') ?? '')
+    if (!ref || !c.inner) continue
+    const t = atribut(c.attrs, 't')
+    const type = t && /^\w+$/.test(t) ? t : 'n'
+    const raw = pertama(c.inner, 'v')?.inner ?? undefined
     let v
     if (type === 's') v = shared[Number(raw)] ?? ''
-    else if (type === 'inlineStr') v = textOf(m[2])
+    else if (type === 'inlineStr') v = textOf(c.inner)
     else if (raw === undefined) continue
     else v = unxml(raw)
     const r = Number(ref[2])

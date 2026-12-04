@@ -46,7 +46,7 @@ const PERMIT_SQL = `SELECT EXISTS(
      AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sr WHERE sr.user_id=u.id AND sr.role_key='superadmin')
 ) AS ok`
 
-const EXTRA_GALAT = ['id']
+const EXTRA_GALAT = ['id', 'sheets'] // R5H33: sheet_tidak_ditemukan membawa daftar sheet
 
 /**
  * Review R5H30 S2: syarat maker-checker "pernah mengubah" — pemutus tidak boleh pernah mengubah isian atau
@@ -114,6 +114,23 @@ export function teks(v, min, max, { multiline = false } = {}) {
   const n = [...t].length
   if (n < min || n > max) throw new HttpError(400, 'invalid_input')
   return t
+}
+
+/** R5H33 K32 (pemilik 2026-12-03): batas usia pensiun, tepat 60 tahun dari tanggal lahir (Polri dan PNS). */
+export const USIA_PENSIUN = 60
+
+/**
+ * Tanggal pensiun dari tanggal lahir = lahir + USIA_PENSIUN tahun, tanggal persis (29 Feb -> 28 Feb pada tahun
+ * bukan kabisat; sama dengan SQL `tanggal_lahir + interval '60 years'`). '' / null bila lahir kosong atau hasilnya di
+ * luar rentang tanggal pensiun (2000-2100).
+ */
+export function pensiunDariLahir(lahir) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lahir ?? '')
+  if (!m) return null
+  const th = Number(m[1]) + USIA_PENSIUN
+  if (th < 2000 || th > 2100) return null
+  const kabisat = (th % 4 === 0 && th % 100 !== 0) || th % 400 === 0
+  return `${th}-${m[2]}-${m[2] === '02' && m[3] === '29' && !kabisat ? '28' : m[3]}`
 }
 
 /** Tanggal YYYY-MM-DD yang benar-benar ada, dalam rentang tahun. '' -> null. */

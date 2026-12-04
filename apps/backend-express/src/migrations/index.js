@@ -118,6 +118,8 @@ export const MANIFEST = [
   'sql/072_sumda_kinerja_aset.sql',
   'sql/073_sumda_arsip_laporan.sql',
   'sql/074_object_storage.sql',
+  'sql/075_sumda_personel_notulen.sql',
+  'sql/076_sumda_pengadaan.sql',
 ]
 
 /**

@@ -19,7 +19,7 @@ type Hasil = 'Belum' | 'Lulus' | 'Tidak lulus' | 'Tidak hadir'
 type Tahap = 'H-60' | 'H-30' | 'KEDALUWARSA'
 type Lampiran = { id: string; filename: string; size: number; uploadedBy: string; uploadedByName: string; uploadedAt: string }
 type Kegiatan = { id: string; nama: string; jenis: string; penyelenggara: string; lokasi: string; nomorSurat: string; tanggalMulai: string; tanggalSelesai: string; status: StatusK; catatan: string; version: number; salinan: boolean; jumlahPeserta: number; createdByName: string }
-type Peserta = { id: string; personelId: string; nrp: string; nama: string; personelStatus: string; terarsip: boolean; pangkatLabel: string; unitKerja: string; hasil: Hasil; nomorSertifikat: string; keterangan: string; version: number; kompetensiId: string | null; lampiran: Lampiran[] }
+type Peserta = { id: string; personelId: string; nrp: string; nama: string; personelStatus: string; terarsip: boolean; pangkatLabel: string; bagian: string; hasil: Hasil; nomorSertifikat: string; keterangan: string; version: number; kompetensiId: string | null; lampiran: Lampiran[] }
 type DetailK = { item: Kegiatan; peserta: Peserta[]; lampiran: Lampiran[]; riwayat: { dari: string | null; ke: string; catatan: string; oleh: string; pada: string }[] }
 type Kompetensi = { id: string; personelId: string; nama: string; kategori: string; nomor: string; penerbit: string; tanggalTerbit: string; berlakuSampai: string; catatan: string; version: number; dariPesertaId: string | null; dariDiklat: { id: string; nama: string } | null; personel: { id: string; nrp: string; nama: string; status: string; terarsip: boolean }; sisaHari: number | null; tahap: Tahap | null }
 type Caps = { canRead: boolean; canManage: boolean; canArchive: boolean }
@@ -39,7 +39,7 @@ const ERRORS: Record<string, string> = {
   status_tidak_sesuai: 'Status sudah berubah; tindakan ini tidak berlaku lagi.',
   peserta_ganda: 'Sebagian personel sudah menjadi peserta kegiatan ini.',
   batas_peserta: 'Batas 200 peserta per kegiatan tercapai.',
-  personel_tidak_aktif: 'Peserta hanya personel berstatus Aktif atau MPP.',
+  personel_tidak_aktif: 'Peserta hanya personel berstatus Aktif.',
   personel_terarsip: 'Personel sudah diarsipkan; datanya tidak bisa diubah lagi.',
   hasil_belum_boleh: 'Hasil peserta baru bisa diisi setelah kegiatan Selesai.',
   kompetensi_ganda: 'Peserta ini sudah punya kompetensi aktif dari kegiatan ini.',
@@ -80,9 +80,8 @@ function CariPersonel({ onPilih, statusAktif, multi = false, terpilih = [] }: { 
     const t = setTimeout(() => {
       const term = cari.trim()
       if (term.length < 2) { setHasil([]); return }
-      const daftar = statusAktif ? ['Aktif', 'MPP'] : ['']
-      Promise.all(daftar.map(st => api<{ items: PersonelCari[] }>(`/personel?${new URLSearchParams({ q: term, size: '10', ...(st ? { status: st } : {}) })}`)))
-        .then(r => setHasil(r.flatMap(x => x.items).slice(0, 10))).catch(() => setHasil([]))
+      api<{ items: PersonelCari[] }>(`/personel?${new URLSearchParams({ q: term, size: '10', ...(statusAktif ? { status: 'Aktif' } : {}) })}`)
+        .then(r => setHasil(r.items.slice(0, 10))).catch(() => setHasil([]))
     }, 300)
     return () => clearTimeout(t)
   }, [cari, statusAktif])
@@ -313,7 +312,7 @@ function TambahPeserta({ k, terpilih, onClose, onDone }: { k: Kegiatan; terpilih
   }
   return <Shade onClose={onClose} label="Tambah peserta" busy={busy}>
     <div className="sdl-sumda__form">
-      <header><span className="sdl-progar__eyebrow">DIKLAT &amp; KOMPETENSI</span><h2>Tambah peserta</h2><p>Hanya personel Aktif/MPP. Maks. 50 sekali simpan.</p></header>
+      <header><span className="sdl-progar__eyebrow">DIKLAT &amp; KOMPETENSI</span><h2>Tambah peserta</h2><p>Hanya personel Aktif. Maks. 50 sekali simpan.</p></header>
       <div className="sdl-progar__fields"><label><span>Cari personel</span>
         <CariPersonel statusAktif multi terpilih={[...terpilih, ...pilih.map(p => p.id)]} onPilih={p => setPilih(s => s.length >= 50 || s.some(x => x.id === p.id) ? s : [...s, p])} /></label></div>
       {pilih.length > 0 && <ul className="sdl-diklat__pilih">{pilih.map(p => <li key={p.id}>{p.nama} <span className="sdl-sumda__mono">{p.nrp}</span>
@@ -426,7 +425,7 @@ function KompetensiView({ initialID, userId, onLost }: { initialID?: string; use
       <button type="button" className={tahap === '' ? 'is-on' : ''} aria-pressed={tahap === ''} onClick={() => setTahap('')}>Semua</button>
       {TAHAP.map(t => <button key={t.key} type="button" className={tahap === t.key ? 'is-on' : ''} aria-pressed={tahap === t.key} onClick={() => setTahap(t.key)}>{t.label} <span>{ringkas?.[t.key] ?? '–'}</span></button>)}
     </nav>
-    <p className="sdl-sumda__rule">Alert dihitung dari tanggal "berlaku sampai" untuk personel Aktif/MPP: H-60 (31–60 hari), H-30 (1–30), Kedaluwarsa (hari ini atau terlewat). Kompetensi tanpa batas tidak masuk alert; yang sudah punya pengganti bernama sama dengan masa berlaku lebih lama juga tidak.</p>
+    <p className="sdl-sumda__rule">Alert dihitung dari tanggal "berlaku sampai" untuk personel Aktif: H-60 (31–60 hari), H-30 (1–30), Kedaluwarsa (hari ini atau terlewat). Kompetensi tanpa batas tidak masuk alert; yang sudah punya pengganti bernama sama dengan masa berlaku lebih lama juga tidak.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari kompetensi</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari kompetensi, nomor, penerbit, nama/NRP personel…" onChange={e => setQLive(e.target.value)} /></label>

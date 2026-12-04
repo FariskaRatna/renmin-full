@@ -254,7 +254,7 @@ export function createSumdaKinerjaRouter({ pool, config, files: store = createFi
         'SELECT status,deleted_at IS NOT NULL AS terarsip FROM sdl_sumda_personel WHERE id=$1::uuid FOR NO KEY UPDATE', [b.personelId])).rows[0]
       if (!p) throw new HttpError(404, 'not_found')
       if (p.terarsip) throw new HttpError(409, 'personel_terarsip')
-      if (!['Aktif', 'MPP'].includes(p.status)) throw new HttpError(409, 'personel_tidak_aktif') // K14
+      if (p.status !== 'Aktif') throw new HttpError(409, 'personel_tidak_aktif') // K14
       await tolakGanda(c, b.personelId, v.tahun, v.periode, null)
       const id = (await c.query(
         `INSERT INTO sdl_sumda_kinerja(personel_id,tahun,periode,kategori,penilai,tanggal_penilaian,catatan,created_by,updated_by)

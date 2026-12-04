@@ -9,7 +9,7 @@ import test from 'node:test'
 
 import { loadConfig } from '../src/config.js'
 import { openEvidence, sealEvidence } from '../src/crypto/evidence.js'
-import { R6C_FILE_TABLES } from '../src/migrations/safety.js'
+import { FILE_TABLES_SESUDAH_074, R6C_FILE_TABLES } from '../src/migrations/safety.js'
 import { FileIntegrityError, FileStorageUnavailable, createFileStore, fileErrorResponse } from '../src/storage/files.js'
 import { createS3Client, signV4 } from '../src/storage/s3.js'
 import { FILE_TABLES, STORAGE_KEY_PATTERN } from '../src/storage/tabel.js'
@@ -36,7 +36,7 @@ test('SigV4: vektor resmi AWS "GET Bucket (List Objects)" (max-keys=2, prefix=J)
 })
 
 test('registri tabel = daftar 074 yang ditinjau, prefix unik, segel per golongan', () => {
-  assert.deepEqual(Object.entries(FILE_TABLES).map(([t, s]) => [t, s.column]), R6C_FILE_TABLES)
+  assert.deepEqual(Object.entries(FILE_TABLES).map(([t, s]) => [t, s.column]), [...R6C_FILE_TABLES, ...FILE_TABLES_SESUDAH_074])
   const prefixes = Object.values(FILE_TABLES).map((s) => s.prefix)
   assert.equal(new Set(prefixes).size, prefixes.length)
   // Tidak ada prefix yang merupakan awalan prefix lain (pembersih LIST per prefix + '/').

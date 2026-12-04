@@ -83,7 +83,7 @@ async function main() {
   let urut = 0
   const personel = async (extra = {}) => {
     const s = String(++urut).padStart(2, '0')
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Cuti ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Cuti ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${s}: ${short(r)}`)
     return r.body.item
   }
@@ -199,7 +199,7 @@ async function main() {
     check('riwayat Diajukan>Diproses>Disetujui>Selesai', rw === 'Diajukan>Diproses>Disetujui>Selesai', rw)
 
     log('\n5. Personel tidak aktif / terarsip (K13/K32)')
-    const pP = await personel({ status: 'Pensiun' })
+    const pP = await personel({ status: 'Tidak aktif' })
     check('personel Pensiun → 409 personel_tidak_aktif', (await cuti(op, pP.id, 'SAKIT', t('08', '03'), t('08', '04'))).body?.error === 'personel_tidak_aktif')
     const pX = await personel()
     const cx = (await cuti(op, pX.id, 'SAKIT', t('08', '03'), t('08', '04'))).body.item
@@ -297,8 +297,8 @@ async function main() {
     check('S3: alasan tolak cuti Sakit tersamar bagi staf, terbaca pencatat', rwSt?.catatan === null && rwOp?.catatan === 'Alasan medis rahasia uji', JSON.stringify({ st: rwSt?.catatan, op: rwOp?.catatan }))
     const cs3 = (await cuti(op, pS.id, 'TAHUNAN', t('11', '16'), t('11', '17'), { catatan: 'Liburan keluarga' })).body.item
     check('S3: catatan cuti selain Sakit tetap terbuka', (await call(staf, 'GET', `${C}/${cs3.id}`)).body.item.catatan === 'Liburan keluarga')
-    await sql.query("UPDATE sdl_sumda_personel SET status='Pensiun' WHERE id=$1::uuid", [pS.id])
-    check('C5: PATCH cuti personel yang sudah Pensiun → 409 personel_tidak_aktif', (await call(op, 'PATCH', `${C}/${cs3.id}`, { tanggalMulai: t('11', '16'), tanggalSelesai: t('11', '18'), catatan: '', version: cs3.version })).body?.error === 'personel_tidak_aktif')
+    await sql.query("UPDATE sdl_sumda_personel SET status='Tidak aktif' WHERE id=$1::uuid", [pS.id])
+    check('C5: PATCH cuti personel yang sudah Tidak aktif → 409 personel_tidak_aktif', (await call(op, 'PATCH', `${C}/${cs3.id}`, { tanggalMulai: t('11', '16'), tanggalSelesai: t('11', '18'), catatan: '', version: cs3.version })).body?.error === 'personel_tidak_aktif')
     await sql.query("UPDATE sdl_sumda_personel SET status='Aktif' WHERE id=$1::uuid", [pS.id])
     void up8
 
@@ -311,7 +311,7 @@ async function main() {
     check('metadata tanpa NRP/nama/catatan/tanggal/nama berkas', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('Uji ') && !e.m.includes('.pdf') && !e.m.includes(`${tahun}-`) && !e.m.includes('diubah')))
     const det = (await call(kabag, 'GET', `${PER}/${pA.id}`)).body.item
     check('GET /personel/:id memuat cutiTahunIni (jatah + items)', det.cutiTahunIni?.jatah === 12 && det.cutiTahunIni.terpakai === 5 && det.cutiTahunIni.items.length >= 3, JSON.stringify({ ...det.cutiTahunIni, items: det.cutiTahunIni?.items?.length }))
-    const pr = await call(ka, 'PATCH', `${PER}/${pA.id}`, { nrp: pA.nrp, nama: pA.nama, jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', version: det.version })
+    const pr = await call(ka, 'PATCH', `${PER}/${pA.id}`, { nrp: pA.nrp, nama: pA.nama, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', version: det.version })
     check('respons PATCH personel tanpa cutiTahunIni', pr.status === 200 && !('cutiTahunIni' in pr.body.item), short(pr))
 
     await bagianKesejahteraan({ op, staf, ka, kabag, personel, aksi, disetujui, hari })
@@ -335,7 +335,7 @@ async function bagianKesejahteraan({ op, staf, ka, kabag, personel, aksi, disetu
     cap['op-subbagsumda'].canManage && !cap['op-subbagsumda'].canApprove && cap.kasubbagsumda.canApprove && cap.kabagrenmin.canRead && !cap.kabagrenmin.canManage, JSON.stringify(cap))
   const pA = await personel()
   const pp = await baru(op, pA.id, 'PERSIAPAN_PENSIUN', { targetSelesai: '2040-01-01' })
-  check('Persiapan Pensiun → 201 Diajukan, statusUsulan Pensiun', pp.status === 201 && pp.body.item.status === 'Diajukan' && pp.body.item.statusUsulan === 'Pensiun', short(pp))
+  check('Persiapan Pensiun → 201 Diajukan, statusUsulan null (R5H33 K42)', pp.status === 201 && pp.body.item.status === 'Diajukan' && pp.body.item.statusUsulan === null, short(pp))
   const ganda = await baru(staf, pA.id, 'PERSIAPAN_PENSIUN')
   check('kedua kali (masih terbuka) → 409 pengajuan_ganda + id yang terbuka (K35)', ganda.status === 409 && ganda.body?.error === 'pengajuan_ganda' && ganda.body.id === pp.body.item.id, short(ganda))
   const l1 = await baru(op, pA.id, 'LAINNYA'); const l2 = await baru(op, pA.id, 'LAINNYA')
@@ -347,7 +347,7 @@ async function bagianKesejahteraan({ op, staf, ka, kabag, personel, aksi, disetu
   check('kabagrenmin catat → 403', (await baru(kabag, pA.id, 'MPP')).status === 403)
   check('jenis tidak sah / target bukan tanggal → 400', (await baru(op, pA.id, 'BONUS')).status === 400 && (await baru(op, pA.id, 'MPP', { targetSelesai: '2026-02-30' })).status === 400)
 
-  log('\n10. Alur, maker-checker, Selesai + terapkan status (K3/K15/K33)')
+  log('\n10. Alur, maker-checker, Selesai; terapkan status tidak berlaku lagi (K15; R5H33 K42)')
   const sendiri = (await baru(ka, pR.id, 'ASABRI')).body.item
   const sendiriP = (await aksi(op, KS, sendiri, 'proses')).body.item
   check('Kasubbag memutus layanan yang ia catat → 403', (await aksi(ka, KS, sendiriP, 'setujui')).body?.error === 'self_review_forbidden')
@@ -356,28 +356,22 @@ async function bagianKesejahteraan({ op, staf, ka, kabag, personel, aksi, disetu
   check('Persiapan Pensiun disetujui', ppOk?.status === 'Disetujui')
   check('terapkan pada aksi selain selesai → 400', (await aksi(ka, KS, ppOk, 'batalkan', { catatan: 'alasan yang cukup', terapkan: { status: 'Pensiun', personelVersion: 1 } })).status === 400)
   const v0 = (await pers(pA.id)).version
-  check('terapkan status bukan hasil pemetaan → 400', (await aksi(op, KS, ppOk, 'selesai', { terapkan: { status: 'MPP', personelVersion: v0 } })).status === 400)
-  check('terapkan kunci asing → 400', (await aksi(op, KS, ppOk, 'selesai', { terapkan: { status: 'Pensiun', personelVersion: v0, x: 1 } })).status === 400)
-  check('versi personel lama → 409 personel_berubah', (await aksi(op, KS, ppOk, 'selesai', { terapkan: { status: 'Pensiun', personelVersion: v0 - 1 < 1 ? 999 : v0 - 1 } })).body?.error === 'personel_berubah')
-  const sPP = await aksi(op, KS, ppOk, 'selesai', { terapkan: { status: 'Pensiun', personelVersion: v0 } })
+  // R5H33 K2/K42: status personel kini Aktif/Tidak aktif murni; layanan tidak lagi menerapkan status apa pun.
+  for (const st of ['Pensiun', 'MPP', 'Tidak aktif']) {
+    check(`terapkan status ${st} → 400 (K42)`, (await aksi(op, KS, ppOk, 'selesai', { terapkan: { status: st, personelVersion: v0 } })).status === 400)
+  }
+  const sPP = await aksi(op, KS, ppOk, 'selesai')
   const pA2 = await pers(pA.id)
-  check('Selesai + terapkan → personel Pensiun, versi +1', sPP.status === 200 && pA2.status === 'Pensiun' && pA2.version === v0 + 1, short(sPP))
-  check('diterapkan memuat status lama→baru', sPP.body?.item?.diterapkan?.fields?.status?.lama === 'Aktif' && sPP.body.item.diterapkan.fields.status.baru === 'Pensiun')
-  const pu = (await sql.query("SELECT metadata FROM sdl_audit_events WHERE event_key='subbagsumda.personel.update' AND subject_id=$1 ORDER BY id DESC LIMIT 1", [pA.id])).rows[0]
-  check('audit personel.update {fields:[status]}', JSON.stringify(pu?.metadata?.fields) === '["status"]', JSON.stringify(pu?.metadata))
-  check('personel sudah Pensiun: layanan baru → 409 personel_tidak_aktif', (await baru(op, pA.id, 'PERSIAPAN_PENSIUN')).body?.error === 'personel_tidak_aktif')
+  check('Selesai tanpa terapkan → personel tetap Aktif, versi tetap, diterapkan {}', sPP.status === 200 && pA2.status === 'Aktif' && pA2.version === v0
+    && JSON.stringify(sPP.body.item.diterapkan) === '{}', short(sPP))
+  const pT = await personel({ status: 'Tidak aktif' })
+  check('personel Tidak aktif: layanan baru → 409 personel_tidak_aktif', (await baru(op, pT.id, 'PERSIAPAN_PENSIUN')).body?.error === 'personel_tidak_aktif')
 
   const pM = await personel()
   const mpp = await disetujui(KS, (await baru(op, pM.id, 'MPP')).body.item)
-  const sM = await aksi(staf, KS, mpp, 'selesai', { terapkan: { status: 'MPP', personelVersion: (await pers(pM.id)).version } })
-  check('MPP selesai + terapkan → status MPP', sM.status === 200 && (await pers(pM.id)).status === 'MPP', short(sM))
-  const pN = await personel()
-  const mpp2 = await disetujui(KS, (await baru(op, pN.id, 'MPP')).body.item)
-  await sql.query('UPDATE sdl_sumda_personel SET tanggal_pensiun=NULL WHERE id=$1::uuid', [pN.id]) // meniru salinan registry yang belum lengkap
-  const vN = (await sql.query('SELECT version FROM sdl_sumda_personel WHERE id=$1::uuid', [pN.id])).rows[0].version
-  check('MPP tanpa tanggal pensiun → 409 personel_belum_lengkap', (await aksi(op, KS, mpp2, 'selesai', { terapkan: { status: 'MPP', personelVersion: vN } })).body?.error === 'personel_belum_lengkap')
-  const sTanpa = await aksi(op, KS, mpp2, 'selesai')
-  check('Selesai tanpa terapkan → master tetap, diterapkan {}', sTanpa.status === 200 && JSON.stringify(sTanpa.body.item.diterapkan) === '{}' && (await sql.query('SELECT status FROM sdl_sumda_personel WHERE id=$1::uuid', [pN.id])).rows[0].status === 'Aktif', short(sTanpa))
+  check('jenis layanan MPP tetap sah (data lama), statusUsulan null', mpp?.status === 'Disetujui' && mpp.statusUsulan === null)
+  const sM = await aksi(staf, KS, mpp, 'selesai')
+  check('MPP selesai → status personel tetap Aktif', sM.status === 200 && (await pers(pM.id)).status === 'Aktif', short(sM))
   const asabri = await disetujui(KS, (await baru(op, pM.id, 'ASABRI')).body.item)
   check('terapkan pada ASABRI → 400', (await aksi(op, KS, asabri, 'selesai', { terapkan: { status: 'Pensiun', personelVersion: (await pers(pM.id)).version } })).status === 400)
   const rw = (await call(ka, 'GET', `${KS}/${pp.body.item.id}`)).body.riwayat.map((h) => h.ke).join('>')

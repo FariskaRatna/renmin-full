@@ -29,10 +29,18 @@ export const OPSI_DROPDOWN = [
   { set: 'pid-tingkat-akses', unit: 'subbagbinfung', registry: 'sdl_binfung_registry', kind: 'pid', field: 'tingkatAkses' },
   { set: 'pid-status', unit: 'subbagbinfung', registry: 'sdl_binfung_registry', kind: 'pid', field: 'statusDokumen' },
   { set: 'rb-status', unit: 'subbagbinfung', registry: 'sdl_binfung_registry', kind: 'rb', field: 'statusTindakLanjut' },
+  // R5H33 K11/K26/K27 (migrasi 075): pilihan Jabatan dan Bagian Master Personel. Nama tersimpan di kolom personel
+  // (jabatan, unit_kerja = Bagian), bukan JSONB registry, jadi pemeriksaan "masih dipakai" memakai inUseSql sendiri.
+  { set: 'sumda-jabatan', unit: 'subbagsumda', kolom: 'jabatan' },
+  { set: 'sumda-bagian', unit: 'subbagsumda', kolom: 'unit_kerja' },
 ]
 
 /** EXISTS satu parameter ($1 = kode): data yang masih memakai NAMA pilihan itu. */
 export function opsiDropdownInUse(o) {
+  if (o.kolom) {
+    return `SELECT EXISTS(SELECT 1 FROM sdl_sumda_personel p JOIN sdl_opsi_dropdown x ON x.set_key='${o.set}' AND x.code=$1
+	 WHERE p.deleted_at IS NULL AND lower(p.${o.kolom})=lower(x.name))`
+  }
   const match = o.multi
     ? `x.name=ANY(string_to_array(r.fields->>'${o.field}', ', '))`
     : `r.fields->>'${o.field}'=x.name`

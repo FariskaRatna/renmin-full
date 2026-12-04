@@ -75,7 +75,7 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   const sa = await env.loginSuperadmin()
   const json = (r) => JSON.parse(r.text)
   const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
-  const per = item(await ka.call('POST', PER, { nrp: 'SEC-AR-001', nama: 'Personel Arsip Uji', jenis: 'Polri', pangkat: '', jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '' }, true))
+  const per = item(await ka.call('POST', PER, { nrp: 'SEC-AR-001', nama: 'Personel Arsip Uji', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isi = (extra = {}) => ({ nomor: 'SEC/AR/1', jenis: 'SURAT_KEPUTUSAN', perihal: 'Arsip uji keamanan', tanggal: '2026-11-01', asalTujuan: '', kodeKlasifikasi: '',
     lokasiSimpan: '', retensiSampai: '', kerahasiaan: 'BIASA', catatan: '', personelId: null, suratId: null, ...extra })
   const patch = (s, it, extra = {}) => s.call('PATCH', `${AR}/${it.id}`, { ...isi(), perihal: it.perihal, kerahasiaan: it.kerahasiaan, personelId: it.personel?.id ?? null, suratId: it.suratId, version: it.version, ...extra }, true)

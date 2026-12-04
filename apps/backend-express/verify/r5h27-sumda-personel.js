@@ -7,7 +7,7 @@
  *
  * Yang dijaga: salinan registry (K3) · CRUD + versi + NRP ganda + validasi · rumus tahap
  * H-60/H-30/H-14/H-7/JATUH_TEMPO tepat di batas (K6) dan menurut WIB, bukan UTC (R5) · status
- * MPP ikut, Pensiun/Nonaktif tidak (K7) · tinjau bersama unit + reset saat tanggal dikoreksi (K8)
+ * hanya Aktif yang dipantau (K7; R5H33 K2: status Aktif/Tidak aktif) · tinjau bersama unit + reset saat tanggal dikoreksi (K8)
  * + payload basi ditolak utuh · matriks hak (K2/K5) · dashboard (K10/K19) · audit tanpa PII.
  *
  * MENULIS KE DATABASE (NRP berawalan UJI-R5H27-, dihapus di awal dan di akhir beserta auditnya).
@@ -20,6 +20,7 @@ import { HttpClient } from '../harness/client.js'
 import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
 import { hariDari, tahapSql } from '../src/modules/subbagsumda/personel.js'
+import { hapusMaster, siapkanMaster } from './sumda-master-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -59,10 +60,12 @@ async function bersihkan() {
 
 const hariIni = async () => (await sql.query("SELECT ((now() AT TIME ZONE 'Asia/Jakarta')::date)::text AS d")).rows[0].d
 const tambahHari = async (d, n) => (await sql.query('SELECT ($1::date + $2::int)::text AS d', [d, n])).rows[0].d
+// R5H33: unitKerja -> bagian, tmtDinas -> tmtPangkatPertama, catatan dihapus; jabatan/bagian dari master (K28).
 const dasar = (nrp, nama, extra = {}) => ({
-  nrp, nama, jenis: 'Polri', pangkat: '', jabatan: 'Staf Uji', unitKerja: 'Unit Uji R5H27',
-  tmtDinas: '', tanggalPensiun: '', status: 'Aktif', catatan: '', ...extra,
+  nrp, nama, jenis: 'Polri', pangkat: '', jabatan: 'Staf Uji', bagian: 'Unit Uji R5H27',
+  tmtPangkatPertama: '', tanggalPensiun: '', status: 'Aktif', ...extra,
 })
+const MASTER_UJI = { jabatan: ['Staf Uji', 'Analis Uji', 'Staf Salinan'], bagian: ['Unit Uji R5H27'] }
 
 async function main() {
   await db.ping()
@@ -72,6 +75,7 @@ async function main() {
   if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}; ganti password dulu.`)
   const [op, staf, ka, kabag, ren, sa] = await Promise.all([...nama, 'superadmin'].map(actorFor))
   await bersihkan()
+  const masterUji = await siapkanMaster(sql, MASTER_UJI)
   const today = await hariIni()
 
   try {
@@ -97,10 +101,10 @@ async function main() {
     check('audit salin_registry: maks. satu baris, sumber ≥ disalin', sal.length <= 1 && sal.every((r) => r.metadata.sumber >= r.metadata.disalin), JSON.stringify(sal.map((r) => r.metadata)))
     const st = (await sql.query(`
       SELECT count(*) AS n FROM sdl_sumda_personel p JOIN sdl_sumda_registry s ON s.id=p.source_registry_id
-       WHERE p.status <> CASE lower(btrim(coalesce(s.fields->>'status',''))) WHEN 'aktif' THEN 'Aktif'
-             WHEN 'pensiun' THEN 'Pensiun' WHEN 'mpp' THEN 'MPP' ELSE 'Nonaktif' END
-         AND p.version = 1`)).rows[0]
-    check('pemetaan status salinan (yang belum disunting) benar', Number(st.n) === 0)
+       WHERE p.status <> CASE WHEN lower(btrim(coalesce(s.fields->>'status',''))) IN ('aktif','mpp') THEN 'Aktif' ELSE 'Tidak aktif' END
+         AND p.version <= 2`)).rows[0]
+    // Peta 068 dikomposisi dengan konversi 075 (MPP -> Aktif, Pensiun/Nonaktif -> Tidak aktif; version+1).
+    check('pemetaan status salinan (068 + konversi 075) benar', Number(st.n) === 0)
 
     log('\n2. Hak akses')
     check('anonim GET → 401', (await call(anon(), 'GET', PER)).status === 401)
@@ -124,15 +128,18 @@ async function main() {
     const bad = [
       ['field asing', { ...dasar(`${PREFIX}V1`, 'Uji Validasi'), x: 1 }, 400, 'invalid_body'],
       ['Aktif tanpa tanggal pensiun (K1)', dasar(`${PREFIX}V1`, 'Uji Validasi'), 400, 'invalid_input'],
-      ['MPP tanpa tanggal pensiun', dasar(`${PREFIX}V1`, 'Uji Validasi', { status: 'MPP' }), 400, 'invalid_input'],
+      ['status lama MPP (R5H33 K2)', dasar(`${PREFIX}V1`, 'Uji Validasi', { status: 'MPP', tanggalPensiun: today }), 400, 'invalid_input'],
+      ['kunci lama unitKerja (K25)', { ...dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today }), unitKerja: 'x' }, 400, 'invalid_body'],
+      ['kunci lama catatan (K15)', { ...dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today }), catatan: 'x' }, 400, 'invalid_body'],
+      ['jabatan di luar master (K28)', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today, jabatan: 'Jabatan Tak Dikenal' }), 400, 'pilihan_tidak_dikenal'],
       ['jenis kosong', dasar(`${PREFIX}V1`, 'Uji Validasi', { jenis: '', tanggalPensiun: today }), 400, 'invalid_input'],
       ['status asing', dasar(`${PREFIX}V1`, 'Uji Validasi', { status: 'Mutasi', tanggalPensiun: today }), 400, 'invalid_input'],
       ['tanggal tidak ada (2027-02-30)', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: '2027-02-30' }), 400, 'invalid_input'],
       ['tanggal pensiun < 2000 (K16)', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: '1999-12-31' }), 400, 'invalid_input'],
-      ['TMT < 1950 (K16)', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today, tmtDinas: '1949-12-31' }), 400, 'invalid_input'],
+      ['TMT pangkat pertama < 1940 (R5H33)', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today, tmtPangkatPertama: '1939-12-31' }), 400, 'invalid_input'],
       ['NRP berisi NUL', dasar(`${PREFIX}V1\u0000`, 'Uji Validasi', { tanggalPensiun: today }), 400, 'invalid_input'],
       ['nama surrogate tunggal', dasar(`${PREFIX}V1`, 'Uji \ud800 Val', { tanggalPensiun: today }), 400, 'invalid_input'],
-      ['unitKerja 201 karakter (K15)', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today, unitKerja: 'u'.repeat(201) }), 400, 'invalid_input'],
+      ['bagian 201 karakter (K15)', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today, bagian: 'u'.repeat(201) }), 400, 'invalid_input'],
       ['pangkat Polri bukan master', dasar(`${PREFIX}V1`, 'Uji Validasi', { tanggalPensiun: today, pangkat: 'JENDERAL-PALSU' }), 400, 'invalid_rank'],
       ['golongan PNS asing', dasar(`${PREFIX}V1`, 'Uji Validasi', { jenis: 'PNS', tanggalPensiun: today, pangkat: 'V/a' }), 400, 'invalid_rank'],
     ]
@@ -141,10 +148,10 @@ async function main() {
       check(`${label} → ${want} ${code}`, r.status === want && r.body?.error === code, short(r))
     }
     const rank = (await sql.query('SELECT code FROM sdl_polri_rank_master WHERE is_active ORDER BY sort_order LIMIT 1')).rows[0].code
-    const pol = await call(op, 'POST', PER, dasar(`${PREFIX}RANK`, 'Uji Pangkat Polri', { pangkat: rank, status: 'Pensiun' }))
+    const pol = await call(op, 'POST', PER, dasar(`${PREFIX}RANK`, 'Uji Pangkat Polri', { pangkat: rank, status: 'Tidak aktif' }))
     check('pangkat Polri dari master → 201 + pangkatLabel', pol.status === 201 && pol.body?.item?.pangkatLabel !== '', short(pol))
-    const pns = await call(op, 'POST', PER, dasar(`${PREFIX}PNS`, 'Uji Golongan PNS', { jenis: 'PNS', pangkat: 'III/a', status: 'Nonaktif', unitKerja: 'u'.repeat(200) }))
-    check('golongan PNS III/a + unitKerja 200 → 201', pns.status === 201, short(pns))
+    const pns = await call(op, 'POST', PER, dasar(`${PREFIX}PNS`, 'Uji Golongan PNS', { jenis: 'PNS', pangkat: 'III/a', status: 'Tidak aktif', bagian: 'unit uji r5h27' }))
+    check('golongan PNS III/a + bagian beda huruf → 201, nama kanonik master', pns.status === 201 && pns.body.item.bagian === 'Unit Uji R5H27', short(pns))
 
     log('\n4. Batas tahap (K6/K7)')
     const kasus = [[61, null], [60, 'H-60'], [31, 'H-60'], [30, 'H-30'], [15, 'H-30'], [14, 'H-14'], [8, 'H-14'],
@@ -157,12 +164,9 @@ async function main() {
       check(`sisa ${n} hari → ${want ?? 'tanpa tahap'}`, r.status === 201 && it?.tahap === want && it?.sisaHari === n, short(r))
       dibuat.push({ n, want, tgl, ...it })
     }
-    const mppTgl = await tambahHari(today, 10)
-    const mpp = await call(op, 'POST', PER, dasar(`${PREFIX}MPP`, 'Uji Status MPP', { status: 'MPP', tanggalPensiun: mppTgl }))
-    check('MPP sisa 10 → H-14 (K7)', mpp.body?.item?.tahap === 'H-14', short(mpp))
-    for (const s of ['Pensiun', 'Nonaktif']) {
-      const r = await call(op, 'POST', PER, dasar(`${PREFIX}${s.toUpperCase()}`, `Uji Status ${s}`, { status: s, tanggalPensiun: await tambahHari(today, 5) }))
-      check(`${s} sisa 5 → tanpa tahap`, r.status === 201 && r.body?.item?.tahap === null, short(r))
+    for (const [kode, n] of [['TA10', 10], ['TA1', 5], ['TA2', 5]]) {
+      const r = await call(op, 'POST', PER, dasar(`${PREFIX}${kode}`, `Uji Tidak Aktif ${kode}`, { status: 'Tidak aktif', tanggalPensiun: await tambahHari(today, n) }))
+      check(`Tidak aktif sisa ${n} → tanpa tahap (R5H33 K2)`, r.status === 201 && r.body?.item?.tahap === null, short(r))
     }
 
     log('\n5. Dashboard (selisih sebelum/sesudah data uji)')
@@ -170,11 +174,11 @@ async function main() {
     const delta = (k) => d2.totals[k] - dashAwal.totals[k]
     const bulanIni = today.slice(0, 7)
     const offsetBulan = (t) => (Number(t.slice(0, 4)) - Number(bulanIni.slice(0, 4))) * 12 + Number(t.slice(5, 7)) - Number(bulanIni.slice(5, 7))
-    const dipantau = [...dibuat.map((x) => x.tgl), mppTgl]
+    const dipantau = dibuat.map((x) => x.tgl)
     const enam = dipantau.filter((t) => offsetBulan(t) >= 0 && offsetBulan(t) <= 5).length
     check('personel +16', delta('personel') === 16, `${delta('personel')}`)
-    check('aktif +11, mpp +1', delta('aktif') === 11 && delta('mpp') === 1, `${delta('aktif')}/${delta('mpp')}`)
-    check('alert +11 dan belum ditinjau +11', delta('alert') === 11 && delta('belumDitinjau') === 11, `${delta('alert')}/${delta('belumDitinjau')}`)
+    check('aktif +11, tidakAktif +5', delta('aktif') === 11 && delta('tidakAktif') === 5, `${delta('aktif')}/${delta('tidakAktif')}`)
+    check('alert +10 dan belum ditinjau +10 (tanpa MPP sejak R5H33)', delta('alert') === 10 && delta('belumDitinjau') === 10, `${delta('alert')}/${delta('belumDitinjau')}`)
     check('belum lengkap tidak bertambah', delta('belumLengkap') === 0, `${delta('belumLengkap')}`)
     check(`pensiun 6 bulan +${enam} dan = jumlah proyeksi (K19)`, delta('enamBulan') === enam
       && d2.totals.enamBulan === d2.proyeksi.reduce((s, b) => s + b.jumlah, 0) && d2.proyeksi.length === 6 && d2.proyeksi[0].bulan === bulanIni,
@@ -189,8 +193,9 @@ async function main() {
     check('q dengan % diperlakukan harfiah', (await call(staf, 'GET', `${PER}?q=${encodeURIComponent('%')}`)).body?.total === 0)
     check('size 7 → 400', (await call(staf, 'GET', `${PER}?size=7`)).status === 400)
     check('status asing → 400', (await call(staf, 'GET', `${PER}?status=Mutasi`)).status === 400)
-    const fu = await call(staf, 'GET', `${PER}?unitKerja=${encodeURIComponent('Unit Uji R5H27')}&status=MPP&size=100`)
-    check('filter unit + status', fu.body?.total === 1 && fu.body.unitKerja.includes('Unit Uji R5H27'), short(fu))
+    const fu = await call(staf, 'GET', `${PER}?bagian=${encodeURIComponent('Unit Uji R5H27')}&status=${encodeURIComponent('Tidak aktif')}&size=100`)
+    check('filter bagian + status (K17)', fu.body?.total === 5 && !Object.hasOwn(fu.body, 'unitKerja'), short(fu))
+    check('filter kunci lama unitKerja → 400', (await call(staf, 'GET', `${PER}?unitKerja=x`)).status === 400)
 
     log('\n7. Ubah, versi, NRP ganda, arsip')
     const t30 = dibuat.find((x) => x.n === 30)
@@ -211,7 +216,7 @@ async function main() {
     const del = await call(ka, 'DELETE', `${PER}/${tPns.id}?version=${tPns.version}`)
     check('kasubbag DELETE → 204', del.status === 204, short(del))
     check('setelah arsip GET → 404', (await call(ka, 'GET', `${PER}/${tPns.id}`)).status === 404)
-    const ulang = await call(op, 'POST', PER, dasar(`${PREFIX}PNS`, 'Uji NRP Dipakai Ulang', { status: 'Nonaktif' }))
+    const ulang = await call(op, 'POST', PER, dasar(`${PREFIX}PNS`, 'Uji NRP Dipakai Ulang', { status: 'Tidak aktif' }))
     check('NRP yang diarsip boleh dipakai lagi → 201', ulang.status === 201, short(ulang))
 
     log('\n8. Tinjau alert (K4/K8/K9)')
@@ -264,7 +269,7 @@ async function main() {
        VALUES($1,'Uji Salinan Lama','Polri','PANGKAT-LAMA','Aktif',$2::date,gen_random_uuid(),$3,$3) RETURNING id::text`,
       [`${PREFIX}LAMA#1`, await tambahHari(today, 200), op.id])).rows[0].id
     const cl = (await call(op, 'GET', `${PER}/${lama}`)).body.item
-    const isiLama = (extra = {}) => ({ nrp: cl.nrp, nama: cl.nama, jenis: 'Polri', pangkat: cl.pangkat, jabatan: '', unitKerja: '', tmtDinas: '', tanggalPensiun: cl.tanggalPensiun, status: 'Aktif', catatan: '', version: cl.version, ...extra })
+    const isiLama = (extra = {}) => ({ nrp: cl.nrp, nama: cl.nama, jenis: 'Polri', pangkat: cl.pangkat, jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: cl.tanggalPensiun, status: 'Aktif', version: cl.version, ...extra })
     const pJenis = await call(op, 'PATCH', `${PER}/${lama}`, isiLama({ jenis: 'PNS' }))
     check('ganti jenis ke PNS dengan pangkat Polri lama → 400 invalid_rank', pJenis.status === 400 && pJenis.body?.error === 'invalid_rank', short(pJenis))
     const pNrp = await call(op, 'PATCH', `${PER}/${lama}`, isiLama({ nrp: `${PREFIX}BARU#2` }))
@@ -278,13 +283,14 @@ async function main() {
     const ar = await call(ka, 'DELETE', `${PER}/${lama}?version=${pTetap.body?.item?.version}`)
     const akt = (await call(kabag, 'GET', DASH)).body.aktivitas
     check('aktivitas arsip terbaru tanpa nama personel terarsip', ar.status === 204 && akt[0]?.personelId === lama && akt[0]?.personelNama === null, JSON.stringify(akt[0]))
-    const kunciBoleh = new Set(['fields', 'status', 'tahap', 'version', 'sumber', 'disalin'])
+    const kunciBoleh = new Set(['fields', 'status', 'tahap', 'version', 'sumber', 'disalin', 'baru', 'berubah', 'sama', 'galat', 'baris', 'mpp', 'pensiun', 'nonaktif', 'set'])
     check('rincian aktivitas hanya kunci daftar putih', akt.every((a) => Object.keys(a.rincian).every((k) => kunciBoleh.has(k))))
 
     const hariAkhir = await hariIni()
     if (hariAkhir !== today) { fail++; log('  GAGAL  tanggal WIB berganti selama uji (lewat tengah malam) — ulangi') }
   } finally {
     await bersihkan()
+    await hapusMaster(sql, masterUji)
     await db.revokeMintedSessions().catch(() => {})
   }
 

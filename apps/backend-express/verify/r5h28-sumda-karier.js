@@ -17,6 +17,7 @@ import pg from 'pg'
 import { HttpClient } from '../harness/client.js'
 import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
+import { hapusMaster, siapkanMaster } from './sumda-master-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -65,9 +66,12 @@ async function main() {
   if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}`)
   const [op, staf, ka, kabag] = await Promise.all(nama.map(actorFor))
   await bersihkan()
+  // R5H33 K28: jabatan/bagian usulan karier wajib nama master.
+  const masterUji = await siapkanMaster(sql, { jabatan: ['Analis Baru', 'Diubah Sementara', 'Kaur Baru', 'Staf Lama'],
+    bagian: ['Unit Baru', 'Unit Baru Dikoreksi', 'Unit G', 'Unit H', 'Unit Lama', 'Unit X', 'Unit Y', 'Unit Z'] })
   const rank = (await sql.query('SELECT code FROM sdl_polri_rank_master WHERE is_active ORDER BY sort_order LIMIT 2')).rows.map((r) => r.code)
   const personel = async (suffix, extra = {}) => {
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${suffix}`, nama: `Uji Karier ${suffix}`, jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', unitKerja: 'Unit Lama', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${suffix}`, nama: `Uji Karier ${suffix}`, jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', bagian: 'Unit Lama', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${suffix}: ${short(r)}`)
     return r.body.item
   }
@@ -103,11 +107,11 @@ async function main() {
     const rw = await detail(ukp.body.item.id)
     check('riwayat Diajukan→Diproses→Disetujui→Selesai', rw.riwayat.map((h) => h.ke).join('>') === 'Diajukan>Diproses>Disetujui>Selesai', rw.riwayat.map((h) => h.ke).join('>'))
 
-    const mut = await baru(pA.id, 'MUTASI', { jabatan: 'Analis Baru', unitKerja: 'Unit Baru' })
+    const mut = await baru(pA.id, 'MUTASI', { jabatan: 'Analis Baru', bagian: 'Unit Baru' })
     const mutOk = await sampaiDisetujui(mut.body.item)
-    const sMut = await aksi(staf, mutOk, 'selesai', { tanggalEfektif: '2026-12-02', terapkan: { jabatan: 'Analis Baru', unitKerja: 'Unit Baru Dikoreksi', personelVersion: pA2.version } })
+    const sMut = await aksi(staf, mutOk, 'selesai', { tanggalEfektif: '2026-12-02', terapkan: { jabatan: 'Analis Baru', bagian: 'Unit Baru Dikoreksi', personelVersion: pA2.version } })
     const pA3 = (await call(ka, 'GET', `${PER}/${pA.id}`)).body.item
-    check('MUTASI selesai (dikoreksi) → jabatan + unit berubah', sMut.status === 200 && pA3.jabatan === 'Analis Baru' && pA3.unitKerja === 'Unit Baru Dikoreksi', short(sMut))
+    check('MUTASI selesai (dikoreksi) → jabatan + unit berubah', sMut.status === 200 && pA3.jabatan === 'Analis Baru' && pA3.bagian === 'Unit Baru Dikoreksi', short(sMut))
 
     const pj = await baru(pA.id, 'PENYESUAIAN_JABATAN', { jabatan: 'Kaur Baru' })
     const pjOk = await sampaiDisetujui(pj.body.item)
@@ -128,8 +132,8 @@ async function main() {
     const self = await aksi(ka, kaProses.body.item, 'setujui')
     check('Kasubbag menyetujui catatannya sendiri → 403 self_review_forbidden', self.status === 403 && self.body?.error === 'self_review_forbidden', short(self))
     check('… status tetap Diproses', (await detail(kaBuat.body.item.id)).item.status === 'Diproses')
-    const opBuat = await baru(pB.id, 'MUTASI', { unitKerja: 'Unit X' })
-    const kaEdit = await call(ka, 'PATCH', `${K}/${opBuat.body.item.id}`, { nomorReferensi: 'REF-EDIT', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: { unitKerja: 'Unit Y' }, catatan: '', version: opBuat.body.item.version })
+    const opBuat = await baru(pB.id, 'MUTASI', { bagian: 'Unit X' })
+    const kaEdit = await call(ka, 'PATCH', `${K}/${opBuat.body.item.id}`, { nomorReferensi: 'REF-EDIT', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: { bagian: 'Unit Y' }, catatan: '', version: opBuat.body.item.version })
     const kaEditProses = await aksi(op, kaEdit.body.item, 'proses')
     const k19 = await aksi(ka, kaEditProses.body.item, 'setujui')
     check('K19: pengubah terakhir tidak bisa menyetujui → 403', k19.status === 403 && k19.body?.error === 'self_review_forbidden', short(k19))
@@ -155,7 +159,7 @@ async function main() {
     check('PATCH saat bukan Diajukan → 409', (await call(op, 'PATCH', `${K}/${c1.body.item.id}`, { nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: { pangkat: rank[1] }, catatan: '', version: tolak.body.item.version })).status === 409)
     check('PATCH mengganti jenis → 400 invalid_body', (await call(op, 'PATCH', `${K}/${c1.body.item.id}`, { jenis: 'KGB', version: 1 })).body?.error === 'invalid_body')
     check('setelah Ditolak, UKP baru boleh → 201', (await baru(pC.id, 'UKP', { pangkat: rank[1] })).status === 201)
-    const c3 = await baru(pC.id, 'MUTASI', { unitKerja: 'Unit Z' })
+    const c3 = await baru(pC.id, 'MUTASI', { bagian: 'Unit Z' })
     check('batalkan oleh staf bukan pencatat → 403', (await aksi(staf, c3.body.item, 'batalkan', { catatan: 'Dibatalkan staf lain' })).status === 403)
     check('batalkan oleh pencatat → Dibatalkan', (await aksi(op, c3.body.item, 'batalkan', { catatan: 'Salah pilih jenis' })).body?.item?.status === 'Dibatalkan')
 
@@ -163,18 +167,18 @@ async function main() {
     const pD = await personel('D')
     const d1 = await sampaiDisetujui((await baru(pD.id, 'UKP', { pangkat: rank[1] })).body.item)
     const pDv = (await call(ka, 'GET', `${PER}/${pD.id}`)).body.item
-    await call(ka, 'PATCH', `${PER}/${pD.id}`, { nrp: pDv.nrp, nama: pDv.nama, jenis: 'Polri', pangkat: pDv.pangkat, jabatan: 'Diubah Sementara', unitKerja: pDv.unitKerja, tmtDinas: '', tanggalPensiun: pDv.tanggalPensiun, status: 'Aktif', catatan: '', version: pDv.version })
+    await call(ka, 'PATCH', `${PER}/${pD.id}`, { nrp: pDv.nrp, nama: pDv.nama, jenis: 'Polri', pangkat: pDv.pangkat, jabatan: 'Diubah Sementara', bagian: pDv.bagian, tmtPangkatPertama: '', tanggalPensiun: pDv.tanggalPensiun, status: 'Aktif', version: pDv.version })
     const basi = await aksi(op, d1, 'selesai', { tanggalEfektif: '2026-12-01', terapkan: { pangkat: rank[1], personelVersion: pDv.version } })
     check('versi personel basi → 409 personel_berubah, tanpa sisa', basi.body?.error === 'personel_berubah' && (await detail(d1.id)).item.status === 'Disetujui', short(basi))
     check('tanggalEfektif kosong → 400', (await aksi(op, d1, 'selesai', { terapkan: { pangkat: rank[1], personelVersion: pDv.version + 1 } })).status === 400)
     check('pangkat bukan master → 400 invalid_rank', (await aksi(op, d1, 'selesai', { tanggalEfektif: '2026-12-01', terapkan: { pangkat: 'PALSU', personelVersion: pDv.version + 1 } })).body?.error === 'invalid_rank')
-    const pE = await personel('E', { status: 'Pensiun' })
+    const pE = await personel('E', { status: 'Tidak aktif' })
     check('K20: buat untuk personel Pensiun → 409 personel_tidak_aktif', (await baru(pE.id, 'KGB', {})).body?.error === 'personel_tidak_aktif')
     const pF = await personel('F')
     await sql.query('UPDATE sdl_sumda_personel SET jenis=NULL, source_registry_id=gen_random_uuid() WHERE id=$1::uuid', [pF.id])
     check('K27: UKP untuk personel tanpa jenis → 409 personel_belum_lengkap', (await baru(pF.id, 'UKP', { pangkat: rank[1] })).body?.error === 'personel_belum_lengkap')
     const pG = await personel('G')
-    const g1 = await baru(pG.id, 'MUTASI', { unitKerja: 'Unit G' })
+    const g1 = await baru(pG.id, 'MUTASI', { bagian: 'Unit G' })
     const pGv = (await call(ka, 'GET', `${PER}/${pG.id}`)).body.item
     await call(ka, 'DELETE', `${PER}/${pG.id}?version=${pGv.version}`)
     check('K26: personel terarsip → proses 409 personel_terarsip', (await aksi(op, g1.body.item, 'proses')).body?.error === 'personel_terarsip')
@@ -186,7 +190,7 @@ async function main() {
     check('jabatan pembalik arah → 400', (await baru(pH.id, 'PENYESUAIAN_JABATAN', { jabatan: 'Ka‮ur' })).status === 400)
     check('jabatan 201 karakter → 400', (await baru(pH.id, 'PENYESUAIAN_JABATAN', { jabatan: 'j'.repeat(201) })).status === 400)
     check('field asing → 400 invalid_body', (await baru(pH.id, 'KGB', {}, { x: 1 })).body?.error === 'invalid_body')
-    check('usulan berkunci asing → 400', (await baru(pH.id, 'MUTASI', { unitKerja: 'U', pangkat: rank[1] })).status === 400)
+    check('usulan berkunci asing → 400', (await baru(pH.id, 'MUTASI', { bagian: 'U', pangkat: rank[1] })).status === 400)
     check('personelId bukan UUID → 400', (await baru('bukan-uuid', 'KGB', {})).status === 400)
 
     log('\n7. Lampiran PDF tersegel')
@@ -203,7 +207,7 @@ async function main() {
     const besar = Buffer.concat([PDF.subarray(0, 9), Buffer.alloc(5 * 1024 * 1024 + 10, 0x20), Buffer.from('\n%%EOF\n')])
     check('> 5 MB → 413 file_too_large', (await unggah(op, l1.id, besar)).status === 413)
     check('kabag unggah → 403', (await unggah(kabag, l1.id, PDF)).status === 403)
-    const l2 = (await baru(pH.id, 'MUTASI', { unitKerja: 'Unit H' })).body.item
+    const l2 = (await baru(pH.id, 'MUTASI', { bagian: 'Unit H' })).body.item
     check('lid silang (lampiran pengajuan lain) → 404', (await call(op, 'GET', `${K}/${l2.id}/lampiran/${up.body?.id}`)).status === 404)
     check('hapus oleh staf (bukan pengunggah/Kasubbag) → 403', (await call(staf, 'DELETE', `${K}/${l1.id}/lampiran/${up.body?.id}`)).status === 403)
     for (let i = 0; i < 9; i++) await unggah(op, l1.id, PDF, `sk${i}.pdf`)
@@ -229,7 +233,7 @@ async function main() {
     log('\n9. Aditif R5H27 (riwayat & dashboard)')
     const det = (await call(kabag, 'GET', `${PER}/${pA.id}`)).body.item
     check('GET /personel/:id memuat riwayatKarier terbaru di atas', det.riwayatKarier?.length === 4 && det.riwayatKarier[0].jenis === 'KGB', JSON.stringify(det.riwayatKarier?.map((r) => r.jenis)))
-    const patchResp = await call(ka, 'PATCH', `${PER}/${pH.id}`, { nrp: `${PREFIX}H`, nama: 'Uji Karier H', jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', unitKerja: 'Unit Lama', tmtDinas: '', tanggalPensiun: '2040-01-01', status: 'Aktif', catatan: '', version: (await call(ka, 'GET', `${PER}/${pH.id}`)).body.item.version })
+    const patchResp = await call(ka, 'PATCH', `${PER}/${pH.id}`, { nrp: `${PREFIX}H`, nama: 'Uji Karier H', jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', bagian: 'Unit Lama', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', version: (await call(ka, 'GET', `${PER}/${pH.id}`)).body.item.version })
     check('respons PATCH personel tanpa riwayatKarier', patchResp.status === 200 && !('riwayatKarier' in patchResp.body.item))
     const d0 = (await call(kabag, 'GET', DASH)).body.totals.karierMenunggu
     const pI = await personel('I')
@@ -240,6 +244,7 @@ async function main() {
     check('daftar: size 7 → 400, personelId bukan UUID → 400', (await call(kabag, 'GET', `${K}?size=7`)).status === 400 && (await call(kabag, 'GET', `${K}?personelId=x`)).status === 400)
   } finally {
     await bersihkan()
+    await hapusMaster(sql, masterUji)
     await db.revokeMintedSessions().catch(() => {})
   }
 

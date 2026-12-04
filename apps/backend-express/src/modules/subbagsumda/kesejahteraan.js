@@ -29,10 +29,12 @@ import { createFileStore } from '../../storage/files.js'
 
 export const JENIS_LAYANAN = Object.freeze(['PERSIAPAN_PENSIUN', 'MPP', 'ASABRI', 'KARTU_IDENTITAS', 'LAINNYA'])
 export const STATUS_LAYANAN = Object.freeze(['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan'])
-/** K3: status personel yang ditawarkan saat Selesai. */
-export const PETA_TERAPKAN = Object.freeze({ MPP: 'MPP', PERSIAPAN_PENSIUN: 'Pensiun' })
-/** K33: status asal yang boleh. */
-const ASAL_TERAPKAN = Object.freeze({ MPP: ['Aktif'], Pensiun: ['Aktif', 'MPP'] })
+/**
+ * K3 R5H30: status personel yang ditawarkan saat Selesai. R5H33 K2/K42: status personel kini Aktif/Tidak aktif murni,
+ * jadi tidak ada lagi status MPP/Pensiun yang bisa diterapkan — `statusUsulan` selalu null dan `terapkan` -> 400.
+ * Jenis layanan 'MPP' tetap sah untuk data lama.
+ */
+export const PETA_TERAPKAN = Object.freeze({})
 const TERBUKA = ['Diajukan', 'Diproses', 'Disetujui']
 const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
 
@@ -183,7 +185,7 @@ export function createSumdaKesejahteraanRouter({ pool, config, files: store = cr
         'SELECT status,deleted_at IS NOT NULL AS terarsip FROM sdl_sumda_personel WHERE id=$1::uuid FOR NO KEY UPDATE', [b.personelId])).rows[0]
       if (!p) throw new HttpError(404, 'not_found')
       if (p.terarsip) throw new HttpError(409, 'personel_terarsip')
-      if (!['Aktif', 'MPP'].includes(p.status)) throw new HttpError(409, 'personel_tidak_aktif') // K13
+      if (p.status !== 'Aktif') throw new HttpError(409, 'personel_tidak_aktif') // K13
       if (jenis !== 'LAINNYA') { // K37
         const ada = (await c.query(
           'SELECT id::text FROM sdl_sumda_kesejahteraan WHERE personel_id=$1::uuid AND jenis=$2 AND status = ANY($3::text[]) ORDER BY created_at LIMIT 1',
@@ -305,13 +307,12 @@ export function createSumdaKesejahteraanRouter({ pool, config, files: store = cr
     let diterapkan = {}
     let fields = []
     if (terapkan !== null) {
+      // R5H33 K42: tidak ada status yang bisa diterapkan lagi (PETA_TERAPKAN kosong).
       const target = PETA_TERAPKAN[k.jenis]
       if (!target || typeof terapkan !== 'object' || Array.isArray(terapkan)) throw new HttpError(400, 'invalid_input')
       for (const key of Object.keys(terapkan)) if (!['status', 'personelVersion'].includes(key)) throw new HttpError(400, 'invalid_input')
       if (terapkan.status !== target) throw new HttpError(400, 'invalid_input')
       if (versi(terapkan.personelVersion) !== p.version) throw new HttpError(409, 'personel_berubah')
-      if (!ASAL_TERAPKAN[target].includes(p.status)) throw new HttpError(409, 'personel_tidak_aktif')
-      if (target === 'MPP' && !p.tanggal_pensiun) throw new HttpError(409, 'personel_belum_lengkap') // R5H27 K1
       const r = await c.query(
         `UPDATE sdl_sumda_personel SET status=$3,updated_by=$4,updated_at=now(),version=version+1
           WHERE id=$1::uuid AND version=$2 AND deleted_at IS NULL`, [p.id, p.version, target, req.actor])

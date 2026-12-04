@@ -1,0 +1,62 @@
+/* R5H36: Pengadaan barang dan jasa. Memakai kelas sdl-sumda__* (R5H27–R5H32); hanya tambahan khusus pengadaan. */
+.sdl-r5h36__status{display:inline-block;font-size:11px;font-weight:750;padding:2px 8px;border-radius:6px;white-space:nowrap}
+.sdl-r5h36__status.is-persiapan{background:#fdf2dc;color:#8a5a06}
+.sdl-r5h36__status.is-berjalan{background:#e4eefa;color:#24548f}
+.sdl-r5h36__status.is-tertunda{background:#fbe6e4;color:#9b2c22}
+.sdl-r5h36__status.is-selesai{background:#e3f4ec;color:#1d6a48}
+.sdl-r5h36__status.is-dibatalkan{background:#eef2f7;color:#5d6b7e;text-decoration:line-through}
+.sdl-r5h36__alasan{display:inline-block;font-size:11px;font-weight:700;color:#9b2c22}
+.sdl-r5h36__alasan.is-mendekati{color:#8a5a06}
+
+.sdl-r5h36__fisik{display:flex;align-items:center;gap:8px;min-width:120px}
+.sdl-r5h36__fisik>span{flex:1;height:6px;border-radius:3px;background:var(--subtle);overflow:hidden;border:1px solid var(--border)}
+.sdl-r5h36__fisik>span>i{display:block;height:100%;background:#956db9}
+.sdl-r5h36__fisik>b{font-size:11.5px;font-variant-numeric:tabular-nums;min-width:34px;text-align:right}
+
+.sdl-r5h36__head{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start;justify-content:space-between}
+.sdl-r5h36__head h2{margin:2px 0 6px;font-size:18px;font-weight:800;color:var(--ink)}
+.sdl-r5h36__head p{margin:0;display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px;color:var(--muted)}
+.sdl-r5h36__aksi{display:flex;gap:8px;flex-wrap:wrap}
+
+.sdl-r5h36__langkah{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
+.sdl-r5h36__langkah li{border:1px solid var(--border);border-radius:8px;padding:10px 12px;display:grid;gap:4px;background:var(--card);min-width:0}
+.sdl-r5h36__langkah small{font-size:10.5px;font-weight:800;color:var(--muted);font-variant-numeric:tabular-nums}
+.sdl-r5h36__langkah strong{font-size:12.5px;color:var(--ink)}
+.sdl-r5h36__langkah em{font-style:normal;font-size:11px;font-weight:700;color:var(--muted)}
+.sdl-r5h36__langkah li.is-lewat{border-color:#9dd1b6}
+.sdl-r5h36__langkah li.is-lewat em{color:#1d6a48}
+.sdl-r5h36__langkah li.is-aktif{border-color:#c9a227;box-shadow:inset 0 -2px 0 #c9a227}
+.sdl-r5h36__langkah li.is-aktif em{color:#8a6a10}
+
+.sdl-r5h36__syarat{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:12.5px}
+.sdl-r5h36__syarat li{display:flex;gap:8px;align-items:center}
+.sdl-r5h36__syarat li::before{content:'';width:14px;height:14px;border-radius:50%;border:2px solid #b8c1cf;flex:none}
+.sdl-r5h36__syarat li.is-ok::before{border-color:#1d6a48;background:#1d6a48;box-shadow:inset 0 0 0 2px var(--card)}
+
+.sdl-r5h36__grafik{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.sdl-r5h36__grafik .sdl-sumda__bars th{width:38%;font-weight:600}
+.sdl-r5h36__grafik .sdl-sumda__bars td:last-child{width:auto;min-width:30px;padding-left:8px;white-space:nowrap}
+.sdl-r5h36__grafik .sdl-sumda__bars td:nth-child(2){width:100%}
+.sdl-r5h36__grafik .sdl-sumda__bars td:last-child{width:40px}
+.sdl-r5h36__grafik .sdl-sumda__bars tr.is-click{cursor:pointer}
+.sdl-r5h36__grafik .sdl-sumda__bars tr.is-click:hover th{text-decoration:underline}
+.sdl-r5h36__nilai{display:block;font-size:10.5px;font-weight:600;color:var(--muted)}
+.sdl-r5h36__dua{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sdl-r5h36__dua>div{border:1px solid var(--border);border-radius:8px;padding:10px 12px}
+.sdl-r5h36__dua dt{font-size:11.5px;font-weight:700;color:var(--muted)}
+.sdl-r5h36__dua dd{margin:0;font-size:20px;font-weight:800;font-variant-numeric:tabular-nums}
+
+.sdl-r5h36__kembali{all:unset;cursor:pointer;font-size:12.5px;font-weight:700;color:#3d68b0;margin-bottom:6px;display:inline-block}
+.sdl-r5h36__kembali:hover{text-decoration:underline}
+.sdl-r5h36__kembali:focus-visible{outline:2px solid #c9a227;outline-offset:2px;border-radius:4px}
+
+@media (max-width:1100px){.sdl-r5h36__langkah{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:720px){.sdl-r5h36__grafik,.sdl-r5h36__dua{grid-template-columns:minmax(0,1fr)}.sdl-r5h36__langkah{grid-template-columns:minmax(0,1fr)}}
+
+:root[data-theme=dark] .sdl-r5h36__status.is-persiapan{background:#3b2f14;color:#f0c46c}
+:root[data-theme=dark] .sdl-r5h36__status.is-berjalan{background:#1c2f4a;color:#9cc0ef}
+:root[data-theme=dark] .sdl-r5h36__status.is-tertunda{background:#3e1f1c;color:#f0a39b}
+:root[data-theme=dark] .sdl-r5h36__status.is-selesai{background:#173a2b;color:#8fd6b0}
+:root[data-theme=dark] .sdl-r5h36__status.is-dibatalkan{background:#22324a;color:#9fb0c4}
+:root[data-theme=dark] .sdl-r5h36__alasan{color:#f0a39b}
+:root[data-theme=dark] .sdl-r5h36__alasan.is-mendekati{color:#f0c46c}

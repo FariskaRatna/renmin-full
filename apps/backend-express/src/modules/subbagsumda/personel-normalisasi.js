@@ -1,0 +1,196 @@
+import { GOLONGAN_PNS, HttpError, teks } from './umum.js'
+
+/**
+ * R5H33: normalisasi baris Excel "DATA KGB DAN SL" menjadi isian Master Personel. Fungsi MURNI (tanpa DB):
+ * daftar kode pangkat Polri yang aktif dikirim pemanggil. Tidak pernah menebak: nilai yang tidak dikenali menjadi
+ * galat baris (K18, K33, K34, K35). Dipakai personel-impor.js dan diuji langsung oleh verify r5h33.
+ */
+
+/** Judul kolom -> isian. Judul dinormalkan dengan `normJudul`. */
+export const KOLOM_IMPOR = Object.freeze({
+  NAMA: 'nama', PANGKAT: 'pangkat', NRP: 'nrp', 'NRP/NIP': 'nrp', NIP: 'nrp', JABATAN: 'jabatan', NIVELERING: 'nivelering',
+  BAGIAN: 'bagian', 'TANDA POLWAN/PNS WANITA': 'tanda', TANDA: 'tanda', AGAMA: 'agama', 'TMT PKT TERAKHIR': 'tmtPangkatTerakhir',
+  'PANGKAT PERTAMA': 'pangkatPertama', 'TMT PKT PERTAMA': 'tmtPangkatPertama', 'TMT MDS': 'tmtMds', 'TMT PKT PERWIRA': 'tmtPangkatPerwira',
+  'DIKPOL PERTAMA': 'dikpolPertama', 'DIKBANG AKHIR': 'dikbangAkhir', DIKUM: 'dikum', 'TMT KGB': 'tmtKgb', KGB: 'kgb',
+  'TANDA KEHORMATAN': 'tandaKehormatan', 'SL 8': 'sl8', 'SL 16': 'sl16', 'SL 24': 'sl24', 'SL 25': 'sl25', 'SL 32': 'sl32',
+  STATUS: 'statusPernikahan', 'TANGGAL LAHIR': 'tanggalLahir', 'TGL LAHIR': 'tanggalLahir',
+})
+/** Dihitung sistem (tidak diimpor) — K4. */
+export const JUDUL_DIABAIKAN = new Set(['NO', 'TAHUN DIKPOL', 'LAMA DINAS'])
+export const ISIAN_WAJIB = ['nama', 'nrp', 'pangkat']
+const ISIAN_TANGGAL = new Set(['tmtPangkatTerakhir', 'tmtPangkatPertama', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb', 'tanggalLahir'])
+const BATAS_TEKS = { jabatan: 120, bagian: 120, nivelering: 100, dikpolPertama: 100, dikbangAkhir: 100, dikum: 60, kgb: 20, tandaKehormatan: 300 }
+
+export const normJudul = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/').replace(/\.+$/, '').trim()
+
+/**
+ * K36: baris judul dicari di 10 baris pertama (harus memuat NAMA, NRP, PANGKAT). Mengembalikan
+ * {barisJudul, peta: Map(kolom -> isian), dikenali, diabaikan, opsionalHilang}. Judul ganda -> kolom_ganda.
+ */
+export function cariJudul(rows) {
+  const urut = [...rows.keys()].sort((a, b) => a - b).slice(0, 10)
+  for (const r of urut) {
+    const sel = rows.get(r)
+    const judul = new Map([...sel.entries()].map(([c, x]) => [c, normJudul(x.v)]))
+    const isian = new Map()
+    for (const [c, j] of judul) if (KOLOM_IMPOR[j]) isian.set(c, KOLOM_IMPOR[j])
+    const ada = new Set(isian.values())
+    if (!ISIAN_WAJIB.every((k) => ada.has(k))) continue
+    if (ada.size !== isian.size) throw new HttpError(400, 'kolom_ganda')
+    const dikenali = [...judul.entries()].filter(([c]) => isian.has(c)).map(([, j]) => j)
+    const diabaikan = [...judul.values()].filter((j) => j !== '' && !KOLOM_IMPOR[j])
+    const opsionalHilang = [...new Set(Object.values(KOLOM_IMPOR))].filter((k) => !ada.has(k))
+    return { barisJudul: r, peta: isian, dikenali, diabaikan: diabaikan.filter((j) => !JUDUL_DIABAIKAN.has(j)).concat(diabaikan.filter((j) => JUDUL_DIABAIKAN.has(j))), opsionalHilang }
+  }
+  throw new HttpError(400, 'kolom_wajib_hilang')
+}
+
+class GalatBaris extends Error {
+  constructor(kode, kolom = null) { super(kode); this.kode = kode; this.kolom = kolom }
+}
+
+const BULAN = { JANUARI: 1, FEBRUARI: 2, PEBRUARI: 2, MARET: 3, APRIL: 4, MEI: 5, JUNI: 6, JULI: 7, AGUSTUS: 8, AGUSTUSTUS: 8,
+  SEPTEMBER: 9, OKTOBER: 10, NOVEMBER: 11, NOPEMBER: 11, DESEMBER: 12 }
+
+function tglSah(y, m, d) {
+  if (y < 1940 || y > 2100) return null
+  const t = new Date(Date.UTC(y, m - 1, d))
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== m - 1 || t.getUTCDate() !== d) return null
+  return t.toISOString().slice(0, 10)
+}
+
+/** K18/K37: sel tanggal -> 'YYYY-MM-DD' | null (kosong); tidak sah -> GalatBaris. */
+export function tanggalSel(sel, date1904, kolom) {
+  if (!sel || sel.v === '') return null
+  let hasil = null
+  const s = sel.v
+  if (sel.num && /^\d+(\.\d+)?$/.test(s)) {
+    const serial = Math.floor(Number(s))
+    const dasar = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 30)
+    const t = new Date(dasar + serial * 86400000)
+    hasil = tglSah(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate())
+  } else {
+    let m
+    if ((m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/))) hasil = tglSah(Number(m[3]), Number(m[2]), Number(m[1]))
+    else if ((m = s.match(/^(\d{4})-(\d{2})-(\d{2})(?:[ T].*)?$/))) hasil = tglSah(Number(m[1]), Number(m[2]), Number(m[3]))
+    else if ((m = s.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/)) && BULAN[m[2].toUpperCase()]) hasil = tglSah(Number(m[3]), BULAN[m[2].toUpperCase()], Number(m[1]))
+  }
+  if (!hasil) throw new GalatBaris('tanggal_tidak_sah', kolom)
+  return hasil
+}
+
+/** K8/K33: NRP/NIP sebagai teks. Sel angka: bilangan bulat <= 15 digit; < 8 digit tidak ditebak (nol depan hilang). */
+export function nrpSel(sel) {
+  if (!sel || sel.v === '') throw new GalatBaris('nrp_tidak_sah', 'NRP')
+  let s = sel.v
+  if (sel.num) {
+    const n = Number(s)
+    if (!Number.isSafeInteger(n) || n < 0 || String(n).length > 15) throw new GalatBaris('nrp_tidak_sah', 'NRP')
+    s = String(n)
+    if (s.length < 8) throw new GalatBaris('nrp_tidak_sah', 'NRP')
+  }
+  if (!/^[A-Za-z0-9 ._/()[\]-]{2,64}$/.test(s)) throw new GalatBaris('nrp_tidak_sah', 'NRP')
+  return s
+}
+
+const ALIAS_POLRI = { ABRIPPOL: 'ABRIP', BRIGADIR: 'BRIGPOL', 'JENDERAL POLISI': 'JENDERAL', JENDRAL: 'JENDERAL' }
+/** Kode pangkat Polri dari teks Excel, atau null bila bukan pangkat Polri. `kodePolri` = Set kode aktif. */
+export function pangkatPolri(raw, kodePolri) {
+  let t = String(raw).split('/')[0].toUpperCase().replace(/\./g, '').replace(/\s+/g, ' ').trim()
+  t = ALIAS_POLRI[t] ?? t
+  t = t.replace(/ (POL|POLISI)$/, '')
+  t = ALIAS_POLRI[t] ?? t
+  return kodePolri.has(t) ? t : null
+}
+
+const NAMA_PNS = {
+  'JURU MUDA': 'I/a', 'JURU MUDA TK I': 'I/b', JURU: 'I/c', 'JURU TK I': 'I/d',
+  'PENGATUR MUDA': 'II/a', 'PENGATUR MUDA TK I': 'II/b', PENGATUR: 'II/c', 'PENGATUR TK I': 'II/d',
+  'PENATA MUDA': 'III/a', 'PENATA MUDA TK I': 'III/b', 'PENDA TK I': 'III/b', PENDA: 'III/a', PENATA: 'III/c', 'PENATA TK I': 'III/d',
+  PEMBINA: 'IV/a', 'PEMBINA TK I': 'IV/b', 'PEMBINA UTAMA MUDA': 'IV/c', 'PEMBINA UTAMA MADYA': 'IV/d', 'PEMBINA UTAMA': 'IV/e',
+}
+/** Golongan PNS ('III/c') dari teks Excel, atau null. Nama dan golongan yang bertentangan -> GalatBaris. */
+export function pangkatPns(raw, kolom) {
+  const t = String(raw).toUpperCase().replace(/\./g, '').replace(/\s+/g, ' ').trim()
+  const g = t.match(/(?:^|[^A-Z])(IV|III|II|I)\s*[/ ]?\s*([A-E])(?![A-Z])/)
+  const gol = g ? `${g[1]}/${g[2].toLowerCase()}` : null
+  const nama = t.split('/')[0].trim()
+  const dariNama = NAMA_PNS[nama] ?? null
+  if (gol && !GOLONGAN_PNS.includes(gol)) throw new GalatBaris('pangkat_tidak_dikenal', kolom)
+  if (gol && dariNama && gol !== dariNama) throw new GalatBaris('pangkat_tidak_dikenal', kolom)
+  return gol ?? dariNama
+}
+
+function enumSel(sel, peta, kolom) {
+  if (!sel || sel.v === '') return ''
+  const k = sel.v.toUpperCase().replace(/\s+/g, ' ').trim()
+  if (Object.hasOwn(peta, k)) return peta[k]
+  throw new GalatBaris('nilai_tidak_dikenal', kolom)
+}
+const AGAMA = { ISLAM: 'Islam', KRISTEN: 'Kristen', PROTESTAN: 'Kristen', 'KRISTEN PROTESTAN': 'Kristen', KATOLIK: 'Katolik', KATHOLIK: 'Katolik',
+  'KRISTEN KATOLIK': 'Katolik', HINDU: 'Hindu', BUDHA: 'Buddha', BUDDHA: 'Buddha', KONGHUCU: 'Konghucu', KHONGHUCU: 'Konghucu' }
+const TANDA = { POLKI: 'Polki', POLWAN: 'Polwan', 'PNS WANITA': 'PNS Wanita' }
+const SL = { ADA: 'Ada', SUDAH: 'Sudah' }
+const NIKAH = { MENIKAH: 'Menikah', KAWIN: 'Menikah', 'BELUM MENIKAH': 'Belum menikah', 'BELUM KAWIN': 'Belum menikah' }
+
+function teksSel(sel, maks, kolom, min = 0) {
+  // Baris baru/tab di dalam sel Excel (Alt+Enter) adalah spasi, bukan isi: dirapatkan sebelum divalidasi.
+  const v = (sel?.v ?? '').replace(/[\r\n\t]+/g, ' ')
+  try { return teks(v, min, maks) } catch { throw new GalatBaris(kolom === 'NAMA' ? 'nama_tidak_sah' : 'teks_terlalu_panjang', kolom) }
+}
+
+/**
+ * Satu baris -> `{nilai, ada}` (ada = isian yang kolomnya ADA di berkas, untuk K30) atau `{galat:{kode,kolom}}`.
+ * `ctx` = {peta, judulKolom: Map(kolom -> judul), kodePolri:Set, date1904}.
+ */
+export function normalisasiBaris(sel, ctx) {
+  const ambil = (isian) => {
+    for (const [c, f] of ctx.peta) if (f === isian) return sel.get(c) ?? null
+    return null
+  }
+  const ada = new Set(ctx.peta.values())
+  const judulDari = (isian) => {
+    for (const [c, f] of ctx.peta) if (f === isian) return ctx.judulKolom.get(c)
+    return isian
+  }
+  try {
+    const nilai = {}
+    nilai.nama = teksSel(ambil('nama'), 200, 'NAMA', 3)
+    nilai.nrp = nrpSel(ambil('nrp'))
+    const pangkatRaw = ambil('pangkat')?.v ?? ''
+    if (pangkatRaw === '') throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
+    const polri = pangkatPolri(pangkatRaw, ctx.kodePolri)
+    const tandaV = enumSel(ambil('tanda'), TANDA, judulDari('tanda'))
+    if (polri) {
+      nilai.jenis = 'Polri'; nilai.pangkat = polri
+    } else {
+      const gol = pangkatPns(pangkatRaw, 'PANGKAT')
+      if (!gol) throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
+      nilai.jenis = 'PNS'; nilai.pangkat = gol
+    }
+    // K8/K34: NIP 18 digit hanya untuk PNS; tidak menebak.
+    if (/^\d{18}$/.test(nilai.nrp) && nilai.jenis !== 'PNS') throw new GalatBaris('jenis_tidak_konsisten', 'NRP')
+    if (tandaV === 'PNS Wanita' && nilai.jenis !== 'PNS') throw new GalatBaris('jenis_tidak_konsisten', judulDari('tanda'))
+    if (ada.has('tanda')) nilai.tanda = tandaV
+    if (ada.has('pangkatPertama')) {
+      const r = ambil('pangkatPertama')?.v ?? ''
+      if (r === '') nilai.pangkatPertama = ''
+      else {
+        const p = nilai.jenis === 'Polri' ? pangkatPolri(r, ctx.kodePolri) : pangkatPns(r, judulDari('pangkatPertama'))
+        if (!p) throw new GalatBaris('pangkat_tidak_dikenal', judulDari('pangkatPertama'))
+        nilai.pangkatPertama = p
+      }
+    }
+    for (const [f, maks] of Object.entries(BATAS_TEKS)) if (ada.has(f)) nilai[f] = teksSel(ambil(f), maks, judulDari(f)).split(/\s+/).filter(Boolean).join(' ')
+    for (const f of ISIAN_TANGGAL) if (ada.has(f)) nilai[f] = tanggalSel(ambil(f), ctx.date1904, judulDari(f))
+    if (ada.has('agama')) nilai.agama = enumSel(ambil('agama'), AGAMA, judulDari('agama'))
+    for (const f of ['sl8', 'sl16', 'sl24', 'sl25', 'sl32']) if (ada.has(f)) nilai[f] = enumSel(ambil(f), SL, judulDari(f))
+    if (ada.has('statusPernikahan')) nilai.statusPernikahan = enumSel(ambil('statusPernikahan'), NIKAH, judulDari('statusPernikahan'))
+    // Sel galat Excel (#N/A) pada kolom yang dipakai -> galat baris, tidak diam-diam kosong.
+    for (const [c, f] of ctx.peta) if (sel.get(c)?.galat) throw new GalatBaris('nilai_tidak_dikenal', judulDari(f))
+    return { nilai, ada }
+  } catch (e) {
+    if (e instanceof GalatBaris) return { galat: { kode: e.kode, kolom: e.kolom } }
+    throw e
+  }
+}
