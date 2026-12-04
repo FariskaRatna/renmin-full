@@ -26,26 +26,28 @@ export const normJudul = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, ' 
 /**
  * K36: baris judul dicari di 10 baris pertama (harus memuat NAMA, NRP, PANGKAT). Mengembalikan
  * {barisJudul, peta: Map(kolom -> isian), dikenali, diabaikan, opsionalHilang}. Judul ganda -> kolom_ganda.
+ * R5H34 K27: berparameter (Animo SIP memakai peta judulnya sendiri); nilai bawaan = perilaku R5H33 persis.
+ * `kolomMaks`: judul di kanan kolom itu tidak dibaca (tabel ringkasan AA–AJ berkas Animo, T1).
  */
-export function cariJudul(rows) {
+export function cariJudul(rows, { kolom = KOLOM_IMPOR, wajib = ISIAN_WAJIB, diabaikan: judulDiabaikan = JUDUL_DIABAIKAN, kolomMaks = Infinity } = {}) {
   const urut = [...rows.keys()].sort((a, b) => a - b).slice(0, 10)
   for (const r of urut) {
     const sel = rows.get(r)
-    const judul = new Map([...sel.entries()].map(([c, x]) => [c, normJudul(x.v)]))
+    const judul = new Map([...sel.entries()].filter(([c]) => c <= kolomMaks).map(([c, x]) => [c, normJudul(x.v)]))
     const isian = new Map()
-    for (const [c, j] of judul) if (KOLOM_IMPOR[j]) isian.set(c, KOLOM_IMPOR[j])
+    for (const [c, j] of judul) if (Object.hasOwn(kolom, j)) isian.set(c, kolom[j])
     const ada = new Set(isian.values())
-    if (!ISIAN_WAJIB.every((k) => ada.has(k))) continue
+    if (!wajib.every((k) => ada.has(k))) continue
     if (ada.size !== isian.size) throw new HttpError(400, 'kolom_ganda')
     const dikenali = [...judul.entries()].filter(([c]) => isian.has(c)).map(([, j]) => j)
-    const diabaikan = [...judul.values()].filter((j) => j !== '' && !KOLOM_IMPOR[j])
-    const opsionalHilang = [...new Set(Object.values(KOLOM_IMPOR))].filter((k) => !ada.has(k))
-    return { barisJudul: r, peta: isian, dikenali, diabaikan: diabaikan.filter((j) => !JUDUL_DIABAIKAN.has(j)).concat(diabaikan.filter((j) => JUDUL_DIABAIKAN.has(j))), opsionalHilang }
+    const diabaikan = [...judul.values()].filter((j) => j !== '' && !Object.hasOwn(kolom, j))
+    const opsionalHilang = [...new Set(Object.values(kolom))].filter((k) => !ada.has(k))
+    return { barisJudul: r, peta: isian, dikenali, diabaikan: diabaikan.filter((j) => !judulDiabaikan.has(j)).concat(diabaikan.filter((j) => judulDiabaikan.has(j))), opsionalHilang }
   }
   throw new HttpError(400, 'kolom_wajib_hilang')
 }
 
-class GalatBaris extends Error {
+export class GalatBaris extends Error {
   constructor(kode, kolom = null) { super(kode); this.kode = kode; this.kolom = kolom }
 }
 
@@ -133,7 +135,7 @@ const TANDA = { POLKI: 'Polki', POLWAN: 'Polwan', 'PNS WANITA': 'PNS Wanita' }
 const SL = { ADA: 'Ada', SUDAH: 'Sudah' }
 const NIKAH = { MENIKAH: 'Menikah', KAWIN: 'Menikah', 'BELUM MENIKAH': 'Belum menikah', 'BELUM KAWIN': 'Belum menikah' }
 
-function teksSel(sel, maks, kolom, min = 0) {
+export function teksSel(sel, maks, kolom, min = 0) {
   // Baris baru/tab di dalam sel Excel (Alt+Enter) adalah spasi, bukan isi: dirapatkan sebelum divalidasi.
   const v = (sel?.v ?? '').replace(/[\r\n\t]+/g, ' ')
   try { return teks(v, min, maks) } catch { throw new GalatBaris(kolom === 'NAMA' ? 'nama_tidak_sah' : 'teks_terlalu_panjang', kolom) }
