@@ -857,6 +857,7 @@ Branch `feat/r5h34-sumda-animo-ukp` dari `main` (5d91510, tag `pre-r5h34`). Comm
 | 3 | `9be6080` | Router `animo.js` (daftar, rekap, impor), `ukp.js` (daftar, rekap, PUT DSP), mount `app.js`, capabilities, dashboard, ekspor 4 modul (hook `ambil`, `header` boleh fungsi) |
 | 3 | `066d401` | `verify/r5h34-sumda-animo-ukp.js`; `verify/r5h32…` 10 → 14 modul dan header fungsi |
 | 4 | `faef30d` | Skenario keamanan x14 + helper `security/xlsx-uji.js` |
+| 5 | `b1bc190` | Frontend halaman Prediksi & Rekap UKP (arah **A** "register persis Excel", dipilih pemilik 2026-12-04) + dialog Ubah DSP. Halaman Animo, impor Animo, modul Laporan, dan kartu dashboard menunggu persetujuan UI halaman UKP (DESIGN-BRIEF langkah 2–4) |
 
 **Gerbang yang sudah lulus:** pembanding Excel K37 (DATA UKP 486/486 baris; rekap UKP 2027–2030 20/20 sel; animo
 BRIGPOL 63/62/92/127/66/29/59/3, BRIPKA 67/2, AIPDA 6, AIPTU 4 — sama dengan cache rumus); `npm test` 29/29; 44 cek murni
@@ -864,7 +865,7 @@ bagian 0–1 verify R5H34; `node --check` semua berkas yang berubah; `import('./
 
 **Belum dijalankan** (stack lokal sengaja tidak di-rebuild selama paparan pemilik 2026-12-04 14:00): `--migrate` 077,
 `verify/r5h34-sumda-animo-ukp.js`, regresi verify R5H27–R5H33 (terutama R5H32 14 modul), suite keamanan (36 skenario),
-harness. Frontend (irisan 5) belum dikerjakan.
+harness. Frontend (irisan 5): baru halaman UKP; belum ada screenshot 1440/390.
 
 ### Menyimpang dari rencana
 
@@ -881,5 +882,6 @@ harness. Frontend (irisan 5) belum dikerjakan.
   serentak pada pangkat yang belum ada → 23505 PK → 409 `version_conflict`.
 - **Verify R5H34** menyalin seluruh isi `sdl_sumda_animo`/`sdl_sumda_dsp` di awal dan mengembalikannya di akhir (impor
   ganti utuh akan menghapus data latihan), dan memakai pemicu sementara untuk uji atomik (dilewati bila tidak ada hak DDL).
+- **Ukuran halaman** `/animo` dan `/ukp` menerima `5` selain 10/50/100 (rencana: {10,50,100}), supaya sama dengan Pager bersama.
 - **Kasus multipart Origin asing** di x14 tidak ada: helper `upload()` suite belum bisa mengirim Origin palsu; Origin asing
   diuji pada PUT DSP, multipart diuji tanpa CSRF (pola x13).
