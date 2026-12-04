@@ -83,6 +83,27 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C13 | **R6C** object storage RustFS untuk lampiran 20 tabel (Express saja, sejak R6A) | **074** | kode galat baru 503 `file_storage_unavailable`; `version_conflict` (409) pada `dari-urmin`; urutan 503 vs 409 saat RustFS mati | **Kode di branch R6C 2026-12-01** · lihat `docs/R6C-OBJECT-STORAGE-RUSTFS.md` |
 | C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
+| C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (8 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
+
+### C16 — R5H34: temuan dan keanehan rumus yang dipertahankan (aturan kontrak no. 3)
+
+- **Temuan T1–T17** (rinciannya di dokumen rilis § Rencana Implementasi 0): `cariJudul` diberi parameter tanpa mengubah
+  perilaku R5H33 (T1/K27); riwayat dikum dibaca per indeks kolom karena kolomnya tidak berjudul (T3); ekspor tetap CSV
+  lewat route R5H32 dengan hook `ambil()` (T4/K25/K26), sehingga uji eksak R5H32 berubah 10 → 14 modul (T5); FK hanya
+  `ON DELETE RESTRICT` (T6); kode pangkat `KOMBES` (T7); `DATE` Excel **melimpah** (29 Feb + n → 1 Mar), berbeda dari
+  `pensiunDariLahir` yang menjepit (T8/K38); tahun berjalan dari `HARI_INI` WIB (T12); baris galat di mode ganti utuh
+  menjadi **tertahan**, bukan terhapus (T15/K29).
+- **Keanehan rumus Excel yang sengaja dipertahankan (K2 "persis Excel", K14 a–g)** dan ditanyakan ke pengguna:
+  (a) syarat SESPIM AKBP memakai `SESKO AD`, KOMPOL memakai `SESKO TNI`; (b) pembulatan Jan–Feb → 1 Januari tahun yang
+  sama (bisa lebih awal dari syarat); (c) MDDP IPDA ber-MDS memakai hari dari TMT pangkat terakhir; (d) animo BRIPKA
+  (SMA +1, D3/S1/S2 langsung) dan AIPDA/AIPTU (seluruhnya di kolom pertama) berbeda pola dari BRIGPOL; (e) PENSIUN rekap
+  dihitung tiap tahun (Excel hanya mengisi tahun genap manual); (f) AKP cabang S2/S3 dan PTIK sama-sama 13/5;
+  (g) rumus baris rekap ± = ± sebelumnya + UKP − PENSIUN (**K17, "pakai usulan dulu", menunggu konfirmasi pengguna**).
+- **Pembanding Excel (K37) lulus 2026-12-04:** DATA UKP 486/486 baris, rekap UKP 20/20 sel, animo 4 pangkat × 8 tahun
+  sama dengan cache rumus berkas dummy.
+- **Menyimpang dari rencana:** batas riwayat dikum 8 → **16** (K45, pemilik 2026-12-04): berkas asli memuat dua baris
+  dengan 9 jenjang; dengan batas 8 keduanya galat dan rekap BRIGPOL selisih 1 dari Excel. BRIPKA D3/S1/S2 dihitung
+  dengan n = 0 (tahun TMT + 1, atau tahun TMT bila 1 Januari) sesuai teks rumus, bukan label "langsung".
 
 ### C15 — R5H36: penyimpangan dari rencana dan temuan (aturan kontrak no. 3)
 

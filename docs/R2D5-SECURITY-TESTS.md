@@ -5,7 +5,7 @@
 | Suite | Menguji | Perintah | Status |
 |---|---|---|---|
 | Go | `apps/backend` (**pensiun sejak R6A**, 2026-11-30) | hanya dari tag `pre-pensiun-go` | 21 subtest |
-| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **35/35 LULUS, 2026-12-04** (21 skenario 1:1 + x1–x13, x15 khusus Express; x8–x12 = R6C object storage, x13 = R5H33 impor personel + XML jahat linear (review R5H36 W1), x15 = R5H36 Pengadaan; x14 dicadangkan R5H34) |
+| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **35/35 LULUS, 2026-12-04** (21 skenario 1:1 + x1–x13, x15 khusus Express; x8–x12 = R6C object storage, x13 = R5H33 impor personel + XML jahat linear (review R5H36 W1), x15 = R5H36 Pengadaan). **x14 = R5H34 Animo/UKP ditambahkan 2026-12-04 di branch R5H34 — suite menjadi 36, belum dijalankan (menunggu /verifikasi)** |
 
 Suite Express adalah port satu-lawan-satu dari yang Go, dengan nama skenario
 yang identik supaya kedua laporan bisa ditaruh berdampingan. Skenario berawalan

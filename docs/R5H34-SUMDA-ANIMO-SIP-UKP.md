@@ -1,9 +1,6 @@
 # R5H34 — Subbagsumda: Animo SIP (impor terpisah) + Prediksi & Rekap UKP dari Master Personel
 
-Status: **rencana disusun (2026-12-03), menunggu persetujuan pemilik (K25–K44) dan konfirmasi user (K17) sebelum `/implementasi`**. K1–K5 dijawab pemilik 2026-12-03;
-K6–K24 usulan. Belum ada kode. Bergantung pada R5H33 (migrasi 075, kolom kepegawaian Master Personel, dan aturan pensiun K32 = lahir + 60), yang belum
-di-merge. Branch nanti: `feat/r5h34-sumda-animo-ukp` dari ujung `feat/r5h33-sumda-personel-impor` (atau dari `main`
-setelah R5H33 masuk).
+Status: **backend + uji ditulis 2026-12-04 di branch `feat/r5h34-sumda-animo-ukp` (dari `main` 5d91510), belum di-push.** K17 dijawab pemilik "pakai usulan dulu" (menunggu konfirmasi pengguna); K25–K44 disetujui; K45 baru (riwayat ≤ 16). Pembanding Excel lulus. Belum: migrasi + verify + suite keamanan di stack lokal (setelah paparan pemilik), frontend (irisan 5), persetujuan UI. Lihat § Hasil implementasi.
 Khusus Express (sejak R6A satu-satunya backend). Migrasi **077** (R5H15 digeser ke **078**).
 
 > **Penomoran bergeser (2026-12-04):** R5H36 Pengadaan masuk lebih dulu dan memakai `076_sumda_pengadaan.sql`.
@@ -848,3 +845,41 @@ Berkas `security/scenarios/r5h34.js`, didaftarkan setelah baris 87 `security/ind
 | K42 | Kunci NRP Animo | `VARCHAR(64)`, unik pada `lower(btrim(nrp))`, sama dengan master | Rancangan awal `VARCHAR(30)` tidak cocok dengan master |
 | K43 | Kode DSP | `IPTU, AKP, KOMPOL, AKBP, KOMBES` (kode rank master); label dari `short_name` | T7 |
 | K44 | K14 ditambah (f) | AKP dengan S2 STIK/S3 dan AKP dengan PTIK/S1 STIK/… sama-sama 13/5. Dipertahankan dan ditanyakan | T17 |
+
+## Hasil implementasi
+
+Branch `feat/r5h34-sumda-animo-ukp` dari `main` (5d91510, tag `pre-r5h34`). Commit per irisan:
+
+| Irisan | Commit | Isi |
+|---|---|---|
+| 1 | `d82837f` | `ukp-aturan.js`, `animo-aturan.js` (murni), pembaca `bacaAnimo` di `animo-impor.js`, `cariJudul` berparameter, pembanding Excel |
+| 2 | `df69554` | `db/migrations/077_sumda_animo_ukp.sql` + MANIFEST + uji penjaga (`npm test` 29/29) |
+| 3 | `9be6080` | Router `animo.js` (daftar, rekap, impor), `ukp.js` (daftar, rekap, PUT DSP), mount `app.js`, capabilities, dashboard, ekspor 4 modul (hook `ambil`, `header` boleh fungsi) |
+| 3 | `066d401` | `verify/r5h34-sumda-animo-ukp.js`; `verify/r5h32…` 10 → 14 modul dan header fungsi |
+| 4 | `faef30d` | Skenario keamanan x14 + helper `security/xlsx-uji.js` |
+
+**Gerbang yang sudah lulus:** pembanding Excel K37 (DATA UKP 486/486 baris; rekap UKP 2027–2030 20/20 sel; animo
+BRIGPOL 63/62/92/127/66/29/59/3, BRIPKA 67/2, AIPDA 6, AIPTU 4 — sama dengan cache rumus); `npm test` 29/29; 44 cek murni
+bagian 0–1 verify R5H34; `node --check` semua berkas yang berubah; `import('./src/app.js')` bersih.
+
+**Belum dijalankan** (stack lokal sengaja tidak di-rebuild selama paparan pemilik 2026-12-04 14:00): `--migrate` 077,
+`verify/r5h34-sumda-animo-ukp.js`, regresi verify R5H27–R5H33 (terutama R5H32 14 modul), suite keamanan (36 skenario),
+harness. Frontend (irisan 5) belum dikerjakan.
+
+### Menyimpang dari rencana
+
+- **K45 (pemilik 2026-12-04): riwayat dikum ≤ 16 kolom, bukan 8.** Berkas dummy memuat dua baris dengan 9 jenjang
+  (baris 331, 369: riwayat berulang seperti `SMK/STM` ×6). Dengan batas 8 keduanya galat dan rekap BRIGPOL selisih 1
+  dari Excel di 2030 dan 2033. CHECK migrasi 077 ikut `cardinality ≤ 16`; contoh `.xlsx` dan petunjuk menyebut 16.
+- **Nomor migrasi 077** (rencana 076), karena R5H36 masuk lebih dulu. R5H15 → 078.
+- **Branch dari `main`**, bukan dari ujung R5H33 (R5H33 sudah di-merge lewat PR #12).
+- **BRIPKA D3/S1/S2 n = 0** dihitung seperti BRIGPOL (tahun TMT + 1, atau tahun TMT bila 1 Januari), mengikuti teks rumus
+  `≤ 1/1/Y`; rencana menyebutnya "langsung". Hasil 2027–2028 sama dengan Excel.
+- **Ekspor rekap:** `MODUL_EKSPOR[...].header` boleh berupa fungsi `(f, ctx)` supaya kolom tahun mengikuti `dari`
+  (selain hook `ambil` K26). `verify/r5h32` disesuaikan.
+- **PUT DSP:** hak C dan U diperiksa lewat middleware **sebelum** `rawBody` (rencana hanya menyebut "sebelum body"); insert
+  serentak pada pangkat yang belum ada → 23505 PK → 409 `version_conflict`.
+- **Verify R5H34** menyalin seluruh isi `sdl_sumda_animo`/`sdl_sumda_dsp` di awal dan mengembalikannya di akhir (impor
+  ganti utuh akan menghapus data latihan), dan memakai pemicu sementara untuk uji atomik (dilewati bila tidak ada hak DDL).
+- **Kasus multipart Origin asing** di x14 tidak ada: helper `upload()` suite belum bisa mengirim Origin palsu; Origin asing
+  diuji pada PUT DSP, multipart diuji tanpa CSRF (pola x13).
