@@ -23,7 +23,7 @@ export const P = Object.freeze({
   read: 'subbagsumda.personel.read', create: 'subbagsumda.personel.create', update: 'subbagsumda.personel.update',
 })
 export const KECOCOKAN = Object.freeze(['cocok', 'belum_di_master', 'pangkat_berbeda'])
-const UKURAN = new Set([10, 50, 100])
+const UKURAN = new Set([5, 10, 50, 100]) // sama dengan Pager bersama (PaginationR5H5)
 const KUERI_DAFTAR = new Set(['q', 'pangkat', 'dikum', 'tahun', 'kecocokan', 'page', 'size'])
 const KECOCOKAN_SQL = `CASE WHEN p.id IS NULL THEN 'belum_di_master' WHEN p.pangkat<>a.pangkat THEN 'pangkat_berbeda' ELSE 'cocok' END`
 

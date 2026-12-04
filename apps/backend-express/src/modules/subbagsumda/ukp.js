@@ -23,7 +23,7 @@ import { HARI_INI, HttpError, USIA_PENSIUN, body, makeHandle, permit, teks } fro
 
 const P = Object.freeze({ read: 'subbagsumda.personel.read', create: 'subbagsumda.personel.create', update: 'subbagsumda.personel.update' })
 export const KETERANGAN_UKP = Object.freeze(['ok', 'tidak_bisa', 'data_kurang'])
-const UKURAN = new Set([10, 50, 100])
+const UKURAN = new Set([5, 10, 50, 100]) // sama dengan Pager bersama (PaginationR5H5)
 const KUERI_DAFTAR = new Set(['tahun', 'pangkat', 'bagian', 'keterangan', 'page', 'size'])
 const LEBAR_REKAP_UKP = 4
 const PERWIRA_AKTIF = "p.deleted_at IS NULL AND p.status='Aktif' AND p.jenis IS DISTINCT FROM 'PNS'"

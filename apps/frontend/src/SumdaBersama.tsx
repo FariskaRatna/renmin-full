@@ -16,7 +16,7 @@ export class TidakTersedia extends Error {}
 /** `data` = badan galat lengkap (R5H30: 409 pengajuan_ganda membawa `id`). */
 export class ApiError extends Error { constructor(public code: string, message: string, public data: Record<string, unknown> = {}) { super(message) } }
 
-export type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' // PUT: R5H34 DSP
 
 /**
  * Pemanggil API per modul: `errors` memetakan kode galat ke pesan, `pesan404` dipakai bila server
