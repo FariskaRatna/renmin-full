@@ -301,7 +301,7 @@ async function main() {
     const lcap = {}
     for (const a of [op, staf, ka, kabag]) lcap[a.username] = (await call(a, 'GET', `${LAP}/capabilities`)).body
     check('capabilities: op/staf baca tanpa ekspor, semua modul false', ['op-subbagsumda', 'staf-subbagsumda'].every((u) => lcap[u].canRead && !lcap[u].canExport && Object.values(lcap[u].modul).every((x) => x === false)), JSON.stringify(lcap['staf-subbagsumda']))
-    check('capabilities: Kasubbag/Kabag ekspor 10 modul', ['kasubbagsumda', 'kabagrenmin'].every((u) => lcap[u].canExport && Object.keys(lcap[u].modul).length === 10 && Object.values(lcap[u].modul).every(Boolean)), JSON.stringify(lcap.kabagrenmin))
+    check('capabilities: Kasubbag/Kabag ekspor 14 modul (R5H34: +ukp, ukp-rekap, animo, animo-rekap)', ['kasubbagsumda', 'kabagrenmin'].every((u) => lcap[u].canExport && Object.keys(lcap[u].modul).length === 14 && Object.values(lcap[u].modul).every(Boolean)), JSON.stringify(lcap.kabagrenmin))
     const rs = await lap(staf)
     const rk = await lap(ka)
     check('ringkasan staf → 200, kinerja null (bukan nol), aset & arsip ada', rs.status === 200 && rs.body.kinerja === null && rs.body.aset !== null && rs.body.arsip !== null, short(rs))
@@ -357,13 +357,15 @@ async function main() {
     const tgl = hari.replaceAll('-', '')
     const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i
     const hdr = (r, k) => r.headers.get?.(k) ?? r.headers[k] ?? ''
+    // R5H34 K26: header rekap UKP/animo berupa fungsi (kolom tahun mengikuti `dari`, bawaan tahun berjalan + 1).
+    const headerModul = (m) => (typeof MODUL_EKSPOR[m].header === 'function' ? MODUL_EKSPOR[m].header({}, { tahunIni: Number(hari.slice(0, 4)) }) : MODUL_EKSPOR[m].header)
     for (const modul of Object.keys(MODUL_EKSPOR)) {
       const r = await eks(kabag, modul)
       const isi = r.bytes.subarray(3).toString('utf8')
       const baris = isi.split('\r\n')
       check(`${modul}: 200 text/csv, BOM, header konstanta, CRLF, nama berkas, no-store, nosniff, tanpa UUID`,
         r.status === 200 && r.bytes.subarray(0, 3).equals(BOM) && /^text\/csv; charset=utf-8/.test(hdr(r, 'content-type'))
-        && baris[0] === MODUL_EKSPOR[modul].header.map(sel).join(';') && baris.at(-1) === '' && !/[^\r]\n/.test(isi)
+        && baris[0] === headerModul(modul).map(sel).join(';') && baris.at(-1) === '' && !/[^\r]\n/.test(isi)
         && hdr(r, 'content-disposition') === `attachment; filename=sumda-${modul}-${tgl}.csv` && hdr(r, 'cache-control') === 'no-store'
         && hdr(r, 'x-content-type-options') === 'nosniff' && !UUID.test(isi), `${short(r)} ${hdr(r, 'content-disposition')}`)
     }
