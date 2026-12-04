@@ -1,5 +1,8 @@
 # R6C — Object storage RustFS untuk lampiran
 
+> **2026-12-04:** jumlah tabel berkas menjadi **21** — R5H36 menambah `sdl_sumda_pengadaan_dokumen` (prefix `sd-pg/`,
+> segel `evidence`, daftar `FILE_TABLES_SESUDAH_074` di `safety.js`). Angka "20 tabel" di bawah adalah keadaan R6C.
+
 Status: **Langkah B sebagian besar terimplementasi di branch `feat/r6c-object-storage` (2026-12-01), belum di-push.**
 Tahap 1–4 dan pembersih K10 selesai + diuji (lihat "Progres implementasi" di akhir dokumen); yang tersisa: backup bucket
 (K25, menunggu keputusan pemilik soal ketergantungan pada R6B), `server-check.sh`/`deploy-layout.sh`, skenario keamanan

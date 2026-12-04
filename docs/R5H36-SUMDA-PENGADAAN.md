@@ -655,6 +655,12 @@ Berkas: `db/migrations/076_sumda_pengadaan.sql`, `src/modules/subbagsumda/pengad
 (`FILE_TABLES_SESUDAH_074`), `storage/tabel.js` (prefix `sd-pg`), `seed-bagrenmin.js`, uji migrasi/storage, `App.tsx`,
 `SumdaRuangR5H35.tsx` (placeholder Pengadaan dihapus). Kontrak: `apps/backend-express/docs/API-CONTRACT.md` § R5H36.
 
-Belum: skenario keamanan `x15_r5h36_sumda_pengadaan_guard` (§7.2), suite keamanan penuh dan harness (/verifikasi),
-/review, perekaman ulang golden 127/128 (pemilik), angka di CLAUDE.md (jumlah berkas SQL, tabel, dan tabel berkas — perlu
+Koreksi T7: laporan Sumda R5H32 **tidak** diubah (`hakModul`/`MODUL` tetap); rekap Pengadaan memakai halaman Laporan & Rekap
+sendiri. Kontrak dan DEVIATIONS C15 sudah mencatat semua penyimpangan.
+
+/verifikasi 2026-12-04: suite keamanan 35/35 (x15 baru), verify R5H27–R5H36 lulus, `npm test` + build frontend lulus.
+/review 2026-12-04: W1 (pembaca XLSX kuadratik, R5H33 + myinterest) diperbaiki dengan `src/http/xml-pindai.js`.
+Disarankan D1–D3 (audit id dokumen, data pribadi di pratinjau impor, simpan impor vs suntingan) ditunda ke rilis kecil.
+
+Belum: harness golden (setelah paparan; `seed-docs` menghapus data latihan), perekaman ulang golden 127/128 (pemilik), angka di CLAUDE.md (jumlah berkas SQL, tabel, dan tabel berkas — perlu
 persetujuan pemilik). Penomoran: R5H34 → 077, R5H15 → 078.

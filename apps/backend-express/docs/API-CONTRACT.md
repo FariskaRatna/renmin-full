@@ -2062,18 +2062,18 @@ Guard operasional (**O**). Hak: `R` = `read` **atau** `manage`, `M` = `manage`, 
 
 | Method | Path | Hak | Catatan |
 |---|---|---|---|
-| GET | `/capabilities` | — | `{canRead,canManage,canExport,ambangHari:14,maksLampiran:10,opsi:{jenis[],tahap[],status[],jenisDokumen:{kode:label}}}`. `canExport` = `canRead` |
-| GET | `/ringkasan` | R | Tanpa query. Satu snapshot REPEATABLE READ: `total{paket,nilai}`, `aktif`, `perluPerhatian`, `mendekati`, `selesai{jumlah,persen}`, `perStatus`, `perTahap`, `tenggat{lewat,h7,h14,lebih}`, `ketepatan`, `tren` (6 bulan menurut **tanggal mulai**), `tindakLanjut` (≤ 10, `alasan` ∈ `tertunda`\|`lewat_target`\|`mendekati`). `nilai` = string digit |
+| GET | `/capabilities` | — | `{canRead,canManage,canExport,ambangHari:14,maksLampiran:10,opsi:{jenis[],status[],tahap:[{kode,label}],jenisDokumen:[{kode,label}]}}`. `canExport` = `canRead` |
+| GET | `/ringkasan` | R | Tanpa query. Satu snapshot REPEATABLE READ: `hariIni` (WIB), `total{paket,nilai}`, `aktif`, `perluPerhatian`, `mendekati`, `selesai{jumlah,persen}`, `perStatus`, `perTahap`, `tenggat{lewat,h7,h14,lebih}`, `ketepatan`, `tren` (6 bulan menurut **tanggal mulai**), `tindakLanjut` (≤ 10, `alasan` ∈ `tertunda`\|`lewat_target`\|`mendekati`). `nilai` = string digit |
 | GET | `/` | R | Query `q,status,jenis,tahap,bulan(YYYY-MM, tanggal mulai),perhatian(=1),page,size∈{10,25,50,100}` → `{items,total,page,size}`. "Perhatian" = `Tertunda` atau lewat target (belum Selesai/Dibatalkan) |
 | GET | `/ekspor.csv` | R | Filter sama dengan daftar (tanpa page/size), ≤ 20.000 baris (413 `terlalu_banyak`). Header `Nomor Paket;Nama Paket;Referensi REN;Jenis;Nilai;Penanggung Jawab;Penyedia;Mulai;Target;Tahap;Progres Fisik;Status;Serah Terima`; BOM, `;`, sel berawalan `= + - @` diberi `'`. Audit `subbagsumda.pengadaan.export` ditulis **sebelum** berkas dikirim (gagal → 503) |
-| GET | `/dokumen` | R | Register dokumen lintas paket: `q,jenis,page,size` |
+| GET | `/dokumen` | R | Register dokumen lintas paket: `q,jenis,page,size` → `{items:[{id,paketId,paketNomor,paketNama,nama,nomor,jenis,jenisLabel,tanggal,berkas:{filename,size}\|null}],total,page,size}` |
 | POST | `/` | M | `{nama,referensiRen,jenis,nilai,penanggungJawab,penyedia,tanggalMulai,targetSelesai,catatan}` → 201 `{item}`. Nomor `ADA-YYYY-NNN` (tahun registrasi WIB, tanpa celah, tidak dipakai ulang). **Referensi REN wajib** (2–200). `nilai` string digit (bilangan bulat aman juga diterima) < 10^15. Target < mulai → 400 `target_sebelum_mulai` |
-| GET | `/:id` | R | `{item,dokumen[],riwayat[] (≤ 200)}` |
-| PATCH | `/:id` | M | Badan sama dengan POST + `version`; 409 `version_conflict`. Status/tahap/fisik tidak diubah di sini |
+| GET | `/:id` | R | `{item,dokumen[],riwayat[] (≤ 200),riwayatTerpotong}` |
+| PATCH | `/:id` | M | Badan sama dengan POST + `version`; 409 `version_conflict`. Status/tahap/fisik tidak diubah di sini. Paket `Dibatalkan` dengan catatan < 3 karakter → 400 `alasan_wajib` (catatan = alasan batal). Paket Selesai tetap boleh disunting (mockup) |
 | POST | `/:id/progres` | M | `{tahap 0–3, fisik 0–100, status, catatan, version}`. `status=Selesai` → 400 `selesai_wajib_serah_terima`; `Dibatalkan` tanpa alasan ≥ 3 → 400 `alasan_wajib`. Catatan menggantikan catatan paket (mockup). Paket Selesai **boleh dibuka kembali** lewat jalur ini (tanggal serah terima dikosongkan; UI meminta konfirmasi). Audit `.progres` atau `.batal` |
 | POST | `/:id/serah-terima` | M | `{tanggal,catatan≥3,version}`. Dibatalkan → 409 `status_tidak_sesuai`; fisik ≠ 100 → 409 `fisik_belum_100`; tanpa dokumen `SERAH_TERIMA` ber-PDF → 409 `bast_wajib`; tanggal > hari ini WIB → 400 `tanggal_masa_depan`; < mulai → 400. Sukses: tahap 4, Selesai |
-| POST | `/:id/dokumen` | M | `{nama,nomor,jenis(kode),tanggal}` → 201; ≤ 50 per paket (409 `batas_dokumen`) |
-| POST | `/:id/dokumen/:dokId/berkas` | M | multipart satu PDF ≤ 5 MB (413 `file_too_large`); hak diperiksa **sebelum** body dibaca; satu berkas per dokumen (409 `berkas_sudah_ada`); ≤ 10 PDF per paket (409 `batas_lampiran`). Disegel `SDL_EVIDENCE_KEY` (mode db) atau objek RustFS `sd-pg/` (mode s3) |
+| POST | `/:id/dokumen` | M | `{nama,nomor,jenis(kode),tanggal}` → 201 `{item:{id}}`; ≤ 50 per paket (409 `batas_dokumen`). Juga diterima pada paket Selesai (mockup tidak membatasi; hanya hapus yang diblokir) |
+| POST | `/:id/dokumen/:dokId/berkas` | M | → 201 `{id,sha256}`. Dokumen bukan milik paket ini → 404. multipart satu PDF ≤ 5 MB (413 `file_too_large`); hak diperiksa **sebelum** body dibaca; satu berkas per dokumen (409 `berkas_sudah_ada`); ≤ 10 PDF per paket (409 `batas_lampiran`). Disegel `SDL_EVIDENCE_KEY` (mode db) atau objek RustFS `sd-pg/` (mode s3) |
 | GET | `/:id/dokumen/:dokId/berkas` | R | PDF `inline`; objek diambil setelah query ber-RBAC; dokumen paket lain → 404. Audit `.berkas.download` |
 | DELETE | `/:id/dokumen/:dokId` | M | Paket Selesai → 409 `status_tidak_sesuai`. Paket tidak pernah dihapus |
 
@@ -2087,7 +2087,7 @@ Endpoint lama tidak berubah. Golden harness 127/128 (daftar permission/role) ber
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:
