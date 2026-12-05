@@ -164,7 +164,7 @@ Guard operasional, validasi strict, `no-store`. Hak: `R`/`C`/`U` = `subbagsumda.
 | GET | `/subbagsumda/ukp?tahun=&pangkat=&bagian=&keterangan=` | R | Prediksi K12 |
 | GET | `/subbagsumda/ukp/rekap?dari=` | R | `{tahun[], baris:[{transisi, rill, dsp, selisih, perTahun:[{ukp, pensiun, selisih}]}], catatan[]}` |
 | PUT | `/subbagsumda/ukp/dsp` | C + U | `{items:[{pangkat, jumlah}], version}` → 200; 409 `version_conflict` |
-| GET | `/subbagsumda/laporan/ekspor/{ukp,ukp-rekap,animo,animo-rekap}` | R + E | `.xlsx` (K20) |
+| GET | `/subbagsumda/laporan/ekspor/{ukp,ukp-rekap,animo,animo-rekap}` | R + E | CSV lewat route R5H32 (K25/T4 mengoreksi `.xlsx` K20) |
 | GET | `/subbagsumda/personel/capabilities` | R | **Berubah (aditif):** `canImportAnimo`, `canEditDsp` |
 | GET | `/subbagsumda/dashboard` | R | **Berubah (aditif):** `totals.ukpTahunDepan`, `totals.animoTahunDepan` (K23) |
 
@@ -893,5 +893,11 @@ dicentang, simpan → `2 dihapus; 580 sama`. Data animo lokal sekarang berisi 58
 - **Ukuran halaman** `/animo` dan `/ukp` menerima `5` selain 10/50/100 (rencana: {10,50,100}), supaya sama dengan Pager bersama.
 - **Teks catatan rekap animo** untuk BRIPKA D3/S1/S2 diganti dari "langsung" menjadi "+ 0 tahun" supaya sama dengan
   perhitungan di atas (ditemukan saat tinjau halaman Animo).
+- **Hasil /review 2026-12-05 (diperbaiki sebelum PR):**
+  - **D1:** POST `/animo/impor` dan `/personel/impor` (R5H33) kini menuntut `personel.read` selain C+U, karena pratinjau
+    memperlihatkan data tersimpan. `canImport`/`canImportAnimo` = R∧C∧U. Rencana hanya menyebut C+U.
+  - **D2:** `harap` impor Animo mendapat segmen keenam `jejak` (16 hex SHA-256 `id:version` baris hilang/berubah), supaya
+    simpan tidak bisa menghapus NRP yang tidak tampil di pratinjau walau jumlahnya sama.
+  - **D3:** kontrak diluruskan: kunci body asing tingkat atas PUT DSP → `invalid_body` (kode sudah begitu); verify ditambah.
 - **Kasus multipart Origin asing** di x14 tidak ada: helper `upload()` suite belum bisa mengirim Origin palsu; Origin asing
   diuji pada PUT DSP, multipart diuji tanpa CSRF (pola x13).

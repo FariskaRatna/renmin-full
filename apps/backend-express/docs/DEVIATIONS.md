@@ -83,7 +83,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C13 | **R6C** object storage RustFS untuk lampiran 20 tabel (Express saja, sejak R6A) | **074** | kode galat baru 503 `file_storage_unavailable`; `version_conflict` (409) pada `dari-urmin`; urutan 503 vs 409 saat RustFS mati | **Kode di branch R6C 2026-12-01** · lihat `docs/R6C-OBJECT-STORAGE-RUSTFS.md` |
 | C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
-| C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (8 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
+| C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (7 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
 
 ### C16 — R5H34: temuan dan keanehan rumus yang dipertahankan (aturan kontrak no. 3)
 
@@ -104,6 +104,13 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 - **Menyimpang dari rencana:** batas riwayat dikum 8 → **16** (K45, pemilik 2026-12-04): berkas asli memuat dua baris
   dengan 9 jenjang; dengan batas 8 keduanya galat dan rekap BRIGPOL selisih 1 dari Excel. BRIPKA D3/S1/S2 dihitung
   dengan n = 0 (tahun TMT + 1, atau tahun TMT bila 1 Januari) sesuai teks rumus, bukan label "langsung".
+- **Hasil /review 2026-12-05 yang diperbaiki di branch yang sama:**
+  - **D1** pratinjau impor (Animo **dan** Master Personel R5H33) memperlihatkan data tersimpan (nilai lama, daftar hilang,
+    `belumDiMaster`), padahal hanya menuntut C+U; `PERMIT_SQL` tidak menurunkan R. Kini kedua POST `/impor` menuntut R
+    juga (sebelum body), dan `canImport`/`canImportAnimo` = R∧C∧U. Role produksi selalu memuat R, jadi tidak ada akun
+    yang kehilangan akses. Diuji x14.
+  - **D2** `harap` impor Animo hanya mengikat jumlah; kini ditambah `jejak` (16 hex SHA-256 `id:version` baris yang akan
+    dihapus/diubah) sehingga penghapusan selalu sama dengan daftar yang tampil di pratinjau. Diuji verify R5H34 §3.
 
 ### C15 — R5H36: penyimpangan dari rencana dan temuan (aturan kontrak no. 3)
 
