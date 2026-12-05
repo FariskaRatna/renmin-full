@@ -56,12 +56,12 @@ export type OpsiPersonel = {
 }
 type Aktivitas = { jenis: string; personelId: string | null; personelNama: string | null; oleh: string; pada: string; rincian: Record<string, unknown> }
 type Dashboard = {
-  totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null }
+  totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null; ukpTahunDepan?: number; animoTahunDepan?: number }
   proyeksi: { bulan: string; jumlah: number }[]; alertTerdekat: Alert[]; terdekat: Personel[]; aktivitas: Aktivitas[]
 }
 type Rank = { code: string; shortName: string; fullName: string; group: string }
 type Mode = 'dashboard' | 'master' | 'pensiun'
-export type SumdaNav = (menu: 'personel' | 'pensiun' | 'karier' | 'diklat' | 'cuti' | 'kesejahteraan' | 'kinerja' | 'inventaris' | 'arsip' | 'laporan', opts?: { recordID?: string; tab?: string }) => void
+export type SumdaNav = (menu: 'personel' | 'pensiun' | 'karier' | 'ukp' | 'animo' | 'diklat' | 'cuti' | 'kesejahteraan' | 'kinerja' | 'inventaris' | 'arsip' | 'laporan', opts?: { recordID?: string; tab?: string }) => void
 
 const STATUS: Status[] = ['Aktif', 'Tidak aktif']
 // Nilai persis backend (personel.js); kosong = belum diisi.
@@ -170,6 +170,11 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('diklat', { tab: 'kompetensi' })}>Diklat &amp; Kompetensi</button></small></div>}
       {t.cutiHariIni !== undefined && <div><dt>Sedang cuti hari ini</dt><dd>{t.cutiHariIni}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti', { tab: 'kalender' })}>Kalender cuti</button></small></div>}
+      {/* R5H34 K23: dua kartu tahun depan, bertaut ke halamannya. */}
+      {t.ukpTahunDepan !== undefined && <div><dt>UKP perwira tahun depan</dt><dd>{t.ukpTahunDepan}</dd>
+        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('ukp', { tab: 'rekap' })}>Prediksi &amp; Rekap UKP</button></small></div>}
+      {t.animoTahunDepan !== undefined && <div><dt>Animo SIP tahun depan</dt><dd>{t.animoTahunDepan}</dd>
+        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('animo', { tab: 'rekap' })}>Animo SIP</button> · kumulatif</small></div>}
       {/* R5H33 K14/K41: Kesejahteraan dan Kinerja disembunyikan; kartu layanan diganti cuti saja, kartu pembinaan dihapus. */}
       {t.cutiMenunggu !== undefined && <div className={t.cutiMenunggu ? 'is-attention' : ''}><dt>Cuti menunggu keputusan</dt><dd>{t.cutiMenunggu}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti')}>Cuti &amp; Perizinan</button></small></div>}
