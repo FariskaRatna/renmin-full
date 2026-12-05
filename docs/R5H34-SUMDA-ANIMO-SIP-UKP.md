@@ -1,6 +1,6 @@
 # R5H34 — Subbagsumda: Animo SIP (impor terpisah) + Prediksi & Rekap UKP dari Master Personel
 
-Status: **lengkap di branch `feat/r5h34-sumda-animo-ukp` (dari `main` 5d91510), belum di-push. /verifikasi lulus 2026-12-05** (migrasi 077, verify R5H34 + regresi R5H27–R5H33/R5H36, suite keamanan 36/36, pembanding Excel). UI halaman UKP disetujui pemilik 2026-12-05; halaman Animo, modul Laporan, dan kartu dashboard dibangun dengan gaya yang sama. K17 masih menunggu konfirmasi pengguna. Belum: /review, harness (butuh izin `seed-docs`). Lihat § Hasil implementasi.
+Status: **lengkap di branch `feat/r5h34-sumda-animo-ukp` (dari `main` 5d91510), belum di-push. /verifikasi lulus 2026-12-05** (migrasi 077, verify R5H34 + regresi R5H27–R5H33/R5H36, suite keamanan 36/36, pembanding Excel). UI halaman UKP disetujui pemilik 2026-12-05; halaman Animo, modul Laporan, dan kartu dashboard dibangun dengan gaya yang sama. /review 2026-12-05: tanpa temuan wajib; saran D1–D4 sudah diperbaiki (`bdc5caf`, `2d18d01`), uji ulang lulus (verify R5H34 104 OK, R5H33 91 OK, keamanan 36/36). K17 masih menunggu konfirmasi pengguna. Belum: PR/deploy (pemilik; ☑ Izinkan migrasi 077), harness (butuh izin `seed-docs`). Lihat § Hasil implementasi dan `docs/CATATAN-SESI-2026-12-05.md`.
 Khusus Express (sejak R6A satu-satunya backend). Migrasi **077** (R5H15 digeser ke **078**).
 
 > **Penomoran bergeser (2026-12-04):** R5H36 Pengadaan masuk lebih dulu dan memakai `076_sumda_pengadaan.sql`.
