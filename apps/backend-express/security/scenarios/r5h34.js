@@ -28,11 +28,11 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   const C = 'subbagsumda.personel.create'
   const U = 'subbagsumda.personel.update'
   const E = 'subbagsumda.laporan.export'
-  const roles = { br_r5h34_penuh: [R, C, U], br_r5h34_buat: [R, C], br_r5h34_ubah: [R, U], br_r5h34_baca: [R], br_r5h34_ekspor: [R, E], br_r5h34_e: [E] }
+  const roles = { br_r5h34_penuh: [R, C, U], br_r5h34_buat: [R, C], br_r5h34_ubah: [R, U], br_r5h34_baca: [R], br_r5h34_ekspor: [R, E], br_r5h34_e: [E], br_r5h34_cu: [C, U] }
   for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
   await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
   const nama = { penuh_r5h34: 'br_r5h34_penuh', buat_r5h34: 'br_r5h34_buat', ubah_r5h34: 'br_r5h34_ubah', baca_r5h34: 'br_r5h34_baca',
-    ekspor_r5h34: 'br_r5h34_ekspor', e_r5h34: 'br_r5h34_e' }
+    ekspor_r5h34: 'br_r5h34_ekspor', e_r5h34: 'br_r5h34_e', cu_r5h34: 'br_r5h34_cu' }
   const users = {}
   for (const [name, role] of Object.entries(nama)) {
     users[name] = await env.createUser(name)
@@ -46,7 +46,7 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   await env.attachUnit(tanpaUnit.id, 'subbagren')
   await env.grant(tanpaUnit.id, 'br_r5h34_penuh', 'subbagsumda', 'unit', { reason: 'Isolated R5H34 grant only' })
   const anon = await env.newBrowser()
-  const [penuh, buat, ubah, baca, ekspor, eSaja, sLuar, sTanpaUnit] = await Promise.all(
+  const [penuh, buat, ubah, baca, ekspor, eSaja, cuTanpaR, sLuar, sTanpaUnit] = await Promise.all(
     [...Object.keys(nama), 'luar_r5h34', 'tanpaunit_r5h34'].map((u) => env.newSession(u)))
   const sa = await env.loginSuperadmin()
   const json = (r) => JSON.parse(r.text)
@@ -78,6 +78,14 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
     status(await s.call('GET', `${IMPOR}/contoh`), 403, `${label}: unduh contoh`)
     status(await dsp(s, [{ pangkat: 'IPTU', jumlah: 1, version: 0 }]), 403, `${label}: PUT DSP`)
   }
+  // Review R5H34 D1: create+update TANPA read tidak boleh pratinjau (pratinjau memperlihatkan data tersimpan).
+  const cu = await pratinjau(cuTanpaR, sah)
+  status(cu, 403, 'create+update tanpa read: pratinjau impor Animo')
+  equal(/ringkasan|hilang|belumDiMaster/.test(cu.text), false, 'create+update tanpa read: 403 tanpa data pratinjau')
+  status(await cuTanpaR.upload('/api/v1/subbagsumda/personel/impor?mode=pratinjau', { filename: 'personel.xlsx', data: sah }), 403,
+    'create+update tanpa read: pratinjau impor Master Personel (R5H33)')
+  contains(await cuTanpaR.call('GET', '/api/v1/subbagsumda/personel/capabilities'), '"canImportAnimo":false', 'create+update tanpa read: canImportAnimo false')
+  contains(await cuTanpaR.call('GET', '/api/v1/subbagsumda/personel/capabilities'), '"canImport":false', 'create+update tanpa read: canImport false')
   equal(await jumlahAnimo(), n0, 'percobaan impor tanpa hak tidak mengubah daftar Animo')
   contains(await penuh.call('GET', '/api/v1/subbagsumda/personel/capabilities'), '"canImportAnimo":true', 'penuh: canImportAnimo')
   contains(await buat.call('GET', '/api/v1/subbagsumda/personel/capabilities'), '"canEditDsp":false', 'create saja: canEditDsp false')

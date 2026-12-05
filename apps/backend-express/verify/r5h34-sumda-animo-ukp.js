@@ -203,7 +203,7 @@ async function main() {
     const n0 = await hitungAnimo()
     const p1 = await pratinjau(op, A_)
     check('pratinjau: baru 3, galat 1, hilang 0', p1.status === 200 && p1.body.ringkasan.baru === 3 && p1.body.ringkasan.galat === 1 && p1.body.ringkasan.hilang === 0
-      && p1.body.harap === '3.0.0.0.1', short(p1))
+      && /^3\.0\.0\.0\.1\.[0-9a-f]{16}$/.test(p1.body.harap), short(p1))
     check('pratinjau tidak menulis DB (animo + audit)', JSON.stringify(await hitungAnimo()) === JSON.stringify(n0))
     check('pratinjau: belumDiMaster = 3, riwayat {dari:9,sampai:24}', p1.body.belumDiMaster === 3 && p1.body.kolom.riwayat.dari === 9)
     const s1 = await simpan(op, A_, p1.body)
@@ -235,6 +235,16 @@ async function main() {
     check('sidik beda → 409 berkas_berubah', (await simpan(op, A_, p5.body)).body?.error === 'berkas_berubah')
     await sql.query("INSERT INTO sdl_sumda_animo(nrp,nama,pangkat,created_by,updated_by) VALUES($1,'Sela Waktu','BRIGPOL',$2,$2)", [`${PREFIX}SELA`, ka.id])
     check('harap usang (baris disisipkan di antara langkah) → 409 pratinjau_kedaluwarsa', (await simpan(op, B_, p5.body)).body?.error === 'pratinjau_kedaluwarsa')
+    // Review D2: jumlah sama, identitas baris yang dihapus beda → 409 (harap mengikat id:version, bukan hitungan saja).
+    const p6 = await pratinjau(op, B_)
+    await sql.query('DELETE FROM sdl_sumda_animo WHERE nrp=$1', [`${PREFIX}SELA`])
+    await sql.query("INSERT INTO sdl_sumda_animo(nrp,nama,pangkat,created_by,updated_by) VALUES($1,'Sela Tukar','BRIGPOL',$2,$2)", [`${PREFIX}SELA2`, ka.id])
+    const nTukar = await hitungAnimo()
+    const s6 = await simpan(op, B_, p6.body)
+    check('hilang jumlahnya sama tapi NRP lain → 409 pratinjau_kedaluwarsa, tidak ada yang terhapus', s6.body?.error === 'pratinjau_kedaluwarsa'
+      && JSON.stringify(await hitungAnimo()) === JSON.stringify(nTukar), short(s6))
+    await sql.query('DELETE FROM sdl_sumda_animo WHERE nrp=$1', [`${PREFIX}SELA2`])
+    await sql.query("INSERT INTO sdl_sumda_animo(nrp,nama,pangkat,created_by,updated_by) VALUES($1,'Sela Waktu','BRIGPOL',$2,$2)", [`${PREFIX}SELA`, ka.id])
     // Atomik: pemicu sementara menggagalkan INSERT satu NRP setelah DELETE + UPDATE berjalan.
     try {
       await sql.query(`CREATE FUNCTION r5h34_bom() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -298,6 +308,8 @@ async function main() {
       && (await put(op, [{ pangkat: 'AKP', jumlah: 1, version: 1 }, { pangkat: 'AKP', jumlah: 2, version: 1 }])).status === 400
       && (await put(op, [{ pangkat: 'AKP', jumlah: 1.5, version: 1 }])).status === 400 && (await put(op, [{ pangkat: 'AKP', jumlah: 1, version: 1, x: 1 }])).status === 400
       && (await put(op, [])).status === 400)
+    const asing = await call(op, 'PUT', `${UKP}/dsp`, { items: [{ pangkat: 'AKP', jumlah: 1, version: 1 }], x: 1 })
+    check('kunci body asing di tingkat atas → 400 invalid_body (review D3)', asing.status === 400 && asing.body?.error === 'invalid_body', short(asing))
     const d2 = await put(staf, [{ pangkat: 'IPTU', jumlah: 12, version: 1 }])
     check('PUT DSP ubah → version 2', d2.status === 200 && d2.body.dsp.find((x) => x.pangkat === 'IPTU')?.version === 2, short(d2))
     const rk = await call(ka, 'GET', `${UKP}/rekap`)

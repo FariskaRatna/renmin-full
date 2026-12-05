@@ -17,7 +17,7 @@ import { HttpError, makeHandle, teks } from './umum.js'
  *   POST /api/v1/subbagsumda/animo/impor?mode=pratinjau[&sheet=]               C+U multipart `file` -> ringkasan (TIDAK menulis DB)
  *   POST /api/v1/subbagsumda/animo/impor?mode=simpan&sidik=&harap=[&sheet=]    C+U berkas yang sama -> satu transaksi
  *
- * harap = `<baru>.<berubah>.<sama>.<hilang>.<galat>`. Pola dua langkah R5H33 (personel-impor.js) dipakai ulang.
+ * harap = `<baru>.<berubah>.<sama>.<hilang>.<galat>.<jejak>` (lihat jejakDari). Pola dua langkah R5H33 (personel-impor.js) dipakai ulang.
  * - hilang   = NRP tersimpan yang tidak muncul di berkas → DIHAPUS fisik saat simpan (K36).
  * - tertahan = NRP tersimpan yang muncul di baris GALAT → tidak diubah, tidak dihapus (K29, T15).
  * - Tanpa baris sah → 400 tidak_ada_baris_sah saat simpan (berkas kosong tidak boleh mengosongkan daftar).
@@ -170,14 +170,23 @@ async function klasifikasiAnimo(db, baca, { lock = false } = {}) {
   for (const [k, r] of tersimpan) {
     if (kunciSah.has(k)) continue
     if (kunciGalat.has(k)) out.tertahan++
-    else out.hilang.push({ id: r.id, nrp: r.nrp, nama: r.nama })
+    else out.hilang.push({ id: r.id, version: r.version, nrp: r.nrp, nama: r.nama })
   }
   out.hilang.sort((a, b) => a.nrp.localeCompare(b.nrp))
   return out
 }
 
 const ringkasan = (k, baris) => ({ baris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, hilang: k.hilang.length, tertahan: k.tertahan, galat: k.galat.length })
-const harapDari = (r) => `${r.baru}.${r.berubah}.${r.sama}.${r.hilang}.${r.galat}`
+/**
+ * harap = `<baru>.<berubah>.<sama>.<hilang>.<galat>.<jejak>`. `jejak` (16 hex) = SHA-256 id:version baris yang akan
+ * DIHAPUS dan DIUBAH, terurut. Review D2: hitungan saja tidak cukup — bila tabel berubah di antara pratinjau dan simpan
+ * dengan jumlah yang kebetulan sama, simpan bisa menghapus NRP yang tidak pernah tampil di pratinjau. Jejak berbeda → 409.
+ */
+function jejakDari(k) {
+  const isi = [...k.hilang.map((h) => `h:${h.id}:${h.version}`), ...k.berubah.map((b) => `u:${b.id}:${b.version}`)].sort().join('|')
+  return createHash('sha256').update(isi).digest('hex').slice(0, 16)
+}
+const harapDari = (r, k) => `${r.baru}.${r.berubah}.${r.sama}.${r.hilang}.${r.galat}.${jejakDari(k)}`
 const keJson = (i) => ({ nrp: i.nrp, nama: i.nama, pangkat: i.pangkat, jabatan: i.jabatan, tmt: i.tmtPangkat, dikum: i.dikumAkhir, riwayat: i.riwayatDikum })
 const RECORD = 'nrp text, nama text, pangkat text, jabatan text, tmt date, dikum text, riwayat jsonb'
 // Urutan riwayat dijaga eksplisit (WITH ORDINALITY), tidak bergantung pada urutan keluaran fungsi.
@@ -234,13 +243,16 @@ export function pasangImporAnimo(router, { pool, need, P }) {
 
   router.post('/impor', handle(async (req, res) => {
     // Hak dulu, sebelum body multipart dibaca (pola R5H33 K1).
+    // Review R5H34 D1: pratinjau memperlihatkan data tersimpan (nilai lama, daftar hilang, kecocokan master),
+    // jadi impor juga menuntut hak baca. PERMIT_SQL tidak menurunkan read dari create/update.
+    await need(req, P.read)
     await need(req, P.create)
     await need(req, P.update)
     for (const [k, v] of Object.entries(req.query)) if (!KUERI.has(k) || typeof v !== 'string') throw new HttpError(400, 'invalid_input')
     const mode = req.query.mode
     if (mode !== 'pratinjau' && mode !== 'simpan') throw new HttpError(400, 'invalid_input')
     const sheet = teks(req.query.sheet ?? '', 0, 31) || SHEET_ANIMO
-    if (mode === 'simpan' && (!/^[0-9a-f]{64}$/.test(req.query.sidik ?? '') || !/^\d{1,5}(\.\d{1,5}){4}$/.test(req.query.harap ?? ''))) {
+    if (mode === 'simpan' && (!/^[0-9a-f]{64}$/.test(req.query.sidik ?? '') || !/^\d{1,5}(\.\d{1,5}){4}\.[0-9a-f]{16}$/.test(req.query.harap ?? ''))) {
       throw new HttpError(400, 'invalid_input')
     }
     const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: BODY_LIMITS.SUMDA_IMPOR, maxFileBytes: MAKS_BERKAS, maxFiles: 2 })
@@ -261,7 +273,7 @@ export function pasangImporAnimo(router, { pool, need, P }) {
       const diMaster = Number((await pool.query(
         'SELECT count(DISTINCT lower(btrim(nrp))) AS n FROM sdl_sumda_personel WHERE deleted_at IS NULL AND lower(btrim(nrp)) = ANY($1)', [nrpSah])).rows[0].n)
       respond(res, 200, {
-        sidik, harap: harapDari(r), sheet: baca.sheet, sheets: baca.sheets, kolom: baca.kolom, ringkasan: r,
+        sidik, harap: harapDari(r, k), sheet: baca.sheet, sheets: baca.sheets, kolom: baca.kolom, ringkasan: r,
         galat: k.galat.slice(0, MAKS_GALAT), galatTerpotong: k.galat.length > MAKS_GALAT,
         perubahan: k.berubah.slice(0, MAKS_PERUBAHAN).map((b) => ({ baris: b.baris, nrp: b.nrp, kolom: b.fields })),
         hilang: k.hilang.slice(0, MAKS_PERUBAHAN).map((h) => ({ nrp: h.nrp, nama: h.nama })),
@@ -276,7 +288,7 @@ export function pasangImporAnimo(router, { pool, need, P }) {
       await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_animo_impor'))")
       const k = await klasifikasiAnimo(c, baca, { lock: true })
       const r = ringkasan(k, jumlahBaris)
-      if (harapDari(r) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
+      if (harapDari(r, k) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
       await simpanAnimo(c, k, req.actor)
       // K21/K36: satu event ringkasan, tanpa nama/NRP.
       await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',

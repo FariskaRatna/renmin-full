@@ -248,8 +248,8 @@ export function createSumdaPersonelRouter({ pool, config }) {
       [P.read, P.create, P.update, P.archive, P.review].map((k) => can(req.actor, k)))
     respond(res, 200, {
       canRead: read, canCreate: create, canUpdate: update, canArchive: archive, canReview: review,
-      canImport: create && update, canManageOpsi: update, // R5H33 K1/K27
-      canImportAnimo: create && update, canEditDsp: create && update, // R5H34 (aditif)
+      canImport: read && create && update, canManageOpsi: update, // R5H33 K1/K27; read: review R5H34 D1
+      canImportAnimo: read && create && update, canEditDsp: create && update, // R5H34 (aditif)
     })
   }))
 

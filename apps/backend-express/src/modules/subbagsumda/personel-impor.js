@@ -213,6 +213,9 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
 
   router.post('/impor', handle(async (req, res) => {
     // K1: hak dulu, sebelum body multipart dibaca.
+    // Review R5H34 D1: pratinjau memperlihatkan data tersimpan (nilai lama, daftar hilang, kecocokan master),
+    // jadi impor juga menuntut hak baca. PERMIT_SQL tidak menurunkan read dari create/update.
+    await need(req, P.read)
     await need(req, P.create)
     await need(req, P.update)
     for (const [k, v] of Object.entries(req.query)) if (!KUERI.has(k) || typeof v !== 'string') throw new HttpError(400, 'invalid_input')
