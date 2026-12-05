@@ -190,7 +190,7 @@ function RekapView({ onLost, hak }: { onLost: () => void; hak: { dsp: boolean; e
         <tbody>
           {data === null ? <tr><td colSpan={16} className="sdl-sumda__muted">Memuat…</td></tr>
             : data.baris.map(b => <tr key={b.transisi}>
-              <th scope="row">{b.asal} <span className="sdl-sumda__muted">ke</span> {b.tujuanLabel}</th>
+              <th scope="row">{b.asal} <span className="sdl-sumda__muted" aria-label="ke">→</span> {b.tujuanLabel.toUpperCase()}</th>
               <td className="is-num sdl-sumda__mono">{angka(b.rill)}</td>
               <td className="is-num sdl-sumda__mono">{b.dsp === null ? <span className="sdl-sumda__muted" title="DSP belum diisi">—</span> : angka(b.dsp)}</td>
               <td className="is-num sdl-sumda__mono">{tanda(b.selisih)}</td>
@@ -238,10 +238,10 @@ function DspDialog({ baris, onClose, onSaved, onConflict }: { baris: BarisRekap[
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
       <header><span className="sdl-progar__eyebrow">REKAP UKP</span><h2>Ubah DSP</h2>
         <p>Daftar susunan personel per pangkat tujuan. Berlaku sampai diubah lagi; kosong = belum diisi.</p></header>
-      <div className="table-scroll"><table className="data-table sdl-sumda__table">
+      <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-ukp__dsp">
         <thead><tr><th>Pangkat</th><th className="is-num">RILL</th><th className="is-num">DSP</th></tr></thead>
         <tbody>{baris.map((b, i) => <tr key={b.tujuan}>
-          <th scope="row"><label htmlFor={`dsp-${b.tujuan}`}>{b.tujuanLabel}</label></th>
+          <th scope="row"><label htmlFor={`dsp-${b.tujuan}`}>{b.tujuanLabel.toUpperCase()}</label></th>
           <td className="is-num sdl-sumda__mono">{angka(b.rill)}</td>
           <td className="is-num"><input id={`dsp-${b.tujuan}`} className="sdl-ukp__angka" inputMode="numeric" value={v[b.tujuan]} maxLength={6} autoFocus={i === 0}
             onChange={e => setV(o => ({ ...o, [b.tujuan]: e.target.value.trim() }))} aria-invalid={ubah.includes(b) && !/^\d{1,6}$/.test(v[b.tujuan])} /></td>

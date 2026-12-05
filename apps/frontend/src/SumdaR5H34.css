@@ -7,9 +7,17 @@
 /* Rekap: kelompok tahun dipisah garis tegas seperti lembar Excel; judul tahun di tengah. */
 .sdl-ukp__rekap th.sdl-ukp__tahun{text-align:center;border-left:2px solid var(--border)}
 .sdl-ukp__rekap .sdl-ukp__awal{border-left:2px solid var(--border)}
-.sdl-ukp__rekap tbody th{font-weight:700;white-space:nowrap}
-.sdl-ukp__rekap td,.sdl-ukp__rekap th{white-space:nowrap}
+.sdl-ukp__rekap tbody th{font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink);background:transparent;vertical-align:middle}
+.sdl-ukp__rekap tbody th .sdl-sumda__muted{font-weight:400}
+.sdl-ukp__rekap td,.sdl-ukp__rekap th{white-space:nowrap;padding-left:10px;padding-right:10px}
+.sdl-ukp__rekap tbody td{vertical-align:middle}
 .sdl-ukp__catatan{display:grid;gap:8px}
 .sdl-ukp__daftar{margin:0;padding-left:18px;font-size:12.5px;color:var(--ink);line-height:1.6}
 .sdl-ukp__aturan{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:12.5px;line-height:1.5}
 .sdl-ukp__angka{width:96px;text-align:right;font-variant-numeric:tabular-nums}
+/* Dialog Ubah DSP: tabel pas lebar dialog; isian angka sempit rata kanan (bukan lebar penuh form). */
+.sdl-ukp__dsp.data-table{width:100%;min-width:0;table-layout:fixed}
+.sdl-ukp__dsp th:first-child{width:50%}
+.sdl-ukp__dsp tbody th{text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink);background:transparent;font-weight:700;vertical-align:middle}
+.sdl-ukp__dsp tbody td{vertical-align:middle}
+.sdl-ukp__dsp input.sdl-ukp__angka{width:100%;max-width:120px;min-width:0;box-sizing:border-box;text-align:right;font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink)}
