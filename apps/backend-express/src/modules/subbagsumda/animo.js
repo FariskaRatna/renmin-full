@@ -84,7 +84,7 @@ export async function rekapAnimoData(db, dari) {
 
 export const CATATAN_ANIMO = Object.freeze([
   'Kolom tahun pertama kumulatif: semua yang sudah memenuhi syarat sampai 1 Januari tahun itu (rumus Excel).',
-  'BRIGPOL: TMT pangkat + 7 tahun (SMA), 6 (D3), 5 (S1), 4 (S2). BRIPKA: + 1 tahun (SMA), langsung (D3/S1/S2).',
+  'BRIGPOL: TMT pangkat + 7 tahun (SMA), 6 (D3), 5 (S1), 4 (S2). BRIPKA: + 1 tahun (SMA), + 0 tahun (D3/S1/S2). TMT selain 1 Januari dihitung mulai tahun berikutnya.',
   'AIPDA dan AIPTU dihitung seluruhnya di kolom pertama. BRIPDA/BRIPTU tidak punya aturan.',
   'Data kurang (TMT pangkat atau dikum akhir kosong) tidak masuk rekap.',
 ])

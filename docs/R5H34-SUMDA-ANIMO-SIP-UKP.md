@@ -1,6 +1,6 @@
 # R5H34 — Subbagsumda: Animo SIP (impor terpisah) + Prediksi & Rekap UKP dari Master Personel
 
-Status: **backend + uji ditulis 2026-12-04 di branch `feat/r5h34-sumda-animo-ukp` (dari `main` 5d91510), belum di-push.** K17 dijawab pemilik "pakai usulan dulu" (menunggu konfirmasi pengguna); K25–K44 disetujui; K45 baru (riwayat ≤ 16). Pembanding Excel lulus. Belum: migrasi + verify + suite keamanan di stack lokal (setelah paparan pemilik), frontend (irisan 5), persetujuan UI. Lihat § Hasil implementasi.
+Status: **lengkap di branch `feat/r5h34-sumda-animo-ukp` (dari `main` 5d91510), belum di-push. /verifikasi lulus 2026-12-05** (migrasi 077, verify R5H34 + regresi R5H27–R5H33/R5H36, suite keamanan 36/36, pembanding Excel). UI halaman UKP disetujui pemilik 2026-12-05; halaman Animo, modul Laporan, dan kartu dashboard dibangun dengan gaya yang sama. K17 masih menunggu konfirmasi pengguna. Belum: /review, harness (butuh izin `seed-docs`). Lihat § Hasil implementasi.
 Khusus Express (sejak R6A satu-satunya backend). Migrasi **077** (R5H15 digeser ke **078**).
 
 > **Penomoran bergeser (2026-12-04):** R5H36 Pengadaan masuk lebih dulu dan memakai `076_sumda_pengadaan.sql`.
@@ -858,14 +858,22 @@ Branch `feat/r5h34-sumda-animo-ukp` dari `main` (5d91510, tag `pre-r5h34`). Comm
 | 3 | `066d401` | `verify/r5h34-sumda-animo-ukp.js`; `verify/r5h32…` 10 → 14 modul dan header fungsi |
 | 4 | `faef30d` | Skenario keamanan x14 + helper `security/xlsx-uji.js` |
 | 5 | `b1bc190` | Frontend halaman Prediksi & Rekap UKP (arah **A** "register persis Excel", dipilih pemilik 2026-12-04) + dialog Ubah DSP. Halaman Animo, impor Animo, modul Laporan, dan kartu dashboard menunggu persetujuan UI halaman UKP (DESIGN-BRIEF langkah 2–4) |
+| 5 | `ff5bd0d` | Rapikan rekap UKP dan dialog DSP setelah tinjau screenshot 1440/390 (dialog tidak lagi mewarisi `min-width` tabel); pemilik menyetujui tampilan 2026-12-05 |
+| 5 | `d2baec6` | Halaman Animo SIP: Daftar bintara, Rekap animo (baris TOTAL), Impor Excel tiga langkah dengan daftar "akan dihapus" dan centang persetujuan sebelum tombol hapus aktif (K41); `unduhCsv` dipindah ke `SumdaBersama` |
+| 5 | `e6967d6` | 4 modul ekspor di Laporan Sumda, kartu dashboard UKP/Animo tahun depan (K23) |
 
 **Gerbang yang sudah lulus:** pembanding Excel K37 (DATA UKP 486/486 baris; rekap UKP 2027–2030 20/20 sel; animo
 BRIGPOL 63/62/92/127/66/29/59/3, BRIPKA 67/2, AIPDA 6, AIPTU 4 — sama dengan cache rumus); `npm test` 29/29; 44 cek murni
 bagian 0–1 verify R5H34; `node --check` semua berkas yang berubah; `import('./src/app.js')` bersih.
 
-**Belum dijalankan** (stack lokal sengaja tidak di-rebuild selama paparan pemilik 2026-12-04 14:00): `--migrate` 077,
-`verify/r5h34-sumda-animo-ukp.js`, regresi verify R5H27–R5H33 (terutama R5H32 14 modul), suite keamanan (36 skenario),
-harness. Frontend (irisan 5): baru halaman UKP; belum ada screenshot 1440/390.
+**/verifikasi 2026-12-05:** `--migrate` 077 di stack lokal; verify R5H34 102 OK; regresi R5H27 105, R5H28 65, R5H29 74,
+R5H30 117, R5H31 104, R5H32 143 (14 modul), R5H33 91, R5H36 90 OK tanpa galat; suite keamanan **36/36** (x14 lulus); `tsc`
+dan `vite build` bersih. `npm run verify` (paritas kripto/gojson/email) gagal karena masih memanggil Go yang sudah pensiun,
+tidak terkait R5H34. Harness tidak dijalankan (butuh `seed-docs`; tidak ada permission baru).
+
+**Uji browser (Edge, 1440 dan 390, akun kasubbagsumda):** impor berkas dummy 580 baris lewat UI → rekap animo sama dengan
+Excel; dua baris `UJI-ANIMO-*` yang disisipkan langsung ke DB muncul di "akan dihapus", tombol hapus baru aktif setelah
+dicentang, simpan → `2 dihapus; 580 sama`. Data animo lokal sekarang berisi 580 baris berkas dummy.
 
 ### Menyimpang dari rencana
 
@@ -883,5 +891,7 @@ harness. Frontend (irisan 5): baru halaman UKP; belum ada screenshot 1440/390.
 - **Verify R5H34** menyalin seluruh isi `sdl_sumda_animo`/`sdl_sumda_dsp` di awal dan mengembalikannya di akhir (impor
   ganti utuh akan menghapus data latihan), dan memakai pemicu sementara untuk uji atomik (dilewati bila tidak ada hak DDL).
 - **Ukuran halaman** `/animo` dan `/ukp` menerima `5` selain 10/50/100 (rencana: {10,50,100}), supaya sama dengan Pager bersama.
+- **Teks catatan rekap animo** untuk BRIPKA D3/S1/S2 diganti dari "langsung" menjadi "+ 0 tahun" supaya sama dengan
+  perhitungan di atas (ditemukan saat tinjau halaman Animo).
 - **Kasus multipart Origin asing** di x14 tidak ada: helper `upload()` suite belum bisa mengirim Origin palsu; Origin asing
   diuji pada PUT DSP, multipart diuji tanpa CSRF (pola x13).
