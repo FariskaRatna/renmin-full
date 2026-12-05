@@ -168,6 +168,21 @@ test('R5H36 076: hanya CREATE TABLE/INDEX pengadaan dan seed permission, dengan 
     'CREATE TABLE sdl_sumda_pengadaan_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
 })
 
+test('R5H34 077: hanya CREATE TABLE/INDEX animo dan DSP, FK hanya ke sdl_users', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const stmts = pernyataanTernormal(await readFile(join(migrationsDir({}), '077_sumda_animo_ukp.sql'), 'utf8'))
+  assert.equal(stmts.length, 3)
+  for (const s of stmts) assert.match(s, /^(CREATE TABLE SDL_SUMDA_(ANIMO|DSP) |CREATE UNIQUE INDEX SDL_SUMDA_ANIMO_NRP_IDX )/)
+  // Tidak menyebut tabel lain selain miliknya dan REFERENCES sdl_users (tanpa FK ke master personel, K1).
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) assert.match(t, /^SDL_(SUMDA_ANIMO|SUMDA_DSP|USERS|SUMDA_ANIMO_NRP_IDX)$/, t)
+  assert.ok(stmts.some((s) => s.includes('CARDINALITY(RIWAYAT_DIKUM) <= 16')), 'K45: riwayat <= 16')
+  // T6: klausa ON UPDATE di FK dan ALTER tabel lama ditolak penjaga untuk berkas 077.
+  assert.notEqual(migrationSafetyIssue('sql/077_sumda_animo_ukp.sql',
+    'CREATE TABLE sdl_sumda_animo_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+  assert.notEqual(migrationSafetyIssue('sql/077_sumda_animo_ukp.sql', 'ALTER TABLE sdl_sumda_personel ADD COLUMN animo TEXT;'), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

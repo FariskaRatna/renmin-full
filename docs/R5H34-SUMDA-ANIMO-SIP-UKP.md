@@ -1,9 +1,6 @@
 # R5H34 — Subbagsumda: Animo SIP (impor terpisah) + Prediksi & Rekap UKP dari Master Personel
 
-Status: **rencana disusun (2026-12-03), menunggu persetujuan pemilik (K25–K44) dan konfirmasi user (K17) sebelum `/implementasi`**. K1–K5 dijawab pemilik 2026-12-03;
-K6–K24 usulan. Belum ada kode. Bergantung pada R5H33 (migrasi 075, kolom kepegawaian Master Personel, dan aturan pensiun K32 = lahir + 60), yang belum
-di-merge. Branch nanti: `feat/r5h34-sumda-animo-ukp` dari ujung `feat/r5h33-sumda-personel-impor` (atau dari `main`
-setelah R5H33 masuk).
+Status: **lengkap di branch `feat/r5h34-sumda-animo-ukp` (dari `main` 5d91510), belum di-push. /verifikasi lulus 2026-12-05** (migrasi 077, verify R5H34 + regresi R5H27–R5H33/R5H36, suite keamanan 36/36, pembanding Excel). UI halaman UKP disetujui pemilik 2026-12-05; halaman Animo, modul Laporan, dan kartu dashboard dibangun dengan gaya yang sama. /review 2026-12-05: tanpa temuan wajib; saran D1–D4 sudah diperbaiki (`bdc5caf`, `2d18d01`), uji ulang lulus (verify R5H34 104 OK, R5H33 91 OK, keamanan 36/36). K17 masih menunggu konfirmasi pengguna. Belum: PR/deploy (pemilik; ☑ Izinkan migrasi 077), harness (butuh izin `seed-docs`). Lihat § Hasil implementasi dan `docs/CATATAN-SESI-2026-12-05.md`.
 Khusus Express (sejak R6A satu-satunya backend). Migrasi **077** (R5H15 digeser ke **078**).
 
 > **Penomoran bergeser (2026-12-04):** R5H36 Pengadaan masuk lebih dulu dan memakai `076_sumda_pengadaan.sql`.
@@ -167,7 +164,7 @@ Guard operasional, validasi strict, `no-store`. Hak: `R`/`C`/`U` = `subbagsumda.
 | GET | `/subbagsumda/ukp?tahun=&pangkat=&bagian=&keterangan=` | R | Prediksi K12 |
 | GET | `/subbagsumda/ukp/rekap?dari=` | R | `{tahun[], baris:[{transisi, rill, dsp, selisih, perTahun:[{ukp, pensiun, selisih}]}], catatan[]}` |
 | PUT | `/subbagsumda/ukp/dsp` | C + U | `{items:[{pangkat, jumlah}], version}` → 200; 409 `version_conflict` |
-| GET | `/subbagsumda/laporan/ekspor/{ukp,ukp-rekap,animo,animo-rekap}` | R + E | `.xlsx` (K20) |
+| GET | `/subbagsumda/laporan/ekspor/{ukp,ukp-rekap,animo,animo-rekap}` | R + E | CSV lewat route R5H32 (K25/T4 mengoreksi `.xlsx` K20) |
 | GET | `/subbagsumda/personel/capabilities` | R | **Berubah (aditif):** `canImportAnimo`, `canEditDsp` |
 | GET | `/subbagsumda/dashboard` | R | **Berubah (aditif):** `totals.ukpTahunDepan`, `totals.animoTahunDepan` (K23) |
 
@@ -848,3 +845,59 @@ Berkas `security/scenarios/r5h34.js`, didaftarkan setelah baris 87 `security/ind
 | K42 | Kunci NRP Animo | `VARCHAR(64)`, unik pada `lower(btrim(nrp))`, sama dengan master | Rancangan awal `VARCHAR(30)` tidak cocok dengan master |
 | K43 | Kode DSP | `IPTU, AKP, KOMPOL, AKBP, KOMBES` (kode rank master); label dari `short_name` | T7 |
 | K44 | K14 ditambah (f) | AKP dengan S2 STIK/S3 dan AKP dengan PTIK/S1 STIK/… sama-sama 13/5. Dipertahankan dan ditanyakan | T17 |
+
+## Hasil implementasi
+
+Branch `feat/r5h34-sumda-animo-ukp` dari `main` (5d91510, tag `pre-r5h34`). Commit per irisan:
+
+| Irisan | Commit | Isi |
+|---|---|---|
+| 1 | `d82837f` | `ukp-aturan.js`, `animo-aturan.js` (murni), pembaca `bacaAnimo` di `animo-impor.js`, `cariJudul` berparameter, pembanding Excel |
+| 2 | `df69554` | `db/migrations/077_sumda_animo_ukp.sql` + MANIFEST + uji penjaga (`npm test` 29/29) |
+| 3 | `9be6080` | Router `animo.js` (daftar, rekap, impor), `ukp.js` (daftar, rekap, PUT DSP), mount `app.js`, capabilities, dashboard, ekspor 4 modul (hook `ambil`, `header` boleh fungsi) |
+| 3 | `066d401` | `verify/r5h34-sumda-animo-ukp.js`; `verify/r5h32…` 10 → 14 modul dan header fungsi |
+| 4 | `faef30d` | Skenario keamanan x14 + helper `security/xlsx-uji.js` |
+| 5 | `b1bc190` | Frontend halaman Prediksi & Rekap UKP (arah **A** "register persis Excel", dipilih pemilik 2026-12-04) + dialog Ubah DSP. Halaman Animo, impor Animo, modul Laporan, dan kartu dashboard menunggu persetujuan UI halaman UKP (DESIGN-BRIEF langkah 2–4) |
+| 5 | `ff5bd0d` | Rapikan rekap UKP dan dialog DSP setelah tinjau screenshot 1440/390 (dialog tidak lagi mewarisi `min-width` tabel); pemilik menyetujui tampilan 2026-12-05 |
+| 5 | `d2baec6` | Halaman Animo SIP: Daftar bintara, Rekap animo (baris TOTAL), Impor Excel tiga langkah dengan daftar "akan dihapus" dan centang persetujuan sebelum tombol hapus aktif (K41); `unduhCsv` dipindah ke `SumdaBersama` |
+| 5 | `e6967d6` | 4 modul ekspor di Laporan Sumda, kartu dashboard UKP/Animo tahun depan (K23) |
+
+**Gerbang yang sudah lulus:** pembanding Excel K37 (DATA UKP 486/486 baris; rekap UKP 2027–2030 20/20 sel; animo
+BRIGPOL 63/62/92/127/66/29/59/3, BRIPKA 67/2, AIPDA 6, AIPTU 4 — sama dengan cache rumus); `npm test` 29/29; 44 cek murni
+bagian 0–1 verify R5H34; `node --check` semua berkas yang berubah; `import('./src/app.js')` bersih.
+
+**/verifikasi 2026-12-05:** `--migrate` 077 di stack lokal; verify R5H34 102 OK; regresi R5H27 105, R5H28 65, R5H29 74,
+R5H30 117, R5H31 104, R5H32 143 (14 modul), R5H33 91, R5H36 90 OK tanpa galat; suite keamanan **36/36** (x14 lulus); `tsc`
+dan `vite build` bersih. `npm run verify` (paritas kripto/gojson/email) gagal karena masih memanggil Go yang sudah pensiun,
+tidak terkait R5H34. Harness tidak dijalankan (butuh `seed-docs`; tidak ada permission baru).
+
+**Uji browser (Edge, 1440 dan 390, akun kasubbagsumda):** impor berkas dummy 580 baris lewat UI → rekap animo sama dengan
+Excel; dua baris `UJI-ANIMO-*` yang disisipkan langsung ke DB muncul di "akan dihapus", tombol hapus baru aktif setelah
+dicentang, simpan → `2 dihapus; 580 sama`. Data animo lokal sekarang berisi 580 baris berkas dummy.
+
+### Menyimpang dari rencana
+
+- **K45 (pemilik 2026-12-04): riwayat dikum ≤ 16 kolom, bukan 8.** Berkas dummy memuat dua baris dengan 9 jenjang
+  (baris 331, 369: riwayat berulang seperti `SMK/STM` ×6). Dengan batas 8 keduanya galat dan rekap BRIGPOL selisih 1
+  dari Excel di 2030 dan 2033. CHECK migrasi 077 ikut `cardinality ≤ 16`; contoh `.xlsx` dan petunjuk menyebut 16.
+- **Nomor migrasi 077** (rencana 076), karena R5H36 masuk lebih dulu. R5H15 → 078.
+- **Branch dari `main`**, bukan dari ujung R5H33 (R5H33 sudah di-merge lewat PR #12).
+- **BRIPKA D3/S1/S2 n = 0** dihitung seperti BRIGPOL (tahun TMT + 1, atau tahun TMT bila 1 Januari), mengikuti teks rumus
+  `≤ 1/1/Y`; rencana menyebutnya "langsung". Hasil 2027–2028 sama dengan Excel.
+- **Ekspor rekap:** `MODUL_EKSPOR[...].header` boleh berupa fungsi `(f, ctx)` supaya kolom tahun mengikuti `dari`
+  (selain hook `ambil` K26). `verify/r5h32` disesuaikan.
+- **PUT DSP:** hak C dan U diperiksa lewat middleware **sebelum** `rawBody` (rencana hanya menyebut "sebelum body"); insert
+  serentak pada pangkat yang belum ada → 23505 PK → 409 `version_conflict`.
+- **Verify R5H34** menyalin seluruh isi `sdl_sumda_animo`/`sdl_sumda_dsp` di awal dan mengembalikannya di akhir (impor
+  ganti utuh akan menghapus data latihan), dan memakai pemicu sementara untuk uji atomik (dilewati bila tidak ada hak DDL).
+- **Ukuran halaman** `/animo` dan `/ukp` menerima `5` selain 10/50/100 (rencana: {10,50,100}), supaya sama dengan Pager bersama.
+- **Teks catatan rekap animo** untuk BRIPKA D3/S1/S2 diganti dari "langsung" menjadi "+ 0 tahun" supaya sama dengan
+  perhitungan di atas (ditemukan saat tinjau halaman Animo).
+- **Hasil /review 2026-12-05 (diperbaiki sebelum PR):**
+  - **D1:** POST `/animo/impor` dan `/personel/impor` (R5H33) kini menuntut `personel.read` selain C+U, karena pratinjau
+    memperlihatkan data tersimpan. `canImport`/`canImportAnimo` = R∧C∧U. Rencana hanya menyebut C+U.
+  - **D2:** `harap` impor Animo mendapat segmen keenam `jejak` (16 hex SHA-256 `id:version` baris hilang/berubah), supaya
+    simpan tidak bisa menghapus NRP yang tidak tampil di pratinjau walau jumlahnya sama.
+  - **D3:** kontrak diluruskan: kunci body asing tingkat atas PUT DSP → `invalid_body` (kode sudah begitu); verify ditambah.
+- **Kasus multipart Origin asing** di x14 tidak ada: helper `upload()` suite belum bisa mengirim Origin palsu; Origin asing
+  diuji pada PUT DSP, multipart diuji tanpa CSRF (pola x13).

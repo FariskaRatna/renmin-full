@@ -1,7 +1,6 @@
-import { crc32, deflateRawSync } from 'node:zlib'
-
 import { buildXlsx } from '../../src/http/xlsx.js'
 import { contains, equal, status } from '../assert.js'
+import { wb, zip } from '../xlsx-uji.js'
 
 /**
  * R5H33 — Master Personel versi notulen + impor Excel (migrasi 075). EXPRESS SAJA: `x13_`, setelah x12.
@@ -18,31 +17,6 @@ const JUDUL = ['NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'BAGIAN', 'AGAMA', 'STATUS']
 
 const berkas = (rows) => buildXlsx([{ name: 'DATA KGB DAN SL', rows: [JUDUL.map((v) => ({ v, bold: true })), ...rows] }])
 
-/** Zip mentah; entri ber-`deflate: true` dimampatkan (zip bom). */
-function zip(files) {
-  const lokal = []; const pusat = []; let off = 0
-  // `usize` = ukuran asli yang DIAKUI header (bom yang berbohong); `flags` 0x1 = terenkripsi.
-  for (const { name, text, deflate = false, raw, usize, flags = 0 } of files) {
-    const plain = raw ?? Buffer.from(text, 'utf8')
-    const data = deflate ? deflateRawSync(plain) : plain
-    const nm = Buffer.from(name); const crc = crc32(plain); const aku = usize ?? plain.length
-    const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt16LE(flags, 6); h.writeUInt16LE(deflate ? 8 : 0, 8); h.writeUInt32LE(crc, 14)
-    h.writeUInt32LE(data.length, 18); h.writeUInt32LE(aku, 22); h.writeUInt16LE(nm.length, 26)
-    lokal.push(h, nm, data)
-    const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(flags, 8); c.writeUInt16LE(deflate ? 8 : 0, 10)
-    c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(aku, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42)
-    pusat.push(c, nm)
-    off += 30 + nm.length + data.length
-  }
-  const cd = Buffer.concat(pusat)
-  const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10)
-  e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16)
-  return Buffer.concat([...lokal, cd, e])
-}
-const wb = (target = 'worksheets/sheet1.xml') => [
-  { name: 'xl/workbook.xml', text: '<workbook><sheets><sheet name="DATA KGB DAN SL" sheetId="1" r:id="rId1"/></sheets></workbook>' },
-  { name: 'xl/_rels/workbook.xml.rels', text: `<Relationships><Relationship Id="rId1" Target="${target}"/></Relationships>` },
-]
 const sheetXml = (nama) => '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>NAMA</t></is></c><c r="B1" t="inlineStr"><is><t>PANGKAT</t></is></c><c r="C1" t="inlineStr"><is><t>NRP</t></is></c></row>' +
   `<row r="2"><c r="A2" t="inlineStr"><is><t>${nama}</t></is></c><c r="B2" t="inlineStr"><is><t>BRIPDA</t></is></c><c r="C2" t="inlineStr"><is><t>SEC-IMP-X1</t></is></c></row></sheetData></worksheet>`
 

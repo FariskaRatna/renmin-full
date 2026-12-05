@@ -7,6 +7,10 @@ import { STATUS_KINERJA, boleh as bolehKinerja } from './kinerja.js'
 import { TAHAP_KOMPETENSI, tahapKompetensiSql } from './kompetensi.js'
 import { JENIS_KARIER, STATUS_KARIER } from './karier.js'
 import { STATUS, TAHAP, sisaSql, tahapSql } from './personel.js'
+import { PANGKAT_BINTARA } from './animo-aturan.js'
+import { KECOCOKAN, dariSah, daftarAnimo, rekapAnimoData } from './animo.js'
+import { PANGKAT_UKP } from './ukp-aturan.js'
+import { KETERANGAN_UKP, prediksiDaftar, rekapUkpData } from './ukp.js'
 
 /**
  * R5H32 K18/K41/K42: peta modul ekspor CSV Subbagsumda. Satu entri per modul:
@@ -16,6 +20,9 @@ import { STATUS, TAHAP, sisaSql, tahapSql } from './personel.js'
  *            tanpa nama petugas, id, hash, atau nama berkas (K41)
  *   sql(f, ctx) — {text, args}; selalu dengan LIMIT BATAS_EKSPOR+1 (K21/K43)
  *   baris(r) — urutan sel sesuai header
+ *   ambil(c, f, ctx) — R5H34 K26 (opsional, menggantikan sql): baris dihitung di JS dari SELECT ber-hak yang sama
+ *            dengan layar (prediksi UKP, tahun animo), di transaksi baca laporan.js. ctx.tahunIni tersedia.
+ *   header boleh berupa fungsi (f, ctx) bila kolomnya bergantung pada filter (rekap per tahun).
  * Penyaringan baris yang dibatasi (kinerja K1, arsip K29) memakai fragmen modul asal — tidak ada salinan predikat.
  */
 
@@ -183,5 +190,47 @@ export const MODUL_EKSPOR = Object.freeze({
         WHERE ${w} ORDER BY a.tanggal DESC, a.created_at DESC, a.id ${LIMIT}`, args }
     },
     baris: (r) => [r.nomor, r.jenis, r.perihal, r.tgl, r.asal_tujuan, r.kode_klasifikasi, r.lokasi_simpan, r.retensi ?? '', r.tahap ?? '', r.kerahasiaan, r.status, r.nrp ?? '', r.nama ?? ''],
+  },
+  // R5H34 K25/K26: CSV lewat route yang sama; tanpa kolom pribadi (tanggal lahir/agama/status pernikahan).
+  ukp: {
+    hak: 'subbagsumda.personel.read',
+    filter: { tahun: 'tahun', pangkat: PANGKAT_UKP, keterangan: KETERANGAN_UKP },
+    header: ['NRP/NIP', 'Nama', 'Pangkat', 'Bagian', 'Dikbang akhir', 'Dikum', 'MDP', 'MDDP', 'TMT pangkat berikutnya', 'Keterangan'],
+    ambil: async (c, f) => (await prediksiDaftar(c, { pangkat: f.pangkat }))
+      .filter((r) => (f.keterangan === undefined || r.keterangan === f.keterangan) && (f.tahun === undefined || r.tahunBerikutnya === f.tahun)),
+    baris: (r) => [r.nrp, r.nama, r.pangkatLabel, r.bagian, r.dikbangAkhir, r.dikum, r.mdp ?? '', r.mddp ?? '', r.tmtBerikutnya ?? '',
+      { ok: 'Bisa', tidak_bisa: 'Tidak bisa', data_kurang: 'Data kurang' }[r.keterangan]],
+  },
+  'ukp-rekap': {
+    hak: 'subbagsumda.personel.read',
+    filter: { dari: 'tahun' },
+    header: (f, ctx) => {
+      const d = dariSah(f.dari, ctx.tahunIni)
+      return ['Transisi', 'RILL', 'DSP', '+/-', ...[0, 1, 2, 3].flatMap((i) => [`UKP ${d + i}`, `PENSIUN ${d + i}`, `+/- ${d + i}`])]
+    },
+    ambil: async (c, f, ctx) => (await rekapUkpData(c, dariSah(f.dari, ctx.tahunIni))).baris,
+    baris: (r) => [`${r.asal} > ${r.tujuanLabel}`, r.rill, r.dsp ?? '', r.selisih ?? '', ...r.perTahun.flatMap((t) => [t.ukp, t.pensiun, t.selisih ?? ''])],
+  },
+  animo: {
+    hak: 'subbagsumda.personel.read',
+    filter: { pangkat: PANGKAT_BINTARA, kecocokan: KECOCOKAN },
+    header: ['NRP', 'Nama', 'Pangkat', 'Jabatan', 'TMT pangkat', 'Dikum akhir', 'Riwayat dikum', 'Tahun animo', 'Kecocokan master'],
+    ambil: (c, f, ctx) => daftarAnimo(c, f, ctx.tahunIni + 1),
+    baris: (r) => [r.nrp, r.nama, r.pangkatLabel, r.jabatan, r.tmtPangkat, r.dikumAkhir, r.riwayatDikum.join(', '),
+      r.tahunAnimo ?? { tanpa_aturan: 'Tanpa aturan', data_kurang: 'Data kurang', ok: 'Setelah rentang' }[r.keterangan],
+      { cocok: 'Cocok', belum_di_master: 'Belum di master', pangkat_berbeda: 'Pangkat berbeda' }[r.kecocokan]],
+  },
+  'animo-rekap': {
+    hak: 'subbagsumda.personel.read',
+    filter: { dari: 'tahun' },
+    header: (f, ctx) => {
+      const d = dariSah(f.dari, ctx.tahunIni)
+      return ['Pangkat', ...Array.from({ length: 8 }, (_, i) => String(d + i)), 'Total']
+    },
+    ambil: async (c, f, ctx) => {
+      const r = await rekapAnimoData(c, dariSah(f.dari, ctx.tahunIni))
+      return [...r.baris.map((b) => ({ label: b.pangkatLabel, ...b })), { label: 'TOTAL', ...r.total }]
+    },
+    baris: (r) => [r.label, ...r.perTahun, r.total],
   },
 })

@@ -120,6 +120,7 @@ export const MANIFEST = [
   'sql/074_object_storage.sql',
   'sql/075_sumda_personel_notulen.sql',
   'sql/076_sumda_pengadaan.sql',
+  'sql/077_sumda_animo_ukp.sql',
 ]
 
 /**

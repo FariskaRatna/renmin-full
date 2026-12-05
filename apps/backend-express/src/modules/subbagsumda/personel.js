@@ -12,6 +12,8 @@ import { PEMBINAAN_LEWAT_TENGGAT_SQL, kinerjaPersonel } from './kinerja.js'
 import { KOMPETENSI_60_SQL, kompetensiPersonel } from './kompetensi.js'
 import { pasangImporPersonel } from './personel-impor.js'
 import { pasangOpsiPersonel } from './personel-opsi.js'
+import { rekapAnimoData } from './animo.js'
+import { prediksiDaftar } from './ukp.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -246,7 +248,8 @@ export function createSumdaPersonelRouter({ pool, config }) {
       [P.read, P.create, P.update, P.archive, P.review].map((k) => can(req.actor, k)))
     respond(res, 200, {
       canRead: read, canCreate: create, canUpdate: update, canArchive: archive, canReview: review,
-      canImport: create && update, canManageOpsi: update, // R5H33 K1/K27
+      canImport: read && create && update, canManageOpsi: update, // R5H33 K1/K27; read: review R5H34 D1
+      canImportAnimo: read && create && update, canEditDsp: create && update, // R5H34 (aditif)
     })
   }))
 
@@ -490,6 +493,7 @@ export function createSumdaDashboardRouter({ pool }) {
              (SELECT count(*) FROM a WHERE reviewed_at IS NULL) AS belum_ditinjau,
              (SELECT count(*) FROM sdl_sumda_karier k JOIN sdl_sumda_personel kp ON kp.id=k.personel_id
                WHERE k.status='Diproses' AND kp.deleted_at IS NULL) AS karier_menunggu`)).rows[0]
+    const tahunIni = (await pool.query(`SELECT extract(year FROM ${HARI_INI})::int AS t`)).rows[0].t // R5H34
     // K19: kartu "Pensiun 6 bulan" = jumlah grafik proyeksi (bulan berjalan s.d. +5).
     const proyeksi = (await pool.query(proyeksiPensiunSql(6))).rows
     const alertTerdekat = (await pool.query(`${ALERT_SQL} ORDER BY sisa_hari, lower(p.nama), p.id LIMIT 5`)).rows.map(mapAlert)
@@ -521,6 +525,10 @@ export function createSumdaDashboardRouter({ pool }) {
         // R5H32 K25/K36: dihitung atas arsip TERLIHAT (Terbatas milik orang lain tidak menggerakkan angka); null tanpa arsip.read.
         arsipRetensi30: (await can(req.actor, 'subbagsumda.arsip.read'))
           ? (await pool.query(arsipRetensi30Sql(), [req.actor, await can(req.actor, 'subbagsumda.arsip.restricted')])).rows[0].n : null,
+        // R5H34 K23/K40 (aditif): hak tetap P.read (di atas). UKP = perwira dengan TMT berikutnya di tahun depan;
+        // animo = kolom pertama rekap tahun depan (kumulatif seperti Excel).
+        ukpTahunDepan: (await prediksiDaftar(pool)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length,
+        animoTahunDepan: (await rekapAnimoData(pool, tahunIni + 1)).total.perTahun[0],
       },
       proyeksi,
       alertTerdekat,

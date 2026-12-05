@@ -49,6 +49,11 @@ const MODUL: Record<string, { label: string; diproses: string; tahun: boolean }>
   kinerja: { label: 'Kinerja & Pembinaan', diproses: 'draft/diajukan', tahun: true },
   aset: { label: 'Inventaris & BMN', diproses: 'pemeliharaan/usulan hapus', tahun: false },
   arsip: { label: 'Persuratan & Arsip', diproses: 'retensi ≤ 30 hari', tahun: true },
+  // R5H34: tanpa saringan tahun; rekap mulai tahun berjalan + 1 (bawaan server). Rentang lain diunduh dari halamannya.
+  ukp: { label: 'Prediksi UKP perwira', diproses: '', tahun: false },
+  'ukp-rekap': { label: 'Rekap UKP (4 tahun)', diproses: '', tahun: false },
+  animo: { label: 'Animo SIP bintara', diproses: '', tahun: false },
+  'animo-rekap': { label: 'Rekap animo (8 tahun)', diproses: '', tahun: false },
 }
 /** R5H33 K14/K41: modul yang menunya disembunyikan tidak tampil di register maupun unduhan (data tetap ada). */
 const DISEMBUNYIKAN = ['kesejahteraan', 'kinerja']

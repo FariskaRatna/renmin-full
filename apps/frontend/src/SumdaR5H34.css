@@ -1,0 +1,36 @@
+/* R5H34: Prediksi & Rekap UKP + Animo SIP — hanya yang tidak ada di SumdaPersonelR5H27.css. Arah A "register persis Excel". */
+.sdl-ukp__ringkas{margin:0;font-size:12.5px;color:var(--muted)}
+.sdl-ukp__ringkas strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.sdl-ukp__ringkas .is-perhatian{color:#8a6d12}
+.sdl-ukp__ket{color:var(--muted)}
+.sdl-ukp__ket small{display:block}
+/* Rekap: kelompok tahun dipisah garis tegas seperti lembar Excel; judul tahun di tengah. */
+.sdl-ukp__rekap th.sdl-ukp__tahun{text-align:center;border-left:2px solid var(--border)}
+.sdl-ukp__rekap .sdl-ukp__awal{border-left:2px solid var(--border)}
+.sdl-ukp__rekap tbody th{font-weight:700;white-space:nowrap;text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink);background:transparent;vertical-align:middle}
+.sdl-ukp__rekap tbody th .sdl-sumda__muted{font-weight:400}
+.sdl-ukp__rekap td,.sdl-ukp__rekap th{white-space:nowrap;padding-left:10px;padding-right:10px}
+.sdl-ukp__rekap tbody td{vertical-align:middle}
+.sdl-ukp__catatan{display:grid;gap:8px}
+.sdl-ukp__daftar{margin:0;padding-left:18px;font-size:12.5px;color:var(--ink);line-height:1.6}
+.sdl-ukp__aturan{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:12.5px;line-height:1.5}
+.sdl-ukp__angka{width:96px;text-align:right;font-variant-numeric:tabular-nums}
+/* Dialog Ubah DSP: tabel pas lebar dialog; isian angka sempit rata kanan (bukan lebar penuh form). */
+.sdl-ukp__dsp.data-table{width:100%;min-width:0;table-layout:fixed}
+.sdl-ukp__dsp th:first-child{width:50%}
+.sdl-ukp__dsp tbody th{text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink);background:transparent;font-weight:700;vertical-align:middle}
+.sdl-ukp__dsp tbody td{vertical-align:middle}
+.sdl-ukp__dsp input.sdl-ukp__angka{width:100%;max-width:120px;min-width:0;box-sizing:border-box;text-align:right;font:inherit;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink)}
+/* Animo SIP */
+.sdl-animo__kecil{display:block;font-size:11px;font-weight:400;color:var(--muted);font-family:inherit}
+.sdl-animo__riwayat{display:block;font-size:11px;min-width:140px}
+.sdl-animo__beda{color:#8a6d12;font-weight:700;white-space:nowrap}
+.sdl-animo__daftar td:last-child,.sdl-animo__daftar th:last-child{white-space:nowrap}
+.sdl-animo__rekap thead th small.sdl-animo__kumulatif{display:block;font-size:9px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--muted)}
+.sdl-animo__rekap tfoot th,.sdl-animo__rekap tfoot td{border-top:2px solid var(--border);background:var(--subtle);vertical-align:middle}
+.sdl-animo__rekap tfoot th{text-transform:none;letter-spacing:0;font-size:13px;font-weight:800;color:var(--ink);text-align:left}
+.sdl-animo__hapus{border:1px solid #c9a227;border-radius:8px;padding:10px 12px;display:grid;gap:8px}
+.sdl-animo__hapus h4{margin:0}
+.sdl-animo__setuju{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;color:var(--ink);margin-bottom:10px}
+.sdl-animo__setuju input{margin-top:3px;width:16px;height:16px;flex:none}
+.btn.primary.sdl-animo__bahaya:not(:disabled){background:#9b2c2c;border-color:#9b2c2c}

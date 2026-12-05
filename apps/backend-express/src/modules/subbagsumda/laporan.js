@@ -207,15 +207,18 @@ export function createSumdaLaporanRouter({ pool }) {
     const ctx = { actor: req.actor }
     if (modul === 'kinerja') ctx.rk = await can(req.actor, P.kinerja)
     if (modul === 'arsip') ctx.xa = await can(req.actor, P.restricted)
-    const { text, args } = m.sql(filter, ctx)
+    // R5H34 K26: modul `ambil` menghitung baris di JS (prediksi UKP/tahun animo); `dari` divalidasi sebelum transaksi.
+    if (m.ambil) ctx.tahunIni = (await pool.query(`SELECT extract(year FROM ${HARI_INI})::int AS t`)).rows[0].t
+    const header = typeof m.header === 'function' ? m.header(filter, ctx) : m.header
+    const q = m.ambil ? null : m.sql(filter, ctx)
     // Review S5: satu transaksi baca dengan batas waktu (pola ringkasan); timeout → 503.
     const rows = await withTransaction(pool, async (c) => {
       await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
       await c.query("SET LOCAL statement_timeout = '10s'")
-      return (await c.query(text, args)).rows
+      return m.ambil ? m.ambil(c, filter, ctx) : (await c.query(q.text, q.args)).rows
     })
     if (rows.length > BATAS_EKSPOR) throw new HttpError(413, 'terlalu_banyak') // K21: sebelum satu byte pun dikirim, tidak diaudit
-    const buf = berkasCsv(m.header, rows.map(m.baris))
+    const buf = berkasCsv(header, rows.map(m.baris))
     const tgl = (await pool.query(`SELECT to_char(${HARI_INI},'YYYYMMDD') AS d`)).rows[0].d
     // K43: audit LEBIH DULU dalam transaksi sendiri; gagal → 503 JSON tanpa data. Nama berkas ASCII dari daftar putih
     // modul + tanggal, jadi header tidak bisa melempar setelah audit (alasan urutan header-dulu di R5H28 S1).
