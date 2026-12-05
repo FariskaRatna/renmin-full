@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { ApiError, SUMDA_BASE, Shade, TidakTersedia, makeApi, tgl } from './SumdaBersama'
+import { ApiError, Shade, TidakTersedia, makeApi, tgl, unduhCsv as unduhCsvSumda } from './SumdaBersama'
 import { showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -43,20 +43,8 @@ const ERRORS: Record<string, string> = {
 }
 const api = makeApi(ERRORS, 'Prediksi & Rekap UKP tidak tersedia di server saat ini.')
 const angka = (n: number) => n.toLocaleString('id-ID')
+const unduhCsv = (modul: string, qs: string) => unduhCsvSumda(modul, qs, ERRORS)
 const tanda = (n: number | null) => (n === null ? '—' : n > 0 ? `+${angka(n)}` : n < 0 ? `−${angka(-n)}` : '0')
-
-/** Unduh CSV lewat route ekspor Laporan Sumda (hak laporan.export). */
-async function unduhCsv(modul: string, qs: string) {
-  const r = await fetch(`${SUMDA_BASE}/laporan/ekspor/${modul}${qs}`, { credentials: 'same-origin', cache: 'no-store' })
-  if (!r.ok) {
-    const e = (r.headers.get('content-type') ?? '').includes('application/json') ? await r.json().catch(() => ({})) as { error?: string } : {}
-    throw Error(ERRORS[e.error ?? ''] ?? `Unduhan gagal (HTTP ${r.status}).`)
-  }
-  const nama = /filename=([^;]+)/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `sumda-${modul}.csv`
-  const url = URL.createObjectURL(await r.blob())
-  const a = document.createElement('a'); a.href = url; a.download = nama; a.click()
-  setTimeout(() => URL.revokeObjectURL(url), 1000)
-}
 
 function useHak(onLost: () => void) {
   const [hak, setHak] = useState<{ dsp: boolean; ekspor: boolean } | null>(null)

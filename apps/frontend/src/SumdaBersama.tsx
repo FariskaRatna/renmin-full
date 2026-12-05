@@ -47,6 +47,19 @@ export function makeApi(errors: Record<string, string>, pesan404: string) {
   }
 }
 
+/** Unduh CSV lewat route ekspor Laporan Sumda (hak laporan.export). R5H34: dipakai UKP dan Animo. */
+export async function unduhCsv(modul: string, qs: string, errors: Record<string, string>) {
+  const r = await fetch(`${SUMDA_BASE}/laporan/ekspor/${modul}${qs}`, { credentials: 'same-origin', cache: 'no-store' })
+  if (!r.ok) {
+    const e = (r.headers.get('content-type') ?? '').includes('application/json') ? await r.json().catch(() => ({})) as { error?: string } : {}
+    throw Error(errors[e.error ?? ''] ?? `Unduhan gagal (HTTP ${r.status}).`)
+  }
+  const nama = /filename=([^;]+)/.exec(r.headers.get('content-disposition') ?? '')?.[1] ?? `sumda-${modul}.csv`
+  const url = URL.createObjectURL(await r.blob())
+  const a = document.createElement('a'); a.href = url; a.download = nama; a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
 /** 'YYYY-MM-DD' -> '23 Nov 2026' tanpa melewati zona waktu browser. */
 export function tgl(d: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return '—'
