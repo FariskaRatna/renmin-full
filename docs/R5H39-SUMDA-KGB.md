@@ -1,6 +1,6 @@
 # R5H39 — Subbagsumda: KGB (jadwal, register KGB selesai, rekap, impor RAKAP)
 
-Status: **implementasi berjalan di branch `feat/r5h39-sumda-kgb` (2026-12-06), ditumpuk di atas `feat/r5h37-sumda-nrp-nip` (keputusan pemilik: R5H37 belum di-merge). K1–K14 dan R1–R14 disetujui pemilik 2026-12-06. Migrasi 081, skenario x18, DEVIATIONS C19.** Belum ada kode. Bergantung pada **R5H37** (NRP/NIP dipisah, migrasi 078): register dan impor
+Status: **implementasi berjalan di branch `feat/r5h39-sumda-kgb` (2026-12-06), ditumpuk di atas `feat/r5h37-sumda-nrp-nip` (keputusan pemilik: R5H37 belum di-merge). K1–K14 dan R1–R14 disetujui pemilik 2026-12-06. Migrasi 081, skenario x18, DEVIATIONS C19.** Backend selesai 2026-12-06 (irisan 1–8): migrasi 081, `/api/v1/subbagsumda/kgb` (jadwal, register, rekap, impor RAKAP), Karier tanpa KGB baru, K6 Master + R6 impor, dashboard, ekspor `kgb`/`kgb-jadwal`; verify r5h39 112/112, regresi r5h27/28/32/33/34/36/37 hijau, keamanan 38/38 (x18), uji mutasi 3 dari 4 merah (lihat "Menyimpang dari rencana"). **Frontend (irisan 9) belum**: tab Jadwal menunggu persetujuan pemilik lebih dulu. Belum di-push. Bergantung pada **R5H37** (NRP/NIP dipisah, migrasi 078): register dan impor
 mencocokkan personel PNS lewat NIP. Branch nanti: `feat/r5h39-sumda-kgb` dari `main` setelah R5H37 di-merge.
 Khusus Express (satu-satunya backend sejak R6A). Migrasi: **nomor berikutnya saat implementasi** — 078 = R5H37,
 079 = R5H15, 080 = R5H38 Binfung (worktree `sdl-binfung`); perkiraan **081**.
@@ -663,3 +663,12 @@ Respons: `{tahun:[t-1,t,t+1], kelompok:[{kode, baris:[{pangkatKode,label,perTahu
 - **Rekap berbeda dari Excel** (T4). Halaman Rekap memuat catatan "PNS ikut terhitung; angka Excel tidak".
 - **Data RAKAP yang tidak rapi** (T3) disimpan apa adanya dan hanya diberi peringatan, jadi beberapa `berikutnya` tidak sama dengan Master. Jadwal tetap bersumber dari Master (K7).
 - **Uji lama bergantung pada jenis KGB** (T17). Bila tidak diubah di irisan 6, x3 dan verify r5h28 merah.
+
+## Menyimpang dari rencana
+
+| # | Rencana | Yang dikerjakan | Alasan |
+|---|---|---|---|
+| M1 | POST memeriksa `p.version !== personelVersion` di JS lalu `UPDATE … AND version=$2` | Pemeriksaan JS dihapus; `UPDATE … AND version=$2` satu-satunya penjaga (`rowCount` 0 → 409 `personel_berubah`, transaksi batal) | Uji mutasi "lepas `AND version=$2`" tetap hijau selama pemeriksaan JS ada. Perilaku API sama; x18 kini menguji versi basi tanpa sisa |
+| M2 | Uji mutasi "ganti whitelist audit dengan `meta` utuh" harus membuat x18 merah | Tetap hijau; tidak diakali | Tidak ada pemanggil `auditKgb` yang mengirim nilai sensitif, jadi daftar putih adalah lapisan kedua. x18 tetap memeriksa audit/riwayat tanpa gaji, SK, keterangan |
+| M3 | `GET /kgb/:id` dengan id bukan UUID → 400 | 404 | `idParam` Sumda yang dipakai semua modul menjawab 404 (tidak membedakan id rusak dan id tidak ada) |
+| M4 | Normalisasi RAKAP: kolom `KET` | `KET` dan `KETERANGAN` diterima; TMT < 1970 → `tanggal_tidak_sah` | Selaras CHECK 081 (tanpa itu satu baris lama membatalkan seluruh simpan dengan 400) |

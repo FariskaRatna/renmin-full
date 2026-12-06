@@ -2150,6 +2150,47 @@ Audit: perubahan personel memuat nama field `nip` di `fields` (tanpa nilai); mig
 menduplikasi personel PNS. Jalur baku = maju-perbaiki; jalan darurat = `BALIK_078` (`src/migrations/balik-078.js`)
 lewat psql sebelum pengguna masuk. Runbook di dokumen rilis § Rencana Implementasi 3.
 
+## R5H39 — Subbagsumda: KGB (jadwal, register KGB selesai, rekap, impor RAKAP) (2026-12-06, EXPRESS SAJA)
+
+Migrasi `081_sumda_kgb.sql` (tabel `sdl_sumda_kgb`, `sdl_sumda_kgb_riwayat`; permission `subbagsumda.kgb.read`/`.manage`/`.impor`;
+grant ke Operator/Staf/Kasubbag Sumda = ketiganya, Kabagrenmin = `read`). Nomor 081 karena 079 dicadangkan R5H15 dan 080 dipakai
+R5H38 (branch terpisah). Rancangan `docs/R5H39-SUMDA-KGB.md` (K1–K14, R1–R14); uji `verify/r5h39-sumda-kgb.js`, skenario
+keamanan `x18`. Guard operasional (**O**). Hak (PERMIT_SQL `umum.js`, grant `subbagsumda`; Superadmin 403): `R` = `kgb.read`,
+`M` = `kgb.manage`, `I` = `kgb.impor`; **tidak** saling menurunkan. Validasi strict (kunci asing → 400). Prefix
+`/api/v1/subbagsumda/kgb`.
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,canImport: R∧I,canExport: R∧laporan.export,ambangHari:90,bulanPensiun:6,siklusTahun:2,kgbMaksimal:'SUDAH MAKSIMAL',opsi:{status[],tanda[]}}` |
+| GET | `/jadwal` | R | Dari Master (`tmt_kgb`/`kgb`), personel `Aktif` belum diarsip dan bukan `SUDAH MAKSIMAL`. Query `status∈{terlewat,jatuh_tempo,akan_datang,tercatat,belum_ada_tmt},bagian,pangkat,bulan(YYYY-MM),tanda∈{menjelang_pensiun,setelah_pensiun},q,page,size∈{10,25,50,100}` → `{ringkas:{<status>:n},items:[{personel:{id,nrp,nip,nama,jenis,pangkat,pangkatLabel,bagian,version},tmtKgb,mkg,kgb,sisaHari,status,sudahTercatat,menjelangPensiun,setelahPensiun,tanggalPensiun,usulan:{tmt,mkg,berikutnya,mkgBerikutnya}\|null}],total,page,size}`. `jatuh_tempo` = 0–90 hari (WIB); `tercatat` = ada register `(personel, tmt_kgb)`; `menjelang_pensiun` = TMT dalam 6 bulan terakhir sebelum pensiun; `ringkas` tanpa saringan |
+| GET | `/rekap` | R | `?tahun=` (1950–2100, bawaan tahun ini WIB) → `{tahun:[t-1,t,t+1],kelompok:[{kode,baris:[{pangkatKode,label,perTahun[3],total}],subtotal}],total,tanpaSkGaji}`. Tahun = tahun SK gaji, atau TMT bila SK kosong. Kelompok PATI/PAMEN/PAMA/BINTARA/TAMTAMA (rank_group) lalu PEMBINA/PENATA/PENGATUR/JURU (golongan) |
+| GET | `/impor/contoh` | I | `.xlsx` sheet `2025-2026` (judul) + `Petunjuk` |
+| POST | `/impor?mode=pratinjau\|simpan[&sheet=&sidik=&harap=]` | R **dan** I | multipart `file` (.xlsx ≤ 5 MB, ≤ 5.000 baris). Hak diperiksa **sebelum** berkas dibaca. Sheet bawaan `2025-2026`; judul dicari di 10 baris pertama. Pratinjau → `{sidik,harap:'baru.berubah.sama.galat',sheet,sheets,kolom,ringkasan{baris,baru,berubah,sama,galat,peringatan},galat[≤1000]{baris,nrp,nomorJenis,kode,kolom},peringatan[≤1000]{baris,nrp,nomorJenis,kode:'selisih_bukan_24_bulan',bulan},perubahan[≤50]{baris,nrp,nomorJenis,kolom:[{kolom,lama,baru}]}}` (gaji tampil di `perubahan`, R14). Galat baris: `nrp_tidak_sah`, `nip_tidak_sah`, `nomor_ganda`, `nomor_kosong`, `tanggal_tidak_sah`, `tmt_bukan_tanggal_1`, `mkg_tidak_sah`, `gaji_tidak_sah`, `gaji_turun`, `pangkat_tidak_dikenal`, `teks_terlalu_panjang`, `nama_tidak_sah`, `nilai_tidak_dikenal`, `belum_di_master`, `personel_terarsip`, `jenis_tidak_konsisten`, `kgb_ganda`. Simpan: 409 `berkas_berubah`/`pratinjau_kedaluwarsa`, 400 `tidak_ada_baris_sah`; kunci `(personel, TMT)` → baru/berubah/sama (sel kosong tidak menghapus). **Master Personel tidak disentuh.** 400 `sheet_tidak_ditemukan {sheets}`/`kolom_wajib_hilang`/`kolom_ganda`/`bukan_xlsx`; 413 `file_too_large`/`terlalu_banyak` |
+| GET | `/` | R | Register: `tahun` (SK gaji, atau TMT), `bagian`, `pangkat` (kode), `q` (nama/NRP/NIP/nomor SK gaji), `page`, `size` → `{items,total,page,size}` |
+| POST | `/` | M | `{personelId,pangkatGolongan,bagian,tmt(tanggal 1),mkg 0–40,gajiLama,gajiBaru (bulat 1–1e9, baru ≥ lama),kepDari,kepNomor,kepTanggal,kepTmt,kepMkg,berikutnya(tanggal 1, > tmt; kosong bila sudahMaksimal),sudahMaksimal,skGajiNomor,skGajiTanggal,keterangan,perbaruiMaster?}` → 201 `{item,master:{tmtKgb,kgb,version}\|null}`. `perbaruiMaster = {tmtKgb,kgb,personelVersion}` memajukan **hanya** `tmt_kgb`/`kgb` Master (tanpa `personel.update`); sudah maksimal → `kgb='SUDAH MAKSIMAL'`, `tmtKgb` kosong, `tmt_kgb` tetap. 400 `invalid_rank`; 409 `duplicate_kgb`, `personel_terarsip`, `personel_berubah` (versi basi, tanpa sisa), `master_lebih_baru`. Personel Tidak aktif boleh (R13). Nama/NRP/NIP/jenis = snapshot Master |
+| GET | `/:id` | R | `{item,personel:{tmtKgb,kgb,version},riwayat[≤200]{peristiwa,fields,masterMaju,oleh,pada},riwayatTerpotong}` |
+| PATCH | `/:id` | M | Isian POST tanpa `personelId`/`perbaruiMaster` + `version`; Master tidak disentuh; 409 `version_conflict` |
+| DELETE | `/:id?version=` | M | Arsip (204). `(personel, TMT)` boleh dicatat lagi |
+
+**Endpoint lama yang berubah (aditif kecuali disebut):**
+
+| Endpoint | Perubahan |
+|---|---|
+| POST `/subbagsumda/karier` | Jenis `KGB` → 400 `jenis_ditutup` (**tidak kompatibel mundur**, K4). PATCH pengajuan KGB lama → 400 `jenis_ditutup`; `/aksi` (proses/setujui/selesai/batalkan) KGB lama tetap jalan; GET `?jenis=KGB` tetap |
+| GET `/subbagsumda/karier/capabilities` | + `jenisTerbuka` (`UKP`, `MUTASI`, `PENYESUAIAN_JABATAN`) |
+| POST, PATCH `/subbagsumda/personel[/:id]` | `kgb` = `''`, MKG `0`–`40`, atau `SUDAH MAKSIMAL` (beda huruf/spasi dinormalkan); selain itu 400 `invalid_input`, kecuali nilai lama yang tersimpan dan tidak diubah |
+| POST `/subbagsumda/personel/impor` | `kgb` dinormalkan (`8`, `8 TAHUN`/`TH`/`THN` → `8`; varian SUDAH MAKSIMAL → kanonik); nilai lain → galat baris baru `kgb_tidak_sah`, kecuali sama persis dengan yang tersimpan |
+| GET `/subbagsumda/dashboard` | `totals` + `kgbJatuhTempo90`, `kgbTerlewat` (rumus jadwal; `null` tanpa `kgb.read`) |
+| GET `/subbagsumda/laporan/capabilities`, `/laporan/ekspor/:modul` | Modul baru `kgb` (filter `tahun`; header `NRP;NIP;Nama;Pangkat/Golongan;Bagian;TMT;MKG;Gaji lama;Gaji baru;KGB berikutnya;Nomor SK gaji;Tanggal SK gaji;Keterangan;Sumber` — Keterangan diekspor, R7) dan `kgb-jadwal` (filter `status`, `tanda=menjelang_pensiun`; header `NRP;NIP;Nama;Pangkat;Bagian;TMT KGB berikutnya;MKG;Sisa hari;Status;Menjelang pensiun`), hak `kgb.read` + `laporan.export`. `modul` kini 16 kunci |
+
+Audit: `subbagsumda.kgb.{create,update,archive,impor}` dengan metadata daftar putih `{fields,version,sumber,masterMaju,baru,berubah,sama,galat,baris}`;
+memajukan Master juga menulis `subbagsumda.personel.update {fields:['tmtKgb','kgb'],version}`. Gaji, nomor SK, keterangan, dan tanggal
+lahir tidak pernah masuk audit, riwayat, atau badan galat. Golden harness 127/128 (daftar permission/role) berubah karena tiga
+permission baru: rekam ulang oleh pemilik.
+
+**Rollback.** Image sebelum R5H39 aman di atas skema 081 (hanya tabel/permission baru): register tetap di DB, jenis KGB di Karier
+terbuka lagi, validasi `kgb` Master kembali teks bebas.
+
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
