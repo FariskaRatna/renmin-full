@@ -12,15 +12,15 @@ pekerjaan **khusus Express**, migrasi **080**. Rancangan, keputusan K1–K14 (+K
 
 | Hal | Keadaan |
 |---|---|
-| Repo / worktree | Worktree `D88/sdl-binfung`, branch `feat/r5h38-binfung-sop` dari `main` 2d467e7 (tag `pre-r5h38`), **13 commit, belum di-push** (pemilik yang push dan buka PR). Worktree dihapus setelah PR di-merge |
+| Repo / worktree | Worktree `D88/sdl-binfung`, branch `feat/r5h38-binfung-sop` dari `main` 2d467e7 (tag `pre-r5h38`), **19 commit, belum di-push** (pemilik yang push dan buka PR). Worktree dihapus setelah PR di-merge |
 | Belum di-commit | Catatan ini |
 | Server produksi | **Tidak disentuh** |
-| Syarat deploy | ☑ **Izinkan migrasi database** (080: 5 tabel, 3 permission, grant ke role produksi: op/staf read+manage, Kasubbagbinfung +sahkan, Kabagrenmin read). Rebuild `api-express` dan `frontend`. Image lama tetap start di atas skema 080 (rollback aman; data Perkasatfung tetap ada, menu SOP kembali) |
-| Database dev laptop | Migrasi **078 + 080** (078 dari R5H37, 080 diterapkan sesi ini; 081 R5H39 **belum**). Ada satu dokumen `[UJI] Tata Cara Pembinaan Fungsi Densus 88` berstatus **Sah** dari uji browser, sengaja dibiarkan |
+| Syarat deploy | ☑ **Izinkan migrasi database** (080: 5 tabel, 3 permission, grant ke role produksi: op/staf read+manage, Kasubbagbinfung +sahkan, Kabagrenmin read; 082: kolom `jenis` lampiran, `tipe` versi, batas 10 MB). Rebuild `api-express` dan `frontend`. Image lama tetap start di atas skema 080/082 (rollback aman; data Perkasatfung tetap ada, menu SOP kembali) |
+| Database dev laptop | Migrasi **078 + 080 + 082** (078 dari R5H37, 080 dan 082 diterapkan sesi ini; 081 R5H39 **belum**). Data uji browser sengaja dibiarkan: `[UJI] Tata Cara Pembinaan Fungsi Densus 88` (**Sah**) dan `[UJI] Tata Cara Pengelolaan Lampiran Rapat` (Konsep, 4 lampiran rapat ber-jenis) |
 | Stack Docker dev | `api-express`, `frontend`, `harness` saat ini **dibangun dari branch Binfung**. Tidak dikembalikan: image lama sesi sebelah sudah hilang, dan build dari `sdl-express` sekarang menuntut 081 yang belum diterapkan. Sesi sebelah cukup build ulang + `--migrate` sendiri |
-| Uji yang sudah jalan | build frontend; `npm test` 30/30; `npm run verify` lulus (paritas email 16/16); suite keamanan **37/37** (x17 baru, uji mutasi 4/4 tertangkap); verify r5h38 **127/127** di DB dev; uji browser 1440/390 |
+| Uji yang sudah jalan | build frontend; `npm test` 31/31; `npm run verify` lulus (paritas email 16/16, sebelum K15); suite keamanan **37/37** (x17 baru, uji mutasi 5/5 tertangkap); verify r5h38 **139/139** di DB dev; uji browser 1440/390 (termasuk jenis lampiran) |
 | Uji yang BELUM jalan | Harness golden: **n:77** (`executive/v2/overview` tanpa `sop_draft`), **n:127/n:128** (permission + role) perlu direkam ulang oleh pemilik |
-| Menunggu pemilik | Push + PR (draf sudah diberikan); isian rinci per jenis tahapan (Rapat Pembahasan / Penyusunan Naskah); rekam ulang golden; persetujuan usulan CLAUDE.md di bawah |
+| Menunggu pemilik | `/review` ulang untuk tambahan K15–K20, lalu push + PR (draf perlu ditambah migrasi 082); isian rinci per jenis tahapan (Rapat Pembahasan / Penyusunan Naskah); rekam ulang golden; persetujuan usulan CLAUDE.md di bawah |
 
 ## 1. Kebutuhan dan keputusan
 
@@ -79,11 +79,33 @@ Risiko yang diterima pemilik:
   - **Lebar 390:** halaman tanpa overflow; tabel daftar digulir ke samping di dalam wadahnya.
 - Deskripsi dobel di halaman daftar dihapus (`a779b1a`).
 
+## 5. Tambahan: jenis lampiran Rapat Pembahasan (K15–K20, migrasi 082)
+
+Kata pemilik: lampiran rapat ada **Sprin, Undangan, Materi, Absen, Foto dokumentasi, Notulen, Rujukan**. Foto boleh PDF
+atau gambar, Rujukan berkas jenis apa saja, tidak ada yang wajib, semua jenis boleh banyak berkas, dan Penyusunan Naskah
+boleh Word juga.
+
+- **Keputusan:**
+  - "apa saja" dibatasi ke PDF/JPG/PNG/DOCX/XLSX/PPTX; Office bermakro dan program ditolak;
+  - Sprin/Undangan/Absen/Notulen/Foto = PDF/JPG/PNG;
+  - Naskah = PDF/DOCX;
+  - batas 10 MB per berkas, 50 aktif / 100 total per tahapan;
+  - pratinjau hanya PDF.
+- **Migrasi 082**, bukan edit 080: ADD COLUMN ber-DEFAULT + pelebaran CHECK ukuran, terdaftar di penjaga (`REVIEWED_ALTERS` dan `REVIEWED_STATEMENTS`).
+- **Backend:**
+  - pembaca berkas sendiri (`bacaBerkas`), tipe diputus dari isi;
+  - jenis dan tipe ditolak sebelum objek disimpan;
+  - versi mewarisi jenis lampirannya;
+  - unduhan selalu octet-stream + attachment.
+- **UI:** daftar periksa 7 jenis per rapat, label jenis per berkas, pilih jenis di dialog unggah.
+- **Commit:** `21b7b5f`, `a739945`, `3e406b1`, + dokumen.
+
 ## Langkah berikutnya
 
-1. **Pemilik:** push `feat/r5h38-binfung-sop` dan buka PR ke `main` (judul dan deskripsi sudah ada di percakapan), lalu deploy dengan ☑ Izinkan migrasi.
+1. `/review` ulang untuk tambahan K15–K20 (berkas multi-format adalah zona upload). Setelah itu **pemilik:** push
+   `feat/r5h38-binfung-sop` dan buka PR ke `main` (draf di percakapan + migrasi 082), lalu deploy dengan ☑ Izinkan migrasi.
 2. **Urutan merge dengan R5H37/R5H39** (`sdl-express`):
-   - akan bentrok di `security/index.js` (x16/x17), MANIFEST (`078`, `080`, `081` disusun berurutan), dan CLAUDE.md;
+   - akan bentrok di `security/index.js` (x16/x17), MANIFEST (`078`, `080`, `081`, `082` disusun berurutan), `safety.js`, dan CLAUDE.md;
    - urutan penerapan 078/080/081 di produksi tidak saling bergantung.
 3. **Pemilik:** rekam ulang golden n:77, n:127, dan n:128 setelah merge.
 4. **Sesi Sumda:** build ulang `api-express`/`frontend` dari `sdl-express` dan jalankan `--migrate` (081) sebelum uji berikutnya.

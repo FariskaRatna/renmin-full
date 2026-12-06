@@ -84,7 +84,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
 | C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (7 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
-| C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
+| C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080, 082** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
 
 ### C18 — R5H38: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
 
@@ -108,6 +108,11 @@ C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
   R5H38 D1: lampiran tidak pernah dihapus, jadi tanpa batas total siklus unggah-tarik menumbuhkan disk tanpa batas).
 - **`subject_id` audit dinormalkan huruf kecil** (review D2): `idParam` Sumda menerima UUID huruf besar apa adanya;
   Binfung menormalkan di `audit()` sendiri, `idParam` Sumda tidak diubah.
+- **Jenis lampiran Rapat Pembahasan (K15–K20, migrasi 082, bukan edit 080):** 080 sudah di-commit dan diterapkan di DB dev.
+  082 hanya ADD COLUMN ber-DEFAULT (`jenis` 'umum', `tipe` 'pdf') + pelebaran CHECK ukuran 5 → 10 MB (pola 027). CHECK
+  memakai regex tanpa koma agar setiap klausa tetap ADD COLUMN bagi penjaga. Pembaca berkas sendiri di modul Binfung
+  (`bacaBerkas`, pola `directives/tindak-lanjut.js`), bukan `bacaPdf` Sumda; `bacaPdf` tidak lagi dipanggil Binfung.
+  Unduhan tetap octet-stream + attachment untuk semua tipe; pratinjau hanya PDF. Batas naik ke 50 aktif / 100 total.
 - **Diketahui, tidak diubah (review D3, D5):** field multipart bernama properti prototipe (`constructor`, `toString`)
   tidak masuk `fields` (`multipart.js` memakai `in`) sehingga lolos pemeriksaan strict tanpa dampak data; field asing
   baru ditolak 400 setelah PDF dibaca dan disegel (hasil benar, hanya boros proses ≤ 5 MB). Keduanya milik helper bersama.

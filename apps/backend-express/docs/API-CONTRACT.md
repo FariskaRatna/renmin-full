@@ -2131,7 +2131,7 @@ grant `subbagbinfung` (PERMIT_SQL `subbagbinfung/umum.js`; Superadmin 403). Vali
 
 | Method | Path | Hak | Catatan |
 |---|---|---|---|
-| GET | `/capabilities` | — | `{canRead,canManage,canSahkan,maksLampiran:10,maksLampiranTotal:30,maksVersi:20,maksTahapan:200,opsi:{hierarki,jenisTahapan,status}}` (masing-masing `[{kode,label}]`) |
+| GET | `/capabilities` | — | `{canRead,canManage,canSahkan,maksLampiran:50,maksLampiranTotal:100,maksVersi:20,maksTahapan:200,maksUkuran:10485760,tipePerJenis:{<jenis>:[tipe]},opsi:{hierarki,jenisTahapan,status,jenisLampiran}}` (opsi masing-masing `[{kode,label}]`) |
 | GET | `/` | R | Query `q` (tentang/nomor, ILIKE ter-escape), `status∈{konsep,proses,sah}`, `tahun` (4 digit), `page`, `size∈{10,25,50,100}` (bawaan 25) → `{items,total,page,size}`; urut terbaru dibuat dulu. Item: `{id,hierarki,hierarkiLabel,nomor,tahun\|null,tentang,rujukan,status,statusLabel,disahkanAt,disahkanByName,jumlahTahapan(aktif),version,createdAt,createdByName,updatedAt,updatedByName}` |
 | POST | `/` | M | `{tentang(3–300),nomor?(≤100, teks bebas, spasi dirapikan),tahun?(2000–2100, bilangan),rujukan?(≤4000, multi-baris)}` → 201 `{item}`; hierarki selalu `perkadensus` (kunci `hierarki` dari klien → 400). Nomor+tahun sama (abaikan huruf besar/spasi) → 409 `nomor_sudah_dipakai` |
 | GET | `/:id` | R | `?ditarik=1` ikut menampilkan yang ditarik. `{item,tahapan:[{id,jenis,jenisLabel,nama,tanggal,catatan,isian,ditarik,ditarikAt,ditarikAlasan,ditarikByName,version,createdAt,createdByName,lampiran:[{id,ditarik,ditarikAt,ditarikAlasan,jumlahVersi,versiTerbaru:{versi,filename,size,catatan,uploadedAt,uploadedByName}}]}]}`; tahapan urut tanggal lalu waktu dibuat; tanpa isi berkas/`storage_key`/`sha256` |
@@ -2142,15 +2142,17 @@ grant `subbagbinfung` (PERMIT_SQL `subbagbinfung/umum.js`; Superadmin 403). Vali
 | POST | `/:id/tahapan` | M | `{jenis∈{rapat,naskah},nama(3–200),tanggal,catatan?(≤4000)}` → 201 `{item:{id}}`; ≤ 200 per dokumen termasuk yang ditarik (409 `batas_tahapan`). `isian` belum diterima (diisi `{}`) |
 | PATCH | `/:id/tahapan/:tahapId` | M | `{nama?,tanggal?,catatan?,version(tahap)}` → `{item:{id,version}}`; `jenis` → 400; ditarik → 409 `sudah_ditarik` |
 | POST | `/:id/tahapan/:tahapId/tarik` | M | `{alasan?(≤500),version(tahap)}` → `{ok:true}`; tahapan disembunyikan, tidak dihapus |
-| POST | `/:id/tahapan/:tahapId/lampiran` | M | multipart `file` (PDF ≤ 5 MB) + `catatan?` (≤ 500; field lain → 400) → 201 `{id,versi:1,sha256}`; hak diperiksa **sebelum** body dibaca; ≤ 10 lampiran aktif **dan** ≤ 30 total termasuk yang ditarik per tahapan (409 `batas_lampiran`) |
-| POST | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | M | Sama → 201 `{versi,sha256}` (versi berikutnya; versi lama tidak pernah ditimpa); > 20 → 409 `batas_versi`; lampiran/tahapan ditarik → 409 `sudah_ditarik` |
+| POST | `/:id/tahapan/:tahapId/lampiran` | M | multipart `file` (≤ 10 MB) + `jenis` + `catatan?` (≤ 500; field lain → 400) → 201 `{id,jenis,versi:1,tipe,sha256}`. **K15:** tahapan `rapat` wajib `jenis∈{sprin,undangan,materi,absen,foto,notulen,rujukan}` (400 `jenis_lampiran_wajib`); tahapan `naskah` tanpa `jenis` (ada → 400 `invalid_body`, disimpan `umum`). **K18:** tipe diputus dari isi (PDF/JPG/PNG magic bytes; DOCX/XLSX/PPTX = ZIP + berkas inti, makro VBA ditolak) dan harus cocok ekstensi (400 `invalid_file_type`); tipe per jenis: sprin/undangan/absen/notulen/foto = pdf,jpg,png; materi/rujukan = pdf,jpg,png,docx,xlsx,pptx; umum (naskah) = pdf,docx (lain → 400 `tipe_tidak_sesuai_jenis`). Hak diperiksa **sebelum** body dibaca; jenis/tipe ditolak sebelum objek disimpan; ≤ 50 lampiran aktif **dan** ≤ 100 total termasuk yang ditarik per tahapan (409 `batas_lampiran`) |
+| POST | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | M | Sama tanpa `jenis` (ada → 400; jenis melekat pada lampiran, tipe dibatasi jenis itu) → 201 `{versi,tipe,sha256}` (versi berikutnya; versi lama tidak pernah ditimpa); > 20 → 409 `batas_versi`; lampiran/tahapan ditarik → 409 `sudah_ditarik` |
 | GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | R | `{items:[{versi,filename,size,sha256,catatan,uploadedAt,uploadedByName}]}`, terbaru dulu |
-| GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi/:versi/berkas` | R | `:versi` = `1`–`20` atau `terbaru` (lainnya 404). PDF `attachment` (CSP sandbox, nosniff); objek diambil setelah query ber-rantai; juga untuk yang ditarik dan sesudah Sah. Audit `.berkas.download` |
+| GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi/:versi/berkas` | R | `:versi` = `1`–`20` atau `terbaru` (lainnya 404). Tipe apa pun selalu `application/octet-stream` + `attachment` (CSP sandbox, nosniff); objek diambil setelah query ber-rantai; juga untuk yang ditarik dan sesudah Sah. Audit `.berkas.download` |
 | POST | `/:id/tahapan/:tahapId/lampiran/:lampId/tarik` | M | `{alasan?}` → `{ok:true}`; semua versi tetap tersimpan dan terunduh |
 
 Rantai kepemilikan diperiksa di SQL (lampiran ∈ tahapan ∈ dokumen); id anak milik dokumen lain → 404. Setiap mutasi tahapan/
 lampiran menaikkan `version` dokumen dan menghitung ulang status `konsep`/`proses`. Kode galat baru: `perkasatfung_sah`,
-`nomor_sudah_dipakai`, `nomor_tahun_wajib`, `tahapan_wajib`, `pernah_ada_tahapan`, `batas_tahapan`, `batas_versi`, `sudah_ditarik`.
+`nomor_sudah_dipakai`, `nomor_tahun_wajib`, `tahapan_wajib`, `pernah_ada_tahapan`, `batas_tahapan`, `batas_versi`, `sudah_ditarik`,
+`jenis_lampiran_wajib`, `tipe_tidak_sesuai_jenis` (K15–K20, migrasi `082_binfung_perkasatfung_jenis_lampiran.sql`: kolom
+`jenis` lampiran, `tipe` versi, batas ukuran 10 MB).
 Audit: `subbagbinfung.perkasatfung.{create,update,delete,sahkan,tahap.add,tahap.update,tahap.tarik,lampiran.add,lampiran.tarik,versi.add,berkas.download}`
 (metadata whitelist `status,jenis,versi,version`; tanpa tentang/nomor/rujukan/catatan). Mode s3: objek `bf-ps/`.
 **Endpoint lama yang berubah (arahan pemilik 2026-12-06):** `GET /api/v1/executive/v2/overview` tidak lagi memuat metrik

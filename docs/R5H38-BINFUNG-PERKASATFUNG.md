@@ -1,9 +1,10 @@
 # R5H38 — Subbagbinfung: Perkasatfung (Peraturan Satuan Fungsi)
 
 Status: **diimplementasikan 2026-12-06** (branch `feat/r5h38-binfung-sop`, belum di-push). Suite keamanan **37/37**
-(x17 baru; uji mutasi a/b/d + batas lampiran tertangkap), `npm test` 30/30, build frontend hijau, verify r5h38
-**127/127** di DB dev (080 diterapkan 2026-12-06), uji browser 1440/390 (buat → tahapan → unggah v1/v2 → nomor → sahkan →
-riwayat; Kabagrenmin baca saja). /review: W1, D1, D2, D4 diperbaiki. **Belum:** rekam ulang golden n:77/127/128 (pemilik). Lihat [Hasil implementasi](#hasil-implementasi-2026-12-06). Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
+(x17 baru; uji mutasi a/b/d + batas lampiran + daftar tipe tertangkap), `npm test` 31/31, build frontend hijau, verify
+r5h38 **139/139** di DB dev (080 + 082 diterapkan 2026-12-06), uji browser 1440/390 (buat → tahapan → unggah v1/v2 → nomor →
+sahkan → riwayat; Kabagrenmin baca saja; jenis lampiran rapat + daftar periksa). /review: W1, D1, D2, D4 diperbaiki.
+**Tambahan K15–K20** (jenis lampiran Rapat Pembahasan, migrasi 082) disetujui dan diimplementasikan; belum di-/review. **Belum:** rekam ulang golden n:77/127/128 (pemilik). Lihat [Hasil implementasi](#hasil-implementasi-2026-12-06). Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
 Branch `feat/r5h38-binfung-sop` (worktree `D88/sdl-binfung`, dari `main` 2d467e7). Migrasi **080**
 (078 = R5H37, 079 dipesan R5H15). Skenario keamanan **x17** (x16 dipakai R5H37).
 Semua keputusan terjawab (K7, rujukan K4a, riwayat K11/K12/K14, 2026-12-06). 
@@ -484,7 +485,7 @@ Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backen
 - Isian rinci per jenis tahapan (menyusul dari pemilik; masuk ke `isian`).
 - Angka CLAUDE.md (berkas SQL, tabel, suite keamanan) diperbarui saat merge, bersama R5H37.
 
-## Tambahan 2026-12-06: jenis lampiran Rapat Pembahasan (K15–K20) — RENCANA, menunggu persetujuan
+## Tambahan 2026-12-06: jenis lampiran Rapat Pembahasan (K15–K20) — disetujui, diimplementasikan
 
 ### Kata pemilik
 
@@ -500,7 +501,7 @@ Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backen
 | K16 | Tidak ada jenis yang wajib; Sahkan tidak diblokir. UI menampilkan daftar periksa per rapat (jenis mana yang sudah ada) | pemilik |
 | K17 | Semua jenis boleh beberapa berkas | pemilik |
 | K18 | Jenis berkas yang diterima (dicek dari **isi**, bukan nama): Foto = PDF/JPG/PNG; Rujukan = PDF/JPG/PNG/DOCX/XLSX/PPTX; Sprin/Undangan/Absen/Notulen = PDF/JPG/PNG (hasil pindai/foto); Materi = PDF/JPG/PNG/DOCX/XLSX/PPTX. *Usulan:* "apa saja" dibatasi ke daftar ini; berkas program (exe, js, html, zip lain) dan Office bermakro ditolak | usulan |
-| K19 | Tahapan **Penyusunan Naskah** tetap seperti sekarang (lampiran PDF tanpa jenis) sampai pemilik menentukan isiannya | usulan |
+| K19 | Tahapan **Penyusunan Naskah**: lampiran tanpa jenis, format **PDF atau Word (DOCX)** | pemilik ("penyusunan naskah itu bisa word juga") |
 | K20 | Batas: ukuran berkas naik **5 → 10 MB** (foto kamera, PPTX materi); per tahapan **50 aktif / 100 total** termasuk yang ditarik (sebelumnya 10/30); 20 versi per lampiran tetap | usulan |
 
 ### Rencana teknis
@@ -531,7 +532,21 @@ Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backen
   - `npm test` ditambah penjaga 082.
 - **Kontrak:** `API-CONTRACT.md § R5H38` dan DEVIATIONS C18 diperbarui. Golden tidak berubah selain yang sudah dicatat.
 
-### Perlu disetujui
+### Keputusan pemilik (2026-12-06)
+
+K18 dan K20 disetujui sesuai usulan; K19 diubah: Penyusunan Naskah menerima PDF dan Word. Migrasi 082 di branch yang sama.
+
+### Hasil
+
+- Commit: `21b7b5f` (migrasi 082 + penjaga), `a739945` (backend + x17), `3e406b1` (frontend + verify).
+- Kode galat baru: 400 `jenis_lampiran_wajib`, `tipe_tidak_sesuai_jenis`.
+- x17: 12 penolakan jenis/tipe tanpa jejak, foto JPG / materi PPTX / naskah DOCX diterima, versi mewarisi jenis, unduhan
+  gambar tetap octet-stream attachment; uji mutasi (Sprin dilonggarkan ke Office) tertangkap.
+- verify r5h38 139/139: 7 jenis diunggah, capabilities, 50 aktif / ke-51 ditolak, riwayat menyebut jenis.
+- UI: daftar periksa 7 jenis per Rapat Pembahasan (✓/○, jumlah), label jenis per berkas, pilih jenis di dialog unggah,
+  `accept` dan validasi ekstensi per jenis; pratinjau hanya PDF, berkas lain langsung diunduh.
+
+### Usulan awal (sebelum persetujuan)
 
 1. Daftar tipe per jenis (K18), termasuk pembatasan "apa saja" untuk Rujukan.
 2. Penyusunan Naskah tetap tanpa jenis (K19).
