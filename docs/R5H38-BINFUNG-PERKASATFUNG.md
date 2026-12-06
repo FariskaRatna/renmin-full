@@ -1,6 +1,8 @@
 # R5H38 — Subbagbinfung: Perkasatfung (Peraturan Satuan Fungsi)
 
-Status: **implementasi berjalan (2026-12-06).** Rencana dan §10 D1–D6 disetujui pemilik. Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
+Status: **diimplementasikan 2026-12-06** (branch `feat/r5h38-binfung-sop`, belum di-push). Suite keamanan **37/37**
+(x17 baru; uji mutasi a/b/d tertangkap), `npm test` 30/30, build frontend hijau. **Belum dijalankan:** verify r5h38
+(butuh DB dev dengan 080), harness, browser + persetujuan UI. Lihat [Hasil implementasi](#hasil-implementasi-2026-12-06). Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
 Branch `feat/r5h38-binfung-sop` (worktree `D88/sdl-binfung`, dari `main` 2d467e7). Migrasi **080**
 (078 = R5H37, 079 dipesan R5H15). Skenario keamanan **x17** (x16 dipakai R5H37).
 Semua keputusan terjawab (K7, rujukan K4a, riwayat K11/K12/K14, 2026-12-06). 
@@ -455,3 +457,27 @@ Akibatnya pada rencana di atas:
 - x17 membuat role pengesah uji sendiri dengan `…sahkan`; uji: `manage` tanpa `sahkan` → 403, `sahkan` dari grant unit
   lain → 403.
 - Risiko 4 (ketergantungan kode role) gugur.
+
+## Hasil implementasi (2026-12-06)
+
+Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backend → x17 → verify → dokumen kontrak → frontend.
+
+### Menyimpang dari rencana
+
+- **Urutan commit diringkas**: dokumen/tahapan/sahkan/lampiran masuk satu commit backend (bukan empat), karena verify
+  hanya bisa dijalankan di DB dev yang sedang dipakai sesi R5H37; pembuktian DB nyata dilakukan lewat x17 (Postgres
+  sekali pakai). Rinciannya tidak berubah dari §3–§5.
+- **Grant** op/staf juga diberi `read` (pola 076), bukan `manage` saja; total 8 grant (D2 menambah `sahkan`).
+- **x17 mode s3** tanpa klien penghitung GET (pola x12); bucket sendiri `sdl-sec-r5h38`. Lihat DEVIATIONS C18.
+- **Frontend**: `SumdaBersama.makeApi` (parameter `base`) dan `Pager` (parameter `sizes`) diperluas secara aditif agar
+  Binfung memakai fetch + CSRF yang sama dan ukuran halaman server 10/25/50/100. Dialog Sahkan meminta centang
+  pemeriksaan sebelum tombol "Sahkan permanen" aktif.
+- **Temuan saat uji** (dicatat di C18): tipe parameter bentrok di predikat sahkan (503 → diperbaiki), nama berkas berpath
+  dibuang busboy menjadi nama dasar, PATCH identitas kini 409 bila UPDATE tidak mengenai baris.
+
+### Belum dikerjakan / sisa
+
+- Label SOP lama di `ExecutiveOverviewR5F8.tsx` ("SOP Belum Final"/"SOP Tercatat") dan master dropdown `sop-jenis`/
+  `sop-status` di `MasterDataR5G12.tsx` masih ada (milik registry SOP lama). Perlu keputusan pemilik.
+- Isian rinci per jenis tahapan (menyusul dari pemilik; masuk ke `isian`).
+- Angka CLAUDE.md (berkas SQL, tabel, suite keamanan) diperbarui saat merge, bersama R5H37.
