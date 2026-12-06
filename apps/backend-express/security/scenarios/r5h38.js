@@ -8,6 +8,7 @@ import { sapuSekali } from '../../src/storage/pembersih.js'
 import { contains, equal, status, truthy } from '../assert.js'
 import { Browser } from '../browser.js'
 import { appS3, buatBucket, s3Cfg, sesiDi } from './r6c.js'
+import { zip } from '../xlsx-uji.js'
 
 /**
  * R5H38 — Subbagbinfung Perkasatfung (migrasi 080). EXPRESS SAJA: `x17_`, setelah x15 (x16 = R5H37 di branch lain).
@@ -27,6 +28,14 @@ const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))
 const pdf = (tag) => Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
   `3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\n% ${tag}\ntrailer <</Root 1 0 R>>\n%%EOF\n`, 'latin1')
 const PALSU = '00000000-0000-4000-8000-000000000000'
+// K18: berkas uji minimal per tipe (isi yang diperiksa server: magic bytes / berkas inti ZIP).
+const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(64, 1)])
+const PNG = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(64, 1)])
+const CT = '<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>'
+const office = (inti, ...lain) => zip([{ name: '[Content_Types].xml', text: CT }, { name: inti, text: '<x/>' }, ...lain.map((name) => ({ name, text: 'x' }))])
+const DOCX = office('word/document.xml')
+const PPTX = office('ppt/presentation.xml')
+const DOCX_MAKRO = office('word/document.xml', 'word/vbaProject.bin')
 const TABEL = ['sdl_binfung_perkasatfung', 'sdl_binfung_perkasatfung_tahap', 'sdl_binfung_perkasatfung_lampiran',
   'sdl_binfung_perkasatfung_lampiran_versi', 'sdl_binfung_perkasatfung_riwayat']
 
@@ -128,25 +137,56 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: pdf('a'), csrf: false }), 403, 'unggah tanpa CSRF')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: raw('bukan pdf sama sekali') }), 400, 'bukan PDF')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: raw('%PDF-1.4\n<script>alert(1)</script>') }), 400, 'PDF tanpa %%EOF / tanpa halaman')
-  status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: Buffer.alloc(6 * 1024 * 1024, 0x41) }), 413, 'kelola unggah > 5 MB → 413')
+  status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: Buffer.alloc(11 * 1024 * 1024, 0x41), fields: { jenis: 'notulen' } }), 413, 'kelola unggah > 10 MB → 413')
   // Path di nama berkas dibuang pengurai multipart (busboy preservePath=false): tersimpan sebagai nama dasar saja.
-  const jalur = json(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: '../../etc/a.pdf', data: pdf('jalur') }))
+  const jalur = json(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: '../../etc/a.pdf', data: pdf('jalur'), fields: { jenis: 'notulen' } }))
   equal((await env.pool.query('SELECT filename FROM sdl_binfung_perkasatfung_lampiran_versi WHERE lampiran_id=$1', [jalur.id])).rows[0].filename, 'a.pdf', 'path di nama berkas dibuang')
   for (const nama of ['a".pdf', 'a‮fdp.exe.pdf', 'a.pdf.exe', 'a\r\nX-Evil: 1.pdf']) {
     status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: nama, data: pdf('n') }), 400, `nama berkas berbahaya ${JSON.stringify(nama)}`)
   }
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: pdf('a'), fields: { asing: 'x' } }), 400, 'field multipart asing')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${tB.id}/lampiran`, { filename: 'x.pdf', data: pdf('x') }), 404, 'unggah ke tahap dokumen lain (IDOR)')
-  const l1 = json(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'Notulen Rapat.pdf', data: pdf('v1'), fields: { catatan: 'Versi awal' } }))
+  const l1 = json(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'Notulen Rapat.pdf', data: pdf('v1'), fields: { jenis: 'notulen', catatan: 'Versi awal' } }))
   equal(l1.versi, 1, 'lampiran baru = versi 1')
   const lB = json(await kelola.upload(`${P}/${bDok.id}/tahapan/${tB.id}/lampiran`, { filename: 'b.pdf', data: pdf('b') }))
   // Review D1: batas total lampiran per tahapan termasuk yang ditarik (siklus unggah-tarik tidak menumbuhkan disk tanpa batas).
   const tC = item(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'naskah', nama: 'Uji batas lampiran', tanggal: '2026-03-03' }, true))
   await env.pool.query(`INSERT INTO sdl_binfung_perkasatfung_lampiran(tahap_id,created_by,ditarik_at,ditarik_by)
-    SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,30)`, [tC.id, users.kelola_r5h38.id])
-  contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: pdf('c') }), 'batas_lampiran', '30 lampiran ditarik → unggah baru 409 batas_lampiran')
+    SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,100)`, [tC.id, users.kelola_r5h38.id])
+  contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: pdf('c') }), 'batas_lampiran', '100 lampiran ditarik → unggah baru 409 batas_lampiran')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi`, { filename: 'Notulen Rapat.pdf', data: pdf('v2'), fields: { catatan: 'Setelah koreksi' } }), 201, 'ganti berkas → v2')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran/${lB.id}/versi`, { filename: 'x.pdf', data: pdf('x') }), 404, 'versi ke lampiran dokumen lain (IDOR)')
+  // K15–K19: jenis lampiran dan tipe berkas. Penolakan terjadi sebelum objek/baris tersimpan (tanpa jejak).
+  const LR = `${P}/${a.id}/tahapan/${t1.id}/lampiran`; const LN = `${P}/${bDok.id}/tahapan/${tB.id}/lampiran`
+  const sebelumJenis = await hitung(env)
+  for (const [label, jalan, kode] of [
+    ['rapat tanpa jenis', LR, { filename: 'a.pdf', data: pdf('j') }, 'jenis_lampiran_wajib'],
+    ['jenis asing', LR, { filename: 'a.pdf', data: pdf('j'), fields: { jenis: 'umum' } }, 'jenis_lampiran_wajib'],
+    ['jenis __proto__', LR, { filename: 'a.pdf', data: pdf('j'), fields: { jenis: 'toString' } }, 'jenis_lampiran_wajib'],
+    ['naskah dengan jenis', LN, { filename: 'a.pdf', data: pdf('j'), fields: { jenis: 'notulen' } }, 'invalid_body'],
+    ['sprin berupa DOCX', LR, { filename: 'sprin.docx', data: DOCX, fields: { jenis: 'sprin' } }, 'tipe_tidak_sesuai_jenis'],
+    ['naskah berupa PNG', LN, { filename: 'naskah.png', data: PNG, fields: {} }, 'tipe_tidak_sesuai_jenis'],
+    ['DOCX bermakro', LR, { filename: 'materi.docx', data: DOCX_MAKRO, fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['PNG bernama .jpg', LR, { filename: 'foto.jpg', data: PNG, fields: { jenis: 'foto' } }, 'invalid_file_type'],
+    ['PDF bernama .docx', LR, { filename: 'materi.docx', data: pdf('j'), fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['ekstensi .docm', LR, { filename: 'materi.docm', data: DOCX, fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['ekstensi .html', LR, { filename: 'rujukan.html', data: raw('<script>alert(1)</script>'), fields: { jenis: 'rujukan' } }, 'invalid_file_type'],
+    ['ZIP biasa', LR, { filename: 'rujukan.docx', data: zip([{ name: 'a.txt', text: 'x' }]), fields: { jenis: 'rujukan' } }, 'invalid_file_type'],
+  ].map(([l, j, o, k]) => [l, () => kelola.upload(j, o), k])) {
+    const r = await jalan(); status(r, 400, `K18: ${label}`); contains(r, kode, `K18: ${label} kode`)
+  }
+  equal(await hitung(env), sebelumJenis, 'K18: penolakan jenis/tipe tanpa jejak')
+  const foto = json(await kelola.upload(LR, { filename: 'Foto Rapat.jpg', data: JPG, fields: { jenis: 'foto' } }))
+  equal(`${foto.jenis}/${foto.tipe}`, 'foto/jpg', 'K18: foto JPG diterima')
+  equal(json(await kelola.upload(LR, { filename: 'Materi.pptx', data: PPTX, fields: { jenis: 'materi' } })).tipe, 'pptx', 'K18: materi PPTX diterima')
+  equal(json(await kelola.upload(LN, { filename: 'Naskah.docx', data: DOCX })).tipe, 'docx', 'K19: naskah Word diterima')
+  status(await kelola.upload(`${LR}/${foto.id}/versi`, { filename: 'f.png', data: PNG, fields: { jenis: 'materi' } }), 400, 'K15: versi tidak menerima jenis')
+  contains(await kelola.upload(`${LR}/${foto.id}/versi`, { filename: 'f.docx', data: DOCX }), 'tipe_tidak_sesuai_jenis', 'K15: versi foto tetap tipe foto')
+  status(await kelola.upload(`${LR}/${foto.id}/versi`, { filename: 'f.png', data: PNG }), 201, 'K15: versi foto PNG')
+  const fotoUnduh = await baca.call('GET', `${LR}/${foto.id}/versi/1/berkas`)
+  truthy(fotoUnduh.body.equals(JPG), 'K18: foto v1 byte-identik')
+  equal(fotoUnduh.headers.get('content-type'), 'application/octet-stream', 'K18: gambar tetap diunduh sebagai octet-stream')
+  truthy(/^attachment/.test(fotoUnduh.headers.get('content-disposition') ?? ''), 'K18: gambar tetap attachment')
   const v1 = await baca.call('GET', `${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi/1/berkas`)
   status(v1, 200, 'versi lama tetap terunduh')
   truthy(v1.body.equals(pdf('v1')), 'v1 byte-identik')

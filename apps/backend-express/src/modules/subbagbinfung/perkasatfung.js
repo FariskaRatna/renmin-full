@@ -3,7 +3,6 @@ import { Router } from 'express'
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { createFileStore } from '../../storage/files.js'
-import { MAKS_LAMPIRAN } from '../subbagsumda/lampiran.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { pasangRuteLampiran } from './perkasatfung-lampiran.js'
 import { HttpError, body, idParam, makeHandle, permit, permitPredikat, pilihan, tanggal, teks } from './umum.js'
@@ -45,8 +44,21 @@ export const HIERARKI = Object.freeze({ perkadensus: 'Perkadensus' })
 export const JENIS_TAHAPAN = Object.freeze({ rapat: 'Rapat Pembahasan', naskah: 'Penyusunan Naskah' })
 export const STATUS = Object.freeze({ konsep: 'Konsep', proses: 'Dalam Proses', sah: 'Sah' })
 export const MAKS_TAHAPAN = 200
-/** Batas lampiran per tahapan TERMASUK yang ditarik (review R5H38 D1): tanpa ini siklus unggah-tarik tak terbatas. */
-export const MAKS_LAMPIRAN_TOTAL = 30
+/** K15: jenis lampiran Rapat Pembahasan. Lampiran Penyusunan Naskah (dan baris sebelum 082) berjenis 'umum'. */
+export const JENIS_LAMPIRAN = Object.freeze({
+  sprin: 'Sprin', undangan: 'Undangan', materi: 'Materi', absen: 'Absen', foto: 'Foto dokumentasi', notulen: 'Notulen', rujukan: 'Rujukan',
+})
+/** K18 (+ arahan pemilik: naskah boleh Word): tipe berkas yang diterima per jenis lampiran, diputus dari isi berkas. */
+const DOKUMEN = Object.freeze(['pdf', 'jpg', 'png'])
+const BEBAS = Object.freeze(['pdf', 'jpg', 'png', 'docx', 'xlsx', 'pptx'])
+export const TIPE_PER_JENIS = Object.freeze({
+  sprin: DOKUMEN, undangan: DOKUMEN, absen: DOKUMEN, notulen: DOKUMEN, foto: DOKUMEN, materi: BEBAS, rujukan: BEBAS,
+  umum: Object.freeze(['pdf', 'docx']),
+})
+/** K20: 10 MB per berkas; per tahapan 50 aktif dan 100 TERMASUK yang ditarik (review D1: siklus unggah-tarik). */
+export const MAKS_BERKAS = 10 << 20
+export const MAKS_LAMPIRAN_AKTIF = 50
+export const MAKS_LAMPIRAN_TOTAL = 100
 export const MAKS_VERSI = 20
 const UKURAN_HALAMAN = new Set([10, 25, 50, 100])
 const SUBJEK = 'subbagbinfung.perkasatfung'
@@ -189,8 +201,9 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
     const opsi = (o) => Object.entries(o).map(([kode, label]) => ({ kode, label }))
     respond(res, 200, {
       canRead: read || manage, canManage: manage, canSahkan: sahkan,
-      maksLampiran: MAKS_LAMPIRAN, maksLampiranTotal: MAKS_LAMPIRAN_TOTAL, maksVersi: MAKS_VERSI, maksTahapan: MAKS_TAHAPAN,
-      opsi: { hierarki: opsi(HIERARKI), jenisTahapan: opsi(JENIS_TAHAPAN), status: opsi(STATUS) },
+      maksLampiran: MAKS_LAMPIRAN_AKTIF, maksLampiranTotal: MAKS_LAMPIRAN_TOTAL, maksVersi: MAKS_VERSI, maksTahapan: MAKS_TAHAPAN,
+      maksUkuran: MAKS_BERKAS, tipePerJenis: TIPE_PER_JENIS,
+      opsi: { hierarki: opsi(HIERARKI), jenisTahapan: opsi(JENIS_TAHAPAN), status: opsi(STATUS), jenisLampiran: opsi(JENIS_LAMPIRAN) },
     })
   }))
 
@@ -249,8 +262,8 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
         WHERE t.perkasatfung_id=$1::uuid ${semua ? '' : 'AND t.ditarik_at IS NULL'}
         ORDER BY t.tanggal, t.created_at, t.id`, [id])).rows
     const lamp = (await pool.query(
-      `SELECT l.id::text,l.tahap_id::text,l.ditarik_at,l.ditarik_alasan,l.created_at,
-              v.versi,v.filename,v.size_bytes,v.catatan,v.uploaded_at,vu.display_name AS uploaded_name,
+      `SELECT l.id::text,l.tahap_id::text,l.jenis,l.ditarik_at,l.ditarik_alasan,l.created_at,
+              v.versi,v.filename,v.tipe,v.size_bytes,v.catatan,v.uploaded_at,vu.display_name AS uploaded_name,
               (SELECT count(*)::int FROM sdl_binfung_perkasatfung_lampiran_versi x WHERE x.lampiran_id=l.id) AS jumlah_versi
          FROM sdl_binfung_perkasatfung_lampiran l
          JOIN sdl_binfung_perkasatfung_tahap t ON t.id=l.tahap_id
@@ -262,8 +275,8 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
     for (const l of lamp) {
       if (!perTahap.has(l.tahap_id)) perTahap.set(l.tahap_id, [])
       perTahap.get(l.tahap_id).push({
-        id: l.id, ditarik: l.ditarik_at !== null, ditarikAt: l.ditarik_at, ditarikAlasan: l.ditarik_alasan, jumlahVersi: l.jumlah_versi,
-        versiTerbaru: { versi: l.versi, filename: l.filename, size: l.size_bytes, catatan: l.catatan, uploadedAt: l.uploaded_at, uploadedByName: l.uploaded_name ?? '' },
+        id: l.id, jenis: l.jenis, jenisLabel: JENIS_LAMPIRAN[l.jenis] ?? '', ditarik: l.ditarik_at !== null, ditarikAt: l.ditarik_at, ditarikAlasan: l.ditarik_alasan, jumlahVersi: l.jumlah_versi,
+        versiTerbaru: { versi: l.versi, filename: l.filename, tipe: l.tipe, size: l.size_bytes, catatan: l.catatan, uploadedAt: l.uploaded_at, uploadedByName: l.uploaded_name ?? '' },
       })
     }
     respond(res, 200, {
