@@ -1,8 +1,9 @@
 # R5H38 — Subbagbinfung: Perkasatfung (Peraturan Satuan Fungsi)
 
 Status: **diimplementasikan 2026-12-06** (branch `feat/r5h38-binfung-sop`, belum di-push). Suite keamanan **37/37**
-(x17 baru; uji mutasi a/b/d tertangkap), `npm test` 30/30, build frontend hijau. **Belum dijalankan:** verify r5h38
-(butuh DB dev dengan 080), harness, browser + persetujuan UI. Lihat [Hasil implementasi](#hasil-implementasi-2026-12-06). Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
+(x17 baru; uji mutasi a/b/d + batas lampiran tertangkap), `npm test` 30/30, build frontend hijau, verify r5h38
+**127/127** di DB dev (080 diterapkan 2026-12-06), uji browser 1440/390 (buat → tahapan → unggah v1/v2 → nomor → sahkan →
+riwayat; Kabagrenmin baca saja). /review: W1, D1, D2, D4 diperbaiki. **Belum:** rekam ulang golden n:77/127/128 (pemilik). Lihat [Hasil implementasi](#hasil-implementasi-2026-12-06). Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
 Branch `feat/r5h38-binfung-sop` (worktree `D88/sdl-binfung`, dari `main` 2d467e7). Migrasi **080**
 (078 = R5H37, 079 dipesan R5H15). Skenario keamanan **x17** (x16 dipakai R5H37).
 Semua keputusan terjawab (K7, rujukan K4a, riwayat K11/K12/K14, 2026-12-06). 
