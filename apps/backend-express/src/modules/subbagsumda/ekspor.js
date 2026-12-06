@@ -11,6 +11,8 @@ import { PANGKAT_BINTARA } from './animo-aturan.js'
 import { KECOCOKAN, dariSah, daftarAnimo, rekapAnimoData } from './animo.js'
 import { PANGKAT_UKP } from './ukp-aturan.js'
 import { KETERANGAN_UKP, prediksiDaftar, rekapUkpData } from './ukp.js'
+import { STATUS_JADWAL } from './kgb-aturan.js'
+import { URUT_JADWAL, filterJadwal, jadwalWith } from './kgb.js'
 
 /**
  * R5H32 K18/K41/K42: peta modul ekspor CSV Subbagsumda. Satu entri per modul:
@@ -232,5 +234,36 @@ export const MODUL_EKSPOR = Object.freeze({
       return [...r.baris.map((b) => ({ label: b.pangkatLabel, ...b })), { label: 'TOTAL', ...r.total }]
     },
     baris: (r) => [r.label, ...r.perTahun, r.total],
+  },
+  // R5H39: register KGB selesai. Keterangan ikut diekspor (R7, pengecualian K41 disetujui pemilik); gaji terbuka bagi kgb.read (K5).
+  kgb: {
+    hak: 'subbagsumda.kgb.read',
+    filter: { tahun: 'tahun' },
+    header: ['NRP', 'NIP', 'Nama', 'Pangkat/Golongan', 'Bagian', 'TMT', 'MKG', 'Gaji lama', 'Gaji baru', 'KGB berikutnya', 'Nomor SK gaji',
+      'Tanggal SK gaji', 'Keterangan', 'Sumber'],
+    sql: (f) => {
+      const args = []
+      const w = where(f, { tahun: (n) => `extract(year FROM coalesce(k.sk_gaji_tanggal, k.tmt))=${n}` }, args, ['k.deleted_at IS NULL'])
+      return { text: `SELECT k.nrp,k.nip,k.nama,k.pangkat_golongan,k.bagian,k.tmt::text AS tmt,k.mkg_tahun,k.gaji_lama,k.gaji_baru,
+          k.berikutnya::text AS berikutnya,k.sudah_maksimal,k.sk_gaji_nomor,k.sk_gaji_tanggal::text AS skt,k.keterangan,k.sumber
+        FROM sdl_sumda_kgb k WHERE ${w} ORDER BY coalesce(k.sk_gaji_tanggal, k.tmt) DESC, lower(k.nama), k.id ${LIMIT}`, args }
+    },
+    baris: (r) => [r.nrp ?? '', r.nip ?? '', r.nama, r.pangkat_golongan, r.bagian, r.tmt, r.mkg_tahun, Number(r.gaji_lama), Number(r.gaji_baru),
+      r.sudah_maksimal ? 'SUDAH MAKSIMAL' : r.berikutnya ?? '', r.sk_gaji_nomor, r.skt ?? '', r.keterangan, r.sumber === 'impor' ? 'Impor' : 'Manual'],
+  },
+  // R5H39 K7: jadwal dari Master, rumus yang sama dengan tab Jadwal (jadwalWith).
+  'kgb-jadwal': {
+    hak: 'subbagsumda.kgb.read',
+    filter: { status: STATUS_JADWAL, tanda: ['menjelang_pensiun'] },
+    header: ['NRP', 'NIP', 'Nama', 'Pangkat', 'Bagian', 'TMT KGB berikutnya', 'MKG', 'Sisa hari', 'Status', 'Menjelang pensiun'],
+    sql: (f) => {
+      const args = []
+      const w = filterJadwal(f, args)
+      return { text: `${jadwalWith()} SELECT j.nrp,j.nip,j.nama,j.pangkat_label,j.unit_kerja,j.tmt_kgb::text AS tmt,j.kgb,j.sisa_hari,j.status,
+          j.menjelang_pensiun FROM j WHERE ${w} ${URUT_JADWAL} ${LIMIT}`, args }
+    },
+    baris: (r) => [r.nrp ?? '', r.nip ?? '', r.nama, r.pangkat_label ?? '', r.unit_kerja, r.tmt ?? '', r.kgb, r.sisa_hari ?? '',
+      { terlewat: 'Terlewat', jatuh_tempo: 'Jatuh tempo', akan_datang: 'Akan datang', tercatat: 'Sudah tercatat', belum_ada_tmt: 'Belum ada TMT' }[r.status],
+      r.menjelang_pensiun ? 'Ya' : ''],
   },
 })
