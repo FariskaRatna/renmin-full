@@ -1,8 +1,8 @@
 # R5H37 — Subbagsumda: NRP dan NIP dipisah di Master Personel
 
-Status: **kode di branch `feat/r5h37-sumda-nrp-nip` (2026-12-06), R1–R11 disetujui pemilik; menunggu `/verifikasi` (Docker belum berjalan saat implementasi, jadi verify, suite keamanan, dan uji browser belum dijalankan).**
-K1–K7 dijawab pemilik, K8–K11 disetujui saat lanjut ke `/rencana`. Bergantung pada R5H34 (migrasi 077, ekspor `ukp`/`animo`, kecocokan Animo), yang belum
-di-merge. Branch nanti: `feat/r5h37-sumda-nrp-nip` dari `main` setelah R5H34 masuk.
+Status: **selesai di branch `feat/r5h37-sumda-nrp-nip` (2026-12-06): `/verifikasi` lulus (keamanan 37/37), `/review` tanpa temuan wajib, D1/D2/S3 diperbaiki. Belum di-push; menunggu PR pemilik, kueri R1 + gladi R2, lalu deploy dengan ☑ Izinkan migrasi (078).**
+K1–K7 dijawab pemilik, K8–K11 disetujui saat lanjut ke `/rencana`. Bergantung pada R5H34 (migrasi 077, ekspor `ukp`/`animo`, kecocokan Animo), sudah
+di-merge (PR #13). Branch: `feat/r5h37-sumda-nrp-nip` dari `main` 2d467e7.
 Khusus Express (satu-satunya backend sejak R6A). Migrasi **078** (R5H15 digeser ke **079**).
 
 ## Kebutuhan (kata pemilik)

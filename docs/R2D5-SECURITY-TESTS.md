@@ -5,7 +5,7 @@
 | Suite | Menguji | Perintah | Status |
 |---|---|---|---|
 | Go | `apps/backend` (**pensiun sejak R6A**, 2026-11-30) | hanya dari tag `pre-pensiun-go` | 21 subtest |
-| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **36/36 LULUS, 2026-12-05** (21 skenario 1:1 + x1–x15 khusus Express; x8–x12 = R6C object storage, x13 = R5H33 impor personel + XML jahat linear (review R5H36 W1), x15 = R5H36 Pengadaan). x14 = R5H34 Animo/UKP (guard, matriks R/C/U termasuk C+U tanpa R — review D1, hak sebelum body, CSRF, berkas berbahaya, pencabutan) |
+| Express | `apps/backend-express` (backend produksi; satu-satunya sejak R6A) | `bash ./scripts/security-test-express.sh` | **37/37 LULUS, 2026-12-06** (21 skenario 1:1 + x1–x16 khusus Express; x16 = R5H37 NRP/NIP dipisah (guard, format NIP, nomor di kolom lain, CSV, audit tanpa nilai); x8–x12 = R6C object storage, x13 = R5H33 impor personel + XML jahat linear (review R5H36 W1), x15 = R5H36 Pengadaan). x14 = R5H34 Animo/UKP (guard, matriks R/C/U termasuk C+U tanpa R — review D1, hak sebelum body, CSRF, berkas berbahaya, pencabutan) |
 
 Suite Express adalah port satu-lawan-satu dari yang Go, dengan nama skenario
 yang identik supaya kedua laporan bisa ditaruh berdampingan. Skenario berawalan
