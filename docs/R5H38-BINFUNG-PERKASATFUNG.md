@@ -483,3 +483,57 @@ Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backen
   dari layar Master Data (`MasterDataR5G12.tsx`). Endpoint `/opsi-dropdown` dan registry SOP tetap utuh (K2).
 - Isian rinci per jenis tahapan (menyusul dari pemilik; masuk ke `isian`).
 - Angka CLAUDE.md (berkas SQL, tabel, suite keamanan) diperbarui saat merge, bersama R5H37.
+
+## Tambahan 2026-12-06: jenis lampiran Rapat Pembahasan (K15–K20) — RENCANA, menunggu persetujuan
+
+### Kata pemilik
+
+> "untuk bagian lampiran di rapat pembahasan itu ada beberapa sih yaitu sprin, undangan, materi, absen, foto
+> dokumentasi, notulen, rujukan (format bebas)". Foto: "bisa format pdf ataupun gambar". Rujukan: berkas jenis apa
+> saja. Tidak ada yang wajib untuk sahkan. Semua jenis boleh banyak berkas.
+
+### Keputusan
+
+| # | Keputusan | Sumber |
+|---|---|---|
+| K15 | Lampiran tahapan **Rapat Pembahasan** wajib memilih satu **jenis**: Sprin, Undangan, Materi, Absen, Foto dokumentasi, Notulen, Rujukan. Jenis melekat pada lampiran (versi baru tetap jenis yang sama) | pemilik |
+| K16 | Tidak ada jenis yang wajib; Sahkan tidak diblokir. UI menampilkan daftar periksa per rapat (jenis mana yang sudah ada) | pemilik |
+| K17 | Semua jenis boleh beberapa berkas | pemilik |
+| K18 | Jenis berkas yang diterima (dicek dari **isi**, bukan nama): Foto = PDF/JPG/PNG; Rujukan = PDF/JPG/PNG/DOCX/XLSX/PPTX; Sprin/Undangan/Absen/Notulen = PDF/JPG/PNG (hasil pindai/foto); Materi = PDF/JPG/PNG/DOCX/XLSX/PPTX. *Usulan:* "apa saja" dibatasi ke daftar ini; berkas program (exe, js, html, zip lain) dan Office bermakro ditolak | usulan |
+| K19 | Tahapan **Penyusunan Naskah** tetap seperti sekarang (lampiran PDF tanpa jenis) sampai pemilik menentukan isiannya | usulan |
+| K20 | Batas: ukuran berkas naik **5 → 10 MB** (foto kamera, PPTX materi); per tahapan **50 aktif / 100 total** termasuk yang ditarik (sebelumnya 10/30); 20 versi per lampiran tetap | usulan |
+
+### Rencana teknis
+
+- **Migrasi baru `082_binfung_perkasatfung_jenis_lampiran.sql`** (080 sudah di-commit dan diterapkan di DB dev, tidak
+  boleh diedit; 081 = R5H39):
+  - `sdl_binfung_perkasatfung_lampiran` + `jenis VARCHAR(20) NOT NULL DEFAULT 'umum'`, CHECK ∈
+    {umum, sprin, undangan, materi, absen, foto, notulen, rujukan};
+  - `_lampiran_versi` + `tipe VARCHAR(8) NOT NULL DEFAULT 'pdf'`, CHECK ∈ {pdf, jpg, png, docx, xlsx, pptx};
+  - CHECK ukuran 5 MB diganti 10 MB;
+  - CHECK riwayat ditambah peristiwa yang sama (tidak ada peristiwa baru; jenis masuk `detail`);
+  - tanpa permission baru.
+- **Backend:**
+  - `POST …/lampiran` menerima field multipart `jenis` (wajib untuk rapat, ditolak untuk naskah);
+  - validasi isi memakai pola `directives/tindak-lanjut.js`: magic bytes PDF/JPG/PNG, ZIP + berkas inti untuk DOCX/XLSX/PPTX, `vbaProject.bin` ditolak;
+  - nama berkas dicocokkan regex per ekstensi;
+  - disegel `SDL_EVIDENCE_KEY`/RustFS seperti sekarang;
+  - unduhan selalu `attachment`, `nosniff`, CSP `sandbox`; Content-Type sesuai tipe (gambar/PDF) atau `application/octet-stream`;
+  - capabilities memuat `jenisLampiran`;
+  - audit: `jenis` masuk daftar putih.
+- **Frontend:**
+  - tahapan rapat: lampiran dikelompokkan per jenis dengan daftar periksa 7 jenis;
+  - dialog unggah: pilih jenis, `accept` sesuai jenis;
+  - pratinjau foto **tidak** masuk rilis ini (unduh saja).
+- **Uji:**
+  - x17 ditambah: tipe salah per jenis, DOCX bermakro, nama ganda ekstensi, jenis di naskah → 400, unduhan Content-Type/attachment;
+  - verify r5h38 ditambah alur 7 jenis;
+  - `npm test` ditambah penjaga 082.
+- **Kontrak:** `API-CONTRACT.md § R5H38` dan DEVIATIONS C18 diperbarui. Golden tidak berubah selain yang sudah dicatat.
+
+### Perlu disetujui
+
+1. Daftar tipe per jenis (K18), termasuk pembatasan "apa saja" untuk Rujukan.
+2. Penyusunan Naskah tetap tanpa jenis (K19).
+3. Batas 10 MB dan 50/100 lampiran per tahapan (K20).
+4. Migrasi 082 di branch yang sama (`feat/r5h38-binfung-sop`), deploy bersama 080.
