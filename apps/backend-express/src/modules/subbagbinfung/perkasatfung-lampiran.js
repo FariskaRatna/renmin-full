@@ -5,7 +5,7 @@ import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran 
 import { HttpError, body, idParam, teks } from './umum.js'
 // Impor melingkar yang disengaja: binding di bawah hanya dipakai DI DALAM handler (saat request), tidak saat modul
 // dievaluasi, jadi aman di ESM.
-import { JENIS_TAHAPAN, MAKS_VERSI, P, audit, handle, kunciDok, kunciTahap, riwayat, segarkan } from './perkasatfung.js'
+import { JENIS_TAHAPAN, MAKS_LAMPIRAN_TOTAL, MAKS_VERSI, P, audit, handle, kunciDok, kunciTahap, riwayat, segarkan } from './perkasatfung.js'
 
 /**
  * R5H38 K12: lampiran PDF berversi per tahapan Perkasatfung. Dipasang ke router perkasatfung.js.
@@ -65,8 +65,11 @@ export function pasangRuteLampiran(router, { pool, store, evidenceKey, need, nee
       const t = await kunciTahap(c, id, tahapId)
       if (t.ditarik_at !== null) throw new HttpError(409, 'sudah_ditarik')
       const n = (await c.query(
-        'SELECT count(*)::int AS n FROM sdl_binfung_perkasatfung_lampiran WHERE tahap_id=$1::uuid AND ditarik_at IS NULL', [tahapId])).rows[0].n
-      if (n >= MAKS_LAMPIRAN) throw new HttpError(409, 'batas_lampiran')
+        `SELECT count(*) FILTER (WHERE ditarik_at IS NULL)::int AS aktif, count(*)::int AS semua
+           FROM sdl_binfung_perkasatfung_lampiran WHERE tahap_id=$1::uuid`, [tahapId])).rows[0]
+      // Aktif ≤ 10 DAN total termasuk yang ditarik ≤ 30: lampiran tidak pernah dihapus (K11), jadi tanpa batas total
+      // siklus unggah-tarik menumbuhkan disk tanpa batas (review R5H38 D1).
+      if (n.aktif >= MAKS_LAMPIRAN || n.semua >= MAKS_LAMPIRAN_TOTAL) throw new HttpError(409, 'batas_lampiran')
       const lampId = (await c.query(
         'INSERT INTO sdl_binfung_perkasatfung_lampiran(tahap_id,created_by) VALUES($1::uuid,$2) RETURNING id::text', [tahapId, req.actor])).rows[0].id
       await c.query(

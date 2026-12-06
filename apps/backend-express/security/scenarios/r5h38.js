@@ -140,6 +140,11 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   const l1 = json(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'Notulen Rapat.pdf', data: pdf('v1'), fields: { catatan: 'Versi awal' } }))
   equal(l1.versi, 1, 'lampiran baru = versi 1')
   const lB = json(await kelola.upload(`${P}/${bDok.id}/tahapan/${tB.id}/lampiran`, { filename: 'b.pdf', data: pdf('b') }))
+  // Review D1: batas total lampiran per tahapan termasuk yang ditarik (siklus unggah-tarik tidak menumbuhkan disk tanpa batas).
+  const tC = item(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'naskah', nama: 'Uji batas lampiran', tanggal: '2026-03-03' }, true))
+  await env.pool.query(`INSERT INTO sdl_binfung_perkasatfung_lampiran(tahap_id,created_by,ditarik_at,ditarik_by)
+    SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,30)`, [tC.id, users.kelola_r5h38.id])
+  contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: pdf('c') }), 'batas_lampiran', '30 lampiran ditarik → unggah baru 409 batas_lampiran')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi`, { filename: 'Notulen Rapat.pdf', data: pdf('v2'), fields: { catatan: 'Setelah koreksi' } }), 201, 'ganti berkas → v2')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran/${lB.id}/versi`, { filename: 'x.pdf', data: pdf('x') }), 404, 'versi ke lampiran dokumen lain (IDOR)')
   const v1 = await baca.call('GET', `${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi/1/berkas`)
@@ -167,7 +172,9 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   status(await kelola.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true), 403, 'manage tanpa sahkan → 403')
   status(await sCampur.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true), 403, 'sahkan dari grant unit lain → 403')
   contains(await pengesah.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true), 'nomor_tahun_wajib', 'sahkan tanpa nomor/tahun')
-  a = item(await kelola.call('PATCH', `${P}/${a.id}`, { nomor: 'Perkadensus/01/2026', tahun: 2026, version: a.version }, true))
+  // Review D2: UUID huruf besar di URL tetap tercatat huruf kecil di audit.
+  a = item(await kelola.call('PATCH', `${P}/${a.id.toUpperCase()}`, { nomor: 'Perkadensus/01/2026', tahun: 2026, version: a.version }, true))
+  equal((await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type='subbagbinfung.perkasatfung' AND subject_id<>lower(subject_id)")).rows[0].n, 0, 'audit subject_id selalu huruf kecil')
   status(await pengesah.call('POST', `${P}/${a.id}/sahkan`, { version: a.version - 1 }, true), 409, 'sahkan dengan version usang')
   a = item(await pengesah.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true))
   equal(a.status, 'sah', 'dokumen sah')

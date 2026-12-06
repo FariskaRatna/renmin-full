@@ -227,7 +227,7 @@ Semua endpoint di `/api/v1/subbagbinfung/perkasatfung`, guard O, `Cache-Control:
 
 | Metode | Path | Hak | Body / respons ringkas | Galat khusus |
 |---|---|---|---|---|
-| GET | `/capabilities` | — | `{canRead,canManage,canSahkan,maksLampiran:10,maksVersi:20,maksTahapan:200,opsi:{hierarki,jenisTahapan,status}}` (kode + label) | — |
+| GET | `/capabilities` | — | `{canRead,canManage,canSahkan,maksLampiran:10,maksLampiranTotal:30,maksVersi:20,maksTahapan:200,opsi:{hierarki,jenisTahapan,status}}` (kode + label) | — |
 | GET | `/?q=&status=&tahun=&page=&size=` | R | `{items[{id,hierarki,nomor,tahun,tentang,status,jumlahTahapan,disahkanAt,version}],total,page,size}`; `q` ILIKE ter-escape atas tentang/nomor; `size` ∈ {10,25,50,100}; urut `created_at DESC, id` | 400 |
 | POST | `/` | M | `{tentang,nomor?,tahun?,rujukan?}` → 201; hierarki diisi server; kunci `hierarki` → 400 | 409 `nomor_sudah_dipakai` |
 | GET | `/:id?ditarik=1` | R | `{item,tahapan[{…,lampiran[{id,ditarik,versiTerbaru,jumlahVersi}]}]}`, tanpa isi berkas/`storage_key`; penyaringan ditarik di `WHERE` | 404 |
@@ -478,7 +478,7 @@ Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backen
 ### Belum dikerjakan / sisa
 
 - ~~Label SOP lama~~ — **dihapus atas arahan pemilik 2026-12-06** ("hapus langsung saja"): metrik `sop_draft` dari
-  `GET /executive/overview` (backend) dan pemakaiannya di `ExecutiveOverviewR5F8.tsx`; set `sop-jenis`/`sop-status`
+  `GET /executive/v2/overview` (backend) dan pemakaiannya di `ExecutiveOverviewR5F8.tsx`; set `sop-jenis`/`sop-status`
   dari layar Master Data (`MasterDataR5G12.tsx`). Endpoint `/opsi-dropdown` dan registry SOP tetap utuh (K2).
 - Isian rinci per jenis tahapan (menyusul dari pemilik; masuk ke `isian`).
 - Angka CLAUDE.md (berkas SQL, tabel, suite keamanan) diperbarui saat merge, bersama R5H37.

@@ -33,7 +33,7 @@ type Tahap = {
 type Detail = { item: Dok; tahapan: Tahap[] }
 type Opsi = { kode: string; label: string }
 type Caps = {
-  canRead: boolean; canManage: boolean; canSahkan: boolean; maksLampiran: number; maksVersi: number; maksTahapan: number
+  canRead: boolean; canManage: boolean; canSahkan: boolean; maksLampiran: number; maksLampiranTotal: number; maksVersi: number; maksTahapan: number
   opsi: { hierarki: Opsi[]; jenisTahapan: Opsi[]; status: Opsi[] }
 }
 type Peristiwa = {
@@ -57,7 +57,7 @@ const ERRORS: Record<string, string> = {
   tahapan_wajib: 'Tambahkan minimal satu tahapan sebelum mengesahkan.',
   pernah_ada_tahapan: 'Perkasatfung yang pernah punya tahapan tidak dapat dihapus (termasuk tahapan yang sudah ditarik). Biarkan sebagai Konsep atau lanjutkan pengerjaannya.',
   batas_versi: 'Batas versi berkas untuk lampiran ini sudah tercapai.',
-  batas_lampiran: 'Batas lampiran aktif untuk tahapan ini sudah tercapai.',
+  batas_lampiran: 'Batas lampiran untuk tahapan ini sudah tercapai (lampiran aktif, atau total termasuk yang ditarik).',
   batas_tahapan: 'Batas jumlah tahapan untuk satu Perkasatfung sudah tercapai.',
   sudah_ditarik: 'Data ini sudah ditarik sebelumnya.',
   version_conflict: 'Data sudah berubah sejak terakhir dimuat (oleh Anda di bagian lain atau pengguna lain). Data dimuat ulang; periksa lalu ulangi.',
@@ -253,7 +253,7 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string;
       {d.tahapan.length === 0 ? <p className="sdl-sumda__muted">{ditarik ? 'Belum ada tahapan, termasuk yang ditarik.' : kelola ? 'Belum ada tahapan. Tambahkan Rapat Pembahasan atau Penyusunan Naskah.' : 'Belum ada tahapan.'}</p>
         : <ol className="sdl-r5h38__linimasa">{d.tahapan.map(t => <TahapItem key={t.id} t={t} p={p} caps={caps} kelola={kelola}
           onDialog={setDialog} onPreview={setPreview} />)}</ol>}
-      <p className="sdl-sumda__rule">Urutan menurut tanggal kegiatan. Tahapan dan lampiran yang ditarik tidak dihapus: tetap tersimpan beserta berkasnya dan tercatat di Riwayat. Lampiran PDF maks. 5 MB, {caps.maksLampiran} lampiran aktif per tahapan, {caps.maksVersi} versi per lampiran.</p>
+      <p className="sdl-sumda__rule">Urutan menurut tanggal kegiatan. Tahapan dan lampiran yang ditarik tidak dihapus: tetap tersimpan beserta berkasnya dan tercatat di Riwayat. Lampiran PDF maks. 5 MB, {caps.maksLampiran} lampiran aktif (total {caps.maksLampiranTotal} termasuk yang ditarik) per tahapan, {caps.maksVersi} versi per lampiran.</p>
     </section>}
     {aktif === 'riwayat' && <RiwayatDokumen key={p.version} id={p.id} onLost={onLost} />}
     {dialog?.k === 'ubah' && <FormDok caps={caps} item={p} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}

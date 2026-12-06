@@ -45,6 +45,8 @@ export const HIERARKI = Object.freeze({ perkadensus: 'Perkadensus' })
 export const JENIS_TAHAPAN = Object.freeze({ rapat: 'Rapat Pembahasan', naskah: 'Penyusunan Naskah' })
 export const STATUS = Object.freeze({ konsep: 'Konsep', proses: 'Dalam Proses', sah: 'Sah' })
 export const MAKS_TAHAPAN = 200
+/** Batas lampiran per tahapan TERMASUK yang ditarik (review R5H38 D1): tanpa ini siklus unggah-tarik tak terbatas. */
+export const MAKS_LAMPIRAN_TOTAL = 30
 export const MAKS_VERSI = 20
 const UKURAN_HALAMAN = new Set([10, 25, 50, 100])
 const SUBJEK = 'subbagbinfung.perkasatfung'
@@ -79,13 +81,14 @@ export async function ambilDok(c, id) {
   return mapDok(r.rows[0])
 }
 
-/** Audit tanpa teks bebas (tentang, nomor, rujukan, catatan): hanya kunci daftar putih. */
+/** Audit tanpa teks bebas (tentang, nomor, rujukan, catatan): hanya kunci daftar putih. subject_id dinormalkan huruf
+ * kecil: idParam menerima UUID huruf besar dari URL, penelusuran forensik mencari bentuk kanonik (review R5H38 D2). */
 export async function audit(c, actor, event, subject, meta = {}) {
   const out = {}
   for (const k of ['status', 'jenis', 'versi', 'version']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
   await c.query(
     'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
-    [actor, `${SUBJEK}.${event}`, SUBJEK, subject, out])
+    [actor, `${SUBJEK}.${event}`, SUBJEK, String(subject).toLowerCase(), out])
 }
 
 /** K14: riwayat dokumen, hanya INSERT. Ringkasan disusun server. */
@@ -186,7 +189,7 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
     const opsi = (o) => Object.entries(o).map(([kode, label]) => ({ kode, label }))
     respond(res, 200, {
       canRead: read || manage, canManage: manage, canSahkan: sahkan,
-      maksLampiran: MAKS_LAMPIRAN, maksVersi: MAKS_VERSI, maksTahapan: MAKS_TAHAPAN,
+      maksLampiran: MAKS_LAMPIRAN, maksLampiranTotal: MAKS_LAMPIRAN_TOTAL, maksVersi: MAKS_VERSI, maksTahapan: MAKS_TAHAPAN,
       opsi: { hierarki: opsi(HIERARKI), jenisTahapan: opsi(JENIS_TAHAPAN), status: opsi(STATUS) },
     })
   }))

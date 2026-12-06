@@ -104,6 +104,13 @@ C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
 - **PATCH identitas** menolak 409 bila UPDATE (`WHERE status<>'sah'`) tidak mengenai baris — lapisan kedua yang ditemukan uji
   mutasi (d); tanpa itu riwayat/audit tertulis untuk perubahan yang tidak terjadi.
 - **Batas tahapan 200** dihitung termasuk yang ditarik, kode `batas_tahapan` (tambahan atas dokumen rilis).
+- **Batas lampiran total 30 per tahapan** termasuk yang ditarik, di samping 10 aktif; kode tetap `batas_lampiran` (review
+  R5H38 D1: lampiran tidak pernah dihapus, jadi tanpa batas total siklus unggah-tarik menumbuhkan disk tanpa batas).
+- **`subject_id` audit dinormalkan huruf kecil** (review D2): `idParam` Sumda menerima UUID huruf besar apa adanya;
+  Binfung menormalkan di `audit()` sendiri, `idParam` Sumda tidak diubah.
+- **Diketahui, tidak diubah (review D3, D5):** field multipart bernama properti prototipe (`constructor`, `toString`)
+  tidak masuk `fields` (`multipart.js` memakai `in`) sehingga lolos pemeriksaan strict tanpa dampak data; field asing
+  baru ditolak 400 setelah PDF dibaca dan disegel (hasil benar, hanya boros proses ≤ 5 MB). Keduanya milik helper bersama.
 - **x17 mode s3** memakai bucket sendiri `sdl-sec-r5h38`; uji "tanpa GET objek" dengan klien penghitung (pola x12) tidak
   diulang — penyaringan SQL sebelum objek dibuktikan lewat 404/403 sebelum `bukaPdfDari`, dan x12 menjaga polanya.
 
