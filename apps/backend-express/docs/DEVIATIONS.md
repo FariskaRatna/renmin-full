@@ -85,6 +85,24 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
 | C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (7 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
 | C17 | **R5H37** NRP dan NIP dipisah di Master Personel (Express saja) | **078** | objek personel Sumda + `nip`; `nrp` = `''` untuk personel ber-NIP; CSV `NRP/NIP` → `NRP;NIP` (10 modul); galat impor dan `duplicate_nip` baru; tanpa permission baru | **Kode di branch R5H37 2026-12-06** · lihat `docs/R5H37-SUMDA-NRP-NIP.md` |
+| C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
+
+### C19 — R5H39: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Rincian T5–T22 di `docs/R5H39-SUMDA-KGB.md` § Rencana Implementasi 0. Yang mengubah kontrak atau kebiasaan:
+- **T5** Tidak ada `/subbagsumda/capabilities` bersama → `GET /kgb/capabilities` sendiri; `laporan/capabilities.modul`
+  bertambah dua kunci (`kgb`, `kgb-jadwal`) dan `hakModul` Laporan mengenal `subbagsumda.kgb.read` (T6).
+- **T7/R7** Kolom `Keterangan` register (kode pendek `NKRI 4`) ikut CSV — **pengecualian sadar** atas aturan R5H32 K41
+  "tanpa teks bebas di CSV"; dibatasi 100 karakter sebaris dan dinetralkan seperti sel lain.
+- **T8/R11** Nomor bersama R5H38: migrasi **081** (079 dicadangkan R5H15, 080 = R5H38), skenario keamanan **x18**
+  (x17 = R5H38), entri ini **C19** (C18 = R5H38). MANIFEST disusun ulang saat 079/080 masuk (runner tidak menuntut nomor
+  tanpa celah, T21).
+- **T17** Jenis `KGB` dipakai sebagai jenis "generik" di verify r5h28 dan skenario x3: setelah K4 keduanya memakai jenis
+  terbuka, dan pengajuan KGB lama untuk uji transisi dibuat lewat SQL.
+- **T20/R2** Status Jadwal kelima `tercatat`: KGB sudah ada di register tetapi Master belum dimajukan — tanpa ini baris itu
+  terhitung "Terlewat" palsu.
+- **R6** Impor Master Personel (R5H33) ikut menormalkan `kgb` (`8 TAHUN` → `8`, varian `SUDAH MAKSIMAL` → kanonik); nilai
+  lain → galat baris baru `kgb_tidak_sah`, kecuali sama dengan nilai yang tersimpan.
 
 ### C17 — R5H37: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
 
