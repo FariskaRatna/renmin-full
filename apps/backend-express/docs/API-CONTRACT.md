@@ -2153,7 +2153,11 @@ lampiran menaikkan `version` dokumen dan menghitung ulang status `konsep`/`prose
 `nomor_sudah_dipakai`, `nomor_tahun_wajib`, `tahapan_wajib`, `pernah_ada_tahapan`, `batas_tahapan`, `batas_versi`, `sudah_ditarik`.
 Audit: `subbagbinfung.perkasatfung.{create,update,delete,sahkan,tahap.add,tahap.update,tahap.tarik,lampiran.add,lampiran.tarik,versi.add,berkas.download}`
 (metadata whitelist `status,jenis,versi,version`; tanpa tentang/nomor/rujukan/catatan). Mode s3: objek `bf-ps/`.
-Endpoint lama tidak berubah. Golden harness 127/128 (daftar permission/role) berubah karena tiga permission baru: rekam ulang oleh pemilik.
+**Endpoint lama yang berubah (arahan pemilik 2026-12-06):** `GET /api/v1/executive/overview` tidak lagi memuat metrik
+`sop_draft` ("SOP Belum Final") maupun peringatan "SOP perlu penyelesaian" untuk unit `binfung`; metrik lain tetap.
+Endpoint lain tidak berubah; `/subbagbinfung/opsi-dropdown` tetap melayani set `sop-jenis`/`sop-status` (registry lama utuh),
+hanya layar Master Data yang tidak lagi menampilkannya. Golden harness 127/128 (daftar permission/role) berubah karena tiga
+permission baru, dan golden n:77 bila menangkap metrik binfung: rekam ulang oleh pemilik.
 
 **Rollback.** Image sebelum R5H38. Kode lama tetap start di atas skema 080 (hanya tabel baru); data Perkasatfung tetap di DB;
 menu SOP lama muncul kembali di layar.

@@ -477,7 +477,8 @@ Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backen
 
 ### Belum dikerjakan / sisa
 
-- Label SOP lama di `ExecutiveOverviewR5F8.tsx` ("SOP Belum Final"/"SOP Tercatat") dan master dropdown `sop-jenis`/
-  `sop-status` di `MasterDataR5G12.tsx` masih ada (milik registry SOP lama). Perlu keputusan pemilik.
+- ~~Label SOP lama~~ — **dihapus atas arahan pemilik 2026-12-06** ("hapus langsung saja"): metrik `sop_draft` dari
+  `GET /executive/overview` (backend) dan pemakaiannya di `ExecutiveOverviewR5F8.tsx`; set `sop-jenis`/`sop-status`
+  dari layar Master Data (`MasterDataR5G12.tsx`). Endpoint `/opsi-dropdown` dan registry SOP tetap utuh (K2).
 - Isian rinci per jenis tahapan (menyusul dari pemilik; masuk ke `isian`).
 - Angka CLAUDE.md (berkas SQL, tabel, suite keamanan) diperbarui saat merge, bersama R5H37.
