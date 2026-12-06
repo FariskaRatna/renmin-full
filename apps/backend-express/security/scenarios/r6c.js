@@ -28,12 +28,13 @@ const PALSU = '00000000-0000-4000-8000-000000000000'
 const BUCKET = 'sdl-sec-r6c'
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
   '3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
-const KUNCI_OBJEK = /\b(?:um|uw|ar|ds|ttd|ev|rb|rdb|dk|dtl|dl|sa|atl|sd-[a-z]{2})\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/
+const KUNCI_OBJEK = /\b(?:um|uw|ar|ds|ttd|ev|rb|rdb|dk|dtl|dl|sa|atl|(?:sd|bf)-[a-z]{2})\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/
 
 /** Konteks bersama x8–x11 (diisi x8). */
 const st = {}
 
-function s3Cfg(overrides = {}) {
+// R5H38: s3Cfg, buatBucket, appS3, sesiDi juga dipakai x17 (diekspor, perilaku tidak berubah).
+export function s3Cfg(overrides = {}) {
   const endpoint = (process.env.SDL_SECURITY_S3_ENDPOINT ?? '').trim()
   const accessKey = (process.env.SDL_SECURITY_S3_ROOT_USER ?? '').trim()
   const secretKey = (process.env.SDL_SECURITY_S3_ROOT_PASSWORD ?? '').trim()
@@ -41,7 +42,7 @@ function s3Cfg(overrides = {}) {
   return { endpoint, bucket: BUCKET, accessKey, secretKey, region: 'us-east-1', ...overrides }
 }
 
-async function buatBucket(cfg) {
+export async function buatBucket(cfg) {
   const u = new URL(cfg.endpoint)
   const empty = createHash('sha256').update('').digest('hex')
   const headers = { host: u.host, 'x-amz-content-sha256': empty, 'x-amz-date': new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '') }
@@ -51,7 +52,7 @@ async function buatBucket(cfg) {
   if (!r.ok && !/BucketAlreadyOwnedByYou/.test(t)) throw new Error(`buat bucket uji: HTTP ${r.status}`)
 }
 
-async function appS3(env, s3, fileKey) {
+export async function appS3(env, s3, fileKey) {
   const server = createServer(createApp({
     pool: env.pool,
     config: { ...env.config, fileStorage: 's3', fileKey, s3 },
@@ -62,7 +63,7 @@ async function appS3(env, s3, fileKey) {
 }
 
 /** Sesi pada app tertentu (login sungguhan; sesi tersimpan di DB yang sama). */
-async function sesiDi(base, username) {
+export async function sesiDi(base, username) {
   const b = new Browser(base)
   await b.bootstrap()
   await b.login(username, 200)

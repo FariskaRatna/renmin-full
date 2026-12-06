@@ -36,7 +36,7 @@ export const permitPredikat = (actorParam, permissionParam) => `EXISTS(
          AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
     JOIN sdl_roles r ON r.role_key=g.role_key AND r.is_active AND r.role_key<>'superadmin'
     JOIN sdl_role_permissions rp ON rp.role_key=g.role_key AND rp.permission_key=${permissionParam}
-   WHERE u.id::text=${actorParam}::text AND u.is_active AND NOT u.must_change_password
+   WHERE u.id::text=${actorParam} AND u.is_active AND NOT u.must_change_password
      AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sr WHERE sr.user_id=u.id AND sr.role_key='superadmin'))`
 
 export function permit(pool) {

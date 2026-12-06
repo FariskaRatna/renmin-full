@@ -358,7 +358,7 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
         `UPDATE sdl_binfung_perkasatfung SET status='sah',disahkan_at=now(),disahkan_by=$2,updated_by=$2,updated_at=now(),version=version+1
           WHERE id=$1::uuid AND status<>'sah' AND nomor IS NOT NULL AND tahun IS NOT NULL
             AND EXISTS(SELECT 1 FROM sdl_binfung_perkasatfung_tahap t WHERE t.perkasatfung_id=$1::uuid AND t.ditarik_at IS NULL)
-            AND ${permitPredikat('$2', '$3')}`, [id, req.actor, P.sahkan])
+            AND ${permitPredikat('$4', '$3')}`, [id, req.actor, P.sahkan, String(req.actor)])
       if (u.rowCount !== 1) throw new HttpError(403, 'access_denied')
       await riwayat(c, id, 'sahkan', `Perkasatfung disahkan (Nomor ${d.nomor} Tahun ${d.tahun})`, req.actor)
       await audit(c, req.actor, 'sahkan', id, { status: 'sah', version: version + 1 })
