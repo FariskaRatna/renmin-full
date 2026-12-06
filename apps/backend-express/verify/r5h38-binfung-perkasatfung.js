@@ -263,7 +263,7 @@ async function main() {
   const t2 = (await detail(d2.id)).tahapan[0]
   const l2 = t2.lampiran[0]
   for (const [lbl, r] of [
-    ['PATCH tahapan lewat dokumen lain', await call(op, 'PATCH', `${B}/${d2.id}/tahapan/${t0.id}`, { nama: 'x', version: 2 })],
+    ['PATCH tahapan lewat dokumen lain', await call(op, 'PATCH', `${B}/${d2.id}/tahapan/${t0.id}`, { nama: 'Bajak tahapan', version: 2 })],
     ['tarik tahapan lewat dokumen lain', await call(op, 'POST', `${B}/${d2.id}/tahapan/${t0.id}/tarik`, { version: 2 })],
     ['unggah ke tahapan dokumen lain', await unggah(op, `${B}/${d2.id}/tahapan/${t0.id}/lampiran`, pdf('i'))],
     ['versi lampiran lewat tahapan lain', await unggah(op, `${B}/${d2.id}/tahapan/${t2.id}/lampiran/${lId}/versi`, pdf('i'))],
