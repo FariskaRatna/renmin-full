@@ -137,7 +137,7 @@ async function main() {
     log('\n1. Pembaca XLSX')
     const ss = '<?xml version="1.0"?><sst><si/><si><t>NAMA</t></si><si><r><t>NR</t></r><r><t>P</t></r><rPh><t>x</t></rPh></si><si><t>PANGKAT</t></si><si><t>Uji Mentah</t></si></sst>'
     const sheet = '<worksheet><sheetData><row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3" t="s"><v>2</v></c><c r="C3" t="s"><v>3</v></c><c r="D3" t="inlineStr"><is><t>TMT KGB</t></is></c></row>' +
-      `<row r="4"><c r="A4" t="s"><v>4</v></c><c r="B4" t="str"><f>CONCAT("R5H33-","M1")</f><v>${PREFIX}M1</v></c><c r="C4" t="inlineStr"><is><t>BRIPDA</t></is></c><c r="D4"><v>35000</v></c><c r="E4" t="s"><v>0</v></c></row></sheetData></worksheet>`
+      `<row r="4"><c r="A4" t="s"><v>4</v></c><c r="B4" t="str"><f>CONCAT("992733","801")</f><v>${PREFIX}801</v></c><c r="C4" t="inlineStr"><is><t>BRIPDA</t></is></c><c r="D4"><v>35000</v></c><c r="E4" t="s"><v>0</v></c></row></sheetData></worksheet>`
     const mentah = zipMentah([
       ['xl/workbook.xml', '<workbook><workbookPr date1904="1"/><sheets><sheet name="Lain" sheetId="1" r:id="rId1"/><sheet name="DATA KGB DAN SL" sheetId="2" r:id="rId2"/></sheets></workbook>'],
       ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>'],
@@ -146,7 +146,7 @@ async function main() {
     const bm = bacaXlsx(mentah, { sheet: 'data kgb dan sl' })
     check('sheet dipilih berdasarkan nama (bukan sheet pertama), date1904 terbaca', bm.sheet === 'DATA KGB DAN SL' && bm.date1904 === true)
     check('<si/> tidak menggeser indeks; teks kaya <r>; fonetik dibuang', bm.rows.get(3).get(1).v === 'NAMA' && bm.rows.get(3).get(2).v === 'NRP' && bm.rows.get(4).get(1).v === 'Uji Mentah', JSON.stringify([...bm.rows.get(3).values()]))
-    check('sel str memakai nilai cache (rumus tidak dievaluasi)', bm.rows.get(4).get(2).v === `${PREFIX}M1`)
+    check('sel str memakai nilai cache (rumus tidak dievaluasi)', bm.rows.get(4).get(2).v === `${PREFIX}801`)
     const pm = await pratinjau(op, mentah)
     check('pratinjau berkas mentah: judul di baris 3, date1904 → TMT KGB 1999-10-29, 1 baru', pm.status === 200 && pm.body.ringkasan.baru === 1 && pm.body.sheet === 'DATA KGB DAN SL', short(pm))
     const salahSheet = await pratinjau(op, berkas([baris(1, `${PREFIX}901`)], { sheet: 'Personel' }))
