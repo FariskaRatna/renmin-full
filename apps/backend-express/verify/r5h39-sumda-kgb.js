@@ -191,10 +191,22 @@ async function main() {
     check('tanpa perbaruiMaster → Master tetap, jadwal tercatat', c4.status === 201 && c4.body.master === null && m4.version === kb4.version
       && (await call(staf, 'GET', `${KGB}/jadwal?q=${N('KB4')}`)).body?.items?.[0]?.status === 'tercatat', short(c4))
     const kb5 = await personel('KB5', op, { tmt: '2026-03-01' })
-    const c5 = await call(op, 'POST', KGB, isi(kb5, { sudahMaksimal: true, berikutnya: '', perbaruiMaster: { kgb: 'sudah maksimal', personelVersion: kb5.version } }))
+    const c5 = await call(op, 'POST', KGB, isi(kb5, { mkg: 30, sudahMaksimal: true, berikutnya: '', perbaruiMaster: { kgb: 'sudah maksimal', personelVersion: kb5.version } }))
     const m5 = await master(kb5.id)
     check('R5: sudah maksimal → berikutnya kosong, Master kgb kanonik, tmt tetap, hilang dari jadwal', c5.status === 201 && c5.body.item.berikutnya === '' && c5.body.item.sudahMaksimal
       && m5.kgb === 'SUDAH MAKSIMAL' && m5.tmt === '2026-03-01' && (await call(staf, 'GET', `${KGB}/jadwal?q=${N('KB5')}`)).body?.total === 0, short(c5))
+    // Review D1 (pemilik 2026-12-06): batas perbaruiMaster.
+    const kd = await personel('KD', op, { tmt: '2026-03-01' })
+    const d1a = await call(op, 'POST', KGB, isi(kd, { tmt: '2024-03-01', berikutnya: '2026-03-01', perbaruiMaster: { tmtKgb: '2026-09-01', kgb: '10', personelVersion: kd.version } }))
+    check('D1: TMT lebih tua dari Master + perbaruiMaster → 409 tmt_lebih_tua_dari_master', d1a.status === 409 && d1a.body?.error === 'tmt_lebih_tua_dari_master', short(d1a))
+    const d1b = await call(op, 'POST', KGB, isi(kd, { tmt: '1970-01-01', mkg: 30, sudahMaksimal: true, berikutnya: '', perbaruiMaster: { kgb: 'SUDAH MAKSIMAL', personelVersion: kd.version } }))
+    check('D1: KGB fiktif TMT 1970 + SUDAH MAKSIMAL → 409, Master tetap', d1b.status === 409 && d1b.body?.error === 'tmt_lebih_tua_dari_master' && (await master(kd.id)).kgb !== 'SUDAH MAKSIMAL', short(d1b))
+    const d1c = await call(op, 'POST', KGB, isi(kd, { mkg: 8, sudahMaksimal: true, berikutnya: '', perbaruiMaster: { kgb: 'SUDAH MAKSIMAL', personelVersion: kd.version } }))
+    check('D1: SUDAH MAKSIMAL dengan MKG 8 → 400 maksimal_terlalu_dini', d1c.status === 400 && d1c.body?.error === 'maksimal_terlalu_dini', short(d1c))
+    const d1d = await call(op, 'POST', KGB, isi(kd, { berikutnya: '2029-06-01', perbaruiMaster: { tmtKgb: '2029-06-01', kgb: '10', personelVersion: kd.version } }))
+    check('D1: TMT KGB baru > TMT + 3 tahun → 400 master_terlalu_jauh', d1d.status === 400 && d1d.body?.error === 'master_terlalu_jauh', short(d1d))
+    const d1e = await call(op, 'POST', KGB, isi(kd, { tmt: '2024-03-01', berikutnya: '2026-03-01' }))
+    check('D1: KGB lama TANPA perbaruiMaster tetap boleh dicatat', d1e.status === 201 && d1e.body.master === null, short(d1e))
     const kbx = await personel('KBX', op, { tmt: '2026-03-01' })
     for (const [label, extra, kode] of [
       ['TMT bukan tanggal 1', { tmt: '2026-03-02' }, 'invalid_input'], ['gaji baru < lama', { gajiBaru: 3000000 }, 'invalid_input'],
@@ -277,7 +289,7 @@ async function main() {
     const pr = await pratinjau(op, f1)
     const kode = (b) => pr.body?.galat?.find((g) => g.baris === b)?.kode
     check('pratinjau → 200, sheet 2025-2026, judul di baris 2', pr.status === 200 && pr.body.sheet === '2025-2026', short(pr))
-    check('ringkasan baru 3 / galat 8, harap 3.0.0.8', pr.body?.harap === '3.0.0.8' && pr.body.ringkasan.baru === 3 && pr.body.ringkasan.galat === 8, JSON.stringify(pr.body?.ringkasan))
+    check('ringkasan baru 3 / galat 8, harap 3.0.0.8.<sidik isi>', /^3\.0\.0\.8\.[0-9a-f]{16}$/.test(pr.body?.harap ?? '') && pr.body.ringkasan.baru === 3 && pr.body.ringkasan.galat === 8, JSON.stringify(pr.body?.ringkasan))
     check('NIP sel angka → nrp_tidak_sah', kode(5) === 'nrp_tidak_sah', kode(5))
     check('personel tidak ada → belum_di_master', kode(6) === 'belum_di_master', kode(6))
     check('terarsip → personel_terarsip', kode(7) === 'personel_terarsip', kode(7))
@@ -291,7 +303,7 @@ async function main() {
     check('pratinjau tidak menulis', (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_kgb WHERE personel_id=$1::uuid', [ia.id])).rows[0].n === 0)
     const salahSidik = await simpan(op, f1, { sidik: '0'.repeat(64), harap: pr.body.harap })
     check('simpan sidik beda → 409 berkas_berubah', salahSidik.status === 409 && salahSidik.body?.error === 'berkas_berubah', short(salahSidik))
-    const basiH = await simpan(op, f1, { sidik: pr.body.sidik, harap: '9.9.9.9' })
+    const basiH = await simpan(op, f1, { sidik: pr.body.sidik, harap: `9.9.9.9.${'0'.repeat(16)}` })
     check('simpan harap basi → 409 pratinjau_kedaluwarsa', basiH.status === 409 && basiH.body?.error === 'pratinjau_kedaluwarsa', short(basiH))
     const sv = await simpan(op, f1, pr.body)
     check('simpan → 200 baru 3', sv.status === 200 && sv.body.baru === 3, short(sv))
@@ -303,12 +315,18 @@ async function main() {
     const mIa = await master(ia.id)
     check('Master TIDAK berubah oleh impor', mIa.version === iaV && mIa.tmt === '2028-03-01' && mIa.kgb === '10', JSON.stringify(mIa))
     const ulang = await pratinjau(op, f1)
-    check('impor ulang → sama 3', ulang.body?.harap === '0.0.3.8', ulang.body?.harap)
+    check('impor ulang → sama 3', ulang.body?.harap?.startsWith('0.0.3.8.'), ulang.body?.harap)
     const f2 = isiBerkas(3423400)
     const ub = await pratinjau(op, f2)
     const pb = ub.body?.perubahan?.[0]
-    check('sel berubah → berubah 1, perubahan memuat gaji lama/baru (R14)', ub.body?.harap === '0.1.2.8' && pb?.kolom?.some((k) => k.kolom === 'gajiBaru' && k.lama === 3223400 && k.baru === 3423400), JSON.stringify(ub.body?.perubahan))
-    const sv2 = await simpan(op, f2, ub.body)
+    check('sel berubah → berubah 1, perubahan memuat gaji lama/baru (R14)', ub.body?.harap?.startsWith('0.1.2.8.') && pb?.kolom?.some((k) => k.kolom === 'gajiBaru' && k.lama === 3223400 && k.baru === 3423400), JSON.stringify(ub.body?.perubahan))
+    // Review D3: koreksi register oleh orang lain sesudah pratinjau, hitungan tetap 0.1.2.8 -> harap tetap menolak.
+    await sql.query("UPDATE sdl_sumda_kgb SET kep_dari='UJI D3', version=version+1 WHERE personel_id=$1::uuid AND tmt='2026-03-01' AND deleted_at IS NULL", [ia.id])
+    const basiD3 = await simpan(op, f2, ub.body)
+    check('D3: register berubah sesudah pratinjau (hitungan sama) → 409 pratinjau_kedaluwarsa', basiD3.status === 409 && basiD3.body?.error === 'pratinjau_kedaluwarsa', short(basiD3))
+    const ub2 = await pratinjau(op, f2)
+    check('D3: pratinjau ulang → hitungan sama, harap berbeda', ub2.body?.harap?.startsWith('0.1.2.8.') && ub2.body.harap !== ub.body.harap, ub2.body?.harap)
+    const sv2 = await simpan(op, f2, ub2.body)
     const hist = (await sql.query(`SELECT h.peristiwa, h.fields FROM sdl_sumda_kgb_riwayat h JOIN sdl_sumda_kgb k ON k.id=h.kgb_id
       WHERE k.personel_id=$1::uuid AND k.tmt='2026-03-01' ORDER BY h.id DESC LIMIT 1`, [ia.id])).rows[0]
     check('simpan berubah → riwayat impor berisi nama field', sv2.status === 200 && hist?.peristiwa === 'impor' && JSON.stringify(hist.fields) === '["gajiBaru"]', JSON.stringify(hist))

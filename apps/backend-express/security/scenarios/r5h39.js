@@ -161,12 +161,22 @@ export async function verifyR5H39SumdaKgb({ env }) {
   const pc2 = (await env.pool.query('SELECT nama, status, version, tmt_kgb::text AS t, kgb FROM sdl_sumda_personel WHERE id=$1::uuid', [pC.id])).rows[0]
   equal(`${pc2.nama}|${pc2.status}|${pc2.t}|${pc2.kgb}|${pc2.version}`, `${pv.nama}|${pv.status}|2028-03-01|10|${pv.version + 1}`, 'hanya tmt_kgb/kgb Master berubah')
   status(await kelola.call('GET', `${KGB}/${item(kC).id}`), 403, 'kelola tanpa read GET detail')
+  // Review D1: batas perbaruiMaster — KGB fiktif TMT 1970 + SUDAH MAKSIMAL tidak bisa menghapus personel dari Jadwal.
+  const pD = await personel('D')
+  const fiktif = await kelola.call('POST', KGB, isi(pD, { tmt: '1970-01-01', mkg: 30, sudahMaksimal: true, berikutnya: '', perbaruiMaster: { kgb: 'SUDAH MAKSIMAL', personelVersion: pD.version } }), true)
+  status(fiktif, 409, 'perbaruiMaster TMT lebih tua dari Master'); contains(fiktif, 'tmt_lebih_tua_dari_master', 'kode tmt_lebih_tua_dari_master')
+  contains(await kelola.call('POST', KGB, isi(pD, { sudahMaksimal: true, berikutnya: '', perbaruiMaster: { kgb: 'SUDAH MAKSIMAL', personelVersion: pD.version } }), true), 'maksimal_terlalu_dini', 'SUDAH MAKSIMAL MKG 8 → 400')
+  contains(await kelola.call('POST', KGB, isi(pD, { berikutnya: '2100-03-01', perbaruiMaster: { tmtKgb: '2100-03-01', kgb: '10', personelVersion: pD.version } }), true), 'master_terlalu_jauh', 'TMT KGB 2100 → 400')
+  const pd2 = (await env.pool.query('SELECT version, tmt_kgb::text AS t, kgb FROM sdl_sumda_personel WHERE id=$1::uuid', [pD.id])).rows[0]
+  equal(`${pd2.t}|${pd2.kgb}|${pd2.version}`, `2026-03-01|8|${pD.version}`, 'Master pD tidak berubah oleh percobaan yang ditolak')
 
   // ---- 3. Data sensitif + koreksi + arsip ----
   const a = item(await penuh.call('POST', KGB, isi(pA), true))
   const a2 = item(await penuh.call('PATCH', `${KGB}/${a.id}`, { ...isi(pA, { gajiBaru: 3323400, keterangan: 'Koreksi rahasia' }), personelId: undefined, version: a.version }, true))
   equal(a2.gajiBaru, 3323400, 'koreksi tersimpan')
   status(await penuh.call('PATCH', `${KGB}/${a.id}`, { ...isi(pA), personelId: undefined, version: a.version }, true), 409, 'koreksi version basi')
+  status(await penuh.call('PATCH', `${KGB}/${a.id}`, { ...isi(pA), personelId: undefined, version: a2.version }), 403, 'PATCH tanpa CSRF')
+  status(await penuh.call('DELETE', `${KGB}/${a.id}?version=${a2.version}`), 403, 'DELETE tanpa CSRF')
   const p1 = json(await pratinjau(penuh, sah))
   status(await penuh.upload(`${IMPOR}?mode=simpan&sidik=${p1.sidik}&harap=${p1.harap}`, { filename: 'rakap.xlsx', data: sah }), 200, 'impor simpan')
   const galatGaji = await pratinjau(penuh, berkas([[1, 'Personel Uji KGB A', 'BRIPKA', N('A'), 2987600, 2876500, 8, '01-03-2030', '01-03-2032', '', '']]))
@@ -232,6 +242,23 @@ export async function verifyR5H39SumdaKgb({ env }) {
   status(await pratinjau(penuh, banyak), 413, 'lebih dari 5000 baris → 413')
   status(await penuh.upload(`${IMPOR}?mode=pratinjau&x=1`, { filename: 'rakap.xlsx', data: sah }), 400, 'impor kunci query asing')
   status(await penuh.upload(`${IMPOR}?mode=pratinjau`, { filename: 'rakap.exe', data: sah }), 400, 'impor nama berkas bukan .xlsx')
+
+  // Review W1: PANGKAT impor lewat teks() — format tak terlihat dan NUL jadi galat baris, bukan tersimpan / 503 saat simpan.
+  const barisPangkat = (p) => berkas([[1, 'Personel Uji KGB A', p, N('A'), 3000000, 3100000, 8, '01-03-2034', '01-03-2036', '', '']])
+  for (const [label, data] of [
+    ['U+202E', barisPangkat('BRIPKA/\u202EX')], ['zero-width', barisPangkat('BRIP\u200BKA')],
+    ['NUL &#0;', zip([...wbKgb(), { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Personel Uji KGB A').replace('<t>BRIPKA</t>', '<t>BRIPKA/&#0;</t>').replace('99273900000001', N('A')) }])],
+  ]) {
+    const r = json(await pratinjau(penuh, data))
+    equal(`${r.ringkasan?.baru}|${r.ringkasan?.galat}`, '0|1', `PANGKAT ${label} → galat baris`)
+  }
+  equal((await env.pool.query("SELECT count(*)::int AS n FROM sdl_sumda_kgb WHERE pangkat_golongan ~ '[\\u200B-\\u200F\\u202A-\\u202E\\u2066-\\u2069\\uFEFF]'")).rows[0].n, 0, 'pangkat_golongan tanpa format tak terlihat')
+  // Review D2: nomor yang dipakai dua personel aktif (NRP X = NIP Y) → nomor_ambigu, tidak menebak pemilik.
+  const ambigu = N('AMB')
+  await personel('AMB1', { nrp: ambigu })
+  await personel('AMB2', { nrp: null, nip: ambigu })
+  const ra = json(await pratinjau(penuh, berkas([[1, 'Personel Uji KGB AMB', 'BRIPKA', ambigu, 3000000, 3100000, 8, '01-03-2026', '01-03-2028', '', '']])))
+  equal(`${ra.galat?.[0]?.kode}|${ra.ringkasan?.baru}`, 'nomor_ambigu|0', 'nomor dipakai dua personel → nomor_ambigu')
 
   // ---- 6. Karier: jenis KGB ditutup untuk semua role ----
   for (const [s, label] of [[karier, 'karier.manage'], [penuh, 'kgb penuh tanpa karier.manage']]) {
