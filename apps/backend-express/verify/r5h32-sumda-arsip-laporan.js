@@ -27,6 +27,7 @@ import { MODUL_EKSPOR } from '../src/modules/subbagsumda/ekspor.js'
 import { proyeksiPensiunSql } from '../src/modules/subbagsumda/personel.js'
 import { hariDari } from '../src/modules/subbagsumda/umum.js'
 import { hapusMaster, siapkanMaster } from './sumda-master-uji.js'
+import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -40,6 +41,8 @@ const DASH = '/api/v1/subbagsumda/dashboard'
 const LAP = '/api/v1/subbagsumda/laporan'
 const MULAI = new Date().toISOString()
 const PREFIX = 'UJI-R5H32-'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (verify/sumda-nomor-uji.js); PREFIX tetap untuk data non-personel.
+const NOMOR = awalanUji('32')
 const PALSU = '00000000-0000-4000-8000-000000000000'
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
 
@@ -62,7 +65,7 @@ const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 180)}`
 const tambah = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 
 async function bersihkan() {
-  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
   const sids = (await sql.query(`SELECT id::text FROM sdl_surat_antar WHERE perihal LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
   const aids = (await sql.query(`SELECT id::text FROM sdl_sumda_arsip WHERE perihal LIKE '${PREFIX}%' OR nomor LIKE '${PREFIX}%' OR personel_id = ANY($1::uuid[])`, [pids])).rows.map((r) => r.id)
   await sql.query('DELETE FROM sdl_sumda_arsip_lampiran WHERE arsip_id = ANY($1::uuid[])', [aids])
@@ -88,7 +91,7 @@ async function main() {
   let urut = 0
   const personel = async (extra = {}) => {
     const s = String(++urut).padStart(2, '0')
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Arsip ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: nrpUji(NOMOR, `${s}`), nama: `Uji Arsip ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${s}: ${short(r)}`)
     return r.body.item
   }

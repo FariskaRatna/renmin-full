@@ -18,6 +18,7 @@ import { HttpClient } from '../harness/client.js'
 import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
 import { hapusMaster, siapkanMaster } from './sumda-master-uji.js'
+import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -29,6 +30,8 @@ const K = '/api/v1/subbagsumda/karier'
 const PER = '/api/v1/subbagsumda/personel'
 const DASH = '/api/v1/subbagsumda/dashboard'
 const PREFIX = 'UJI-R5H28-'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (verify/sumda-nomor-uji.js); PREFIX tetap untuk data non-personel.
+const NOMOR = awalanUji('28')
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
 
 async function actorFor(username) {
@@ -49,7 +52,7 @@ const unggah = (a, id, bytes, filename = 'sk.pdf') => call(a, 'POST', `${K}/${id
 const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 160)}`
 
 async function bersihkan() {
-  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
   if (!pids.length) return
   const kids = (await sql.query('SELECT id::text FROM sdl_sumda_karier WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
   await sql.query('DELETE FROM sdl_sumda_karier WHERE id = ANY($1::uuid[])', [kids]) // riwayat & lampiran CASCADE
@@ -71,7 +74,7 @@ async function main() {
     bagian: ['Unit Baru', 'Unit Baru Dikoreksi', 'Unit G', 'Unit H', 'Unit Lama', 'Unit X', 'Unit Y', 'Unit Z'] })
   const rank = (await sql.query('SELECT code FROM sdl_polri_rank_master WHERE is_active ORDER BY sort_order LIMIT 2')).rows.map((r) => r.code)
   const personel = async (suffix, extra = {}) => {
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${suffix}`, nama: `Uji Karier ${suffix}`, jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', bagian: 'Unit Lama', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: nrpUji(NOMOR, `${suffix}`), nama: `Uji Karier ${suffix}`, jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', bagian: 'Unit Lama', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${suffix}: ${short(r)}`)
     return r.body.item
   }
@@ -221,25 +224,25 @@ async function main() {
     }
 
     log('\n8. Audit tanpa data pribadi')
-    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
     const kids = (await sql.query('SELECT id::text FROM sdl_sumda_karier WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
     const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.karier' AND subject_id = ANY($1::text[])", [kids])).rows
     const keys = new Set(ev.map((e) => e.event_key.replace('subbagsumda.karier.', '')))
     check('event tercatat lengkap', ['create', 'update', 'proses', 'setujui', 'tolak', 'batalkan', 'selesai', 'lampiran.add', 'lampiran.download'].every((k) => keys.has(k)), [...keys].join(','))
-    check('metadata tanpa NRP/nama/nilai/nama berkas', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('Uji ') && !e.m.includes('Analis') && !e.m.includes('.pdf') && !e.m.includes(rank[1])))
+    check('metadata tanpa NRP/nama/nilai/nama berkas', ev.every((e) => !e.m.includes(NOMOR) && !e.m.includes('Uji ') && !e.m.includes('Analis') && !e.m.includes('.pdf') && !e.m.includes(rank[1])))
     const pu = (await sql.query("SELECT metadata FROM sdl_audit_events WHERE event_key='subbagsumda.personel.update' AND subject_id=$1 ORDER BY id DESC LIMIT 1", [pA.id])).rows[0]
     check('K23: Selesai juga mencatat personel.update {fields}', Array.isArray(pu?.metadata?.fields), JSON.stringify(pu?.metadata))
 
     log('\n9. Aditif R5H27 (riwayat & dashboard)')
     const det = (await call(kabag, 'GET', `${PER}/${pA.id}`)).body.item
     check('GET /personel/:id memuat riwayatKarier terbaru di atas', det.riwayatKarier?.length === 4 && det.riwayatKarier[0].jenis === 'KGB', JSON.stringify(det.riwayatKarier?.map((r) => r.jenis)))
-    const patchResp = await call(ka, 'PATCH', `${PER}/${pH.id}`, { nrp: `${PREFIX}H`, nama: 'Uji Karier H', jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', bagian: 'Unit Lama', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', version: (await call(ka, 'GET', `${PER}/${pH.id}`)).body.item.version })
+    const patchResp = await call(ka, 'PATCH', `${PER}/${pH.id}`, { nrp: nrpUji(NOMOR, `H`), nama: 'Uji Karier H', jenis: 'Polri', pangkat: rank[0], jabatan: 'Staf Lama', bagian: 'Unit Lama', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', version: (await call(ka, 'GET', `${PER}/${pH.id}`)).body.item.version })
     check('respons PATCH personel tanpa riwayatKarier', patchResp.status === 200 && !('riwayatKarier' in patchResp.body.item))
     const d0 = (await call(kabag, 'GET', DASH)).body.totals.karierMenunggu
     const pI = await personel('I')
     await aksi(op, (await baru(pI.id, 'KGB', {})).body.item, 'proses')
     check('dashboard karierMenunggu +1', (await call(kabag, 'GET', DASH)).body.totals.karierMenunggu === d0 + 1)
-    const lst = await call(kabag, 'GET', `${K}?q=${encodeURIComponent(PREFIX)}&status=Selesai&size=10`)
+    const lst = await call(kabag, 'GET', `${K}?q=${NOMOR}&status=Selesai&size=10`)
     check('daftar: filter status + q', lst.status === 200 && lst.body.total === 4, short(lst))
     check('daftar: size 7 → 400, personelId bukan UUID → 400', (await call(kabag, 'GET', `${K}?size=7`)).status === 400 && (await call(kabag, 'GET', `${K}?personelId=x`)).status === 400)
   } finally {

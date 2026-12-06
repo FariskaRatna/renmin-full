@@ -4,6 +4,10 @@ import { createApp } from '../../src/app.js'
 import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
+import { awalanUji, nrpUji } from '../nomor-uji.js'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
+const N = (label) => nrpUji(awalanUji('99'), label)
+
 
 /**
  * R5H27 — Subbagsumda Master Personel + Monitoring Pensiun (migrasi 068). EXPRESS SAJA:
@@ -70,9 +74,9 @@ export async function verifyR5H27SumdaPersonel({ env }) {
 
   // ---- 1. Guard ----
   for (const path of [PER, `${PER}/capabilities`, ALERT, DASH]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
-  status(await anon.call('POST', PER, isi('SEC-ANON'), true), 401, 'anonim POST')
+  status(await anon.call('POST', PER, isi(N('SEC-ANON')), true), 401, 'anonim POST')
   for (const path of [PER, ALERT, DASH]) status(await sa.call('GET', path), 403, `Superadmin GET ${path}`)
-  status(await sa.call('POST', PER, isi('SEC-SA'), true), 403, 'Superadmin POST')
+  status(await sa.call('POST', PER, isi(N('SEC-SA')), true), 403, 'Superadmin POST')
 
   // Workspace demo Superadmin: app kedua dengan flag menyala. Guard operasional meloloskan
   // Superadmin di mode ini, jadi 403 di bawah membuktikan PERMIT_SQL menolak sendiri.
@@ -87,10 +91,10 @@ export async function verifyR5H27SumdaPersonel({ env }) {
     const { challenge, code } = await env.setOTPChallenge(env.users.get('sa_r2d5'))
     status(await demo.call('POST', '/api/v1/auth/verify-otp', { challenge, code }, true), 200, 'login Superadmin di app demo')
     for (const path of [PER, ALERT, DASH]) status(await demo.call('GET', path), 403, `Superadmin demo GET ${path}`)
-    status(await demo.call('POST', PER, isi('SEC-DEMO'), true), 403, 'Superadmin demo POST')
+    status(await demo.call('POST', PER, isi(N('SEC-DEMO')), true), 403, 'Superadmin demo POST')
     // Izin diperiksa SEBELUM baris dicari: UUID fiktif pun harus 403, bukan 404.
     const palsu = '00000000-0000-4000-8000-000000000000'
-    status(await demo.call('PATCH', `${PER}/${palsu}`, { ...isi('SEC-DEMO'), version: 1 }, true), 403, 'Superadmin demo PATCH')
+    status(await demo.call('PATCH', `${PER}/${palsu}`, { ...isi(N('SEC-DEMO')), version: 1 }, true), 403, 'Superadmin demo PATCH')
     status(await demo.call('DELETE', `${PER}/${palsu}?version=1`, null, true), 403, 'Superadmin demo DELETE')
     status(await demo.call('POST', `${ALERT}/tinjau`, { items: [{ personelId: palsu, tahap: 'H-7', tanggalPensiun: '2030-01-01' }] }, true), 403, 'Superadmin demo tinjau')
     contains(await demo.call('GET', `${PER}/capabilities`), '"canRead":false', 'Superadmin demo capabilities kosong')
@@ -101,26 +105,26 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   for (const [b, label] of [[sLuar, 'grant di unit lain'], [sTanpa, 'tanpa keanggotaan unit']]) {
     contains(await b.call('GET', `${PER}/capabilities`), '"canRead":false,"canCreate":false,"canUpdate":false,"canArchive":false,"canReview":false', `${label} capabilities kosong`)
     status(await b.call('GET', PER), 403, `${label} GET`)
-    status(await b.call('POST', PER, isi('SEC-LUAR'), true), 403, `${label} POST`)
+    status(await b.call('POST', PER, isi(N('SEC-LUAR')), true), 403, `${label} POST`)
   }
 
   // ---- 2. Matriks izin ----
-  const buat = await op.call('POST', PER, isi('SEC-001'), true)
+  const buat = await op.call('POST', PER, isi(N('SEC-001')), true)
   status(buat, 201, 'operator (scope assigned) tambah')
   const item = JSON.parse(buat.text).item
-  status(await op.call('POST', PER, isi('SEC-002'), false), 403, 'tambah tanpa CSRF')
-  status(await op.call('POST', PER, isi('SEC-002'), true, { origin: 'https://evil.example' }), 403, 'tambah dengan Origin asing')
+  status(await op.call('POST', PER, isi(N('SEC-002')), false), 403, 'tambah tanpa CSRF')
+  status(await op.call('POST', PER, isi(N('SEC-002')), true, { origin: 'https://evil.example' }), 403, 'tambah dengan Origin asing')
   // K2: scope assigned tidak menyaring baris — dibuat oleh op, terlihat oleh baca, dan sebaliknya.
-  contains(await baca.call('GET', PER), 'SEC-001', 'role baca saja melihat baris')
-  status(await baca.call('POST', PER, isi('SEC-003'), true), 403, 'baca saja POST')
-  status(await baca.call('PATCH', `${PER}/${item.id}`, { ...isi('SEC-001'), version: item.version }, true), 403, 'baca saja PATCH')
+  contains(await baca.call('GET', PER), N('SEC-001'), 'role baca saja melihat baris')
+  status(await baca.call('POST', PER, isi(N('SEC-003')), true), 403, 'baca saja POST')
+  status(await baca.call('PATCH', `${PER}/${item.id}`, { ...isi(N('SEC-001')), version: item.version }, true), 403, 'baca saja PATCH')
   status(await baca.call('DELETE', `${PER}/${item.id}?version=${item.version}`, null, true), 403, 'baca saja DELETE')
   const tinjau = { items: [{ personelId: item.id, tahap: 'H-60', tanggalPensiun: '2030-01-01' }] }
   status(await baca.call('POST', `${ALERT}/tinjau`, tinjau, true), 403, 'baca saja tinjau')
   status(await op.call('DELETE', `${PER}/${item.id}?version=${item.version}`, null, true), 403, 'operator tanpa archive DELETE')
   status(await op.call('GET', `${PER}/${item.id}`), 200, 'baris tetap ada setelah DELETE ditolak')
   status(await ka.call('DELETE', `${PER}/${item.id}?version=${item.version}`, null, false), 403, 'DELETE tanpa CSRF')
-  const patchBody = { ...isi('SEC-001'), version: item.version }
+  const patchBody = { ...isi(N('SEC-001')), version: item.version }
   status(await op.call('PATCH', `${PER}/${item.id}`, patchBody, false), 403, 'PATCH tanpa CSRF')
   status(await op.call('PATCH', `${PER}/${item.id}`, patchBody, true, { origin: 'https://evil.example' }), 403, 'PATCH dengan Origin asing')
   status(await op.call('POST', `${ALERT}/tinjau`, tinjau, false), 403, 'tinjau tanpa CSRF')
@@ -144,12 +148,13 @@ export async function verifyR5H27SumdaPersonel({ env }) {
     ['capabilities', await op.call('GET', `${PER}/capabilities`)], ['alert', await op.call('GET', ALERT)],
     ['dashboard', await op.call('GET', DASH)],
   ]) equal(r.headers.get('cache-control'), 'no-store', `Cache-Control ${label}`)
-  const besar = await op.call('POST', PER, { ...isi('SEC-BESAR'), catatan: 'x'.repeat(33000) }, true)
+  const besar = await op.call('POST', PER, { ...isi(N('SEC-BESAR')), catatan: 'x'.repeat(33000) }, true)
   status(besar, 400, 'body > 32 KB'); contains(besar, 'invalid_body', 'body > 32 KB ditolak di batas ukuran')
-  for (const [label, nrp] of [['zero-width', 'SEC​001'], ['pembalik arah', 'SEC‮100'], ['huruf non-ASCII', 'SЕC-001']]) {
+  for (const [label, nrp] of [['zero-width', `${N('SEC-Z1')}\u200b`], ['pembalik arah', `\u202e${N('SEC-Z2')}`],
+    ['huruf non-ASCII', 'SЕC-001'], ['digit non-ASCII', `${N('SEC-Z3').slice(0, -1)}\u0663`]]) {
     status(await op.call('POST', PER, isi(nrp), true), 400, `NRP ${label}`)
   }
-  status(await op.call('POST', PER, isi('SEC-NAMA', { nama: 'Nama​Tersembunyi' }), true), 400, 'nama zero-width')
+  status(await op.call('POST', PER, isi(N('SEC-NAMA'), { nama: 'Nama​Tersembunyi' }), true), 400, 'nama zero-width')
 
   // ---- 3. Pencabutan hak di tengah jalan ----
   const opId = users.op_r5h27.id
@@ -169,7 +174,7 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [opId])
   try {
     status(await op.call('GET', PER), 403, 'must_change_password GET')
-    status(await op.call('POST', PER, isi('SEC-MCP'), true), 403, 'must_change_password POST')
+    status(await op.call('POST', PER, isi(N('SEC-MCP')), true), 403, 'must_change_password POST')
   } finally {
     await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [opId])
   }
@@ -179,11 +184,11 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   status(await op.call('POST', `${ALERT}/tinjau`, tinjau, true), 403, 'grant dicabut tinjau')
 
   // ---- 4. Validasi bentuk ----
-  status(await ka.call('POST', PER, { ...isi('SEC-004'), x: 1 }, true), 400, 'field asing')
+  status(await ka.call('POST', PER, { ...isi(N('SEC-004')), x: 1 }, true), 400, 'field asing')
   status(await ka.call('POST', PER, raw('bukan json'), true), 400, 'body bukan JSON')
   status(await ka.call('POST', PER, raw('{"__proto__":{"polluted":1},"nrp":"SEC-005"}'), true), 400, 'kunci __proto__')
-  status(await ka.call('POST', PER, raw(JSON.stringify(isi('SEC-006')).replace('"SEC-006"', '"SEC\\u0000006"')), true), 400, 'NRP berisi NUL')
-  status(await ka.call('POST', PER, raw(JSON.stringify(isi('SEC-007')).replace('"Personel Uji Keamanan"', '"Uji \\ud800 tunggal"')), true), 400, 'nama surrogate tunggal')
+  status(await ka.call('POST', PER, raw(JSON.stringify(isi(N('SEC-006'))).replace(`"${N('SEC-006')}"`, `"${N('SEC-006').slice(0, 4)}\\u0000${N('SEC-006').slice(4)}"`)), true), 400, 'NRP berisi NUL')
+  status(await ka.call('POST', PER, raw(JSON.stringify(isi(N('SEC-007'))).replace('"Personel Uji Keamanan"', '"Uji \\ud800 tunggal"')), true), 400, 'nama surrogate tunggal')
   const banyak = { items: Array.from({ length: 201 }, () => tinjau.items[0]) }
   status(await ka.call('POST', `${ALERT}/tinjau`, banyak, true), 400, 'tinjau 201 butir')
   status(await ka.call('POST', `${ALERT}/tinjau`, raw(`{"items":[{"personelId":"${item.id}","tahap":"H-60","tanggalPensiun":"2030-01-01","__proto__":{}}]}`), true), 400, 'butir tinjau berkunci __proto__')
@@ -199,5 +204,5 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   const meta = (await env.pool.query(
     "SELECT metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.personel' AND subject_id=$1", [item.id])).rows
   equal(meta.length, 2, 'audit create + archive')
-  equal(meta.some((r) => r.m.includes('SEC-001') || r.m.includes('Personel Uji')), false, 'audit tanpa NRP/nama')
+  equal(meta.some((r) => r.m.includes(N('SEC-001')) || r.m.includes('Personel Uji')), false, 'audit tanpa NRP/nama')
 }

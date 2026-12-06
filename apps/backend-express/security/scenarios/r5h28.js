@@ -5,6 +5,10 @@ import { createApp } from '../../src/app.js'
 import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
+import { awalanUji, nrpUji } from '../nomor-uji.js'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
+const N = (label) => nrpUji(awalanUji('99'), label)
+
 
 /**
  * R5H28 — Subbagsumda Karier & Mutasi (migrasi 069). EXPRESS SAJA: `x3_`, setelah x2.
@@ -74,7 +78,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
     ['ka_r5h28', 'op_r5h28', 'opx_r5h28', 'baca_r5h28', 'appr_r5h28', 'luar_r5h28'].map((u) => env.newSession(u)))
   const sa = await env.loginSuperadmin()
 
-  const per = await ka.call('POST', PER, { nrp: 'SEC-K-001', nama: 'Personel Uji Karier', jenis: 'Polri', pangkat: '', jabatan: 'Staf', bagian: 'Unit', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
+  const per = await ka.call('POST', PER, { nrp: N('SEC-K-001'), nama: 'Personel Uji Karier', jenis: 'Polri', pangkat: '', jabatan: 'Staf', bagian: 'Unit', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
   status(per, 201, 'Kasubbag buat personel uji')
   const pid = JSON.parse(per.text).item.id
   const isi = (jenis = 'KGB', extra = {}) => ({ personelId: pid, jenis, nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: {}, catatan: '', ...extra })
@@ -168,7 +172,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
   let urut = 0
   const perBaru = async () => {
     urut += 1
-    const r = await ka.call('POST', PER, { nrp: `SEC-K-1${String(urut).padStart(2, '0')}`, nama: `Personel Uji Review ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
+    const r = await ka.call('POST', PER, { nrp: N(`SEC-K-1${String(urut).padStart(2, '0')}`), nama: `Personel Uji Review ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
     status(r, 201, `buat personel uji review ${urut}`)
     return JSON.parse(r.text).item
   }
