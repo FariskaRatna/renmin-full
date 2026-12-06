@@ -155,8 +155,9 @@ async function main() {
     const dm = await call(staf, 'GET', `${PER}?q=${q}`)
     check('Master: q menemukan NIP', dm.body?.total === 1 && dm.body.items[0].id === pNip.id && dm.body.items[0].nip === NIP('PNS'), short(dm))
     check('CariPersonel (?status=Aktif) menemukan NIP', (await call(staf, 'GET', `${PER}?q=${q}&status=Aktif&size=10`)).body?.items?.some((x) => x.id === pNip.id))
-    const kr = await call(op, 'POST', '/api/v1/subbagsumda/karier', { personelId: pNip.id, jenis: 'KGB', nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: {}, catatan: '' })
-    check('karier KGB personel ber-NIP → 201', kr.status === 201, short(kr))
+    // R5H39 K4: jenis KGB ditutup untuk data baru; UKP golongan PNS dipakai sebagai gantinya.
+    const kr = await call(op, 'POST', '/api/v1/subbagsumda/karier', { personelId: pNip.id, jenis: 'UKP', nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: { pangkat: 'III/b' }, catatan: '' })
+    check('karier UKP personel ber-NIP → 201', kr.status === 201, short(kr))
     const kq = await call(staf, 'GET', `/api/v1/subbagsumda/karier?q=${q}`)
     check('Karier: q menemukan NIP, objek personel memuat nip', kq.body?.items?.length === 1 && kq.body.items[0].personel.nip === NIP('PNS') && kq.body.items[0].personel.nrp === '', short(kq))
     const ct = await call(op, 'POST', '/api/v1/subbagsumda/cuti', { personelId: pNip.id, jenis: 'SAKIT', tanggalMulai: '2026-02-02', tanggalSelesai: '2026-02-02', catatan: '' })
