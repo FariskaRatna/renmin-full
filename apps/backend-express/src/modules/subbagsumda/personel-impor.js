@@ -71,7 +71,7 @@ async function urai(db, buf, namaSheet) {
     if (baris.length + galat.length >= MAKS_BARIS) throw new HttpError(413, 'terlalu_banyak')
     const h = normalisasiBaris(sel, ctx)
     if (h.galat) galat.push({ baris: r, nrp: kolomNomor.map((c) => sel.get(c)?.v).find(Boolean) || undefined, ...h.galat })
-    else baris.push({ baris: r, nilai: h.nilai, ada: h.ada, standar: h.standar })
+    else baris.push({ baris: r, nilai: h.nilai, ada: h.ada, standar: h.standar, kgbTidakSah: h.kgbTidakSah })
   }
   // K9: NRP (atau NIP, R5H37) ganda di dalam berkas -> semua barisnya galat. Dikelompokkan per NOMOR tanpa jenis kolom
   // (review D2): nomor yang sama sebagai NIP di satu baris dan NRP di baris lain juga ganda, bukan dua personel baru.
@@ -127,6 +127,8 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
       if (terarsip.has(k)) { g(j === 'NIP' ? 'nip_terarsip' : 'nrp_terarsip'); continue }
       if (!b.standar) { g(j === 'NIP' ? 'nip_tidak_sah' : 'nrp_tidak_sah'); continue } // K4: nomor BARU wajib standar
     }
+    // R5H39 R6: kgb di luar format K6 hanya lolos bila persis sama dengan nilai tersimpan (tidak mengubah apa pun).
+    if (b.kgbTidakSah && (!cur || cur.kgb !== b.nilai.kgb)) { out.galat.push({ baris: b.baris, nrp: nomorDari(b.nilai), nomorJenis: j, kode: 'kgb_tidak_sah', kolom: 'KGB' }); continue }
     const nilai = { ...b.nilai }
     for (const f of ['jabatan', 'bagian']) {
       if (!nilai[f]) continue

@@ -1,3 +1,4 @@
+import { normalKgb } from './kgb-aturan.js'
 import { GOLONGAN_PNS, HttpError, NIP_RE, NRP_BARU_RE, teks } from './umum.js'
 
 /**
@@ -238,13 +239,21 @@ export function normalisasiBaris(sel, ctx) {
       }
     }
     for (const [f, maks] of Object.entries(BATAS_TEKS)) if (ada.has(f)) nilai[f] = teksSel(ambil(f), maks, judulDari(f)).split(/\s+/).filter(Boolean).join(' ')
+    // R5H39 R6: kgb dinormalkan (8 / "8 TAHUN" -> '8'; varian SUDAH MAKSIMAL -> kanonik). Nilai lain ditandai
+    // `kgbTidakSah`; personel-impor menjadikannya galat `kgb_tidak_sah` KECUALI sama dengan nilai tersimpan.
+    let kgbTidakSah = false
+    if (ada.has('kgb') && nilai.kgb !== '') {
+      const k = normalKgb(nilai.kgb, { longgar: true })
+      if (k === null) kgbTidakSah = true
+      else nilai.kgb = k
+    }
     for (const f of ISIAN_TANGGAL) if (ada.has(f)) nilai[f] = tanggalSel(ambil(f), ctx.date1904, judulDari(f))
     if (ada.has('agama')) nilai.agama = enumSel(ambil('agama'), AGAMA, judulDari('agama'))
     for (const f of ['sl8', 'sl16', 'sl24', 'sl25', 'sl32']) if (ada.has(f)) nilai[f] = enumSel(ambil(f), SL, judulDari(f))
     if (ada.has('statusPernikahan')) nilai.statusPernikahan = enumSel(ambil('statusPernikahan'), NIKAH, judulDari('statusPernikahan'))
     // Sel galat Excel (#N/A) pada kolom yang dipakai -> galat baris, tidak diam-diam kosong.
     for (const [c, f] of ctx.peta) if (sel.get(c)?.galat) throw new GalatBaris('nilai_tidak_dikenal', judulDari(f))
-    return { nilai, ada, standar: nomorStandar(nilai) }
+    return { nilai, ada, standar: nomorStandar(nilai), kgbTidakSah }
   } catch (e) {
     if (e instanceof GalatBaris) return { galat: { kode: e.kode, kolom: e.kolom } }
     throw e

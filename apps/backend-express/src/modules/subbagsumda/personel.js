@@ -14,6 +14,8 @@ import { pasangImporPersonel } from './personel-impor.js'
 import { pasangOpsiPersonel } from './personel-opsi.js'
 import { rekapAnimoData } from './animo.js'
 import { prediksiDaftar } from './ukp.js'
+import { normalKgb } from './kgb-aturan.js'
+import { RINGKAS_JADWAL_SQL } from './kgb.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks, NRP_BARU_RE, NIP_RE, cariNomorSql } from './umum.js'
 
 /**
@@ -163,6 +165,10 @@ async function validasi(c, b, lama = null, id = null) {
     statusPernikahan: pilihan(b.statusPernikahan ?? '', STATUS_PERNIKAHAN),
   }
   for (const f of FIELD_TANGGAL) v[f] = tanggal(b[f], 1940, 2100)
+  // R5H39 K6: kgb = MKG 0–40 atau SUDAH MAKSIMAL (kanonik). Nilai lama tidak standar boleh dipertahankan bila tidak diubah.
+  const kgbKanon = normalKgb(v.kgb)
+  if (kgbKanon !== null) v.kgb = kgbKanon
+  else if (v.kgb !== (lama?.kgb ?? null)) throw new HttpError(400, 'invalid_input')
   v.jabatan = await namaMaster(c, 'sumda-jabatan', v.jabatan, lama?.jabatan ?? null)
   v.bagian = await namaMaster(c, 'sumda-bagian', v.bagian, lama?.bagian ?? null)
   // K32 (pemilik 2026-12-03): tanggal pensiun kosong + tanggal lahir ada -> lahir + 60 tahun. Nilai yang dikirim
@@ -543,6 +549,10 @@ export function createSumdaDashboardRouter({ pool }) {
         // animo = kolom pertama rekap tahun depan (kumulatif seperti Excel).
         ukpTahunDepan: (await prediksiDaftar(pool)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length,
         animoTahunDepan: (await rekapAnimoData(pool, tahunIni + 1)).total.perTahun[0],
+        // R5H39 K14 (aditif): rumus jadwal yang sama dengan tab Jadwal KGB; null tanpa kgb.read.
+        ...(await can(req.actor, 'subbagsumda.kgb.read')
+          ? await pool.query(RINGKAS_JADWAL_SQL).then((r) => ({ kgbJatuhTempo90: r.rows[0].jatuh_tempo, kgbTerlewat: r.rows[0].terlewat }))
+          : { kgbJatuhTempo90: null, kgbTerlewat: null }),
       },
       proyeksi,
       alertTerdekat,
