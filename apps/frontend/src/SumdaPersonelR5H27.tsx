@@ -577,7 +577,7 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const kgbIsian = <>
     <label><span>KGB (MKG, tahun)</span><input inputMode="numeric" value={kgbMaks ? '' : v.kgb} disabled={kgbMaks} maxLength={20} placeholder={kgbMaks ? 'Sudah maksimal' : 'mis. 8'} onChange={set('kgb')} aria-invalid={!kgbSah && v.kgb !== (asal?.kgb ?? '')} />
       {!kgbSah && (v.kgb === (asal?.kgb ?? '') ? <small>Format lama, boleh dipertahankan. Bila diubah, isi angka MKG 0–40.</small>
-        : <small className="sdl-progar__error">Isi angka MKG 0–40 (mis. 8) atau centang "KGB sudah maksimal".</small>)}</label>
+        : <small className="sdl-kgb__salah" role="alert">Isi angka MKG 0–40 (mis. 8) atau centang "KGB sudah maksimal".</small>)}</label>
     <label className="sdl-sumda__check sdl-kgb__maks-personel"><input type="checkbox" checked={kgbMaks} onChange={e => setV(s => ({ ...s, kgb: e.target.checked ? 'SUDAH MAKSIMAL' : '' }))} /> KGB sudah maksimal</label>
   </>
 

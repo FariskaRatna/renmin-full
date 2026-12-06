@@ -166,8 +166,10 @@ function JadwalView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const ambang = hak?.ambangHari ?? 90
   const kelola = hak?.canManage === true
   const kolom = kelola ? 8 : 7
-  // "Catat selesai" hanya bila ada TMT KGB yang belum tercatat; formulir diisi dari usulan server.
-  const bisaCatat = (x: BarisJadwal) => kelola && x.usulan !== null && x.status !== 'tercatat' && x.status !== 'belum_ada_tmt'
+  // "Catat selesai" hanya untuk TMT yang sudah lewat atau jatuh tempo (≤ ambang hari). Setelah dicatat dan Master maju,
+  // baris pindah ke siklus berikutnya (Akan datang) — tanpa batas ini tombolnya langsung muncul lagi dan mengundang catat ganda
+  // siklus yang belum terjadi (temuan uji browser 2026-12-06). KGB jauh ke depan tetap bisa dicatat dari tab Register.
+  const bisaCatat = (x: BarisJadwal) => kelola && x.usulan !== null && (x.status === 'terlewat' || x.status === 'jatuh_tempo')
   // Bulan TMT KGB: 6 bulan ke belakang s.d. 18 bulan ke depan (input type=month tidak punya tampilan kosong yang terbaca di Edge).
   const pilihanBulan = useMemo(() => {
     const k = new Date(); const out: { v: string; l: string }[] = []
