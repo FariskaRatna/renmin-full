@@ -385,12 +385,13 @@ export function createSumdaKgbRouter({ pool }) {
       let masterMaju = false
       let dikoreksi = false
       if (m) {
-        if (p.version !== m.personelVersion) throw new HttpError(409, 'personel_berubah') // R3
         if (m.tmtKgb && p.tmt_kgb && p.tmt_kgb >= m.tmtKgb) throw new HttpError(409, 'master_lebih_baru') // R4
-        await c.query(
+        // R3: `AND version=$2` adalah SATU-SATUNYA penjaga versi (uji mutasi x18); 0 baris -> transaksi batal, register tidak tersimpan.
+        const maju = await c.query(
           `UPDATE sdl_sumda_personel SET tmt_kgb=coalesce($3::date, tmt_kgb), kgb=$4, updated_by=$5, updated_at=now(), version=version+1
             WHERE id=$1::uuid AND version=$2 AND deleted_at IS NULL`,
           [p.id, m.personelVersion, m.tmtKgb, m.kgb, req.actor])
+        if (maju.rowCount !== 1) throw new HttpError(409, 'personel_berubah')
         masterMaju = true
         dikoreksi = m.tmtKgb !== null && (m.tmtKgb !== tambahTahun(v.tmt, SIKLUS_TAHUN) || m.kgb !== String(Math.min(v.mkg + SIKLUS_TAHUN, MKG_MAKS)))
       }
