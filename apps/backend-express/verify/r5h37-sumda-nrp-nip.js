@@ -115,7 +115,20 @@ async function main() {
     check('NIP sama (spasi tepi) → 409 duplicate_nip', dupNip.status === 409 && dupNip.body?.error === 'duplicate_nip', short(dupNip))
     const dupNrp = await call(op, 'POST', PER, dasar({ nrp: N('LAMA') }, 'Uji NRP Ganda'))
     check('NRP sama → 409 duplicate_nrp', dupNrp.status === 409 && dupNrp.body?.error === 'duplicate_nrp', short(dupNrp))
-    check('NRP sama di kolom NIP tidak bentrok (indeks per kolom, R5)', (await call(op, 'POST', PER, dasar({ nip: `${N('LAMA')}0000` }, 'Uji Lintas Kolom', PNS))).status === 201)
+    check('nomor berbeda di kolom lain tidak bentrok (indeks per kolom, R5)', (await call(op, 'POST', PER, dasar({ nip: `${N('LAMA')}0000` }, 'Uji Lintas Kolom', PNS))).status === 201)
+    // Review D1 (pemilik 2026-12-06): nomor yang sama di KOLOM LAIN milik personel aktif lain -> 409 nomor_beda_kolom.
+    const silang = await call(op, 'POST', PER, dasar({ nrp: NIP('PNS') }, 'Uji Silang Formulir'))
+    check('D1: POST NRP = NIP personel lain → 409 nomor_beda_kolom', silang.status === 409 && silang.body?.error === 'nomor_beda_kolom', short(silang))
+    const silangNip = await call(op, 'POST', PER, dasar({ nip: ` ${AWALAN}${'1'.repeat(12)} ` }, 'Uji Silang NIP', PNS)) // = NRP 18 digit "Uji NRP 18"
+    check('D1: POST NIP = NRP personel lain (spasi tepi) → 409 nomor_beda_kolom', silangNip.status === 409 && silangNip.body?.error === 'nomor_beda_kolom', short(silangNip))
+    const vPol = (await call(op, 'GET', `${PER}/${polNip.body.item.id}`)).body.item.version
+    const silangPatch = await call(op, 'PATCH', `${PER}/${polNip.body.item.id}`, { ...dasar({ nrp: NIP('PNS') }, 'Uji Polri NIP'), version: vPol })
+    check('D1: PATCH memakai NIP personel lain sebagai NRP → 409 nomor_beda_kolom', silangPatch.status === 409 && silangPatch.body?.error === 'nomor_beda_kolom', short(silangPatch))
+    const vPns = (await call(op, 'GET', `${PER}/${pns.body.item.id}`)).body.item.version
+    const pindahSendiri = await call(op, 'PATCH', `${PER}/${pns.body.item.id}`, { ...dasar({ nrp: NIP('PNS') }, 'Uji PNS NIP', PNS), version: vPns })
+    check('D1: personel memindah nomornya SENDIRI ke kolom lain → 200', pindahSendiri.status === 200 && pindahSendiri.body.item.nrp === NIP('PNS'), short(pindahSendiri))
+    const balik = await call(op, 'PATCH', `${PER}/${pns.body.item.id}`, { ...dasar({ nip: NIP('PNS') }, 'Uji PNS NIP', PNS), version: pindahSendiri.body.item.version })
+    check('D1: dan kembali ke NIP → 200', balik.status === 200 && balik.body.item.nip === NIP('PNS'), short(balik))
 
     // Nilai lama tidak standar (mis. NIP lama 16 digit hasil migrasi) boleh dipertahankan selama tidak diubah.
     const legacy = (await sql.query(
@@ -131,7 +144,7 @@ async function main() {
     check('PATCH pindah NIP → NRP → 200', pindah.status === 200 && pindah.body.item.nrp === N('PINDAH') && pindah.body.item.nip === '', short(pindah))
     const ev = (await sql.query("SELECT metadata FROM sdl_audit_events WHERE subject_type='subbagsumda.personel' AND subject_id=$1 AND event_key='subbagsumda.personel.update' ORDER BY created_at DESC LIMIT 1", [legacy])).rows[0]?.metadata
     check('audit pindah: fields memuat nrp dan nip, tanpa nilai', ev?.fields?.includes('nrp') && ev.fields.includes('nip') && !JSON.stringify(ev).includes(AWALAN), JSON.stringify(ev))
-    const arsip = pns.body.item
+    const arsip = balik.body.item // versi terbaru (D1 mem-PATCH personel ini dua kali)
     check('kasubbag arsip personel ber-NIP → 204', (await call(ka, 'DELETE', `${PER}/${arsip.id}?version=${arsip.version}`)).status === 204)
     const ulang = await call(op, 'POST', PER, dasar({ nip: NIP('PNS') }, 'Uji NIP Dipakai Ulang', PNS))
     check('NIP personel terarsip boleh dipakai lagi → 201', ulang.status === 201, short(ulang))
@@ -181,6 +194,11 @@ async function main() {
     check('pisah: galat nomor_ganda, nomor_kosong, nomor_beda_kolom, nip_terarsip, nip_ganda ×2, nip_tidak_sah (sel angka 15 digit)',
       g2[3] === 'nomor_ganda' && g2[4] === 'nomor_kosong' && g2[6] === 'nomor_beda_kolom' && g2[7] === 'nip_terarsip' && g2[8] === 'nip_ganda' && g2[9] === 'nip_ganda' && g2[10] === 'nip_tidak_sah', JSON.stringify(g2))
     check('pisah: PNS lama cocok lewat NIP (bukan baru); Polri ber-NIP baru (R6)', p2.body?.ringkasan?.baru === 1 && p2.body.ringkasan.berubah + p2.body.ringkasan.sama === 1, JSON.stringify(p2.body?.ringkasan))
+    // Review D2: nomor sama sebagai NIP di satu baris dan NRP di baris lain -> keduanya galat ganda, tidak ada personel baru.
+    const p3 = await pratinjau(op, berkas(['NAMA', 'PANGKAT', 'NRP', 'NIP'], [['Uji Silang A', 'PENATA', '', NIP('J11')], ['Uji Silang B', 'BRIPTU', NIP('J11'), '']]))
+    const g3 = Object.fromEntries((p3.body?.galat ?? []).map((g) => [g.baris, g]))
+    check('D2: NIP dan NRP sama di satu berkas → nip_ganda + nrp_ganda, 0 baru', p3.body?.ringkasan?.baru === 0
+      && g3[2]?.kode === 'nip_ganda' && g3[3]?.kode === 'nrp_ganda' && g3[2]?.barisLain?.[0] === 3, JSON.stringify([p3.body?.ringkasan, g3]))
     check('NIP 18 digit di sel ANGKA → galat (T4)', (await pratinjau(op, berkas(['NAMA', 'PANGKAT', 'NIP'], [['Uji Sel Angka', 'PENATA', Number(NIP('J10'))]]))).body?.galat?.[0]?.kode === 'nip_tidak_sah')
     const contoh = await op.client.request('GET', `${IMPOR}/contoh`, { withCsrf: false })
     const judulContoh = [...bacaXlsx(Buffer.from(contoh.bytes), { sheet: 'DATA KGB DAN SL' }).rows.get(1).values()].map((x) => x.v)

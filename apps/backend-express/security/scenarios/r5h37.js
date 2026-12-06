@@ -70,6 +70,10 @@ export async function verifyR5H37SumdaNrpNip({ env }) {
   status(await penuh.call('POST', PER, isi({ nrp: N('DUA'), nip: NIP('DUA') }), true), 400, 'NRP dan NIP sekaligus')
   status(await penuh.call('POST', PER, isi({}), true), 400, 'tanpa nomor')
   contains(await penuh.call('POST', PER, isi({ nip: ` ${NIP('001')} ` }), true), 'duplicate_nip', 'NIP ganda (spasi tepi) → 409')
+  // Review D1: nomor yang sama di kolom lain (NRP = NIP personel aktif lain) ditolak tanpa membocorkan pemiliknya.
+  const silang = await penuh.call('POST', PER, isi({ nrp: ` ${NIP('001')}` }, { jenis: 'Polri', pangkat: '' }), true)
+  status(silang, 409, 'NRP = NIP personel lain → 409')
+  equal(JSON.stringify(json(silang)), '{"error":"nomor_beda_kolom"}', 'respons nomor_beda_kolom hanya kode galat')
 
   // ---- 3. Pencarian tidak membuka seluruh daftar ----
   for (const q of ['%', '_', '%25', "' OR nip IS NOT NULL --"]) {

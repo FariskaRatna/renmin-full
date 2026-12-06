@@ -88,6 +88,7 @@ const ERRORS: Record<string, string> = {
   invalid_rank: 'Pilih pangkat/golongan dari daftar yang tersedia.',
   duplicate_nrp: 'NRP tersebut sudah terdaftar pada personel lain.',
   duplicate_nip: 'NIP tersebut sudah terdaftar pada personel lain.',
+  nomor_beda_kolom: 'Nomor tersebut sudah terdaftar pada personel lain di kolom NRP/NIP yang berbeda.',
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
   alert_berubah: 'Sebagian alert sudah berubah (tanggal atau tahap). Daftar dimuat ulang.',
   not_found: 'Data sudah tidak ada atau sudah diarsipkan.',

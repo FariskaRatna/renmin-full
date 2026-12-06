@@ -173,4 +173,5 @@ export const NRP_BARU_RE = /^[0-9]{8,18}$/
 export const NIP_RE = /^[0-9]{18}$/
 
 /** R5H37: potongan WHERE pencarian nomor (NRP atau NIP) untuk alias personel `a` dan parameter `n` (mis. `$1`). */
-export const cariNomorSql = (a, n) => `${a}.nrp ILIKE ${n} OR ${a}.nip ILIKE ${n}`
+// Dikurung di sini agar `WHERE ${boleh} AND ${cariNomorSql(...)}` tidak pernah melompati filter hak (review S3).
+export const cariNomorSql = (a, n) => `(${a}.nrp ILIKE ${n} OR ${a}.nip ILIKE ${n})`

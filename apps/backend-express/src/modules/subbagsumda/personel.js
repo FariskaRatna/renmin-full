@@ -137,7 +137,7 @@ export async function namaMaster(c, set, nilai, lama = null) {
  * NRP/NIP lama di luar format baru (R5H37 K4) boleh dipertahankan, begitu pula pangkat lama yang sudah tidak aktif
  * atau tidak dikenal — tetapi pangkat hanya selama `jenis` tidak diganti.
  */
-async function validasi(c, b, lama = null) {
+async function validasi(c, b, lama = null, id = null) {
   const v = {
     nrp: teks(b.nrp, 0, 64),
     nip: teks(b.nip, 0, 64),
@@ -176,6 +176,13 @@ async function validasi(c, b, lama = null) {
   if (v.nip !== '' && !NIP_RE.test(v.nip) && v.nip !== lama?.nip) throw new HttpError(400, 'invalid_input')
   v.nrp = v.nrp || null // CHECK 078: kolom yang tidak dipakai = NULL
   v.nip = v.nip || null
+  // R5H37 (pemilik 2026-12-06, review D1): nomor yang sama tersimpan di KOLOM LAIN milik personel aktif lain -> 409,
+  // selaras dengan galat impor `nomor_beda_kolom` (R7). Tanpa indeks DB (R5 tetap): dua permintaan serentak masih bisa lolos.
+  const bentrok = await c.query(
+    `SELECT 1 FROM sdl_sumda_personel WHERE deleted_at IS NULL AND id IS DISTINCT FROM $1::uuid
+        AND (lower(btrim(nip)) = lower(btrim($2::text)) OR lower(btrim(nrp)) = lower(btrim($3::text))) LIMIT 1`,
+    [id, v.nrp, v.nip])
+  if (bentrok.rowCount) throw new HttpError(409, 'nomor_beda_kolom')
   const pangkatTetap = lama !== null && v.pangkat === lama.pangkat && v.jenis === lama.jenis
   if (v.pangkat !== '' && !pangkatTetap) await cekPangkat(c, v.jenis, v.pangkat)
   const pangkatPertamaTetap = lama !== null && v.pangkatPertama === lama.pangkatPertama && v.jenis === lama.jenis
@@ -361,7 +368,7 @@ export function createSumdaPersonelRouter({ pool, config }) {
            FROM sdl_sumda_personel WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
       if (!cur) throw new HttpError(404, 'not_found')
       if (cur.version !== b.version) throw new HttpError(409, 'version_conflict')
-      const v = await validasi(c, b, cur)
+      const v = await validasi(c, b, cur, id)
       // Audit hanya NAMA field yang berubah, tanpa nilainya (R4: data pribadi tidak masuk audit).
       const berubah = isian.filter((k) => (cur[k] ?? null) !== (v[k] ?? null))
       // K15: kolom catatan TIDAK disentuh.

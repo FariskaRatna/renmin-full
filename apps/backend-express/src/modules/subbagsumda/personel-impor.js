@@ -73,9 +73,10 @@ async function urai(db, buf, namaSheet) {
     if (h.galat) galat.push({ baris: r, nrp: kolomNomor.map((c) => sel.get(c)?.v).find(Boolean) || undefined, ...h.galat })
     else baris.push({ baris: r, nilai: h.nilai, ada: h.ada, standar: h.standar })
   }
-  // K9: NRP (atau NIP, R5H37) ganda di dalam berkas -> semua barisnya galat.
+  // K9: NRP (atau NIP, R5H37) ganda di dalam berkas -> semua barisnya galat. Dikelompokkan per NOMOR tanpa jenis kolom
+  // (review D2): nomor yang sama sebagai NIP di satu baris dan NRP di baris lain juga ganda, bukan dua personel baru.
   const kelompok = new Map()
-  for (const b of baris) kelompok.set(kunciNomor(b.nilai), [...(kelompok.get(kunciNomor(b.nilai)) ?? []), b])
+  for (const b of baris) { const k = kunciNrp(nomorDari(b.nilai)); kelompok.set(k, [...(kelompok.get(k) ?? []), b]) }
   const sah = []
   for (const [, g] of kelompok) {
     if (g.length === 1) { sah.push(g[0]); continue }

@@ -44,8 +44,8 @@ const ERRORS: Record<string, string> = {
 const api = makeApi(ERRORS, 'Impor Master Personel tidak tersedia di server saat ini.')
 
 const MASALAH: Record<string, string> = {
-  nrp_ganda: 'NRP muncul lebih dari sekali di berkas',
-  nip_ganda: 'NIP muncul lebih dari sekali di berkas',
+  nrp_ganda: 'NRP muncul lebih dari sekali di berkas (sebagai NRP atau NIP)',
+  nip_ganda: 'NIP muncul lebih dari sekali di berkas (sebagai NIP atau NRP)',
   nrp_tidak_sah: 'NRP tidak sah (angka saja, 8–18 digit; tulis sebagai teks di Excel)',
   nip_tidak_sah: 'NIP tidak sah (tepat 18 angka; tulis sebagai teks di Excel)',
   nrp_terarsip: 'NRP milik personel yang sudah diarsipkan',

@@ -287,7 +287,7 @@ Urutan pernyataan:
 | R2 | Gladi migrasi: pulihkan backup produksi ke DB lokal sekali pakai, `--migrate`, R1, `BALIK_078`, `--migrate` lagi | Wajib: data lokal 0 PNS, jadi jalur UPDATE hanya teruji verify M |
 | R3 | Strategi rollback | B (maju-perbaiki) + A tersedia dan teruji; deploy di luar jam kerja; perbaikan generik `deploy.sh` masuk backlog |
 | R4 | Batas atas NRP baru | `^[0-9]{8,18}$` supaya salah ketik panjang tertolak (alternatif: K4 apa adanya, ≤ 64) |
-| R5 | Keunikan lintas kolom | Tidak ada; indeks NRP dan NIP terpisah (K9 apa adanya) |
+| R5 | Keunikan lintas kolom | Indeks DB NRP dan NIP tetap terpisah (K9 apa adanya). **Diubah pemilik 2026-12-06 (review D1):** formulir menolak nomor yang tersimpan di kolom lain milik personel aktif lain (409 `nomor_beda_kolom`), tanpa indeks/migrasi baru |
 | R6 | Impor kolom terpisah dan jenis | Ikut K3: tanpa `jenis_tidak_konsisten` untuk nomor; di kolom campur aturan tetap berlaku |
 | R7 | Nomor sudah tersimpan di kolom lain (mis. PNS lama tanpa jenis masih di `nrp`) | Galat baris `nomor_beda_kolom`, bukan pemindahan diam-diam (tanpa ini impor membuat personel ganda) |
 | R8 | Kode galat tambahan `nip_ganda`, `nip_terarsip`, `nomor_beda_kolom`, kunci `nomorJenis` | Setujui, supaya pesan tidak menyebut "NRP" untuk NIP |
@@ -337,11 +337,24 @@ Branch `feat/r5h37-sumda-nrp-nip` dari `main` 2d467e7 (R5H34 sudah di-merge, R11
   Skrip yang memakai `PREFIX` juga untuk data non-personel (kode aset, nomor arsip) mendapat konstanta `NOMOR` terpisah.
 - **`verify/r5h34` dan skenario `x14` tidak diubah:** personel uji dibuat lewat SQL langsung (tanpa validasi format
   baru) dan nomor Animo tetap di luar K4 (K11).
+- **R5 dipersempit (pemilik 2026-12-06, temuan /review D1):** POST/PATCH personel memeriksa nomor yang sama di kolom
+  lain milik personel aktif lain → 409 `nomor_beda_kolom` (selaras galat impor R7). Pemeriksaan di aplikasi saja, tanpa
+  indeks DB: dua permintaan serentak dengan nomor sama di kolom berbeda masih bisa lolos (diterima; pengaman penuh =
+  indeks `coalesce(nip,nrp)` di migrasi baru bila kelak diperlukan).
+- **Impor, temuan /review D2:** nomor ganda di dalam satu berkas dikelompokkan per nomor tanpa jenis kolom; nomor yang
+  sama sebagai NIP di satu baris dan NRP di baris lain memberi `nip_ganda`/`nrp_ganda` pada semua barisnya.
+- **Temuan /review S3:** `cariNomorSql` mengembalikan potongan berkurung, supaya pemakai baru tidak bisa melompati filter
+  hak lewat prioritas `OR`.
 - **Skenario keamanan `x16`** memakai awalan `992798` (bukan `992799` milik skenario lama) supaya pemeriksaan "audit tanpa
   nilai nomor" tidak tercampur.
 
-### Masih perlu dijalankan (`/verifikasi`)
+### Hasil `/verifikasi` dan `/review` (2026-12-06)
 
-`--migrate` lokal (078) · `verify/r5h37` + regresi r5h27–r5h34, r5h36 · `bash scripts/security-test-express.sh`
-(harapan 37/37) · uji mutasi x16 · `npm run build` frontend · uji browser Edge 1440/390 · gladi migrasi pada salinan
-backup produksi (R2) dan kueri R1 oleh pemilik sebelum deploy.
+`npm test` 32/32 · `--migrate` 078 lokal · `verify/r5h37` lulus (+ D1/D2) · regresi r5h27–r5h34, r5h36 lulus (r5h33:
+berkas mentah diganti NRP angka) · `npm run verify` lulus · keamanan **37/37** · uji mutasi x16 (penjaga NIP dan
+pemeriksaan D1 dilepas → x16 merah) · `npm run build` frontend · browser Edge 1440/390. /review: tanpa temuan wajib;
+D1, D2, S3 diperbaiki di branch ini.
+
+### Masih perlu sebelum deploy
+
+Gladi migrasi pada salinan backup produksi (R2) dan kueri R1 oleh pemilik.
