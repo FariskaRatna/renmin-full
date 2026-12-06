@@ -34,6 +34,12 @@ import { createFileStore } from '../../storage/files.js'
  */
 
 export const JENIS_KARIER = Object.freeze(['UKP', 'KGB', 'MUTASI', 'PENYESUAIAN_JABATAN'])
+/**
+ * R5H39 K4 (pemilik 2026-12-06): KGB dicatat di menu KGB (register), bukan lagi sebagai pengajuan Karier. Jenis KGB
+ * DITUTUP untuk data baru (POST) dan isian pengajuan KGB lama tidak bisa diubah (PATCH, R10) -> 400 jenis_ditutup.
+ * Pengajuan KGB lama tetap terbaca, tersaring, terekspor, dan boleh diproses/diputus/diselesaikan/dibatalkan.
+ */
+export const JENIS_TERBUKA = Object.freeze(JENIS_KARIER.filter((j) => j !== 'KGB'))
 export const STATUS_KARIER = Object.freeze(['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan'])
 const TERBUKA = ['Diajukan', 'Diproses', 'Disetujui']
 const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
@@ -190,7 +196,7 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
 
   router.get('/capabilities', handle(async (req, res) => {
     const [read, manage, approve] = await Promise.all([P.read, P.manage, P.approve].map((k) => can(req.actor, k)))
-    respond(res, 200, { canRead: read, canManage: manage, canApprove: approve })
+    respond(res, 200, { canRead: read, canManage: manage, canApprove: approve, jenisTerbuka: JENIS_TERBUKA })
   }))
 
   router.get('/', handle(async (req, res) => {
@@ -228,6 +234,7 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
     const b = body(req, ['personelId', 'jenis', 'nomorReferensi', 'tanggalUsulan', 'tanggalEfektif', 'usulan', 'catatan'])
     if (typeof b.personelId !== 'string' || !UUID_RE.test(b.personelId)) throw new HttpError(400, 'invalid_input')
     const jenis = pilihan(b.jenis, JENIS_KARIER)
+    if (!JENIS_TERBUKA.includes(jenis)) throw new HttpError(400, 'jenis_ditutup') // R5H39 K4
     const nomor = teks(b.nomorReferensi, 0, 100)
     const tglUsulan = tanggal(b.tanggalUsulan, 2000, 2100)
     if (!tglUsulan) throw new HttpError(400, 'invalid_input')
@@ -284,6 +291,7 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
     const catatan = teks(b.catatan, 0, 1000, { multiline: true })
     const item = await withTransaction(pool, async (c) => {
       const k = await kunci(c, id)
+      if (k.jenis === 'KGB') throw new HttpError(400, 'jenis_ditutup') // R5H39 K4/R10
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
       if (k.status !== 'Diajukan') throw new HttpError(409, 'status_tidak_sesuai')
       await tolakBilaTerarsip(c, k.personel_id)
