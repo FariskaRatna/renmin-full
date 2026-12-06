@@ -32,6 +32,7 @@ import { createSumdaLaporanRouter } from './modules/subbagsumda/laporan.js'
 import { createSumdaPengadaanRouter } from './modules/subbagsumda/pengadaan.js'
 import { createSumdaAnimoRouter } from './modules/subbagsumda/animo.js'
 import { createSumdaUkpRouter } from './modules/subbagsumda/ukp.js'
+import { createSumdaKgbRouter } from './modules/subbagsumda/kgb.js'
 import { createPerencanaanRouter } from './modules/subbagren/perencanaan.js'
 import { createUsulanRouter } from './modules/subbagren/usulan.js'
 import { createExecutiveRouter } from './modules/executive/index.js'
@@ -145,6 +146,8 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagsumda/ukp', operational, createSumdaUkpRouter({ pool }))
   // R5H36: Pengadaan barang dan jasa (migrasi 076, Express saja).
   v1.use('/subbagsumda/pengadaan', operational, createSumdaPengadaanRouter({ pool, config, files }))
+  // R5H39: KGB — jadwal dari Master, register KGB selesai, rekap, impor RAKAP (migrasi 081, Express saja).
+  v1.use('/subbagsumda/kgb', operational, createSumdaKgbRouter({ pool }))
   // R5H7: tanda tangan tersimpan Kabagrenmin (Express saja).
   v1.use('/urmin/ttd', operational, createTtdRouter({ pool, config, files }))
   v1.use('/unit-work', operational, createUnitWorkRouter({ pool, config, files }))
