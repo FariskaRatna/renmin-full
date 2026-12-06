@@ -1,0 +1,154 @@
+import { inflateSync } from 'node:zlib'
+
+import { readZip, zipNames } from '../subbagren/myinterest-xlsx.js'
+
+/**
+ * R5H38 review K15–K20 (S1, S2): pemeriksaan isi berkas yang TIDAK boleh diserahkan ke pustaka tanpa batas.
+ *
+ * S1 — PDF: `PDFDocument.load()` (pdf-lib) langsung mendekode setiap stream `/Type/ObjStm` dan `/Type/XRef` dengan semua
+ * filternya, tanpa batas keluaran. Satu PDF 1,5 MB berisi ObjStm Flate menaikkan RSS proses ke ±2,5 GB (diukur
+ * 2026-12-06); 10 MB cukup untuk OOM dan mematikan seluruh /api/*. Batas memori worker_threads tidak menolong (hasil
+ * dekode berupa ArrayBuffer di luar old generation). Maka SEBELUM pdf-lib: setiap objek `N G obj` diurai kamusnya
+ * (string, string hex, nama ber-escape `#xx`, array, komentar dipahami, sehingga teks di dalam string tidak bisa
+ * mengelabui), dan stream yang `/Type`-nya ObjStm/XRef atau referensi tak langsung hanya boleh tanpa filter atau
+ * tepat satu FlateDecode, didekompresi di sini dengan `maxOutputLength`. Stream lain (isi halaman, gambar) tidak
+ * didekode pdf-lib saat load, jadi tidak disentuh.
+ *
+ * S2 — Office (DOCX/XLSX/PPTX): selain nama `vbaProject.bin`, tolak konten aktif lewat nama entri (VBA, ActiveX,
+ * lembar makro, tautan eksternal, objek tertanam selain dokumen OOXML/gambar biasa), `[Content_Types].xml` bermakro,
+ * dan relasi `TargetMode="External"` selain hyperlink (template jarak jauh, OLE eksternal, gambar tertaut).
+ */
+
+const PER_STREAM = 32 << 20
+const TOTAL = 64 << 20
+const MAKS_OBJEK = 200000
+const MAKS_KEDALAMAN = 64
+
+const SPASI = new Set([0, 9, 10, 12, 13, 32])
+const PEMBATAS = new Set([...'()<>[]{}/%'].map((c) => c.charCodeAt(0)))
+const urai = (s) => s.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16)))
+
+class Gagal extends Error {}
+
+/** Pengurai objek PDF minimal: cukup untuk membaca kamus tingkat atas sebuah objek stream. */
+function pengurai(b) {
+  let i = 0
+  const lewati = () => {
+    for (;;) {
+      while (i < b.length && SPASI.has(b[i])) i++
+      if (b[i] !== 0x25) return
+      while (i < b.length && b[i] !== 10 && b[i] !== 13) i++
+    }
+  }
+  const token = () => { const a = i; while (i < b.length && !SPASI.has(b[i]) && !PEMBATAS.has(b[i])) i++; return b.toString('latin1', a, i) }
+  function nilai(dalam) {
+    if (dalam > MAKS_KEDALAMAN) throw new Gagal()
+    lewati()
+    if (i >= b.length) throw new Gagal()
+    const c = b[i]
+    if (c === 0x3c && b[i + 1] === 0x3c) return kamus(dalam + 1)
+    if (c === 0x3c) { const j = b.indexOf(0x3e, i); if (j < 0) throw new Gagal(); i = j + 1; return '<hex>' }
+    if (c === 0x28) {
+      let n = 0
+      for (; i < b.length; i++) {
+        if (b[i] === 0x5c) { i++; continue }
+        if (b[i] === 0x28) n++
+        else if (b[i] === 0x29 && --n === 0) { i++; return '(str)' }
+      }
+      throw new Gagal()
+    }
+    if (c === 0x5b) {
+      i++; const isi = []
+      for (;;) { lewati(); if (b[i] === 0x5d) { i++; return `[${isi.join(' ')}]` } isi.push(nilai(dalam + 1)) }
+    }
+    if (c === 0x2f) { i++; return `/${urai(token())}` }
+    const t = token()
+    if (t === '') throw new Gagal()
+    return t
+  }
+  function kamus(dalam) {
+    i += 2
+    const isi = new Map(); let kunci = null; let terakhir = null
+    for (;;) {
+      lewati()
+      if (i >= b.length) throw new Gagal()
+      if (b[i] === 0x3e && b[i + 1] === 0x3e) { i += 2; return isi }
+      const v = nilai(dalam)
+      if (kunci !== null) { isi.set(kunci, v); terakhir = kunci; kunci = null; continue }
+      if (v.startsWith('/')) { kunci = v.slice(1); continue }
+      // Bukan nama di posisi kunci: lanjutan nilai sebelumnya (referensi tak langsung "5 0 R").
+      if (terakhir === null) throw new Gagal()
+      isi.set(terakhir, `${isi.get(terakhir)} ${v}`)
+    }
+  }
+  return {
+    /** Kamus tingkat atas di posisi `pos` (setelah `N G obj`) dan posisi awal data stream, atau null. */
+    objek(pos) {
+      i = pos; lewati()
+      if (b[i] !== 0x3c || b[i + 1] !== 0x3c) return null
+      const k = kamus(0)
+      lewati()
+      if (b.toString('latin1', i, i + 6) !== 'stream') return { kamus: k, data: -1 }
+      i += 6
+      if (b[i] === 13) i++
+      if (b[i] === 10) i++
+      return { kamus: k, data: i }
+    },
+  }
+}
+
+/** true bila setiap ObjStm/XRef aman untuk dimuat pdf-lib (dekompresi dibatasi). */
+export function pdfAmanDimuat(buf) {
+  const s = buf.toString('latin1')
+  const p = pengurai(buf)
+  const re = /(\d+)\s+(\d+)\s+obj\b/g
+  let m; let n = 0; let total = 0
+  try {
+    while ((m = re.exec(s)) !== null) {
+      if (++n > MAKS_OBJEK) return false
+      let o
+      try { o = p.objek(m.index + m[0].length) } catch (e) { if (e instanceof Gagal) continue; throw e }
+      if (!o || o.data < 0) continue
+      const tipe = (o.kamus.get('Type') ?? '').trim()
+      const takLangsung = /\bR$/.test(tipe)
+      if (!takLangsung && tipe !== '/ObjStm' && tipe !== '/XRef') continue
+      const filter = (o.kamus.get('Filter') ?? '').replace(/[[\]\s]/g, '')
+      if (filter === '') continue
+      if (filter !== '/FlateDecode') return false
+      const akhir = s.indexOf('endstream', o.data)
+      const data = buf.subarray(o.data, akhir < 0 ? buf.length : akhir)
+      const keluar = inflateSync(data, { maxOutputLength: Math.min(PER_STREAM, TOTAL - total) })
+      total += keluar.length
+      if (total >= TOTAL) return false
+    }
+  } catch { return false }
+  return true
+}
+
+const NAMA_TERLARANG = /(^|\/)(vbaProject|vbaData)[^/]*$|(^|\/)(activeX|externalLinks|macrosheets|customUI)\/|oleObject[^/]*$|\.(bin|exe|dll|js|vbs|hta|scr|bat|cmd|ps1|lnk|xlsm|docm|pptm|xlam|dotm)$/i
+const EMBED_BOLEH = /\/embeddings\/[^/]+\.(xlsx|docx|pptx|png|jpe?g|emf|wmf)$/i
+const MAKS_RELS = 300
+
+/** true bila paket OOXML tidak memuat konten aktif atau tautan eksternal selain hyperlink. */
+export function officeAman(buf) {
+  const names = zipNames(buf)
+  if (!names) return false
+  for (const n of names) {
+    if (NAMA_TERLARANG.test(n)) return false
+    if (/(^|\/)embeddings\//i.test(n) && !EMBED_BOLEH.test(n)) return false
+  }
+  const rels = [...names].filter((n) => /\.rels$/i.test(n))
+  if (rels.length > MAKS_RELS) return false
+  let isi
+  try { isi = readZip(buf, new Set(['[Content_Types].xml', ...rels])) } catch { return false }
+  const ct = isi.get('[Content_Types].xml') ?? ''
+  if (/macroEnabled|vbaProject|vbaData|activeX|oleObject/i.test(ct)) return false
+  for (const r of rels) {
+    for (const rel of (isi.get(r) ?? '').match(/<Relationship\b[^>]*>/gi) ?? []) {
+      const tipe = /\bType\s*=\s*["']([^"']*)["']/i.exec(rel)?.[1] ?? ''
+      if (/vbaProject|activeX|\/control$|oleObject|attachedTemplate/i.test(tipe)) return false
+      if (/TargetMode\s*=\s*["']External["']/i.test(rel) && !/\/hyperlink$/i.test(tipe)) return false
+    }
+  }
+  return true
+}

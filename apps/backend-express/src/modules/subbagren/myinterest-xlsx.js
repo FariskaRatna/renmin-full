@@ -19,8 +19,8 @@ export class FormatError extends Error {
 }
 const fail = (code) => { throw new FormatError(code) }
 
-/** Isi beberapa entri zip (nama -> Buffer). Entri yang tidak ada dilewati. */
-function readZip(buf, wanted) {
+/** Isi beberapa entri zip (nama -> teks UTF-8). Entri yang tidak ada dilewati. Diekspor untuk R5H38 (berkas-aman.js). */
+export function readZip(buf, wanted) {
   if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) fail('bukan_xlsx')
   let eocd = -1
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break }

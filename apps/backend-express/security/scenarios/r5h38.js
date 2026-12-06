@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto'
 import { createServer } from 'node:http'
+import { deflateSync } from 'node:zlib'
+
+import { PDFDocument } from 'pdf-lib'
 
 import { createApp } from '../../src/app.js'
 import { Mailer } from '../../src/auth/mailer.js'
@@ -36,6 +39,17 @@ const office = (inti, ...lain) => zip([{ name: '[Content_Types].xml', text: CT }
 const DOCX = office('word/document.xml')
 const PPTX = office('ppt/presentation.xml')
 const DOCX_MAKRO = office('word/document.xml', 'word/vbaProject.bin')
+// Review K15–K20 S2: paket OOXML dengan isi entri tertentu.
+const paket = (ct, inti, ...entri) => zip([{ name: '[Content_Types].xml', text: ct }, { name: inti, text: '<x/>' }, ...entri])
+const rels = (...r) => ({ name: 'word/_rels/document.xml.rels', text: `<Relationships>${r.join('')}</Relationships>` })
+const REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships'
+// Review K15–K20 S1: PDF kecil (±80 KB) yang ObjStm-nya mengembang ke 80 MB saat dimuat pdf-lib.
+function pdfBom() {
+  const isi = deflateSync(Buffer.alloc(80 << 20, 0x20), { level: 9 })
+  return Buffer.concat([Buffer.from('%PDF-1.5\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
+    `3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 10 10]>> endobj\n4 0 obj <</Type/ObjStm/N 1/First 4/Filter/FlateDecode/Length ${isi.length}>> stream\n`, 'latin1'),
+  isi, Buffer.from('\nendstream endobj\ntrailer <</Size 5/Root 1 0 R>>\n%%EOF\n', 'latin1')])
+}
 const TABEL = ['sdl_binfung_perkasatfung', 'sdl_binfung_perkasatfung_tahap', 'sdl_binfung_perkasatfung_lampiran',
   'sdl_binfung_perkasatfung_lampiran_versi', 'sdl_binfung_perkasatfung_riwayat']
 
@@ -133,7 +147,7 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   // ---- 3. Tahapan, lampiran, versi, IDOR ----
   const t1 = item(await kelola.call('POST', `${P}/${a.id}/tahapan`, { jenis: 'rapat', nama: 'Rapat pembahasan awal', tanggal: '2026-03-01' }, true))
   const tB = item(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'naskah', nama: 'Penyusunan naskah B', tanggal: '2026-03-02' }, true))
-  status(await baca.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'besar.pdf', data: Buffer.alloc(6 * 1024 * 1024, 0x41) }), 403, 'baca saja unggah > 5 MB → 403 dahulu')
+  status(await baca.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'besar.pdf', data: Buffer.alloc(11 * 1024 * 1024, 0x41) }), 403, 'baca saja unggah > 10 MB → 403 dahulu')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: pdf('a'), csrf: false }), 403, 'unggah tanpa CSRF')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: raw('bukan pdf sama sekali') }), 400, 'bukan PDF')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: raw('%PDF-1.4\n<script>alert(1)</script>') }), 400, 'PDF tanpa %%EOF / tanpa halaman')
@@ -154,8 +168,18 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   await env.pool.query(`INSERT INTO sdl_binfung_perkasatfung_lampiran(tahap_id,created_by,ditarik_at,ditarik_by)
     SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,100)`, [tC.id, users.kelola_r5h38.id])
   contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: pdf('c') }), 'batas_lampiran', '100 lampiran ditarik → unggah baru 409 batas_lampiran')
+  // Review K15–K20 S3: batas diputus SEBELUM body dibaca (11 MB → 409, bukan 413) dan tanpa objek tersimpan.
+  contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: Buffer.alloc(11 << 20, 0x41) }), 'batas_lampiran', 'S3: batas lampiran sebelum body dibaca')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi`, { filename: 'Notulen Rapat.pdf', data: pdf('v2'), fields: { catatan: 'Setelah koreksi' } }), 201, 'ganti berkas → v2')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran/${lB.id}/versi`, { filename: 'x.pdf', data: pdf('x') }), 404, 'versi ke lampiran dokumen lain (IDOR)')
+  {
+    // S3: lampiran dengan 20 versi → versi ke-21 ditolak sebelum body dibaca.
+    const lV = json(await kelola.upload(`${P}/${bDok.id}/tahapan/${tB.id}/lampiran`, { filename: 'v.pdf', data: pdf('v') }))
+    await env.pool.query(`INSERT INTO sdl_binfung_perkasatfung_lampiran_versi(lampiran_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
+      SELECT lampiran_id,g,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by FROM sdl_binfung_perkasatfung_lampiran_versi, generate_series(2,20) g
+       WHERE lampiran_id=$1::uuid AND versi=1`, [lV.id])
+    contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tB.id}/lampiran/${lV.id}/versi`, { filename: 'v.pdf', data: Buffer.alloc(11 << 20, 0x41) }), 'batas_versi', 'S3: batas versi sebelum body dibaca')
+  }
   // K15–K19: jenis lampiran dan tipe berkas. Penolakan terjadi sebelum objek/baris tersimpan (tanpa jejak).
   const LR = `${P}/${a.id}/tahapan/${t1.id}/lampiran`; const LN = `${P}/${bDok.id}/tahapan/${tB.id}/lampiran`
   const sebelumJenis = await hitung(env)
@@ -172,6 +196,15 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
     ['ekstensi .docm', LR, { filename: 'materi.docm', data: DOCX, fields: { jenis: 'materi' } }, 'invalid_file_type'],
     ['ekstensi .html', LR, { filename: 'rujukan.html', data: raw('<script>alert(1)</script>'), fields: { jenis: 'rujukan' } }, 'invalid_file_type'],
     ['ZIP biasa', LR, { filename: 'rujukan.docx', data: zip([{ name: 'a.txt', text: 'x' }]), fields: { jenis: 'rujukan' } }, 'invalid_file_type'],
+    // Review K15–K20 S1: bom dekompresi ObjStm (80 MB) ditolak sebelum pdf-lib; proses tetap hidup (uji berikutnya jalan).
+    ['PDF bom ObjStm', LR, { filename: 'bom.pdf', data: pdfBom(), fields: { jenis: 'notulen' } }, 'invalid_file_type'],
+    // Review K15–K20 S2: konten aktif Office selain nama vbaProject.bin.
+    ['DOCX VBA berganti nama', LR, { filename: 'materi.docx', data: office('word/document.xml', 'word/x.bin'), fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['DOCX Content_Types macroEnabled', LR, { filename: 'materi.docx', data: paket('<Types><Override ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/></Types>', 'word/document.xml'), fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['DOCX template jarak jauh', LR, { filename: 'materi.docx', data: paket(CT, 'word/document.xml', { name: 'word/_rels/settings.xml.rels', text: `<Relationships><Relationship Id="r1" Type="${REL}/attachedTemplate" Target="http://x/t.dotm" TargetMode="External"/></Relationships>` }), fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['DOCX gambar tertaut eksternal', LR, { filename: 'materi.docx', data: paket(CT, 'word/document.xml', rels(`<Relationship Id="r1" Type="${REL}/image" Target="file:///x/a.png" TargetMode="External"/>`)), fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['PPTX objek OLE', LR, { filename: 'materi.pptx', data: office('ppt/presentation.xml', 'ppt/embeddings/oleObject1.bin'), fields: { jenis: 'materi' } }, 'invalid_file_type'],
+    ['XLSX tautan eksternal', LR, { filename: 'materi.xlsx', data: office('xl/workbook.xml', 'xl/externalLinks/externalLink1.xml'), fields: { jenis: 'materi' } }, 'invalid_file_type'],
   ].map(([l, j, o, k]) => [l, () => kelola.upload(j, o), k])) {
     const r = await jalan(); status(r, 400, `K18: ${label}`); contains(r, kode, `K18: ${label} kode`)
   }
@@ -180,6 +213,12 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   equal(`${foto.jenis}/${foto.tipe}`, 'foto/jpg', 'K18: foto JPG diterima')
   equal(json(await kelola.upload(LR, { filename: 'Materi.pptx', data: PPTX, fields: { jenis: 'materi' } })).tipe, 'pptx', 'K18: materi PPTX diterima')
   equal(json(await kelola.upload(LN, { filename: 'Naskah.docx', data: DOCX })).tipe, 'docx', 'K19: naskah Word diterima')
+  // S1/S2 tanpa salah tolak: PDF ber-ObjStm/XRef biasa, DOCX dengan hyperlink eksternal dan lembar Excel tertanam.
+  const dObj = await PDFDocument.create(); for (let k = 0; k < 3; k++) dObj.addPage().drawText(`Halaman ${k}`)
+  equal(json(await kelola.upload(LR, { filename: 'Notulen ObjStm.pdf', data: Buffer.from(await dObj.save({ useObjectStreams: true })), fields: { jenis: 'notulen' } })).tipe, 'pdf', 'S1: PDF ber-ObjStm biasa diterima')
+  const docxSah = paket(CT, 'word/document.xml', rels(`<Relationship Id="r1" Type="${REL}/hyperlink" Target="https://polri.go.id" TargetMode="External"/>`),
+    { name: 'word/embeddings/Microsoft_Excel_Worksheet.xlsx', text: 'x' })
+  equal(json(await kelola.upload(LR, { filename: 'Materi Tautan.docx', data: docxSah, fields: { jenis: 'materi' } })).tipe, 'docx', 'S2: DOCX hyperlink + lembar tertanam diterima')
   status(await kelola.upload(`${LR}/${foto.id}/versi`, { filename: 'f.png', data: PNG, fields: { jenis: 'materi' } }), 400, 'K15: versi tidak menerima jenis')
   contains(await kelola.upload(`${LR}/${foto.id}/versi`, { filename: 'f.docx', data: DOCX }), 'tipe_tidak_sesuai_jenis', 'K15: versi foto tetap tipe foto')
   status(await kelola.upload(`${LR}/${foto.id}/versi`, { filename: 'f.png', data: PNG }), 201, 'K15: versi foto PNG')

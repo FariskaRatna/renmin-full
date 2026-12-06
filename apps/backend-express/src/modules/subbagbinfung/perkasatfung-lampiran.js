@@ -9,6 +9,7 @@ import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { zipNames } from '../subbagren/myinterest-xlsx.js'
 import { respond } from '../subbagren/shared.js'
 import { bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from '../subbagsumda/lampiran.js'
+import { officeAman, pdfAmanDimuat } from './berkas-aman.js'
 import { HttpError, body, idParam, teks } from './umum.js'
 // Impor melingkar yang disengaja: binding di bawah hanya dipakai DI DALAM handler (saat request), tidak saat modul
 // dievaluasi, jadi aman di ESM.
@@ -47,6 +48,8 @@ async function tipeDariIsi(blob, ext) {
   if (tipe === 'pdf') {
     const tail = blob.subarray(Math.max(0, blob.length - 2048))
     if (detectFileType(blob) !== 'application/pdf' || blob.subarray(0, 5).toString('latin1') !== '%PDF-' || !tail.includes('%%EOF')) return ''
+    // Review K15–K20 S1: ObjStm/XRef yang mengembang tanpa batas ditolak SEBELUM pdf-lib (berkas-aman.js).
+    if (!pdfAmanDimuat(blob)) return ''
     // Pola review R5H29 S2: PDF terenkripsi atau tanpa halaman terbaca ditolak.
     try {
       const doc = await PDFDocument.load(blob, { ignoreEncryption: true, updateMetadata: false })
@@ -56,10 +59,9 @@ async function tipeDariIsi(blob, ext) {
   }
   if (tipe === 'jpg') return detectFileType(blob) === 'image/jpeg' ? 'jpg' : ''
   if (tipe === 'png') return detectFileType(blob) === 'image/png' ? 'png' : ''
-  // Pola directives/tindak-lanjut.js: ZIP utuh, [Content_Types].xml + berkas inti, tanpa proyek makro VBA.
+  // ZIP utuh, [Content_Types].xml + berkas inti, lalu review K15–K20 S2: tanpa konten aktif/tautan eksternal.
   const names = zipNames(blob)
-  const ok = Boolean(names) && names.has('[Content_Types].xml') && names.has(INTI_OFFICE[tipe]) &&
-    ![...names].some((n) => /vbaProject\.bin$/i.test(n))
+  const ok = Boolean(names) && names.has('[Content_Types].xml') && names.has(INTI_OFFICE[tipe]) && officeAman(blob)
   return ok ? tipe : ''
 }
 
@@ -109,13 +111,21 @@ async function praCek(pool, id, tahapId, lampId = null) {
     `SELECT p.status, t.jenis AS tahap_jenis, t.ditarik_at AS tahap_ditarik,
             ${lampId ? '(SELECT l.ditarik_at FROM sdl_binfung_perkasatfung_lampiran l WHERE l.id=$3::uuid AND l.tahap_id=t.id)' : 'NULL'} AS lamp_ditarik,
             ${lampId ? '(SELECT l.jenis FROM sdl_binfung_perkasatfung_lampiran l WHERE l.id=$3::uuid AND l.tahap_id=t.id)' : 'NULL'} AS lamp_jenis,
-            ${lampId ? 'EXISTS(SELECT 1 FROM sdl_binfung_perkasatfung_lampiran l WHERE l.id=$3::uuid AND l.tahap_id=t.id)' : 'TRUE'} AS lamp_ada
+            ${lampId ? 'EXISTS(SELECT 1 FROM sdl_binfung_perkasatfung_lampiran l WHERE l.id=$3::uuid AND l.tahap_id=t.id)' : 'TRUE'} AS lamp_ada,
+            ${lampId
+    ? `0 AS aktif, 0 AS semua,
+            (SELECT COALESCE(max(v.versi),0) FROM sdl_binfung_perkasatfung_lampiran_versi v WHERE v.lampiran_id=$3::uuid)::int AS versi`
+    : `(SELECT count(*) FROM sdl_binfung_perkasatfung_lampiran l WHERE l.tahap_id=t.id AND l.ditarik_at IS NULL)::int AS aktif,
+            (SELECT count(*) FROM sdl_binfung_perkasatfung_lampiran l WHERE l.tahap_id=t.id)::int AS semua, 0 AS versi`}
        FROM sdl_binfung_perkasatfung p JOIN sdl_binfung_perkasatfung_tahap t ON t.perkasatfung_id=p.id
       WHERE p.id=$1::uuid AND t.id=$2::uuid`, lampId ? [id, tahapId, lampId] : [id, tahapId])
   if (r.rowCount !== 1 || !r.rows[0].lamp_ada) throw new HttpError(404, 'not_found')
   const x = r.rows[0]
   if (x.status === 'sah') throw new HttpError(409, 'perkasatfung_sah')
   if (x.tahap_ditarik !== null || x.lamp_ditarik !== null) throw new HttpError(409, 'sudah_ditarik')
+  // Review K15–K20 S3: batas ditolak sebelum body dibaca dan objek disimpan (diulang di bawah kunci).
+  if (!lampId && (x.aktif >= MAKS_LAMPIRAN_AKTIF || x.semua >= MAKS_LAMPIRAN_TOTAL)) throw new HttpError(409, 'batas_lampiran')
+  if (lampId && x.versi >= MAKS_VERSI) throw new HttpError(409, 'batas_versi')
   return x
 }
 
