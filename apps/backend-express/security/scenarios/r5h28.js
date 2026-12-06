@@ -81,7 +81,19 @@ export async function verifyR5H28SumdaKarier({ env }) {
   const per = await ka.call('POST', PER, { nrp: N('SEC-K-001'), nama: 'Personel Uji Karier', jenis: 'Polri', pangkat: '', jabatan: 'Staf', bagian: 'Unit', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
   status(per, 201, 'Kasubbag buat personel uji')
   const pid = JSON.parse(per.text).item.id
-  const isi = (jenis = 'KGB', extra = {}) => ({ personelId: pid, jenis, nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: {}, catatan: '', ...extra })
+  // R5H39 K4: jenis KGB ditutup untuk data baru -> bawaan PENYESUAIAN_JABATAN (jabatan nama master).
+  const isi = (jenis = 'PENYESUAIAN_JABATAN', extra = {}) => ({ personelId: pid, jenis, nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '',
+    usulan: jenis === 'PENYESUAIAN_JABATAN' ? { jabatan: 'Kaur' } : {}, catatan: '', ...extra })
+  // Pengajuan KGB LAMA (sebelum R5H39) disisipkan lewat SQL beserta riwayat Diajukan.
+  const kgbLama = async (personelId) => {
+    const id = (await env.pool.query(`INSERT INTO sdl_sumda_karier(personel_id,jenis,tanggal_usulan,created_by,updated_by)
+      VALUES($1::uuid,'KGB','2026-11-01',$2,$2) RETURNING id::text`, [personelId, users.op_r5h28.id])).rows[0].id
+    await env.pool.query("INSERT INTO sdl_sumda_karier_riwayat(karier_id,dari,ke,oleh) VALUES($1::uuid,NULL,'Diajukan',$2)", [id, users.op_r5h28.id])
+    return id
+  }
+  const per2 = await ka.call('POST', PER, { nrp: N('SEC-K-002'), nama: 'Personel Uji Karier Dua', jenis: 'Polri', pangkat: '', jabatan: 'Staf', bagian: 'Unit', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true)
+  status(per2, 201, 'Kasubbag buat personel uji kedua')
+  const pid2 = JSON.parse(per2.text).item.id
   const aksi = (b, item, act, extra = {}) => b.call('POST', `${K}/${item.id}/aksi`, { aksi: act, catatan: '', version: item.version, ...extra }, true)
   const item = (r) => JSON.parse(r.text).item
 
@@ -108,7 +120,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
 
   // ---- 2. Matriks ----
   status(await baca.call('POST', K, isi(), true), 403, 'baca saja POST')
-  const r1 = await op.call('POST', K, isi(), true); status(r1, 201, 'operator buat KGB')
+  const r1 = await op.call('POST', K, isi(), true); status(r1, 201, 'operator buat PENYESUAIAN_JABATAN')
   let k1 = item(r1)
   status(await baca.call('POST', `${K}/${k1.id}/aksi`, { aksi: 'proses', catatan: '', version: k1.version }, true), 403, 'baca saja aksi')
   status(await baca.upload(`${K}/${k1.id}/lampiran`, { filename: 'a.pdf', data: PDF }), 403, 'baca saja unggah')
@@ -124,7 +136,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
   status(await opx.call('POST', `${K}/${k2.id}/aksi`, { aksi: 'selesai', catatan: '', version: k2.version, tanggalEfektif: '2026-12-01', terapkan: { bagian: 'Unit Baru', personelVersion: 1 } }, true), 403, 'selesai tanpa personel.update')
 
   // ---- 3. CSRF / Origin ----
-  const r3 = await op.call('POST', K, isi('PENYESUAIAN_JABATAN', { usulan: { jabatan: 'Kaur' } }), true)
+  const r3 = await op.call('POST', K, isi('PENYESUAIAN_JABATAN', { personelId: pid2 }), true) // personel lain: k1 masih terbuka (K11)
   const k3 = item(r3)
   status(await op.call('POST', K, isi('UKP'), false), 403, 'POST tanpa CSRF')
   status(await op.call('POST', K, isi('UKP'), true, { origin: 'https://evil.example' }), 403, 'POST Origin asing')
@@ -158,7 +170,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
   // ---- 5. Bentuk ----
   status(await op.call('POST', K, { ...isi(), x: 1 }, true), 400, 'field asing')
   status(await op.call('POST', K, raw(`{"__proto__":{"polluted":1},"personelId":"${pid}"}`), true), 400, 'kunci __proto__')
-  status(await op.call('POST', K, isi('KGB', { nomorReferensi: 'SK​1' }), true), 400, 'nomor referensi zero-width')
+  status(await op.call('POST', K, isi(undefined, { nomorReferensi: 'SK​1' }), true), 400, 'nomor referensi zero-width')
   status(await op.call('POST', K, isi('PENYESUAIAN_JABATAN', { usulan: { jabatan: 'Ka‮ur' } }), true), 400, 'jabatan pembalik arah')
   status(await op.call('POST', `${K}/${k3.id}/aksi`, { aksi: 'proses', catatan: '', version: k3.version, terapkan: {} }, true), 400, 'terapkan pada aksi proses')
   status(await op.call('POST', `${K}/${k3.id}/aksi`, raw(`{"aksi":"proses","version":${k3.version},"__proto__":{}}`), true), 400, 'aksi berkunci __proto__')
@@ -214,16 +226,19 @@ export async function verifyR5H28SumdaKarier({ env }) {
   const dB = item(await selesai(`{"bagian":"Unit W1 Dikoreksi","personelVersion":${pvB}}`))
   equal(JSON.stringify(dB.diterapkan.dikoreksi), '["bagian"]', 'diterapkan.dikoreksi saat nilai berbeda dari usulan')
 
-  // KGB tidak menerima terapkan.
+  // KGB tidak menerima terapkan (pengajuan KGB lama; KGB baru ditutup R5H39 K4).
   const pC = await perBaru()
-  const c0 = item(await op.call('POST', K, isi('KGB', { personelId: pC.id }), true))
+  const kgbBaru = await op.call('POST', K, isi('KGB', { personelId: pC.id }), true)
+  status(kgbBaru, 400, 'R5H39: POST jenis KGB'); contains(kgbBaru, 'jenis_ditutup', 'kode jenis_ditutup')
+  const c0 = await ambil(await kgbLama(pC.id))
+  status(await op.call('PATCH', `${K}/${c0.id}`, { nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: {}, catatan: '', version: c0.version }, true), 400, 'R5H39: PATCH KGB lama')
   await aksi(op, c0, 'proses')
   const c2 = item(await aksi(appr, await ambil(c0.id), 'setujui'))
   status(await op.call('POST', `${K}/${c0.id}/aksi`, { aksi: 'selesai', catatan: '', version: c2.version, tanggalEfektif: '2026-12-01', terapkan: { personelVersion: 1 } }, true), 400, 'KGB dengan terapkan')
 
   // K26 untuk lampiran (review S2): personel terarsip → unggah, hapus, proses 409.
   const pD = await perBaru()
-  const d0 = item(await op.call('POST', K, isi('KGB', { personelId: pD.id }), true))
+  const d0 = item(await op.call('POST', K, isi(undefined, { personelId: pD.id }), true))
   const lD = JSON.parse((await op.upload(`${K}/${d0.id}/lampiran`, { filename: 'a.pdf', data: PDF })).text).id
   status(await ka.call('DELETE', `${PER}/${pD.id}?version=${pD.version}`, null, true), 204, 'arsipkan personel uji')
   const uD = await op.upload(`${K}/${d0.id}/lampiran`, { filename: 'b.pdf', data: PDF }); status(uD, 409, 'unggah untuk personel terarsip'); contains(uD, 'personel_terarsip', 'kode terarsip unggah')
@@ -233,7 +248,7 @@ export async function verifyR5H28SumdaKarier({ env }) {
   // Review S1: nama berkas non-ASCII tidak boleh berujung 503. busboy membaca nama multipart sebagai
   // Latin-1, jadi nama UTF-8 biasanya tertolak di validasi nama (400); bila lolos, unduhan wajib 200.
   const pE = await perBaru()
-  const e0 = item(await op.call('POST', K, isi('KGB', { personelId: pE.id }), true))
+  const e0 = item(await op.call('POST', K, isi(undefined, { personelId: pE.id }), true))
   for (const nama of ['Surat ğ 文件.pdf', 'Laporan é.pdf']) {
     const uE = await op.upload(`${K}/${e0.id}/lampiran`, { filename: nama, data: PDF })
     if (uE.status === 201) status(await op.call('GET', `${K}/${e0.id}/lampiran/${JSON.parse(uE.text).id}`), 200, `unduh ${nama}`)
