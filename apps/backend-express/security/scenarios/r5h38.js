@@ -166,8 +166,8 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   // Review D1: batas total lampiran per tahapan termasuk yang ditarik (siklus unggah-tarik tidak menumbuhkan disk tanpa batas).
   const tC = item(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'naskah', nama: 'Uji batas lampiran', tanggal: '2026-03-03' }, true))
   await env.pool.query(`INSERT INTO sdl_binfung_perkasatfung_lampiran(tahap_id,created_by,ditarik_at,ditarik_by)
-    SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,100)`, [tC.id, users.kelola_r5h38.id])
-  contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: pdf('c') }), 'batas_lampiran', '100 lampiran ditarik → unggah baru 409 batas_lampiran')
+    SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,30)`, [tC.id, users.kelola_r5h38.id])
+  contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: pdf('c') }), 'batas_lampiran', '30 lampiran ditarik → unggah baru 409 batas_lampiran')
   // Review K15–K20 S3: batas diputus SEBELUM body dibaca (11 MB → 409, bukan 413) dan tanpa objek tersimpan.
   contains(await kelola.upload(`${P}/${bDok.id}/tahapan/${tC.id}/lampiran`, { filename: 'c.pdf', data: Buffer.alloc(11 << 20, 0x41) }), 'batas_lampiran', 'S3: batas lampiran sebelum body dibaca')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi`, { filename: 'Notulen Rapat.pdf', data: pdf('v2'), fields: { catatan: 'Setelah koreksi' } }), 201, 'ganti berkas → v2')

@@ -12,15 +12,15 @@ pekerjaan **khusus Express**, migrasi **080**. Rancangan, keputusan K1–K14 (+K
 
 | Hal | Keadaan |
 |---|---|
-| Repo / worktree | Worktree `D88/sdl-binfung`, branch `feat/r5h38-binfung-sop` dari `main` 2d467e7 (tag `pre-r5h38`), **21 commit, belum di-push** (pemilik yang push dan buka PR). Worktree dihapus setelah PR di-merge |
+| Repo / worktree | Worktree `D88/sdl-binfung`, branch `feat/r5h38-binfung-sop` dari `main` 2d467e7 (tag `pre-r5h38`), **22 commit, belum di-push** (pemilik yang push dan buka PR). Worktree dihapus setelah PR di-merge |
 | Belum di-commit | Catatan ini |
 | Server produksi | **Tidak disentuh** |
-| Syarat deploy | ☑ **Izinkan migrasi database** (080: 5 tabel, 3 permission, grant ke role produksi: op/staf read+manage, Kasubbagbinfung +sahkan, Kabagrenmin read; 082: kolom `jenis` lampiran, `tipe` versi, batas 10 MB). Rebuild `api-express` dan `frontend`. Image lama tetap start di atas skema 080/082 (rollback aman; data Perkasatfung tetap ada, menu SOP kembali). Rollback ke image R5H38 sebelum K15–K20: lampiran rapat baru tersimpan `umum`, frontend lama mempratinjau non-PDF sebagai PDF, dan tahapan dengan > 10 lampiran aktif menolak unggahan (409) |
+| Syarat deploy | ☑ **Izinkan migrasi database** (080: 5 tabel, 3 permission, grant ke role produksi: op/staf read+manage, Kasubbagbinfung +sahkan, Kabagrenmin read; 082: kolom `jenis` lampiran, `tipe` versi, batas 10 MB). Rebuild `api-express` dan `frontend`. Image lama tetap start di atas skema 080/082 (rollback aman; data Perkasatfung tetap ada, menu SOP kembali). Rollback ke image R5H38 sebelum K15–K20: lampiran rapat baru tersimpan `umum`, frontend lama mempratinjau non-PDF sebagai PDF, batas lampiran sama (10/30) |
 | Database dev laptop | Migrasi **078 + 080 + 082** (078 dari R5H37, 080 dan 082 diterapkan sesi ini; 081 R5H39 **belum**). Data uji browser sengaja dibiarkan: `[UJI] Tata Cara Pembinaan Fungsi Densus 88` (**Sah**) dan `[UJI] Tata Cara Pengelolaan Lampiran Rapat` (Konsep, 4 lampiran rapat ber-jenis) |
 | Stack Docker dev | `api-express`, `frontend`, `harness` saat ini **dibangun dari branch Binfung**. Tidak dikembalikan: image lama sesi sebelah sudah hilang, dan build dari `sdl-express` sekarang menuntut 081 yang belum diterapkan. Sesi sebelah cukup build ulang + `--migrate` sendiri |
 | Uji yang sudah jalan | build frontend; `npm test` 31/31; `npm run verify` lulus (paritas email 16/16, sebelum K15); suite keamanan **37/37** (x17 baru, uji mutasi 5/5 tertangkap); verify r5h38 **139/139** di DB dev; uji browser 1440/390 (termasuk jenis lampiran) |
 | Uji yang BELUM jalan | Harness golden: **n:77** (`executive/v2/overview` tanpa `sop_draft`), **n:127/n:128** (permission + role) perlu direkam ulang oleh pemilik |
-| Menunggu pemilik | Keputusan S4 (kuota penyimpanan); push + PR (draf di percakapan, termasuk migrasi 082); isian rinci per jenis tahapan (Rapat Pembahasan / Penyusunan Naskah); rekam ulang golden; persetujuan usulan CLAUDE.md di bawah |
+| Menunggu pemilik | Push + PR (draf di percakapan, termasuk migrasi 082); isian rinci per jenis tahapan (Rapat Pembahasan / Penyusunan Naskah); rekam ulang golden; persetujuan usulan CLAUDE.md di bawah |
 
 ## 1. Kebutuhan dan keputusan
 
@@ -60,7 +60,7 @@ pekerjaan **khusus Express**, migrasi **080**. Rancangan, keputusan K1–K14 (+K
 `migration-guard` dan `security-reviewer` tidak menemukan masalah otorisasi. Perbaikan (`1e0f179`):
 
 - **W1:** path `executive/v2/overview` di kontrak dan dokumen rilis salah tulis; sudah dibetulkan.
-- **D1:** batas lampiran per tahapan sekarang **10 aktif dan 30 total termasuk yang ditarik** (sejak K20: 50 / 100). Tanpa batas total, siklus unggah-tarik bisa memenuhi disk. Sudah diuji mutasi.
+- **D1:** batas lampiran per tahapan sekarang **10 aktif dan 30 total termasuk yang ditarik** (K20 sempat 50 / 100, dikembalikan ke 10 / 30 pada S4). Tanpa batas total, siklus unggah-tarik bisa memenuhi disk. Sudah diuji mutasi.
 - **D2:** `subject_id` audit dinormalkan huruf kecil di `audit()` Binfung.
 - **D4:** deskripsi role seed Binfung diganti dari SOP ke Perkasatfung.
 - **D3 dan D5** (helper multipart bersama) hanya dicatat di C18.
@@ -89,7 +89,7 @@ boleh Word juga.
   - "apa saja" dibatasi ke PDF/JPG/PNG/DOCX/XLSX/PPTX; Office bermakro dan program ditolak;
   - Sprin/Undangan/Absen/Notulen/Foto = PDF/JPG/PNG;
   - Naskah = PDF/DOCX;
-  - batas 10 MB per berkas, 50 aktif / 100 total per tahapan;
+  - batas 10 MB per berkas, 10 aktif / 30 total per tahapan (S4; usulan awal 50/100);
   - pratinjau hanya PDF.
 - **Migrasi 082**, bukan edit 080: ADD COLUMN ber-DEFAULT + pelebaran CHECK ukuran, terdaftar di penjaga (`REVIEWED_ALTERS` dan `REVIEWED_STATEMENTS`).
 - **Backend:**
@@ -101,12 +101,12 @@ boleh Word juga.
 - **Commit:** `21b7b5f`, `a739945`, `3e406b1`, + dokumen.
 - **/review K15–K20:** W1/W2 (kontrak), S1 (bom ObjStm PDF ditolak sebelum pdf-lib, `berkas-aman.js`), S2 (konten aktif
   Office), S3 (batas dipra-cek sebelum body), S5 (angka usang) diperbaiki di `084fdcf` + dokumen; suite keamanan 37/37,
-  mutasi S1/S2/S3 tertangkap. **S4** (kuota penyimpanan) menunggu pemilik. Modul lain dengan pola sama (`bacaPdf` Sumda,
+  mutasi S1/S2/S3 tertangkap. **S4:** pemilik memilih batas 10 lampiran aktif (30 total) per tahapan. Modul lain dengan pola sama (`bacaPdf` Sumda,
   `pdf-sign.js`, `tindak-lanjut.js`) dicatat di DEVIATIONS C18, tidak diubah.
 
 ## Langkah berikutnya
 
-1. **Pemilik:** putuskan S4, lalu push `feat/r5h38-binfung-sop` dan buka PR ke `main` (draf di percakapan, migrasi 080 + 082),
+1. **Pemilik:** push `feat/r5h38-binfung-sop` dan buka PR ke `main` (draf di percakapan, migrasi 080 + 082),
    deploy dengan ☑ Izinkan migrasi. verify r5h38 diulang di DB dev setelah sesi Sumda selesai memakai stack.
 2. **Urutan merge dengan R5H37/R5H39** (`sdl-express`):
    - akan bentrok di `security/index.js` (x16/x17), MANIFEST (`078`, `080`, `081`, `082` disusun berurutan), `safety.js`, dan CLAUDE.md;

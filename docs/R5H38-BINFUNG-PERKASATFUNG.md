@@ -5,7 +5,7 @@ Status: **diimplementasikan 2026-12-06** (branch `feat/r5h38-binfung-sop`, belum
 r5h38 **139/139** di DB dev (080 + 082 diterapkan 2026-12-06), uji browser 1440/390 (buat → tahapan → unggah v1/v2 → nomor →
 sahkan → riwayat; Kabagrenmin baca saja; jenis lampiran rapat + daftar periksa). /review: W1, D1, D2, D4 diperbaiki.
 **Tambahan K15–K20** (jenis lampiran Rapat Pembahasan, migrasi 082) disetujui, diimplementasikan, dan di-/review; temuan
-W1/W2/S1/S2/S3/S5 diperbaiki (`084fdcf` + dokumen), suite keamanan 37/37, uji mutasi S1/S2/S3 tertangkap; S4 menunggu pemilik. **Belum:** rekam ulang golden n:77/127/128 (pemilik). Lihat [Hasil implementasi](#hasil-implementasi-2026-12-06). Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
+W1/W2/S1/S2/S3/S5 diperbaiki (`084fdcf` + dokumen), suite keamanan 37/37, uji mutasi S1/S2/S3 tertangkap; S4: pemilik memilih batas 10 lampiran aktif (30 total) per tahapan. **Belum:** rekam ulang golden n:77/127/128 (pemilik). Lihat [Hasil implementasi](#hasil-implementasi-2026-12-06). Kerangka awal; isian rinci per tahapan menyusul dari pemilik.
 Branch `feat/r5h38-binfung-sop` (worktree `D88/sdl-binfung`, dari `main` 2d467e7). Migrasi **080**
 (078 = R5H37, 079 dipesan R5H15). Skenario keamanan **x17** (x16 dipakai R5H37).
 Semua keputusan terjawab (K7, rujukan K4a, riwayat K11/K12/K14, 2026-12-06). 
@@ -49,7 +49,7 @@ Jawaban klarifikasi (2026-12-06):
 | K9 | Isian umum tahapan | Sementara sama untuk kedua jenis: **nama kegiatan** (wajib, ≤ 200) · **tanggal** (wajib) · **catatan** (opsional, ≤ 4000) · **lampiran PDF** (opsional). Kolom `isian JSONB` disiapkan kosong untuk field khusus per jenis yang menyusul (pola R5H16 `tahap-katalog`), sehingga rilis isian nanti tidak butuh migrasi tabel | Pemilik (3) |
 | K10 | Urutan tahapan | Diurutkan menurut tanggal, lalu waktu dibuat. Tanpa nomor urut manual | Pemilik (3) |
 | K11 | Ubah/hapus | Selama belum Sah: identitas dokumen dan tahapan boleh diubah; lampiran boleh ditambah, **diganti**, dan ditarik. **Tidak ada yang hilang**: menghapus tahapan atau lampiran = **ditarik** (soft delete, `ditarik_at/by` + alasan opsional), tersembunyi dari tampilan utama tetapi tetap ada di Riwayat beserta berkasnya. Satu-satunya hapus fisik: **dokumen berstatus Konsep yang belum pernah punya tahapan** (isi masih kosong). Semua mutasi pakai `version` (konkurensi optimistis) | Pemilik (8) |
-| K12 | Lampiran berversi | Setiap lampiran punya **riwayat versi**: "Ganti berkas" menambah versi baru (v2, v3, …); **versi lama tidak pernah ditimpa atau dihapus**, tetap bisa dilihat dan diunduh lewat "Riwayat · N versi". Tampilan utama menampilkan versi terbaru. Tiap versi mencatat pengunggah, waktu, ukuran, SHA-256, dan catatan opsional. PDF saja, maks 5 MB per versi, maks 10 lampiran aktif per tahapan, maks 20 versi per lampiran (**diganti K18/K20**: PDF/JPG/PNG/DOCX/XLSX/PPTX per jenis, 10 MB, 50 aktif / 100 total). Memakai helper bersama Sumda `lampiran.js` (validasi magic byte, nama aman, `pasangHeaderUnduh`), disegel `SDL_EVIDENCE_KEY`, disimpan lewat `src/storage/files.js` (DB atau RustFS, kompatibel R6C) | Pola R5H31/R5H36 |
+| K12 | Lampiran berversi | Setiap lampiran punya **riwayat versi**: "Ganti berkas" menambah versi baru (v2, v3, …); **versi lama tidak pernah ditimpa atau dihapus**, tetap bisa dilihat dan diunduh lewat "Riwayat · N versi". Tampilan utama menampilkan versi terbaru. Tiap versi mencatat pengunggah, waktu, ukuran, SHA-256, dan catatan opsional. PDF saja, maks 5 MB per versi, maks 10 lampiran aktif per tahapan, maks 20 versi per lampiran (**diganti K18/K20**: PDF/JPG/PNG/DOCX/XLSX/PPTX per jenis, 10 MB, 10 aktif / 30 total). Memakai helper bersama Sumda `lampiran.js` (validasi magic byte, nama aman, `pasangHeaderUnduh`), disegel `SDL_EVIDENCE_KEY`, disimpan lewat `src/storage/files.js` (DB atau RustFS, kompatibel R6C) | Pola R5H31/R5H36 |
 | K13 | Daftar | Cari (tentang/nomor) · filter status dan tahun · paginasi server. Detail menampilkan identitas dokumen lalu linimasa tahapan | Usulan |
 | K14 | Riwayat dokumen | Tab **Riwayat** di detail Perkasatfung: setiap peristiwa (buat, ubah identitas dengan nilai lama → baru, tambah/ubah/tarik tahapan, unggah/ganti/tarik lampiran, sahkan) tercatat dengan waktu, aktor, dan ringkasan, di tabel khusus `sdl_binfung_perkasatfung_riwayat` (hanya INSERT). Perubahan isian tahapan juga menyimpan nilai lama → baru. Ditambah audit trail umum `sdl_audit_events` | Pemilik (8) |
 
@@ -91,7 +91,7 @@ Semua di `/api/v1/subbagbinfung/perkasatfung`, guard O, `Cache-Control: no-store
 | POST | `/:id/tahapan` | M | `{jenis,nama,tanggal,catatan?}` → 201 |
 | PATCH | `/:id/tahapan/:tahapId` | M | `{nama?,tanggal?,catatan?,version}`; jenis tidak bisa diubah |
 | POST | `/:id/tahapan/:tahapId/tarik` | M | `{alasan?,version}`: tahapan ditarik (soft), lampirannya tetap tersimpan |
-| POST | `/:id/tahapan/:tahapId/lampiran` | M | Multipart `file` (+ `catatan` opsional) → 201, lampiran baru v1 (≤ 10 aktif per tahapan; **diganti K15/K20**: + `jenis`, 50 aktif / 100 total, lihat API-CONTRACT) |
+| POST | `/:id/tahapan/:tahapId/lampiran` | M | Multipart `file` (+ `catatan` opsional) → 201, lampiran baru v1 (≤ 10 aktif per tahapan; **diganti K15/K20**: + `jenis`, 10 aktif / 30 total, lihat API-CONTRACT) |
 | POST | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | M | Multipart `file` (+ `catatan`) → 201, versi baru; lebih dari 20 versi → 409 `batas_versi` |
 | GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | R | Daftar versi (tanpa isi berkas) |
 | GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi/:versi/berkas` | R | Unduh PDF versi tertentu (`terbaru` = versi terakhir) |
@@ -323,7 +323,7 @@ penyebabnya; FK RESTRICT tahap jaring terakhir.
 pra-cek ringan rantai/sah di luar transaksi → `bacaPdf` (magic byte, `%%EOF`, tidak terenkripsi, ≥ 1 halaman, nama aman,
 segel) → `simpanLampiran(store, tabel, sealed, s => withTransaction(...))`: **objek disimpan dulu di luar transaksi**,
 lalu di dalam: kunci dokumen/tahap/lampiran, hitung batas (10 lampiran aktif / 20 versi di bawah kunci; **diganti**: `bacaBerkas`
-multi-format, 50/100, batas juga dipra-cek sebelum body — K15–K20 dan review S3), INSERT, naikkan
+multi-format, 10/30, batas juga dipra-cek sebelum body — K15–K20 dan review S3), INSERT, naikkan
 `version` dokumen, riwayat + audit. Bila gagal, `s.batalkan()` menghapus objek; sisa disapu pembersih sesudah 24 jam.
 
 **Unduh:** `need(R)` → `SELECT` versi dengan JOIN rantai lengkap → tak ada baris = 404 **tanpa GET ke RustFS** →
@@ -504,7 +504,7 @@ Commit (di atas tag `pre-r5h38`): dokumen rilis → migrasi 080 → modul backen
 | K17 | Semua jenis boleh beberapa berkas | pemilik |
 | K18 | Jenis berkas yang diterima (dicek dari **isi**, bukan nama): Foto = PDF/JPG/PNG; Rujukan = PDF/JPG/PNG/DOCX/XLSX/PPTX; Sprin/Undangan/Absen/Notulen = PDF/JPG/PNG (hasil pindai/foto); Materi = PDF/JPG/PNG/DOCX/XLSX/PPTX. *Usulan:* "apa saja" dibatasi ke daftar ini; berkas program (exe, js, html, zip lain) dan Office bermakro ditolak | usulan |
 | K19 | Tahapan **Penyusunan Naskah**: lampiran tanpa jenis, format **PDF atau Word (DOCX)** | pemilik ("penyusunan naskah itu bisa word juga") |
-| K20 | Batas: ukuran berkas naik **5 → 10 MB** (foto kamera, PPTX materi); per tahapan **50 aktif / 100 total** termasuk yang ditarik (sebelumnya 10/30); 20 versi per lampiran tetap | usulan |
+| K20 | Batas: ukuran berkas naik **5 → 10 MB** (foto kamera, PPTX materi); per tahapan **50 aktif / 100 total** termasuk yang ditarik (sebelumnya 10/30; **dikembalikan ke 10/30** oleh pemilik saat review S4); 20 versi per lampiran tetap | usulan |
 
 ### Rencana teknis
 
@@ -544,7 +544,7 @@ K18 dan K20 disetujui sesuai usulan; K19 diubah: Penyusunan Naskah menerima PDF 
 - Kode galat baru: 400 `jenis_lampiran_wajib`, `tipe_tidak_sesuai_jenis`.
 - x17: 12 penolakan jenis/tipe tanpa jejak, foto JPG / materi PPTX / naskah DOCX diterima, versi mewarisi jenis, unduhan
   gambar tetap octet-stream attachment; uji mutasi (Sprin dilonggarkan ke Office) tertangkap.
-- verify r5h38 139/139: 7 jenis diunggah, capabilities, 50 aktif / ke-51 ditolak, riwayat menyebut jenis.
+- verify r5h38 139/139: 7 jenis diunggah, capabilities, 50 aktif / ke-51 ditolak (sesudah S4: 10 / ke-11), riwayat menyebut jenis.
 - UI: daftar periksa 7 jenis per Rapat Pembahasan (✓/○, jumlah), label jenis per berkas, pilih jenis di dialog unggah,
   `accept` dan validasi ekstensi per jenis; pratinjau hanya PDF, berkas lain langsung diunduh.
 
@@ -556,7 +556,7 @@ K18 dan K20 disetujui sesuai usulan; K19 diubah: Penyusunan Naskah menerima PDF 
 | S1 | Bom dekompresi ObjStm/XRef PDF ditolak sebelum pdf-lib (`berkas-aman.js`); x17 bom 80 MB → 400, PDF ber-ObjStm wajar diterima |
 | S2 | Konten aktif Office (VBA berganti nama, Content_Types bermakro, template jarak jauh, gambar tertaut, OLE, externalLinks) ditolak; hyperlink dan lembar tertanam diterima |
 | S3 | Batas lampiran/versi dipra-cek sebelum body dibaca (body 11 MB → 409, bukan 413) |
-| S4 | Kuota penyimpanan per dokumen/unit: **menunggu pemilik** |
+| S4 | Pemilik: "maksimalnya 10 dokumen aja" — batas kembali 10 lampiran aktif / 30 total per tahapan, tanpa kuota terpisah |
 | S5 | Angka usang di dokumen/DEVIATIONS/label uji dibetulkan; catatan rollback ditambah |
 
 Uji mutasi: tiap pemeriksaan S1/S2/S3 dicabut → x17 merah (S2 juga dengan cek `vbaProject.bin` lama dipertahankan).

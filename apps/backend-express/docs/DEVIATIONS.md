@@ -106,14 +106,14 @@ C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
 - **Batas tahapan 200** dihitung termasuk yang ditarik, kode `batas_tahapan` (tambahan atas dokumen rilis).
 - **Batas lampiran total per tahapan** termasuk yang ditarik, di samping batas aktif; kode tetap `batas_lampiran` (review
   R5H38 D1: lampiran tidak pernah dihapus, jadi tanpa batas total siklus unggah-tarik menumbuhkan disk tanpa batas).
-  Semula 10 aktif / 30 total; sejak K20 **50 aktif / 100 total**.
+  **10 aktif / 30 total** (K20 sempat 50/100; pemilik mengembalikan ke 10 aktif saat review S4).
 - **`subject_id` audit dinormalkan huruf kecil** (review D2): `idParam` Sumda menerima UUID huruf besar apa adanya;
   Binfung menormalkan di `audit()` sendiri, `idParam` Sumda tidak diubah.
 - **Jenis lampiran Rapat Pembahasan (K15–K20, migrasi 082, bukan edit 080):** 080 sudah di-commit dan diterapkan di DB dev.
   082 hanya ADD COLUMN ber-DEFAULT (`jenis` 'umum', `tipe` 'pdf') + pelebaran CHECK ukuran 5 → 10 MB (pola 027). CHECK
   memakai regex tanpa koma agar setiap klausa tetap ADD COLUMN bagi penjaga. Pembaca berkas sendiri di modul Binfung
   (`bacaBerkas`, pola `directives/tindak-lanjut.js`), bukan `bacaPdf` Sumda; `bacaPdf` tidak lagi dipanggil Binfung.
-  Unduhan tetap octet-stream + attachment untuk semua tipe; pratinjau hanya PDF. Batas naik ke 50 aktif / 100 total.
+  Unduhan tetap octet-stream + attachment untuk semua tipe; pratinjau hanya PDF. Batas tetap 10 aktif / 30 total (S4).
 - **Review K15–K20 (2026-12-06):**
   - **S1 bom dekompresi PDF:** `PDFDocument.load` (pdf-lib) mendekode setiap stream `/Type/ObjStm` dan `/Type/XRef` dengan
     semua filter tanpa batas keluaran; PDF 1,5 MB menaikkan RSS ke ±2,5 GB (diukur), 10 MB cukup untuk OOM seluruh
@@ -124,7 +124,8 @@ C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
     ActiveX, OLE, lembar makro, tautan eksternal, customUI, entri program, `[Content_Types].xml` bermakro, template jarak
     jauh, dan relasi External selain hyperlink. `readZip` myinterest diekspor untuk itu (tambahan, perilaku tetap).
   - **S3:** batas lampiran/versi diputus di pra-cek sebelum body 10 MB dibaca dan objek disimpan; tetap diulang di bawah kunci.
-  - **S4 (menunggu pemilik):** tidak ada kuota penyimpanan per dokumen/unit; plafon teoretis per tahapan 100 × 20 × 10 MB.
+  - **S4 (keputusan pemilik):** tidak ada kuota penyimpanan terpisah; batas lampiran aktif per tahapan dikembalikan ke
+    **10** (total 30 termasuk yang ditarik). Plafon teoretis per tahapan 30 × 20 versi × 10 MB.
   - **Diketahui di modul lain, TIDAK diubah di rilis ini** (milik helper/modul bersama, perlu rilis sendiri):
     `bacaPdf` Sumda (`subbagsumda/lampiran.js`, ≤ 5 MB) dan `unitwork/pdf-sign.js` memanggil `PDFDocument.load` tanpa
     pra-periksa yang sama (S1); `directives/tindak-lanjut.js` hanya menolak nama `vbaProject.bin` (S2).

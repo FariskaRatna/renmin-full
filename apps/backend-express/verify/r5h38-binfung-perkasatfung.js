@@ -174,12 +174,12 @@ async function main() {
   check('versi ke-21 → 409 batas_versi', (await unggah(op, `${LP}/${lId}/versi`, pdf('x'))).body?.error === 'batas_versi')
   const TN = `${B}/${d1.id}/tahapan/${tN.id}/lampiran`
   const aktif = []
-  for (let i = 0; i < 50; i++) aktif.push((await unggah(op, TN, pdf(`n${i}`), { jenis: null })).status)
-  check('50 lampiran aktif per tahapan diterima (K20)', aktif.every((s) => s === 201))
-  check('lampiran aktif ke-51 → 409 batas_lampiran', (await unggah(op, TN, pdf('n50'), { jenis: null })).body?.error === 'batas_lampiran')
+  for (let i = 0; i < 10; i++) aktif.push((await unggah(op, TN, pdf(`n${i}`), { jenis: null })).status)
+  check('10 lampiran aktif per tahapan diterima (K20/S4)', aktif.every((s) => s === 201))
+  check('lampiran aktif ke-11 → 409 batas_lampiran', (await unggah(op, TN, pdf('n10'), { jenis: null })).body?.error === 'batas_lampiran')
   const lN = (await detail(d1.id)).tahapan.find((t) => t.id === tN.id).lampiran[0]
   check('tarik lampiran → 200', (await call(op, 'POST', `${TN}/${lN.id}/tarik`, { alasan: 'Duplikat' })).status === 200)
-  check('setelah tarik, lampiran ke-51 diterima', (await unggah(op, TN, pdf('n51'), { jenis: null })).status === 201)
+  check('setelah tarik, lampiran ke-11 diterima', (await unggah(op, TN, pdf('n11'), { jenis: null })).status === 201)
   check('lampiran ditarik tersembunyi, muncul dengan ditarik=1',
     !(await detail(d1.id)).tahapan.find((t) => t.id === tN.id).lampiran.some((l) => l.id === lN.id) &&
     (await detail(d1.id, '?ditarik=1')).tahapan.find((t) => t.id === tN.id).lampiran.some((l) => l.id === lN.id && l.ditarik))
@@ -191,8 +191,8 @@ async function main() {
 
   log('\n5b. Jenis lampiran Rapat Pembahasan (K15–K19)')
   const caps = (await call(op, 'GET', `${B}/capabilities`)).body
-  check('capabilities: 7 jenis lampiran, 10 MB, 50/100', caps.opsi.jenisLampiran.map((j) => j.kode).join(',') === 'sprin,undangan,materi,absen,foto,notulen,rujukan' &&
-    caps.maksUkuran === 10 * 1024 * 1024 && caps.maksLampiran === 50 && caps.maksLampiranTotal === 100, JSON.stringify(caps).slice(0, 200))
+  check('capabilities: 7 jenis lampiran, 10 MB, 10/30', caps.opsi.jenisLampiran.map((j) => j.kode).join(',') === 'sprin,undangan,materi,absen,foto,notulen,rujukan' &&
+    caps.maksUkuran === 10 * 1024 * 1024 && caps.maksLampiran === 10 && caps.maksLampiranTotal === 30, JSON.stringify(caps).slice(0, 200))
   const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 1)])
   for (const jenis of ['sprin', 'undangan', 'materi', 'absen', 'foto', 'notulen', 'rujukan']) {
     const r = await unggah(op, LP, jenis === 'foto' ? JPG : pdf(`j-${jenis}`), { jenis, filename: jenis === 'foto' ? 'foto-rapat.jpg' : `${jenis}.pdf` })

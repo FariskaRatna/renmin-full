@@ -55,10 +55,11 @@ export const TIPE_PER_JENIS = Object.freeze({
   sprin: DOKUMEN, undangan: DOKUMEN, absen: DOKUMEN, notulen: DOKUMEN, foto: DOKUMEN, materi: BEBAS, rujukan: BEBAS,
   umum: Object.freeze(['pdf', 'docx']),
 })
-/** K20: 10 MB per berkas; per tahapan 50 aktif dan 100 TERMASUK yang ditarik (review D1: siklus unggah-tarik). */
+/** K20: 10 MB per berkas; per tahapan 10 aktif dan 30 TERMASUK yang ditarik (review D1: siklus unggah-tarik; S4: pemilik
+ * memilih tetap 10 lampiran aktif agar tidak terlalu banyak). */
 export const MAKS_BERKAS = 10 << 20
-export const MAKS_LAMPIRAN_AKTIF = 50
-export const MAKS_LAMPIRAN_TOTAL = 100
+export const MAKS_LAMPIRAN_AKTIF = 10
+export const MAKS_LAMPIRAN_TOTAL = 30
 export const MAKS_VERSI = 20
 const UKURAN_HALAMAN = new Set([10, 25, 50, 100])
 const SUBJEK = 'subbagbinfung.perkasatfung'
