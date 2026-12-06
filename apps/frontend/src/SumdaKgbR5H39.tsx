@@ -67,6 +67,9 @@ const ERRORS: Record<string, string> = {
   personel_berubah: 'Master Personel orang ini baru saja diubah orang lain. Data dimuat ulang; periksa lalu simpan lagi. Tidak ada yang tersimpan.',
   master_lebih_baru: 'TMT KGB di Master Personel sudah lebih baru dari yang akan diisikan. Matikan "Perbarui Master Personel" atau periksa Master.',
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
+  tmt_lebih_tua_dari_master: 'TMT yang dicatat lebih tua dari TMT KGB di Master Personel. Untuk KGB lama, matikan "Perbarui Master Personel".',
+  master_terlalu_jauh: 'TMT KGB baru di Master paling jauh 3 tahun setelah TMT yang dicatat.',
+  maksimal_terlalu_dini: 'KGB baru bisa ditandai sudah maksimal mulai MKG 26. Untuk MKG lebih kecil, isi KGB berikutnya.',
   not_found: 'Data tidak ditemukan (mungkin sudah diarsipkan).',
   terlalu_banyak: 'Data terlalu banyak untuk diunduh sekaligus.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
@@ -78,6 +81,9 @@ const RUPIAH = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'ID
 const rupiah = (n: number) => RUPIAH.format(n)
 const KGB_MAKS = 'SUDAH MAKSIMAL'
 const MKG_MAKS = 40
+/** Review D1 (pemilik 2026-12-06), sama dengan server: hanya saat Master ikut maju. */
+const MKG_MIN_MAKSIMAL = 26
+const MAJU_MAKS_TAHUN = 3
 /** 'YYYY-MM-DD' + n tahun (tanggal 1 tetap tanggal 1). */
 const tambahTahun = (d: string, n: number) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(0, 4)) + n}${d.slice(4)}` : '')
 /** Gaji ketikan "Rp 3.123.400" / "3123400" → angka; selain itu null. */
@@ -411,6 +417,9 @@ function FormKgb({ awal: awalProp, item, onClose, onSaved, onReload }: { awal?: 
     }
     for (const d of [x.kepTanggal, x.kepTmt, x.skGajiTanggal]) if (d && !tanggalSah(d)) return 'Tanggal tidak sah.'
     if (!koreksi && perbarui && !x.sudahMaksimal && !mkgSah(mkgMaster)) return `MKG baru di Master harus bilangan bulat 0–${MKG_MAKS}.`
+    if (!koreksi && perbarui && awal?.tmtKgb && x.tmt < awal.tmtKgb) return ERRORS.tmt_lebih_tua_dari_master
+    if (!koreksi && perbarui && x.sudahMaksimal && Number(x.mkg) < MKG_MIN_MAKSIMAL) return ERRORS.maksimal_terlalu_dini
+    if (!koreksi && perbarui && !x.sudahMaksimal && x.berikutnya > tambahTahun(x.tmt, MAJU_MAKS_TAHUN)) return ERRORS.master_terlalu_jauh
     return ''
   }
   async function submit(e: FormEvent) {

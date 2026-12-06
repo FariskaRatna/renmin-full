@@ -58,6 +58,7 @@ const MASALAH: Record<string, string> = {
   personel_terarsip: 'Personel sudah diarsipkan di Master',
   jenis_tidak_konsisten: 'Pangkat di berkas tidak cocok dengan jenis personel di Master (Polri/PNS)',
   kgb_ganda: 'Personel dan TMT yang sama muncul lebih dari sekali',
+  nomor_ambigu: 'Nomor ini dipakai dua personel di Master (NRP satu orang = NIP orang lain); perbaiki Master dulu',
 }
 const LABEL_KOLOM: Record<string, string> = {
   pangkatGolongan: 'Pangkat', bagian: 'Bagian', mkg: 'KGB (MKG)', gajiLama: 'Gaji pokok', gajiBaru: 'Gaji terbaru',

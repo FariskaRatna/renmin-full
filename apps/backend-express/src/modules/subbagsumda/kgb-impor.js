@@ -104,17 +104,22 @@ async function klasifikasi(db, hasil, { lock = false } = {}) {
       ORDER BY (deleted_at IS NULL) DESC, id${lock ? ' FOR SHARE' : ''}`, [nomor])).rows
   const aktif = new Map()
   const terarsip = new Set()
+  const pemilik = new Map() // kunci nomor -> id personel aktif yang memakainya (NRP atau NIP)
   for (const p of personel) {
     for (const k of [p.knip, p.knrp]) {
       if (!k) continue
-      if (p.arsip) terarsip.add(k)
-      else if (!aktif.has(k)) aktif.set(k, p)
+      if (p.arsip) { terarsip.add(k); continue }
+      if (!aktif.has(k)) aktif.set(k, p)
+      if (!pemilik.has(k)) pemilik.set(k, new Set())
+      pemilik.get(k).add(p.id)
     }
   }
   // Langkah 1: personel + jenis (R9).
   const cocok = []
   for (const b of hasil.baris) {
     const k = kunciNomor(b.nilai.nomor)
+    // Review D2: nomor yang sama dipakai dua personel aktif (NRP X = NIP Y, data lama) -> jangan menebak pemiliknya.
+    if ((pemilik.get(k)?.size ?? 0) > 1) { tambahGalat(b, 'nomor_ambigu', b.nilai.nomorJenis); continue }
     const p = aktif.get(k)
     if (!p) { tambahGalat(b, terarsip.has(k) ? 'personel_terarsip' : 'belum_di_master', b.nilai.nomorJenis); continue }
     const jenisMaster = p.jenis ?? (p.nip ? 'PNS' : 'Polri')
@@ -144,7 +149,7 @@ async function klasifikasi(db, hasil, { lock = false } = {}) {
       [sah.map((b) => b.p.id), sah.map((b) => b.nilai.tmt)])).rows
     for (const r of rows) ada.set(`${r.pid}|${r.tmt}`, r)
   }
-  const out = { baru: [], berubah: [], sama: 0, galat: [...hasil.galat, ...g], peringatan: [] }
+  const out = { baru: [], berubah: [], sama: 0, samaKunci: [], galat: [...hasil.galat, ...g], peringatan: [] }
   for (const b of sah) {
     if (b.peringatan) out.peringatan.push({ baris: b.baris, nrp: b.nilai.nomor, nomorJenis: b.nilai.nomorJenis, ...b.peringatan })
     const cur = ada.get(`${b.p.id}|${b.nilai.tmt}`)
@@ -164,7 +169,7 @@ async function klasifikasi(db, hasil, { lock = false } = {}) {
       fields.push({ kolom: 'pangkatGolongan', lama: cur.pangkatGolongan, baru: gabung.pangkatGolongan })
     }
     if (fields.length) out.berubah.push({ baris: b.baris, id: cur.id, version: cur.version, nrp: b.nilai.nomor, nomorJenis: b.nilai.nomorJenis, gabung, fields })
-    else out.sama++
+    else { out.sama++; out.samaKunci.push(`s:${cur.id}:${cur.version}`) }
   }
   out.galat.sort((a, b) => a.baris - b.baris)
   return out
@@ -173,7 +178,18 @@ async function klasifikasi(db, hasil, { lock = false } = {}) {
 const ringkasan = (k, jumlahBaris) => ({
   baris: jumlahBaris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, galat: k.galat.length, peringatan: k.peringatan.length,
 })
-const harapDari = (r) => `${r.baru}.${r.berubah}.${r.sama}.${r.galat}`
+/**
+ * Review D3: `harap` = hitungan + sidik isi klasifikasi (kunci baris baru, id:version baris berubah dan sama). Koreksi register
+ * oleh orang lain di antara pratinjau dan simpan mengubah version -> 409 pratinjau_kedaluwarsa, walau hitungannya sama.
+ */
+function harapDari(r, k) {
+  const isi = [
+    ...k.baru.map((b) => `b:${b.p.id}|${b.nilai.tmt}`).sort(),
+    ...k.berubah.map((b) => `u:${b.id}:${b.version}`).sort(),
+    ...k.samaKunci.sort(),
+  ].join(String.fromCharCode(10))
+  return `${r.baru}.${r.berubah}.${r.sama}.${r.galat}.${createHash('sha256').update(isi).digest('hex').slice(0, 16)}`
+}
 const kolomArr = (rows, f) => rows.map((x) => (x[f] === null || x[f] === undefined ? null : String(x[f])))
 
 async function simpan(c, k, actor) {
@@ -252,7 +268,7 @@ export function pasangImporKgb(router, { pool, need, P }) {
     const mode = req.query.mode
     if (mode !== 'pratinjau' && mode !== 'simpan') throw new HttpError(400, 'invalid_input')
     const sheet = teks(req.query.sheet ?? '', 0, 31) || SHEET_BAWAAN_KGB
-    if (mode === 'simpan' && (!/^[0-9a-f]{64}$/.test(req.query.sidik ?? '') || !/^\d{1,5}\.\d{1,5}\.\d{1,5}\.\d{1,5}$/.test(req.query.harap ?? ''))) {
+    if (mode === 'simpan' && (!/^[0-9a-f]{64}$/.test(req.query.sidik ?? '') || !/^\d{1,5}\.\d{1,5}\.\d{1,5}\.\d{1,5}\.[0-9a-f]{16}$/.test(req.query.harap ?? ''))) {
       throw new HttpError(400, 'invalid_input')
     }
     const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: BODY_LIMITS.SUMDA_IMPOR, maxFileBytes: MAKS_BERKAS, maxFiles: 2 })
@@ -265,10 +281,15 @@ export function pasangImporKgb(router, { pool, need, P }) {
     const hasil = await urai(pool, buf, sheet)
 
     if (mode === 'pratinjau') {
-      const k = await klasifikasi(pool, hasil)
+      // Review D4: pratinjau juga dibatasi waktu (simpan sudah 10 s), baca-saja.
+      const k = await withTransaction(pool, async (c) => {
+        await c.query('SET TRANSACTION READ ONLY')
+        await c.query("SET LOCAL statement_timeout = '10s'")
+        return klasifikasi(c, hasil)
+      })
       const r = ringkasan(k, hasil.jumlahBaris)
       respond(res, 200, {
-        sidik, harap: harapDari(r), sheet: hasil.sheet, sheets: hasil.sheets, kolom: hasil.kolom, ringkasan: r,
+        sidik, harap: harapDari(r, k), sheet: hasil.sheet, sheets: hasil.sheets, kolom: hasil.kolom, ringkasan: r,
         galat: k.galat.slice(0, MAKS_GALAT), galatTerpotong: k.galat.length > MAKS_GALAT,
         peringatan: k.peringatan.slice(0, MAKS_PERINGATAN), peringatanTerpotong: k.peringatan.length > MAKS_PERINGATAN,
         perubahan: k.berubah.slice(0, MAKS_PERUBAHAN).map((b) => ({ baris: b.baris, nrp: b.nrp, nomorJenis: b.nomorJenis, kolom: b.fields })),
@@ -281,7 +302,7 @@ export function pasangImporKgb(router, { pool, need, P }) {
       await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_kgb_impor'))")
       const k = await klasifikasi(c, hasil, { lock: true })
       const r = ringkasan(k, hasil.jumlahBaris)
-      if (harapDari(r) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
+      if (harapDari(r, k) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
       if (r.baru + r.berubah + r.sama === 0) throw new HttpError(400, 'tidak_ada_baris_sah')
       await simpan(c, k, req.actor)
       // Satu audit per impor, hanya hitungan (K5).

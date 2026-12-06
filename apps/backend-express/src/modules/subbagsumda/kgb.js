@@ -35,6 +35,14 @@ const P = { read: 'subbagsumda.kgb.read', manage: 'subbagsumda.kgb.manage', impo
 const UKURAN_HALAMAN = new Set([10, 25, 50, 100])
 const MAKS_RIWAYAT = 200
 const BULAN_RE = /^\d{4}-(0[1-9]|1[0-2])$/
+/**
+ * Review D1 (pemilik 2026-12-06): batas `perbaruiMaster`, karena memajukan Master tanpa personel.update bisa menghapus
+ * personel dari Jadwal. (1) TMT yang dicatat tidak lebih tua dari TMT KGB Master; (2) TMT KGB baru paling jauh
+ * TMT + 3 tahun (siklus 2 tahun + 1 tahun penundaan); (3) SUDAH MAKSIMAL hanya bila MKG >= 26 (gaji pokok mentok di
+ * MKG 27 PNS I, 32 Polri dan PNS III/IV, 33 PNS II). Hanya berlaku saat Master ikut maju.
+ */
+export const MAJU_MAKS_TAHUN = 3
+export const MKG_MIN_MAKSIMAL = 26
 
 export const handle = makeHandle({ sdl_sumda_kgb_aktif_uq: 'duplicate_kgb' })
 
@@ -229,11 +237,13 @@ function nilaiMaster(m, isian) {
   if (isian.sudahMaksimal) {
     // R5: tmt_kgb Master tidak disentuh; kgb = SUDAH MAKSIMAL.
     if (kgb !== KGB_MAKS || (m.tmtKgb !== undefined && m.tmtKgb !== '' && m.tmtKgb !== null)) throw new HttpError(400, 'invalid_input')
+    if (isian.mkg < MKG_MIN_MAKSIMAL) throw new HttpError(400, 'maksimal_terlalu_dini') // D1 (3)
     return { tmtKgb: null, kgb, personelVersion: m.personelVersion }
   }
   if (kgb === KGB_MAKS) throw new HttpError(400, 'invalid_input')
   const tmtKgb = tanggalSatu(m.tmtKgb)
   if (tmtKgb <= isian.tmt) throw new HttpError(400, 'invalid_input')
+  if (tmtKgb > tambahTahun(isian.tmt, MAJU_MAKS_TAHUN)) throw new HttpError(400, 'master_terlalu_jauh') // D1 (2)
   return { tmtKgb, kgb, personelVersion: m.personelVersion }
 }
 
@@ -334,7 +344,12 @@ export function createSumdaKgbRouter({ pool }) {
       tengah = typeof req.query.tahun === 'string' && /^\d{4}$/.test(req.query.tahun) ? Number(req.query.tahun) : NaN
       if (!(tengah >= 1950 && tengah <= 2100)) throw new HttpError(400, 'invalid_input')
     }
-    respond(res, 200, await rekapKgbData(pool, tengah))
+    // Review D4: baca-saja dengan batas waktu seperti Jadwal.
+    respond(res, 200, await withTransaction(pool, async (c) => {
+      await c.query('SET TRANSACTION READ ONLY')
+      await c.query("SET LOCAL statement_timeout = '5s'")
+      return rekapKgbData(c, tengah)
+    }))
   }))
 
   pasangImporKgb(router, { pool, need, P })
@@ -362,9 +377,15 @@ export function createSumdaKgbRouter({ pool }) {
     const q = teks(req.query.q ?? '', 0, 100)
     if (q) tambah(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`, (n) => `(k.nama ILIKE ${n} OR ${cariNomorSql('k', n)} OR k.sk_gaji_nomor ILIKE ${n})`)
     const where = w.join(' AND ')
-    const total = (await pool.query(`SELECT count(*)::int AS n FROM sdl_sumda_kgb k WHERE ${where}`, args)).rows[0].n
-    const rows = (await pool.query(`SELECT ${KOLOM} ${DARI} WHERE ${where}
+    // Review D4: baca-saja dengan batas waktu seperti Jadwal.
+    const { total, rows } = await withTransaction(pool, async (c) => {
+      await c.query('SET TRANSACTION READ ONLY')
+      await c.query("SET LOCAL statement_timeout = '5s'")
+      const total = (await c.query(`SELECT count(*)::int AS n FROM sdl_sumda_kgb k WHERE ${where}`, args)).rows[0].n
+      const rows = (await c.query(`SELECT ${KOLOM} ${DARI} WHERE ${where}
       ORDER BY coalesce(k.sk_gaji_tanggal, k.tmt) DESC, lower(k.nama), k.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
+      return { total, rows }
+    })
     respond(res, 200, { items: rows.map(mapKgb), total, page, size })
   }))
 
@@ -386,6 +407,7 @@ export function createSumdaKgbRouter({ pool }) {
       let dikoreksi = false
       if (m) {
         if (m.tmtKgb && p.tmt_kgb && p.tmt_kgb >= m.tmtKgb) throw new HttpError(409, 'master_lebih_baru') // R4
+        if (p.tmt_kgb && v.tmt < p.tmt_kgb) throw new HttpError(409, 'tmt_lebih_tua_dari_master') // D1 (1)
         // R3: `AND version=$2` adalah SATU-SATUNYA penjaga versi (uji mutasi x18); 0 baris -> transaksi batal, register tidak tersimpan.
         const maju = await c.query(
           `UPDATE sdl_sumda_personel SET tmt_kgb=coalesce($3::date, tmt_kgb), kgb=$4, updated_by=$5, updated_at=now(), version=version+1

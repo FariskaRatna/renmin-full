@@ -70,9 +70,10 @@ export function normalisasiBarisKgb(sel, ctx) {
     nilai.nomor = nipKol ?? nomorKol
     nilai.nomorJenis = nipKol !== null || /^\d{18}$/.test(nomorKol) ? 'NIP' : 'NRP'
 
-    const pangkatRaw = (ambil('pangkat')?.v ?? '').replace(/\s+/g, ' ').trim()
+    // Review W1: lewat teksSel (= teks()) seperti isian lain, jadi karakter kendali/NUL/bidi/zero-width ditolak sebagai galat
+    // baris, bukan tersimpan (atau ditolak Postgres saat simpan -> 503 tanpa petunjuk baris).
+    const pangkatRaw = teksSel(ambil('pangkat'), 40, 'PANGKAT').replace(/\s+/g, ' ')
     if (pangkatRaw === '') throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
-    if ([...pangkatRaw].length > 40) throw new GalatBaris('teks_terlalu_panjang', 'PANGKAT')
     const polri = pangkatPolri(pangkatRaw, ctx.kodePolri)
     if (polri) { nilai.jenis = 'Polri'; nilai.pangkatKode = polri } else {
       const gol = pangkatPns(pangkatRaw, 'PANGKAT')
