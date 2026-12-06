@@ -1677,12 +1677,12 @@ Validasi strict: field asing → 400 `invalid_body`. Semua respons `Cache-Contro
 | POST | `/api/v1/subbagsumda/pensiun/alert/tinjau` | V | `{items:[{personelId,tahap,tanggalPensiun}]}` (1–200 butir, kunci persis) → `{ditinjau:n}` (idempoten). Satu butir yang tahap/tanggalnya tidak cocok dengan keadaan sekarang → 409 `alert_berubah`, tidak ada yang tersimpan |
 | GET | `/api/v1/subbagsumda/dashboard` | R | **+R5H34:** `totals.ukpTahunDepan`, `totals.animoTahunDepan` (lihat § R5H34). **+R5H28:** `totals.karierMenunggu` (lihat § R5H28). **+R5H29:** `totals.kompetensiKedaluwarsa60`. **+R5H30:** `totals.cutiHariIni`, `totals.layananMenunggu`. **+R5H31:** `totals.pembinaanLewatTenggat`, `totals.pemeliharaanJatuhTempo14`. **+R5H32:** `totals.arsipRetensi30`. `{totals:{personel,aktif,mpp,alert,belumDitinjau,belumLengkap,enamBulan},proyeksi:[{bulan:"YYYY-MM",jumlah}×6],alertTerdekat[≤5],terdekat[≤5],aktivitas[≤5]}` |
 
-Aturan isi: `nrp` 2–64 dari `A-Z a-z 0-9 spasi . _ / ( ) [ ] -` (NRP lama yang sudah tersimpan boleh dipertahankan), `nama` 3–200, `jenis` `Polri`\|`PNS` (wajib), `pangkat` kode rank master
+Aturan isi (**+R5H37:** nomor = `nrp` **atau** `nip`, aturan baru di § R5H37; kalimat berikut berlaku sebelum R5H37): `nrp` 2–64 dari `A-Z a-z 0-9 spasi . _ / ( ) [ ] -` (NRP lama yang sudah tersimpan boleh dipertahankan), `nama` 3–200, `jenis` `Polri`\|`PNS` (wajib), `pangkat` kode rank master
 aktif (Polri) atau golongan `I/a`…`IV/e` (PNS) — pangkat lama yang sudah tersimpan boleh
 dipertahankan selama `jenis` tidak diganti; `jabatan`/`unitKerja` ≤ 200, `catatan` ≤ 1000; `tmtDinas` 1950–2100,
 `tanggalPensiun` 2000–2100, wajib bila status `Aktif`/`MPP`; karakter kendali/surrogate tunggal
 ditolak, begitu pula karakter format tak terlihat (Unicode `Cf`: zero-width, pembalik arah) di semua isian. Daftar `aktivitas` dashboard tidak memuat nama personel terarsip, dan `rincian` hanya memuat kunci `fields,status,tahap,version,sumber,disalin`. Kode galat: 400 `invalid_body` / `invalid_input` / `invalid_rank`; 403 `access_denied`;
-404 `not_found`; 409 `duplicate_nrp` / `version_conflict` / `alert_berubah`; 503 `database_unavailable`.
+404 `not_found`; 409 `duplicate_nrp` / `duplicate_nip` (**+R5H37**) / `version_conflict` / `alert_berubah`; 503 `database_unavailable`.
 Sejak R5H28 galat FK (23503) menjadi 400 `invalid_input`, bukan 503 (helper bersama `umum.js`).
 
 Tahap dihitung di Postgres dengan `(now() AT TIME ZONE 'Asia/Jakarta')::date` (pool Express
@@ -2118,6 +2118,37 @@ Audit: `subbagsumda.pengadaan.{create,update,progres,batal,serah_terima,dokumen.
 Endpoint lama tidak berubah. Golden harness 127/128 (daftar permission/role) berubah karena dua permission baru: rekam ulang oleh pemilik.
 
 **Rollback.** Image sebelum R5H36. Kode lama tetap start di atas skema 076 (hanya tabel baru); data pengadaan tetap di DB.
+
+## R5H37 — Subbagsumda: NRP dan NIP dipisah (2026-12-06, EXPRESS SAJA)
+
+Migrasi `078_sumda_personel_nrp_nip.sql`: kolom `nip` baru, `nrp` boleh NULL, CHECK `sdl_sumda_personel_nomor_check`
+(tepat satu terisi), indeks unik `sdl_sumda_personel_nip_aktif_idx` (personel belum diarsipkan). Data lama: jenis `PNS` →
+`nip` apa adanya (`version+1`), selainnya tetap `nrp`. Rancangan `docs/R5H37-SUMDA-NRP-NIP.md` (K1–K11, R1–R11);
+uji `verify/r5h37-sumda-nrp-nip.js`, skenario keamanan `x16`. **Tanpa endpoint dan permission baru**; hak tidak berubah.
+
+**Perubahan kontrak yang disengaja (aturan kontrak no. 1).** Dua yang TIDAK kompatibel mundur:
+(a) `nrp` bernilai `''` untuk personel ber-NIP (sebelumnya NIP ada di `nrp`); (b) satu kolom CSV `NRP/NIP` menjadi dua
+kolom `NRP;NIP` (posisi kolom sesudahnya bergeser). Sisanya aditif: kunci `nip` di setiap objek personel, body lama
+yang hanya berisi `nrp` tetap sah.
+
+| Endpoint | Perubahan |
+|---|---|
+| GET `/subbagsumda/personel`, `/personel/:id`, `/pensiun/alert`, `/dashboard` | Item + `nip` (`''` bila kosong); `nrp` = NRP saja. `q` juga mencari `nip` |
+| POST, PATCH `/subbagsumda/personel[/:id]` | Body menerima `nip`. **Tepat satu** dari `nrp`/`nip` tidak kosong, selain itu 400 `invalid_input`. Nomor BARU: NIP `^[0-9]{18}$`, NRP `^[0-9]{8,18}$` (ASCII); nomor lama yang tersimpan dan tidak diubah boleh tetap tidak standar. 409 `duplicate_nip` (baru) / `duplicate_nrp`. Mengirim `nrp` saja atas personel ber-NIP memindahkan nomornya ke NRP (dijaga `version`; migrasi menaikkan `version` baris PNS) |
+| POST `/subbagsumda/personel/impor` | Judul `NRP` → nrp, `NIP` → nip, `NRP/NIP` → kolom campur. Kolom campur (atau `NRP` tanpa `NIP`): PNS → NIP, selainnya → NRP; nomor 18 digit di luar PNS tetap `jenis_tidak_konsisten`. Kolom `NIP` ada → nomor apa adanya, tanpa cek jenis. `NRP/NIP` bersama `NRP`/`NIP` → 400 `kolom_ganda`; tanpa satu pun kolom nomor → 400 `kolom_wajib_hilang`. Galat baris baru: `nip_tidak_sah`, `nip_ganda`, `nip_terarsip`, `nomor_ganda` (dua kolom terisi), `nomor_kosong`, `nomor_beda_kolom` (nomor tersimpan di kolom lain — tidak dipindah diam-diam); `nrp_tidak_sah` kini juga untuk NRP baru yang bukan 8–18 angka. Sel ANGKA > 15 digit → galat (presisi Excel hilang). `galat[]`/`perubahan[]`: `nrp` = nomor yang terisi (nama kunci lama) + `nomorJenis` `'NRP'`\|`'NIP'`. `kolom.opsionalHilang` tidak memuat kolom nomor |
+| GET `/subbagsumda/personel/impor/contoh` | Judul `NRP` dan `NIP` terpisah; sheet Petunjuk menjelaskan kolom campur |
+| GET `karier`, `cuti`, `diklat/:id` (peserta), `kompetensi`, `kesejahteraan`, `kinerja`, `aset` (`penanggungJawab`), `arsip`, `ukp` | Objek personel + `nip` (`penanggungJawab` teks: `nip: null`). `q` karier/cuti/kompetensi/kesejahteraan/kinerja juga mencari `nip` |
+| GET `/laporan/ekspor/{personel,pensiun,karier,kompetensi,cuti,kesejahteraan,kinerja,ukp}` | `NRP/NIP` → `NRP;NIP` |
+| GET `/laporan/ekspor/diklat`, `/arsip` | `NRP/NIP peserta` → `NRP peserta;NIP peserta`; `NRP/NIP personel` → `NRP personel;NIP personel` |
+| GET `/laporan/ekspor/animo`, `/subbagsumda/animo` | **Tidak berubah** (K11): kecocokan Animo tetap JOIN pada `nrp`; personel ber-NIP = `belum_di_master` |
+
+Audit: perubahan personel memuat nama field `nip` di `fields` (tanpa nilai); migrasi menulis satu event
+`subbagsumda.personel.pisah_nip` `{pindah,tidakStandar}` (hanya bila ada PNS), tampil di aktivitas dashboard tanpa
+`personelId`. Golden harness tidak berubah (registry harness Sumda hanya `/subbagsumda/registry*`).
+
+**Rollback.** Image R5H34–R5H36 **tidak** aman di atas skema 078: PNS tampil `nrp: null`, PATCH PNS 400, dan impor lama
+menduplikasi personel PNS. Jalur baku = maju-perbaiki; jalan darurat = `BALIK_078` (`src/migrations/balik-078.js`)
+lewat psql sebelum pengguna masuk. Runbook di dokumen rilis § Rencana Implementasi 3.
 
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 

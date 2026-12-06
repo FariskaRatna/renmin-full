@@ -1,6 +1,6 @@
 # R5H37 — Subbagsumda: NRP dan NIP dipisah di Master Personel
 
-Status: **rencana implementasi disusun (2026-12-05), menunggu persetujuan pemilik atas R1–R11; belum ada kode.**
+Status: **kode di branch `feat/r5h37-sumda-nrp-nip` (2026-12-06), R1–R11 disetujui pemilik; menunggu `/verifikasi` (Docker belum berjalan saat implementasi, jadi verify, suite keamanan, dan uji browser belum dijalankan).**
 K1–K7 dijawab pemilik, K8–K11 disetujui saat lanjut ke `/rencana`. Bergantung pada R5H34 (migrasi 077, ekspor `ukp`/`animo`, kecocokan Animo), yang belum
 di-merge. Branch nanti: `feat/r5h37-sumda-nrp-nip` dari `main` setelah R5H34 masuk.
 Khusus Express (satu-satunya backend sejak R6A). Migrasi **078** (R5H15 digeser ke **079**).
@@ -316,3 +316,32 @@ SELECT count(*) FROM sdl_sumda_animo a JOIN sdl_sumda_personel p
   ON lower(btrim(p.nrp)) = lower(btrim(a.nrp)) AND p.jenis = 'PNS';
 ROLLBACK;
 ```
+
+## Hasil implementasi (2026-12-06)
+
+Branch `feat/r5h37-sumda-nrp-nip` dari `main` 2d467e7 (R5H34 sudah di-merge, R11), tag lokal `pre-r5h37`.
+
+| Lapisan | Berkas |
+|---|---|
+| Migrasi | `db/migrations/078_sumda_personel_nrp_nip.sql`; MANIFEST; `safety.js` (`R5H37_NOMOR_SQL/STATEMENTS`); `balik-078.js` (`BALIK_078`); 3 uji di `test/migrations.test.js` — `npm test` 32/32 |
+| Express | `umum.js` (`NRP_BARU_RE`, `NIP_RE`, `cariNomorSql`); `personel.js`; `personel-normalisasi.js` (`modeNomor`, `nomorSel`, `nomorStandar`; `nrpSel` tetap untuk Animo); `personel-impor.js`; `ekspor.js`; karier, cuti, diklat, kompetensi, kesejahteraan, kinerja, aset, arsip, ukp |
+| Frontend | `SumdaBersama.tsx` (`labelNomor`); `SumdaPersonelR5H27.tsx` (tombol pilih NRP \| NIP + satu isian, tabel kolom NRP dan NIP, detail berlabel); `SumdaPersonelImporR5H33.tsx`; label K7 di 8 halaman modul lain — `tsc --noEmit` lulus |
+| Uji | **baru** `verify/r5h37-sumda-nrp-nip.js` (M/A/A2/B/C); **baru** `security/scenarios/r5h37.js` (`x16`); helper `verify/sumda-nomor-uji.js` dan `security/nomor-uji.js`; verify r5h27–r5h33 dan skenario x1–x7, x13 diubah ke NRP angka |
+| Dokumen | `API-CONTRACT.md` § R5H37 (+ penanda di § R5H27); `DEVIATIONS.md` C17 (T1–T5); R5H15 → 079 |
+
+### Menyimpang dari rencana
+
+- **Data uji (R9), disetujui pemilik 2026-12-06:** pembersihan data uji tetap lewat **awalan nomor**, bukan penanda
+  `[UJI-…]` di nama. Awalan angka per rilis `9927<rilis>` (tahun 99, bulan 27 — mustahil untuk NRP asli); nomor =
+  awalan + 8 digit dari hash label (NRP) atau + 12 digit (NIP 18 digit). Pembersihan mencari di kolom `nrp` dan `nip`.
+  Skrip yang memakai `PREFIX` juga untuk data non-personel (kode aset, nomor arsip) mendapat konstanta `NOMOR` terpisah.
+- **`verify/r5h34` dan skenario `x14` tidak diubah:** personel uji dibuat lewat SQL langsung (tanpa validasi format
+  baru) dan nomor Animo tetap di luar K4 (K11).
+- **Skenario keamanan `x16`** memakai awalan `992798` (bukan `992799` milik skenario lama) supaya pemeriksaan "audit tanpa
+  nilai nomor" tidak tercampur.
+
+### Masih perlu dijalankan (`/verifikasi`)
+
+`--migrate` lokal (078) · `verify/r5h37` + regresi r5h27–r5h34, r5h36 · `bash scripts/security-test-express.sh`
+(harapan 37/37) · uji mutasi x16 · `npm run build` frontend · uji browser Edge 1440/390 · gladi migrasi pada salinan
+backup produksi (R2) dan kueri R1 oleh pemilik sebelum deploy.
