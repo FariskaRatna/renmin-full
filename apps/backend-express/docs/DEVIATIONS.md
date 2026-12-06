@@ -84,6 +84,22 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
 | C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (7 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
+| C17 | **R5H37** NRP dan NIP dipisah di Master Personel (Express saja) | **078** | objek personel Sumda + `nip`; `nrp` = `''` untuk personel ber-NIP; CSV `NRP/NIP` → `NRP;NIP` (10 modul); galat impor dan `duplicate_nip` baru; tanpa permission baru | **Kode di branch R5H37 2026-12-06** · lihat `docs/R5H37-SUMDA-NRP-NIP.md` |
+
+### C17 — R5H37: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+- **T1** Rancangan menyebut "POST image lama melanggar CHECK" setelah 078. Keliru: POST lama mengisi `nrp` dan membiarkan
+  `nip` NULL, jadi CHECK terpenuhi. Risiko nyata image R5H34 di atas skema 078: PNS tampil `nrp: null`, PATCH PNS 400,
+  dan **impor lama menduplikasi personel PNS secara senyap** (pencarian hanya lewat `nrp`). Strategi: maju-perbaiki,
+  dengan `BALIK_078` (`src/migrations/balik-078.js`) sebagai jalan darurat yang diuji.
+- **T2** Trap `rollback()` di `scripts/deploy.sh` memasang image `:prev` tanpa mengembalikan DB. Untuk migrasi yang tidak
+  kompatibel mundur, ini menghasilkan keadaan T1. Perbaikan generik `deploy.sh` = backlog; R5H37 memakai runbook.
+- **T3** Penjaga memecah klausa `ALTER TABLE` per koma → CHECK "tepat satu nomor" ditulis `(nrp IS NULL) <> (nip IS NULL)`,
+  bukan `num_nonnulls(nrp, nip) = 1`. Ketiga pernyataan yang mengubah tabel lama lewat `R5H37_NOMOR_STATEMENTS`.
+- **T4** NIP 18 digit di sel **angka** Excel sudah kehilangan presisi sebelum dibaca (batas 15 digit). Sel angka lebih dari
+  15 digit menjadi galat baris dengan petunjuk "format sel sebagai teks", bukan dibulatkan diam-diam.
+- **T5** `ISIAN_WAJIB` impor mewajibkan kolom yang dipetakan ke `nrp`; berkas yang hanya punya kolom `NIP` butuh aturan
+  baru: wajib salah satu dari `NRP`, `NIP`, `NRP/NIP`.
 
 ### C16 — R5H34: temuan dan keanehan rumus yang dipertahankan (aturan kontrak no. 3)
 
