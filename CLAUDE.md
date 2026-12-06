@@ -17,7 +17,7 @@ sungguhan, bukan sekadar test merah.
 | Direktori | Stack | Peran |
 |---|---|---|
 | `apps/backend/` | Go 1.27 + chi + pgx | **Pensiun sejak R6A (2026-11-30).** Tidak dibangun, dijalankan, atau di-deploy; versi terakhir: tag `pre-pensiun-go`. Lihat `apps/backend/PENSIUN.md` |
-| `apps/backend-express/` | Node/Express (JavaScript, ESM) | **Produksi, satu-satunya backend.** 142/142 endpoint Go diporting (harness 382/382, 2026-11-01) + seluruh fitur baru R5H11–R5H36. Caddy meneruskan seluruh `/api/*` ke sini; worker email juga di sini |
+| `apps/backend-express/` | Node/Express (JavaScript, ESM) | **Produksi, satu-satunya backend.** 142/142 endpoint Go diporting (harness 382/382, 2026-11-01) + seluruh fitur baru R5H11–R5H37. Caddy meneruskan seluruh `/api/*` ke sini; worker email juga di sini |
 | `apps/frontend/` | React 19 + Vite 8 + Tailwind 4 | Dipakai keduanya, tidak disentuh |
 
 Migrasi Go → Express **selesai** (peralihan produksi + R6A, 2026-11-30). Aturan kerja setelahnya ada
@@ -352,7 +352,7 @@ dua kunci di atas, dan **hilang = berkas itu tidak terbaca selamanya** (sama sep
 
 ## Peta dokumen
 
-`docs/` berisi ~60 dokumen per-rilis (`R2*`–`R5F*`) yang mencatat keputusan desain
+`docs/` berisi ~90 dokumen per-rilis (`R2*`–`R6C*`, termasuk `R5H*`) yang mencatat keputusan desain
 tiap fitur. Berguna saat perlu tahu *kenapa* sesuatu dibuat begitu.
 
 Yang paling sering dibutuhkan:
