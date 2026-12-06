@@ -126,10 +126,17 @@ export function LampiranPdf({ judul, items, urlUnduh, unggah, hapus, bisaUnggah,
   </section>
 }
 
-export type PersonelCari = { id: string; nrp: string; nama: string; status: string; tanggalPensiun?: string }
+export type PersonelCari = { id: string; nrp: string; nip?: string; nama: string; status: string; tanggalPensiun?: string }
+
+/** R5H37 K7: nomor personel satu baris berlabel — "NRP 87010001" atau "NIP 1987…"; '' bila keduanya kosong. */
+export function labelNomor(p: { nrp?: string | null; nip?: string | null }): string {
+  if (p.nip) return `NIP ${p.nip}`
+  if (p.nrp) return `NRP ${p.nrp}`
+  return ''
+}
 const apiCari = makeApi({}, 'Master Personel tidak tersedia di server saat ini.')
 
-/** Pencarian personel (nama/NRP) dari Master Personel; `statusAktif` membatasi ke Aktif (R5H30; R5H33 K2). */
+/** Pencarian personel (nama/NRP/NIP) dari Master Personel; `statusAktif` membatasi ke Aktif (R5H30; R5H33 K2). */
 export function CariPersonel({ onPilih, statusAktif }: { onPilih: (p: PersonelCari) => void; statusAktif: boolean }) {
   const [cari, setCari] = useState('')
   const [hasil, setHasil] = useState<PersonelCari[]>([])
@@ -143,10 +150,10 @@ export function CariPersonel({ onPilih, statusAktif }: { onPilih: (p: PersonelCa
     return () => clearTimeout(t)
   }, [cari, statusAktif])
   return <>
-    <input type="search" value={cari} placeholder="Ketik nama atau NRP (min. 2 huruf)…" onChange={e => setCari(e.target.value)} />
+    <input type="search" value={cari} placeholder="Ketik nama, NRP, atau NIP (min. 2 huruf)…" onChange={e => setCari(e.target.value)} />
     {hasil.length > 0 && <ul className="sdl-karier__hasil" role="listbox" aria-label="Hasil pencarian personel">{hasil.map(p =>
       <li key={p.id}><button type="button" role="option" aria-selected={false} onClick={() => { onPilih(p); setHasil([]); setCari('') }}>
-        <strong>{p.nama}</strong> <span className="sdl-sumda__mono">{p.nrp}</span><small>{p.status}</small></button></li>)}</ul>}
+        <strong>{p.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(p)}</span><small>{p.status}</small></button></li>)}</ul>}
   </>
 }
 

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
 import { confirmDialog, showToast } from './UIFeedback'
-import { ApiError, BULAN, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
+import { ApiError, BULAN, Shade, TidakTersedia, UUID_RE, labelNomor, makeApi, tgl, waktu } from './SumdaBersama'
 import { JENIS_CUTI } from './SumdaCutiR5H30'
 import SumdaPersonelImporR5H33 from './SumdaPersonelImporR5H33'
 import './ProgarR5H11.css'
@@ -37,7 +37,7 @@ type Kepegawaian = {
   statusPernikahan: string; tahunDikpol: number | null; lamaDinas: number | null; saranTanggalPensiun: string
 }
 type Personel = {
-  id: string; nrp: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string
+  id: string; nrp: string; nip: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string
   jabatan: string; nivelering: string; bagian: string; tmtPangkatPertama: string; tanggalPensiun: string; status: Status
   version: number; salinan: boolean; perluDilengkapi: boolean; sisaHari: number | null; tahap: Tahap | null
 } & Partial<Kepegawaian> & {
@@ -86,7 +86,8 @@ const ERRORS: Record<string, string> = {
   code_in_use: 'Pilihan ini masih dipakai personel, jadi tidak bisa dihapus.',
   invalid_body: 'Isian tidak dapat diproses.',
   invalid_rank: 'Pilih pangkat/golongan dari daftar yang tersedia.',
-  duplicate_nrp: 'NRP/NIP tersebut sudah terdaftar pada personel lain.',
+  duplicate_nrp: 'NRP tersebut sudah terdaftar pada personel lain.',
+  duplicate_nip: 'NIP tersebut sudah terdaftar pada personel lain.',
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
   alert_berubah: 'Sebagian alert sudah berubah (tanggal atau tahap). Daftar dimuat ulang.',
   not_found: 'Data sudah tidak ada atau sudah diarsipkan.',
@@ -108,7 +109,7 @@ function StatusBadge({ status }: { status: Status }) {
   return <span className={`sdl-sumda__status is-${status.toLowerCase().replace(/\s+/g, '-')}`}>{status}</span>
 }
 function NamaSel({ p }: { p: Personel }) {
-  return <div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nrp}</span></div>
+  return <div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{labelNomor(p)}</span></div>
 }
 
 function useCaps() {
@@ -314,7 +315,7 @@ function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onL
   }, [data, size, page])
 
   async function arsip(p: Personel) {
-    if (!(await confirmDialog(`Arsipkan ${p.nama} (${p.nrp}) dari Master Personel? Data tidak tampil lagi di daftar dan alert.`, { confirmLabel: 'Arsipkan', danger: true }))) return
+    if (!(await confirmDialog(`Arsipkan ${p.nama} (${labelNomor(p)}) dari Master Personel? Data tidak tampil lagi di daftar dan alert.`, { confirmLabel: 'Arsipkan', danger: true }))) return
     try {
       await api(`/personel/${p.id}?version=${p.version}`, 'DELETE')
       showToast('Personel diarsipkan.'); setDetail(null); void load()
@@ -340,7 +341,7 @@ function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onL
   return <section className="sdl-sumda">
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari personel</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP/NIP, pangkat, jabatan, bagian…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP, NIP, pangkat, jabatan, bagian…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Status</span>
         <select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Bagian</span>
@@ -360,12 +361,14 @@ function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onL
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
     <div className="panel table-panel">
       <div className="table-scroll"><table className="data-table sdl-sumda__table">
-        <thead><tr><th>Personel</th><th>Pangkat / jabatan</th><th>Bagian</th><th>Nivelering</th><th className="is-num">Tanggal pensiun</th><th>Status</th><th><span className="sdl-sumda__sr">Aksi</span></th></tr></thead>
+        <thead><tr><th>Personel</th><th className="is-num">NRP</th><th className="is-num">NIP</th><th>Pangkat / jabatan</th><th>Bagian</th><th>Nivelering</th><th className="is-num">Tanggal pensiun</th><th>Status</th><th><span className="sdl-sumda__sr">Aksi</span></th></tr></thead>
         <tbody>
-          {data === null ? <tr><td colSpan={7} className="sdl-sumda__muted">Memuat…</td></tr>
-            : data.items.length === 0 ? <tr><td colSpan={7} className="sdl-sumda__empty"><strong>Tidak ada personel yang cocok.</strong> {adaFilter ? 'Ubah kata kunci atau filter.' : caps?.canImport ? 'Mulai dengan Impor Excel.' : ''}</td></tr>
+          {data === null ? <tr><td colSpan={9} className="sdl-sumda__muted">Memuat…</td></tr>
+            : data.items.length === 0 ? <tr><td colSpan={9} className="sdl-sumda__empty"><strong>Tidak ada personel yang cocok.</strong> {adaFilter ? 'Ubah kata kunci atau filter.' : caps?.canImport ? 'Mulai dengan Impor Excel.' : ''}</td></tr>
               : data.items.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => setDetail(p)}>
-                <td><NamaSel p={p} />{p.perluDilengkapi && <span className="sdl-sumda__flag">Perlu dilengkapi</span>}</td>
+                <td><strong>{p.nama}</strong>{p.perluDilengkapi && <span className="sdl-sumda__flag">Perlu dilengkapi</span>}</td>
+                <td className="is-num"><span className="sdl-sumda__mono">{p.nrp || <span className="sdl-sumda__muted">—</span>}</span></td>
+                <td className="is-num"><span className="sdl-sumda__mono">{p.nip || <span className="sdl-sumda__muted">—</span>}</span></td>
                 <td>{p.pangkatLabel
                   ? <><span>{p.pangkatLabel}</span>{p.jabatan && <small className="sdl-sumda__sub">{p.jabatan}</small>}</>
                   : p.jabatan || <span className="sdl-sumda__muted">—</span>}</td>
@@ -406,7 +409,7 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
   const cuti = full?.cutiTahunIni ?? null
   const arsip = full && Array.isArray(full.arsip) ? full.arsip : null // R5H32 K24/K45: null tanpa arsip.read
   const rows: [string, ReactNode][] = [
-    ['NRP / NIP', <span className="sdl-sumda__mono">{x.nrp}</span>], ['Jenis', x.jenis || 'Belum diisi'],
+    [x.nip ? 'NIP' : 'NRP', <span className="sdl-sumda__mono">{x.nip || x.nrp || '—'}</span>], ['Jenis', x.jenis || 'Belum diisi'],
     ['Pangkat / golongan', x.pangkatLabel || '—'], ['Jabatan', x.jabatan || '—'], ['Nivelering', x.nivelering || '—'], ['Bagian', x.bagian || '—'],
     ['TMT pangkat pertama', tglIsi(x.tmtPangkatPertama)],
     ['Tanggal pensiun', <span className="sdl-sumda__mono">{x.tanggalPensiun ? tgl(x.tanggalPensiun) : 'Belum diisi'}</span>],
@@ -487,7 +490,7 @@ function saranPensiun(lahir: string, usia: number) {
 }
 
 const ISIAN_KOSONG = {
-  nrp: '', nama: '', jenis: 'Polri' as '' | 'Polri' | 'PNS', pangkat: '', jabatan: '', nivelering: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '', status: 'Aktif' as Status,
+  nrp: '', nip: '', nama: '', jenis: 'Polri' as '' | 'Polri' | 'PNS', pangkat: '', jabatan: '', nivelering: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '', status: 'Aktif' as Status,
   tanggalLahir: '', tanda: '', agama: '', pangkatPertama: '', tmtPangkatTerakhir: '', tmtMds: '', tmtPangkatPerwira: '', dikpolPertama: '', dikbangAkhir: '',
   dikum: '', tmtKgb: '', kgb: '', tandaKehormatan: '', sl8: '', sl16: '', sl24: '', sl25: '', sl32: '', statusPernikahan: '',
 }
@@ -511,9 +514,11 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const [v, setV] = useState<Isian>(() => asal ? isianDari(asal) : ISIAN_KOSONG)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
+  // R5H37 K3: NRP atau NIP dipilih bebas (terlepas dari Jenis); tepat satu yang dikirim.
+  const [jenisNomor, setJenisNomor] = useState<'NRP' | 'NIP'>(() => asal?.nip ? 'NIP' : 'NRP')
   useEffect(() => {
     if (!item || asal) return
-    api<{ item: Personel }>(`/personel/${encodeURIComponent(item.id)}`).then(r => { setAsal(r.item); setV(isianDari(r.item)) }).catch(e => setError((e as Error).message))
+    api<{ item: Personel }>(`/personel/${encodeURIComponent(item.id)}`).then(r => { setAsal(r.item); setV(isianDari(r.item)); setJenisNomor(r.item.nip ? 'NIP' : 'NRP') }).catch(e => setError((e as Error).message))
   }, [item, asal])
   const siap = !item || asal !== null
   const set = (k: keyof Isian) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
@@ -522,18 +527,27 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const lamaTetap = (k: 'pangkat' | 'pangkatPertama') => asal && asal[k] && !opsiPangkat.some(o => o.value === asal[k]) && v[k] === asal[k] && v.jenis === asal.jenis
   const usia = opsi?.usiaPensiun ?? 60
   const saran = saranPensiun(v.tanggalLahir, usia)
+  const kunciNomor = jenisNomor === 'NIP' ? 'nip' : 'nrp'
+  const nomor = v[kunciNomor].trim()
+  const nomorLama = asal ? asal[kunciNomor] : ''
+  // K4: nomor baru wajib format standar; nomor lama yang tidak diubah boleh tetap (server memeriksa ulang).
+  const formatNomor = jenisNomor === 'NIP' ? /^\d{18}$/ : /^\d{8,18}$/
+  const nomorLamaTetap = nomor !== '' && nomor === nomorLama && !formatNomor.test(nomor)
+  const gantiJenisNomor = (j: 'NRP' | 'NIP') => { if (j === jenisNomor) return; setJenisNomor(j); setV(s => ({ ...s, nrp: '', nip: '' })) }
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (busy || !siap) return
-    if (v.nrp.trim().length < 2) return setError('NRP/NIP wajib diisi (minimal 2 karakter).')
+    if (!nomor) return setError(`${jenisNomor} wajib diisi.`)
+    if (!nomorLamaTetap && !formatNomor.test(nomor)) return setError(jenisNomor === 'NIP' ? 'NIP harus tepat 18 angka.' : 'NRP harus angka saja, 8 sampai 18 digit.')
     if (v.nama.trim().length < 3) return setError('Nama lengkap wajib diisi (minimal 3 karakter).')
     if (dipantau && !v.tanggalPensiun) return setError('Tanggal pensiun wajib diisi untuk personel Aktif.')
     setBusy(true); setError('')
+    const isi = { ...v, nrp: jenisNomor === 'NRP' ? nomor : '', nip: jenisNomor === 'NIP' ? nomor : '' }
     try {
       const r = item
-        ? await api<{ item: Personel }>(`/personel/${item.id}`, 'PATCH', { ...v, version: asal!.version })
-        : await api<{ item: Personel }>('/personel', 'POST', v)
+        ? await api<{ item: Personel }>(`/personel/${item.id}`, 'PATCH', { ...isi, version: asal!.version })
+        : await api<{ item: Personel }>('/personel', 'POST', isi)
       onSaved(r.item)
     } catch (err) {
       if (err instanceof ApiError && err.code === 'version_conflict') { showToast(err.message, 'error'); onSaved(null, true); return }
@@ -558,7 +572,15 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
         <p>Isian bertanda * wajib. Tanggal pensiun dipakai untuk alert H-60 sampai jatuh tempo.</p></header>
       {!siap ? <p className="sdl-sumda__muted" aria-live="polite">Memuat data personel…</p> : <>
         <div className="sdl-progar__fields sdl-sumda__grid">
-          <label><span>NRP / NIP<b aria-hidden="true"> *</b></span><input value={v.nrp} maxLength={64} autoFocus onChange={set('nrp')} /></label>
+          <fieldset className="sdl-sumda__nomor">
+            <legend>Nomor identitas<b aria-hidden="true"> *</b></legend>
+            <div className="sdl-sumber__modes" role="radiogroup" aria-label="Jenis nomor identitas">
+              {(['NRP', 'NIP'] as const).map(j => <label key={j} className={jenisNomor === j ? 'is-on' : undefined}>
+                <input type="radio" name="sumda-jenis-nomor" checked={jenisNomor === j} onChange={() => gantiJenisNomor(j)} />{j}</label>)}
+            </div>
+            <input aria-label={jenisNomor} className="sdl-sumda__mono" value={v[kunciNomor]} maxLength={64} inputMode="numeric" autoComplete="off" autoFocus onChange={set(kunciNomor)} />
+            <small>{nomorLamaTetap ? 'Format lama, boleh dipertahankan selama tidak diubah.' : jenisNomor === 'NIP' ? 'Tepat 18 angka.' : 'Angka saja, 8–18 digit.'}</small>
+          </fieldset>
           <label><span>Nama lengkap dan gelar<b aria-hidden="true"> *</b></span><input value={v.nama} maxLength={200} onChange={set('nama')} /></label>
           <label><span>Jenis personel<b aria-hidden="true"> *</b></span>
             <select value={v.jenis} onChange={e => setV(s => ({ ...s, jenis: e.target.value as 'Polri' | 'PNS', pangkat: '', pangkatPertama: '' }))}><option>Polri</option><option>PNS</option></select></label>

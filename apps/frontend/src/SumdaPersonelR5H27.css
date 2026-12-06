@@ -223,3 +223,8 @@
 .sdl-sumda__sl{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:8px}
 .sdl-sumda__sl-judul{grid-column:1/-1;font-size:12px;font-weight:700;color:var(--muted)}
 .sdl-progar__fields.sdl-sumda__grid .sdl-sumda__sl{grid-column:1/-1}
+
+/* R5H37 K3: pilihan NRP | NIP + satu isian (pola tombol pilih .sdl-sumber__modes). */
+.sdl-sumda__nomor{display:grid;gap:5px;min-width:0;margin:0;padding:0;border:0}
+.sdl-sumda__nomor legend{padding:0;margin-bottom:5px;font-size:12px;font-weight:750}
+.sdl-sumda__nomor legend b{color:#b23a30}
