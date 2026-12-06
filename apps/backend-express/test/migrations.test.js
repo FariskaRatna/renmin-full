@@ -183,6 +183,24 @@ test('R5H34 077: hanya CREATE TABLE/INDEX animo dan DSP, FK hanya ke sdl_users',
   assert.notEqual(migrationSafetyIssue('sql/077_sumda_animo_ukp.sql', 'ALTER TABLE sdl_sumda_personel ADD COLUMN animo TEXT;'), '')
 })
 
+test('R5H39 081: hanya CREATE TABLE/INDEX KGB dan seed permission; Master dan Karier tidak disentuh', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const stmts = pernyataanTernormal(await readFile(join(migrationsDir({}), '081_sumda_kgb.sql'), 'utf8'))
+  const boleh = /^(CREATE TABLE SDL_SUMDA_KGB|CREATE (UNIQUE )?INDEX SDL_SUMDA_KGB|INSERT INTO SDL_PERMISSIONS|INSERT INTO SDL_ROLE_PERMISSIONS)/
+  for (const s of stmts) assert.match(s, boleh)
+  // Tabel yang disebut: milik KGB + FK ke personel/users + tabel permission. Tidak ada tabel Karier.
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(SUMDA_KGB[A-Z_]*|SUMDA_PERSONEL|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  assert.ok(stmts.some((s) => s.includes('SDL_SUMDA_KGB_GAJI_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_KGB_AKTIF_UQ')))
+  assert.notEqual(migrationSafetyIssue('sql/081_sumda_kgb.sql', 'ALTER TABLE sdl_sumda_personel ADD COLUMN kgb_x TEXT;'), '')
+  assert.notEqual(migrationSafetyIssue('sql/081_sumda_kgb.sql', 'ALTER TABLE sdl_sumda_karier ADD COLUMN kgb_x TEXT;'), '')
+  assert.notEqual(migrationSafetyIssue('sql/081_sumda_kgb.sql',
+    'CREATE TABLE sdl_sumda_kgb_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

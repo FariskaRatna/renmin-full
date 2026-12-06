@@ -122,6 +122,8 @@ export const MANIFEST = [
   'sql/076_sumda_pengadaan.sql',
   'sql/077_sumda_animo_ukp.sql',
   'sql/078_sumda_personel_nrp_nip.sql',
+  // 079 dicadangkan R5H15, 080 = R5H38 Binfung (branch terpisah); saat keduanya masuk, urutan disusun ulang.
+  'sql/081_sumda_kgb.sql',
 ]
 
 /**
