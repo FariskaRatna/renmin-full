@@ -3,7 +3,7 @@ import { Router } from 'express'
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
-import { HttpError, UUID_RE, body, cekPangkat, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
+import { HttpError, UUID_RE, body, cekPangkat, idParam, makeHandle, permit, pilihan, tanggal, teks, cariNomorSql } from './umum.js'
 import { namaMaster } from './personel.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
@@ -104,7 +104,7 @@ const KOLOM = `k.id::text,k.personel_id::text,k.jenis,k.nomor_referensi,k.tangga
   k.tanggal_efektif::text AS tanggal_efektif,k.usulan_pangkat,coalesce(ur.short_name,k.usulan_pangkat) AS usulan_pangkat_label,
   k.usulan_jabatan,k.usulan_unit_kerja,k.status,k.catatan,k.diterapkan,k.version,k.created_at,k.updated_at,
   k.created_by::text,cu.display_name AS created_name,k.updated_by::text,du.display_name AS decided_name,k.decided_at,k.selesai_at,
-  p.nrp,p.nama,p.jenis AS personel_jenis,p.pangkat AS personel_pangkat,coalesce(pr.short_name,p.pangkat) AS personel_pangkat_label,
+  p.nrp,p.nip,p.nama,p.jenis AS personel_jenis,p.pangkat AS personel_pangkat,coalesce(pr.short_name,p.pangkat) AS personel_pangkat_label,
   p.jabatan AS personel_jabatan,p.unit_kerja AS personel_unit_kerja,p.status AS personel_status,p.version AS personel_version,
   p.deleted_at IS NOT NULL AS personel_terarsip`
 const DARI = `FROM sdl_sumda_karier k
@@ -143,7 +143,7 @@ function mapKarier(r) {
     decidedByName: r.decided_name ?? null, decidedAt: r.decided_at ?? null, selesaiAt: r.selesai_at ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
     personel: {
-      id: r.personel_id, nrp: r.nrp, nama: r.nama, jenis: r.personel_jenis ?? '', pangkat: r.personel_pangkat,
+      id: r.personel_id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.nama, jenis: r.personel_jenis ?? '', pangkat: r.personel_pangkat,
       pangkatLabel: r.personel_pangkat_label, jabatan: r.personel_jabatan, bagian: r.personel_unit_kerja,
       status: r.personel_status, version: r.personel_version, terarsip: r.personel_terarsip,
     },
@@ -211,7 +211,7 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
     if (q !== '') {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
       const n = `$${args.length}`
-      where.push(`(p.nama ILIKE ${n} OR p.nrp ILIKE ${n} OR k.nomor_referensi ILIKE ${n})`)
+      where.push(`(p.nama ILIKE ${n} OR ${cariNomorSql('p', n)} OR k.nomor_referensi ILIKE ${n})`)
     }
     if (status !== '') { args.push(status); where.push(`k.status=$${args.length}`) }
     if (jenis !== '') { args.push(jenis); where.push(`k.jenis=$${args.length}`) }

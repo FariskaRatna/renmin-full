@@ -6,7 +6,7 @@ import { parseGoInt, respond } from '../subbagren/shared.js'
 import { auditSumda } from './diklat.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
-import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
+import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal, teks, cariNomorSql } from './umum.js'
 
 /**
  * R5H29: Subbagsumda — Kompetensi & alert kedaluwarsa. Migrasi 070. EXPRESS SAJA.
@@ -71,7 +71,7 @@ function nilai(b) {
 
 const KOLOM = `k.id::text,k.personel_id::text,k.nama,k.kategori,k.nomor,k.penerbit,k.tanggal_terbit::text AS tanggal_terbit,
   k.berlaku_sampai::text AS berlaku_sampai,k.catatan,k.version,k.dari_peserta_id::text,d.id::text AS dari_diklat_id,
-  d.nama AS dari_diklat_nama,p.nrp,p.nama AS personel_nama,p.status AS personel_status,p.deleted_at IS NOT NULL AS terarsip,
+  d.nama AS dari_diklat_nama,p.nrp,p.nip,p.nama AS personel_nama,p.status AS personel_status,p.deleted_at IS NOT NULL AS terarsip,
   ${sisaKompetensiSql()} AS sisa_hari,${tahapKompetensiSql()} AS tahap,k.created_at,k.updated_at`
 const DARI = `FROM sdl_sumda_kompetensi k JOIN sdl_sumda_personel p ON p.id=k.personel_id
   LEFT JOIN sdl_sumda_diklat_peserta ps ON ps.id=k.dari_peserta_id
@@ -82,7 +82,7 @@ function map(r) {
     id: r.id, personelId: r.personel_id, nama: r.nama, kategori: r.kategori, nomor: r.nomor, penerbit: r.penerbit,
     tanggalTerbit: r.tanggal_terbit ?? '', berlakuSampai: r.berlaku_sampai ?? '', catatan: r.catatan, version: r.version,
     dariPesertaId: r.dari_peserta_id ?? null, dariDiklat: r.dari_diklat_id ? { id: r.dari_diklat_id, nama: r.dari_diklat_nama } : null,
-    personel: { id: r.personel_id, nrp: r.nrp, nama: r.personel_nama, status: r.personel_status, terarsip: r.terarsip },
+    personel: { id: r.personel_id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.personel_nama, status: r.personel_status, terarsip: r.terarsip },
     sisaHari: r.sisa_hari ?? null, tahap: r.tahap ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
   }
 }
@@ -155,7 +155,7 @@ export function createSumdaKompetensiRouter({ pool, config, files: store = creat
     if (q !== '') {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
       const n = `$${args.length}`
-      where.push(`(k.nama ILIKE ${n} OR k.nomor ILIKE ${n} OR k.penerbit ILIKE ${n} OR p.nama ILIKE ${n} OR p.nrp ILIKE ${n})`)
+      where.push(`(k.nama ILIKE ${n} OR k.nomor ILIKE ${n} OR k.penerbit ILIKE ${n} OR p.nama ILIKE ${n} OR ${cariNomorSql('p', n)})`)
     }
     if (personelId !== '') { args.push(personelId); where.push(`k.personel_id=$${args.length}::uuid`) }
     if (kategori !== '') { args.push(kategori); where.push(`k.kategori=$${args.length}`) }

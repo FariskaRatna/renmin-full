@@ -201,7 +201,7 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     const id = idParam(req.params.id)
     const item = await ambil(pool, id)
     const peserta = (await pool.query(
-      `SELECT ps.id::text,ps.personel_id::text,p.nrp,p.nama,p.status AS personel_status,p.deleted_at IS NOT NULL AS terarsip,
+      `SELECT ps.id::text,ps.personel_id::text,p.nrp,p.nip,p.nama,p.status AS personel_status,p.deleted_at IS NOT NULL AS terarsip,
               coalesce(rm.short_name,p.pangkat) AS pangkat_label,p.unit_kerja,ps.hasil,ps.nomor_sertifikat,ps.keterangan,ps.version,
               (SELECT count(*)::int FROM sdl_sumda_diklat_lampiran l WHERE l.peserta_id=ps.id) AS jumlah_lampiran,
               (SELECT k.id::text FROM sdl_sumda_kompetensi k WHERE k.dari_peserta_id=ps.id AND k.deleted_at IS NULL) AS kompetensi_id
@@ -220,7 +220,7 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     respond(res, 200, {
       item,
       peserta: peserta.map((p) => ({
-        id: p.id, personelId: p.personel_id, nrp: p.nrp, nama: p.nama, personelStatus: p.personel_status, terarsip: p.terarsip,
+        id: p.id, personelId: p.personel_id, nrp: p.nrp ?? '', nip: p.nip ?? '', nama: p.nama, personelStatus: p.personel_status, terarsip: p.terarsip,
         pangkatLabel: p.pangkat_label, bagian: p.unit_kerja, hasil: p.hasil, nomorSertifikat: p.nomor_sertifikat,
         keterangan: p.keterangan, version: p.version, kompetensiId: p.kompetensi_id ?? null,
         lampiran: lampiran.filter((l) => l.peserta_id === p.id).map(mapL),

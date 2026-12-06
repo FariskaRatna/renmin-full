@@ -3,7 +3,7 @@ import { Router } from 'express'
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
-import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks } from './umum.js'
+import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks, cariNomorSql } from './umum.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
@@ -106,7 +106,7 @@ async function riwayat(c, id, dari, ke, catatan, oleh) {
 const KOLOM = `c.id::text,c.personel_id::text,c.jenis,c.tanggal_mulai::text AS tanggal_mulai,c.tanggal_selesai::text AS tanggal_selesai,
   c.tanggal_kembali::text AS tanggal_kembali,c.jumlah_hari,c.hari_disesuaikan,c.status,c.version,c.created_at,c.updated_at,
   c.created_by::text,cu.display_name AS created_name,c.updated_by::text,du.display_name AS decided_name,c.decided_at,c.selesai_at,
-  p.nrp,p.nama,p.status AS personel_status,p.deleted_at IS NOT NULL AS personel_terarsip`
+  p.nrp,p.nip,p.nama,p.status AS personel_status,p.deleted_at IS NOT NULL AS personel_terarsip`
 const DARI = `FROM sdl_sumda_cuti c
   JOIN sdl_sumda_personel p ON p.id=c.personel_id
   LEFT JOIN sdl_users cu ON cu.id=c.created_by
@@ -126,7 +126,7 @@ function mapCuti(r) {
     createdBy: r.created_by, createdByName: r.created_name ?? '', updatedBy: r.updated_by,
     decidedByName: r.decided_name ?? null, decidedAt: r.decided_at ?? null, selesaiAt: r.selesai_at ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
-    personel: { id: r.personel_id, nrp: r.nrp, nama: r.nama, status: r.personel_status, terarsip: r.personel_terarsip },
+    personel: { id: r.personel_id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.nama, status: r.personel_status, terarsip: r.personel_terarsip },
   }
 }
 
@@ -287,7 +287,7 @@ export function createSumdaCutiRouter({ pool, config, files: store = createFileS
     const args = [req.actor, await can(req.actor, P.approve)] // $1/$2: penyamaran catatan Sakit (S3)
     if (q !== '') {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
-      where.push(`(p.nama ILIKE $${args.length} OR p.nrp ILIKE $${args.length})`)
+      where.push(`(p.nama ILIKE $${args.length} OR ${cariNomorSql('p', `$${args.length}`)})`)
     }
     if (status !== '') { args.push(status); where.push(`c.status=$${args.length}`) }
     if (jenis !== '') { args.push(jenis); where.push(`c.jenis=$${args.length}`) }

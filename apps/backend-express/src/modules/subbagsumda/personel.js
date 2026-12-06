@@ -14,7 +14,7 @@ import { pasangImporPersonel } from './personel-impor.js'
 import { pasangOpsiPersonel } from './personel-opsi.js'
 import { rekapAnimoData } from './animo.js'
 import { prediksiDaftar } from './ukp.js'
-import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks } from './umum.js'
+import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks, NRP_BARU_RE, NIP_RE, cariNomorSql } from './umum.js'
 
 /**
  * R5H27: Subbagsumda — Master Personel, Monitoring Pensiun, Dashboard.
@@ -23,7 +23,7 @@ import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, bod
  *
  *   GET    /api/v1/subbagsumda/personel/capabilities
  *   GET    /api/v1/subbagsumda/personel?q=&status=&unitKerja=&page=&size=
- *   POST   /api/v1/subbagsumda/personel                {nrp,nama,jenis,pangkat,jabatan,unitKerja,tmtDinas,tanggalPensiun,status,catatan}
+ *   POST   /api/v1/subbagsumda/personel                {nrp|nip,nama,jenis,pangkat,…} (R5H37: tepat satu nomor)
  *   GET    /api/v1/subbagsumda/personel/:id
  *   PATCH  /api/v1/subbagsumda/personel/:id            badan penuh + version (K18)
  *   DELETE /api/v1/subbagsumda/personel/:id?version=   arsip (soft delete)
@@ -48,8 +48,8 @@ import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, bod
  * mengubahnya menjadi Date lokal.
  */
 
-// NRP/NIP: ASCII sempit. NRP lama (hasil salinan registry) yang sudah tersimpan boleh dipertahankan.
-const NRP_RE = /^[A-Za-z0-9 ._/()[\]-]+$/
+// R5H37 K4: nomor BARU wajib NRP_BARU_RE/NIP_RE (umum.js). Nomor lama yang sudah tersimpan (mis. salinan registry,
+// NIP lama hasil migrasi 078) boleh dipertahankan selama tidak diubah.
 
 // R5H33 K2 (migrasi 075): Aktif / Tidak aktif murni. MPP -> Aktif, Pensiun/Nonaktif -> Tidak aktif (satu arah).
 export const STATUS = Object.freeze(['Aktif', 'Tidak aktif'])
@@ -101,17 +101,17 @@ const P = {
   review: 'subbagsumda.pensiun.review',
 }
 
-const handle = makeHandle({ sdl_sumda_personel_nrp_aktif_idx: 'duplicate_nrp' })
+const handle = makeHandle({ sdl_sumda_personel_nrp_aktif_idx: 'duplicate_nrp', sdl_sumda_personel_nip_aktif_idx: 'duplicate_nip' })
 
 // R5H33: isian notulen (K12). `unitKerja`/`tmtDinas`/`catatan` tidak lagi diterima (400 invalid_body, K15/K25).
 // Kolom DB tetap (K24): bagian -> unit_kerja, tmtPangkatPertama -> tmt_dinas.
 const FIELD_TANGGAL = ['tanggalLahir', 'tmtPangkatTerakhir', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb']
-const FIELD_INPUT = ['nrp', 'nama', 'jenis', 'pangkat', 'jabatan', 'nivelering', 'bagian', 'tmtPangkatPertama', 'tanggalPensiun', 'status',
+const FIELD_INPUT = ['nrp', 'nip', 'nama', 'jenis', 'pangkat', 'jabatan', 'nivelering', 'bagian', 'tmtPangkatPertama', 'tanggalPensiun', 'status',
   'pangkatPertama', 'tanda', 'agama', 'dikpolPertama', 'dikbangAkhir', 'dikum', 'kgb', 'tandaKehormatan',
   'sl8', 'sl16', 'sl24', 'sl25', 'sl32', 'statusPernikahan', ...FIELD_TANGGAL]
 /** Nama kolom DB untuk tiap isian (urutan = urutan parameter INSERT/UPDATE). */
 export const KOLOM_ISIAN = Object.freeze({
-  nrp: 'nrp', nama: 'nama', jenis: 'jenis', pangkat: 'pangkat', jabatan: 'jabatan', nivelering: 'nivelering', bagian: 'unit_kerja',
+  nrp: 'nrp', nip: 'nip', nama: 'nama', jenis: 'jenis', pangkat: 'pangkat', jabatan: 'jabatan', nivelering: 'nivelering', bagian: 'unit_kerja',
   tmtPangkatPertama: 'tmt_dinas', tanggalPensiun: 'tanggal_pensiun', status: 'status', pangkatPertama: 'pangkat_pertama',
   tanda: 'tanda', agama: 'agama', dikpolPertama: 'dikpol_pertama', dikbangAkhir: 'dikbang_akhir', dikum: 'dikum', kgb: 'kgb',
   tandaKehormatan: 'tanda_kehormatan', sl8: 'sl_8', sl16: 'sl_16', sl24: 'sl_24', sl25: 'sl_25', sl32: 'sl_32',
@@ -134,12 +134,13 @@ export async function namaMaster(c, set, nilai, lama = null) {
 
 /**
  * Validasi badan penuh (POST dan PATCH, K18). `lama` = baris yang sudah tersimpan (PATCH):
- * NRP lama di luar NRP_RE boleh dipertahankan, begitu pula pangkat lama yang sudah tidak aktif
+ * NRP/NIP lama di luar format baru (R5H37 K4) boleh dipertahankan, begitu pula pangkat lama yang sudah tidak aktif
  * atau tidak dikenal — tetapi pangkat hanya selama `jenis` tidak diganti.
  */
 async function validasi(c, b, lama = null) {
   const v = {
-    nrp: teks(b.nrp, 2, 64),
+    nrp: teks(b.nrp, 0, 64),
+    nip: teks(b.nip, 0, 64),
     nama: teks(b.nama, 3, 200),
     jenis: pilihan(b.jenis, JENIS),
     pangkat: teks(b.pangkat, 0, 200),
@@ -169,7 +170,12 @@ async function validasi(c, b, lama = null) {
   if (!v.tanggalPensiun && v.tanggalLahir) v.tanggalPensiun = pensiunDariLahir(v.tanggalLahir)
   // K1: tanggal pensiun wajib bagi personel yang masih dipantau.
   if (STATUS_DIPANTAU.includes(v.status) && !v.tanggalPensiun) throw new HttpError(400, 'invalid_input')
-  if (!NRP_RE.test(v.nrp) && v.nrp !== lama?.nrp) throw new HttpError(400, 'invalid_input')
+  // R5H37 K1/K4/K10: tepat satu nomor; nomor baru wajib format standar, nomor lama yang tidak diubah boleh tetap.
+  if ((v.nrp === '') === (v.nip === '')) throw new HttpError(400, 'invalid_input')
+  if (v.nrp !== '' && !NRP_BARU_RE.test(v.nrp) && v.nrp !== lama?.nrp) throw new HttpError(400, 'invalid_input')
+  if (v.nip !== '' && !NIP_RE.test(v.nip) && v.nip !== lama?.nip) throw new HttpError(400, 'invalid_input')
+  v.nrp = v.nrp || null // CHECK 078: kolom yang tidak dipakai = NULL
+  v.nip = v.nip || null
   const pangkatTetap = lama !== null && v.pangkat === lama.pangkat && v.jenis === lama.jenis
   if (v.pangkat !== '' && !pangkatTetap) await cekPangkat(c, v.jenis, v.pangkat)
   const pangkatPertamaTetap = lama !== null && v.pangkatPertama === lama.pangkatPertama && v.jenis === lama.jenis
@@ -177,7 +183,7 @@ async function validasi(c, b, lama = null) {
   return v
 }
 
-const KOLOM = `p.id::text,p.nrp,p.nama,p.jenis,p.pangkat,coalesce(rm.short_name,p.pangkat) AS pangkat_label,
+const KOLOM = `p.id::text,p.nrp,p.nip,p.nama,p.jenis,p.pangkat,coalesce(rm.short_name,p.pangkat) AS pangkat_label,
   p.jabatan,p.nivelering,p.unit_kerja,p.tmt_dinas::text AS tmt_dinas,p.tanggal_pensiun::text AS tanggal_pensiun,
   p.status,p.version,p.source_registry_id IS NOT NULL AS salinan,p.created_at,p.updated_at,
   ${sisaSql()} AS sisa_hari,${tahapSql()} AS tahap`
@@ -200,7 +206,7 @@ const BELUM_LENGKAP = `(p.status='Aktif' AND (p.tanggal_pensiun IS NULL OR p.jen
 
 export function mapPersonel(r) {
   const out = {
-    id: r.id, nrp: r.nrp, nama: r.nama, jenis: r.jenis ?? '', pangkat: r.pangkat, pangkatLabel: r.pangkat_label,
+    id: r.id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.nama, jenis: r.jenis ?? '', pangkat: r.pangkat, pangkatLabel: r.pangkat_label,
     jabatan: r.jabatan, nivelering: r.nivelering ?? '', bagian: r.unit_kerja, tmtPangkatPertama: r.tmt_dinas ?? '',
     tanggalPensiun: r.tanggal_pensiun ?? '', status: r.status, version: r.version, salinan: r.salinan,
     perluDilengkapi: STATUS_DIPANTAU.includes(r.status) && (!r.tanggal_pensiun || !r.jenis),
@@ -278,7 +284,7 @@ export function createSumdaPersonelRouter({ pool, config }) {
     if (q !== '') {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
       const n = `$${args.length}`
-      where.push(`(p.nama ILIKE ${n} OR p.nrp ILIKE ${n} OR p.pangkat ILIKE ${n} OR coalesce(rm.short_name,'') ILIKE ${n}
+      where.push(`(p.nama ILIKE ${n} OR ${cariNomorSql('p', n)} OR p.pangkat ILIKE ${n} OR coalesce(rm.short_name,'') ILIKE ${n}
         OR p.jabatan ILIKE ${n} OR p.unit_kerja ILIKE ${n} OR p.nivelering ILIKE ${n})`)
     }
     if (status !== '') { args.push(status); where.push(`p.status=$${args.length}`) }
@@ -462,7 +468,7 @@ export function createSumdaPensiunRouter({ pool }) {
 }
 
 /** Hanya kunci metadata tanpa data pribadi yang diteruskan ke klien (termasuk Kabagrenmin). */
-const RINCIAN_KUNCI = ['fields', 'status', 'tahap', 'version', 'sumber', 'disalin', 'baru', 'berubah', 'sama', 'galat', 'baris', 'mpp', 'pensiun', 'nonaktif', 'set']
+const RINCIAN_KUNCI = ['fields', 'status', 'tahap', 'version', 'sumber', 'disalin', 'baru', 'berubah', 'sama', 'galat', 'baris', 'mpp', 'pensiun', 'nonaktif', 'set', 'pindah', 'tidakStandar']
 function rincianAman(m) {
   const out = {}
   for (const k of RINCIAN_KUNCI) if (m && Object.hasOwn(m, k)) out[k] = m[k]
@@ -473,6 +479,7 @@ const AKTIVITAS_EVENT = [
   'subbagsumda.personel.create', 'subbagsumda.personel.update', 'subbagsumda.personel.archive',
   'subbagsumda.pensiun.review', 'subbagsumda.personel.salin_registry',
   'subbagsumda.personel.impor', 'subbagsumda.personel.konversi_status', // R5H33 K39: bukan event per baris impor
+  'subbagsumda.personel.pisah_nip', // R5H37: jejak migrasi 078 (hitungan saja)
 ]
 
 export function createSumdaDashboardRouter({ pool }) {
@@ -535,7 +542,7 @@ export function createSumdaDashboardRouter({ pool }) {
       terdekat,
       aktivitas: aktivitas.map((a) => ({
         jenis: a.event_key.replace(/^subbagsumda\./, ''),
-        personelId: /salin_registry|impor|konversi_status/.test(a.event_key) ? null : a.subject_id,
+        personelId: /salin_registry|impor|konversi_status|pisah_nip/.test(a.event_key) ? null : a.subject_id,
         personelNama: a.nama ?? null,
         oleh: a.display_name ?? 'Sistem (migrasi)',
         pada: a.created_at,

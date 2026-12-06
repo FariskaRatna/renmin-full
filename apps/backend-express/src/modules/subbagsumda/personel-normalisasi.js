@@ -1,4 +1,4 @@
-import { GOLONGAN_PNS, HttpError, teks } from './umum.js'
+import { GOLONGAN_PNS, HttpError, NIP_RE, NRP_BARU_RE, teks } from './umum.js'
 
 /**
  * R5H33: normalisasi baris Excel "DATA KGB DAN SL" menjadi isian Master Personel. Fungsi MURNI (tanpa DB):
@@ -8,7 +8,7 @@ import { GOLONGAN_PNS, HttpError, teks } from './umum.js'
 
 /** Judul kolom -> isian. Judul dinormalkan dengan `normJudul`. */
 export const KOLOM_IMPOR = Object.freeze({
-  NAMA: 'nama', PANGKAT: 'pangkat', NRP: 'nrp', 'NRP/NIP': 'nrp', NIP: 'nrp', JABATAN: 'jabatan', NIVELERING: 'nivelering',
+  NAMA: 'nama', PANGKAT: 'pangkat', NRP: 'nrp', 'NRP/NIP': 'nomor', NIP: 'nip', JABATAN: 'jabatan', NIVELERING: 'nivelering',
   BAGIAN: 'bagian', 'TANDA POLWAN/PNS WANITA': 'tanda', TANDA: 'tanda', AGAMA: 'agama', 'TMT PKT TERAKHIR': 'tmtPangkatTerakhir',
   'PANGKAT PERTAMA': 'pangkatPertama', 'TMT PKT PERTAMA': 'tmtPangkatPertama', 'TMT MDS': 'tmtMds', 'TMT PKT PERWIRA': 'tmtPangkatPerwira',
   'DIKPOL PERTAMA': 'dikpolPertama', 'DIKBANG AKHIR': 'dikbangAkhir', DIKUM: 'dikum', 'TMT KGB': 'tmtKgb', KGB: 'kgb',
@@ -17,14 +17,16 @@ export const KOLOM_IMPOR = Object.freeze({
 })
 /** Dihitung sistem (tidak diimpor) — K4. */
 export const JUDUL_DIABAIKAN = new Set(['NO', 'TAHUN DIKPOL', 'LAMA DINAS'])
-export const ISIAN_WAJIB = ['nama', 'nrp', 'pangkat']
+/** R5H37 (T5): elemen array = cukup salah satu. Nomor: kolom NRP, NIP, atau NRP/NIP (campur). */
+export const ISIAN_NOMOR = Object.freeze(['nrp', 'nip', 'nomor'])
+export const ISIAN_WAJIB = ['nama', ISIAN_NOMOR, 'pangkat']
 const ISIAN_TANGGAL = new Set(['tmtPangkatTerakhir', 'tmtPangkatPertama', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb', 'tanggalLahir'])
 const BATAS_TEKS = { jabatan: 120, bagian: 120, nivelering: 100, dikpolPertama: 100, dikbangAkhir: 100, dikum: 60, kgb: 20, tandaKehormatan: 300 }
 
 export const normJudul = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/').replace(/\.+$/, '').trim()
 
 /**
- * K36: baris judul dicari di 10 baris pertama (harus memuat NAMA, NRP, PANGKAT). Mengembalikan
+ * K36: baris judul dicari di 10 baris pertama (harus memuat NAMA, PANGKAT, dan NRP/NIP — R5H37 K6). Mengembalikan
  * {barisJudul, peta: Map(kolom -> isian), dikenali, diabaikan, opsionalHilang}. Judul ganda -> kolom_ganda.
  * R5H34 K27: berparameter (Animo SIP memakai peta judulnya sendiri); nilai bawaan = perilaku R5H33 persis.
  * `kolomMaks`: judul di kanan kolom itu tidak dibaca (tabel ringkasan AA–AJ berkas Animo, T1).
@@ -37,7 +39,7 @@ export function cariJudul(rows, { kolom = KOLOM_IMPOR, wajib = ISIAN_WAJIB, diab
     const isian = new Map()
     for (const [c, j] of judul) if (Object.hasOwn(kolom, j)) isian.set(c, kolom[j])
     const ada = new Set(isian.values())
-    if (!wajib.every((k) => ada.has(k))) continue
+    if (!wajib.every((k) => (Array.isArray(k) ? k.some((x) => ada.has(x)) : ada.has(k)))) continue
     if (ada.size !== isian.size) throw new HttpError(400, 'kolom_ganda')
     const dikenali = [...judul.entries()].filter(([c]) => isian.has(c)).map(([, j]) => j)
     const diabaikan = [...judul.values()].filter((j) => j !== '' && !Object.hasOwn(kolom, j))
@@ -95,6 +97,38 @@ export function nrpSel(sel) {
   return s
 }
 
+/**
+ * R5H37 K6: cara membaca nomor dari peta kolom. `campur` = satu kolom (`NRP/NIP`, atau `NRP` tanpa `NIP`) yang dipilah
+ * menurut jenis: PNS -> NIP, selainnya -> NRP. `pisah` = kolom `NIP` ada (dengan/tanpa `NRP`): nomor diambil apa adanya.
+ * `NRP/NIP` bersama `NRP` atau `NIP` -> 400 kolom_ganda.
+ */
+export function modeNomor(peta) {
+  const ada = new Set(peta.values())
+  if (ada.has('nomor') && (ada.has('nrp') || ada.has('nip'))) throw new HttpError(400, 'kolom_ganda')
+  return ada.has('nip') ? 'pisah' : 'campur'
+}
+
+/**
+ * R5H37: sel nomor -> string, atau null bila kosong. Sel ANGKA: bilangan bulat <= 15 digit dan >= 8 digit (T4: NIP 18
+ * digit di sel angka sudah kehilangan presisi; nol depan hilang di bawah 8 digit) — tidak ditebak, galat `kode`.
+ * Sel teks: ASCII sempit seperti R5H33 (nomor lama tersimpan bisa tidak standar); format BARU diperiksa terpisah.
+ */
+export function nomorSel(sel, kode, kolom) {
+  if (!sel || sel.v === '') return null
+  let s = sel.v
+  if (sel.num) {
+    const n = Number(s)
+    if (!Number.isSafeInteger(n) || n < 0 || String(n).length > 15) throw new GalatBaris(kode, kolom)
+    s = String(n)
+    if (s.length < 8) throw new GalatBaris(kode, kolom)
+  }
+  if (!/^[A-Za-z0-9 ._/()[\]-]{2,64}$/.test(s)) throw new GalatBaris(kode, kolom)
+  return s
+}
+
+/** R5H37 K4: apakah nomor memenuhi format BARU. Nomor lama yang tidak standar hanya boleh bila sudah ada di DB. */
+export const nomorStandar = (nilai) => (nilai.nip ? NIP_RE.test(nilai.nip) : NRP_BARU_RE.test(nilai.nrp))
+
 const ALIAS_POLRI = { ABRIPPOL: 'ABRIP', BRIGADIR: 'BRIGPOL', 'JENDERAL POLISI': 'JENDERAL', JENDRAL: 'JENDERAL' }
 /** Kode pangkat Polri dari teks Excel, atau null bila bukan pangkat Polri. `kodePolri` = Set kode aktif. */
 export function pangkatPolri(raw, kodePolri) {
@@ -142,8 +176,9 @@ export function teksSel(sel, maks, kolom, min = 0) {
 }
 
 /**
- * Satu baris -> `{nilai, ada}` (ada = isian yang kolomnya ADA di berkas, untuk K30) atau `{galat:{kode,kolom}}`.
- * `ctx` = {peta, judulKolom: Map(kolom -> judul), kodePolri:Set, date1904}.
+ * Satu baris -> `{nilai, ada, standar}` (ada = isian yang kolomnya ADA di berkas, untuk K30; standar = nomor memenuhi
+ * format baru, R5H37) atau `{galat:{kode,kolom}}`. `nilai.nrp`/`nilai.nip`: tepat satu string, yang lain null.
+ * `ctx` = {peta, judulKolom: Map(kolom -> judul), kodePolri:Set, date1904, modeNomor ('campur' bawaan)}.
  */
 export function normalisasiBaris(sel, ctx) {
   const ambil = (isian) => {
@@ -158,7 +193,20 @@ export function normalisasiBaris(sel, ctx) {
   try {
     const nilai = {}
     nilai.nama = teksSel(ambil('nama'), 200, 'NAMA', 3)
-    nilai.nrp = nrpSel(ambil('nrp'))
+    // R5H37 K6. Campur: nomor dipilah setelah jenis diketahui (di bawah). Pisah: NRP/NIP apa adanya, tepat satu.
+    const mode = ctx.modeNomor ?? 'campur'
+    let nomor = null
+    if (mode === 'campur') {
+      const f = ada.has('nomor') ? 'nomor' : 'nrp'
+      nomor = nomorSel(ambil(f), 'nrp_tidak_sah', judulDari(f))
+      if (nomor === null) throw new GalatBaris('nomor_kosong', judulDari(f))
+    } else {
+      const nrp = ada.has('nrp') ? nomorSel(ambil('nrp'), 'nrp_tidak_sah', judulDari('nrp')) : null
+      const nip = nomorSel(ambil('nip'), 'nip_tidak_sah', judulDari('nip'))
+      if (nrp !== null && nip !== null) throw new GalatBaris('nomor_ganda', judulDari('nip'))
+      if (nrp === null && nip === null) throw new GalatBaris('nomor_kosong', judulDari('nip'))
+      nilai.nrp = nrp; nilai.nip = nip
+    }
     const pangkatRaw = ambil('pangkat')?.v ?? ''
     if (pangkatRaw === '') throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
     const polri = pangkatPolri(pangkatRaw, ctx.kodePolri)
@@ -170,8 +218,14 @@ export function normalisasiBaris(sel, ctx) {
       if (!gol) throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
       nilai.jenis = 'PNS'; nilai.pangkat = gol
     }
-    // K8/K34: NIP 18 digit hanya untuk PNS; tidak menebak.
-    if (/^\d{18}$/.test(nilai.nrp) && nilai.jenis !== 'PNS') throw new GalatBaris('jenis_tidak_konsisten', 'NRP')
+    if (mode === 'campur') {
+      // K8/K34 (dipertahankan R5H37 K6): di kolom campur, nomor 18 digit hanya untuk PNS; tidak menebak.
+      const f = ada.has('nomor') ? 'nomor' : 'nrp'
+      if (/^\d{18}$/.test(nomor) && nilai.jenis !== 'PNS') throw new GalatBaris('jenis_tidak_konsisten', judulDari(f))
+      nilai.nrp = nilai.jenis === 'PNS' ? null : nomor
+      nilai.nip = nilai.jenis === 'PNS' ? nomor : null
+    }
+    // Kolom pisah (R6, ikut K3): jenis tidak memeriksa nomor.
     if (tandaV === 'PNS Wanita' && nilai.jenis !== 'PNS') throw new GalatBaris('jenis_tidak_konsisten', judulDari('tanda'))
     if (ada.has('tanda')) nilai.tanda = tandaV
     if (ada.has('pangkatPertama')) {
@@ -190,7 +244,7 @@ export function normalisasiBaris(sel, ctx) {
     if (ada.has('statusPernikahan')) nilai.statusPernikahan = enumSel(ambil('statusPernikahan'), NIKAH, judulDari('statusPernikahan'))
     // Sel galat Excel (#N/A) pada kolom yang dipakai -> galat baris, tidak diam-diam kosong.
     for (const [c, f] of ctx.peta) if (sel.get(c)?.galat) throw new GalatBaris('nilai_tidak_dikenal', judulDari(f))
-    return { nilai, ada }
+    return { nilai, ada, standar: nomorStandar(nilai) }
   } catch (e) {
     if (e instanceof GalatBaris) return { galat: { kode: e.kode, kolom: e.kolom } }
     throw e
