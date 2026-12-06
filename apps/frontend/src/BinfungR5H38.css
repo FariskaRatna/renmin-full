@@ -93,3 +93,9 @@
 :root[data-theme=dark] .sdl-r5h38__ditarik{color:#f0a39b;border-color:#f0a39b}
 :root[data-theme=dark] .sdl-r5h38__alasan{color:#f0a39b}
 :root[data-theme=dark] .sdl-r5h38__tahap.is-naskah .sdl-r5h38__isi{border-left-color:#7f9cc9}
+
+/* K15/K16: daftar periksa jenis lampiran Rapat Pembahasan (penanda, tidak wajib) dan label jenis per berkas. */
+.sdl-r5h38__periksa{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+.sdl-r5h38__periksa li{font-size:11.5px;font-weight:600;color:var(--muted);border:1px solid var(--border);border-radius:999px;padding:2px 9px;background:var(--surface,transparent)}
+.sdl-r5h38__periksa li.is-ada{color:var(--ink);border-color:currentColor}
+.sdl-r5h38__jenislamp{display:inline-block;font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-right:6px}

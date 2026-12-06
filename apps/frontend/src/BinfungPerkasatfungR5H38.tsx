@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { ApiError, MAKS_PDF, Shade, TidakTersedia, UUID_RE, makeApi, tgl } from './SumdaBersama'
+import { ApiError, Shade, TidakTersedia, UUID_RE, makeApi, tgl } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -23,8 +23,8 @@ type Dok = {
   status: Status; statusLabel: string; disahkanAt: string | null; disahkanByName: string; jumlahTahapan: number; version: number
   createdAt: string; createdByName: string; updatedAt: string; updatedByName: string
 }
-type Versi = { versi: number; filename: string; size: number; sha256?: string; catatan: string | null; uploadedAt: string; uploadedByName: string }
-type Lampiran = { id: string; ditarik: boolean; ditarikAt: string | null; ditarikAlasan: string | null; jumlahVersi: number; versiTerbaru: Versi }
+type Versi = { versi: number; filename: string; tipe?: string; size: number; sha256?: string; catatan: string | null; uploadedAt: string; uploadedByName: string }
+type Lampiran = { id: string; jenis: string; jenisLabel: string; ditarik: boolean; ditarikAt: string | null; ditarikAlasan: string | null; jumlahVersi: number; versiTerbaru: Versi }
 type Tahap = {
   id: string; jenis: string; jenisLabel: string; nama: string; tanggal: string; catatan: string | null; isian: unknown
   ditarik: boolean; ditarikAt: string | null; ditarikAlasan: string | null; ditarikByName: string; version: number
@@ -34,7 +34,8 @@ type Detail = { item: Dok; tahapan: Tahap[] }
 type Opsi = { kode: string; label: string }
 type Caps = {
   canRead: boolean; canManage: boolean; canSahkan: boolean; maksLampiran: number; maksLampiranTotal: number; maksVersi: number; maksTahapan: number
-  opsi: { hierarki: Opsi[]; jenisTahapan: Opsi[]; status: Opsi[] }
+  maksUkuran: number; tipePerJenis: Record<string, string[]>
+  opsi: { hierarki: Opsi[]; jenisTahapan: Opsi[]; status: Opsi[]; jenisLampiran: Opsi[] }
 }
 type Peristiwa = {
   peristiwa: string; ringkasan: string; detail: Record<string, { lama: unknown; baru: unknown }> | null
@@ -44,6 +45,18 @@ type Halaman<T> = { items: T[]; total: number; page: number; size: number }
 export type NavPerkasatfung = (o?: { recordID?: string; tab?: string }) => void
 
 const BASE = '/api/v1/subbagbinfung'
+/** K18: label dan atribut `accept` per tipe berkas. Server memutus tipe dari ISI berkas; ini hanya bantuan pilih. */
+const TIPE: Record<string, { label: string; ext: string[]; mime: string }> = {
+  pdf: { label: 'PDF', ext: ['.pdf'], mime: 'application/pdf' },
+  jpg: { label: 'JPG', ext: ['.jpg', '.jpeg'], mime: 'image/jpeg' },
+  png: { label: 'PNG', ext: ['.png'], mime: 'image/png' },
+  docx: { label: 'Word', ext: ['.docx'], mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
+  xlsx: { label: 'Excel', ext: ['.xlsx'], mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
+  pptx: { label: 'PowerPoint', ext: ['.pptx'], mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+}
+const labelTipe = (tipe: string[]) => tipe.map(t => TIPE[t]?.label ?? t).join(', ')
+const acceptTipe = (tipe: string[]) => tipe.flatMap(t => [TIPE[t]?.mime, ...(TIPE[t]?.ext ?? [])]).filter(Boolean).join(',')
+const extCocok = (nama: string, tipe: string[]) => tipe.some(t => (TIPE[t]?.ext ?? []).some(e => nama.toLowerCase().endsWith(e)))
 const UKURAN = [10, 25, 50, 100] as const
 
 const ERRORS: Record<string, string> = {
@@ -61,8 +74,10 @@ const ERRORS: Record<string, string> = {
   batas_tahapan: 'Batas jumlah tahapan untuk satu Perkasatfung sudah tercapai.',
   sudah_ditarik: 'Data ini sudah ditarik sebelumnya.',
   version_conflict: 'Data sudah berubah sejak terakhir dimuat (oleh Anda di bagian lain atau pengguna lain). Data dimuat ulang; periksa lalu ulangi.',
-  invalid_file_type: 'Berkas harus PDF yang sah dan tidak terkunci kata sandi (nama berakhiran .pdf).',
-  file_too_large: 'Berkas lebih dari 5 MB.',
+  invalid_file_type: 'Isi berkas tidak sesuai jenisnya atau rusak. Terima: PDF (tidak terkunci kata sandi), JPG, PNG, Word/Excel/PowerPoint tanpa makro (.docx/.xlsx/.pptx).',
+  tipe_tidak_sesuai_jenis: 'Format berkas ini tidak diterima untuk jenis lampiran tersebut.',
+  jenis_lampiran_wajib: 'Pilih jenis lampiran (Sprin, Undangan, Materi, Absen, Foto dokumentasi, Notulen, atau Rujukan).',
+  file_too_large: 'Berkas lebih dari 10 MB.',
   one_file_required: 'Unggah tepat satu berkas.',
   evidence_encryption_unavailable: 'Penyimpanan berkas aman sedang tidak tersedia. Hubungi admin sistem.',
   evidence_integrity_failure: 'Berkas tidak lolos pemeriksaan keutuhan. Hubungi admin sistem.',
@@ -253,7 +268,7 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string;
       {d.tahapan.length === 0 ? <p className="sdl-sumda__muted">{ditarik ? 'Belum ada tahapan, termasuk yang ditarik.' : kelola ? 'Belum ada tahapan. Tambahkan Rapat Pembahasan atau Penyusunan Naskah.' : 'Belum ada tahapan.'}</p>
         : <ol className="sdl-r5h38__linimasa">{d.tahapan.map(t => <TahapItem key={t.id} t={t} p={p} caps={caps} kelola={kelola}
           onDialog={setDialog} onPreview={setPreview} />)}</ol>}
-      <p className="sdl-sumda__rule">Urutan menurut tanggal kegiatan. Tahapan dan lampiran yang ditarik tidak dihapus: tetap tersimpan beserta berkasnya dan tercatat di Riwayat. Lampiran PDF maks. 5 MB, {caps.maksLampiran} lampiran aktif (total {caps.maksLampiranTotal} termasuk yang ditarik) per tahapan, {caps.maksVersi} versi per lampiran.</p>
+      <p className="sdl-sumda__rule">Urutan menurut tanggal kegiatan. Tahapan dan lampiran yang ditarik tidak dihapus: tetap tersimpan beserta berkasnya dan tercatat di Riwayat. Lampiran maks. {Math.round(caps.maksUkuran / 1048576)} MB per berkas, {caps.maksLampiran} lampiran aktif (total {caps.maksLampiranTotal} termasuk yang ditarik) per tahapan, {caps.maksVersi} versi per lampiran.</p>
     </section>}
     {aktif === 'riwayat' && <RiwayatDokumen key={p.version} id={p.id} onLost={onLost} />}
     {dialog?.k === 'ubah' && <FormDok caps={caps} item={p} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}
@@ -269,9 +284,9 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string;
       onClose={() => setDialog(null)} onGagal={gagal}
       kirim={alasan => api(`/perkasatfung/${enc(p.id)}/tahapan/${enc(dialog.t.id)}/lampiran/${enc(dialog.l.id)}/tarik`, 'POST', alasan ? { alasan } : {})}
       onSaved={() => { showToast('Lampiran ditarik.'); selesai() }} />}
-    {dialog?.k === 'unggah' && <UnggahDialog p={p} t={dialog.t} l={dialog.l} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}
+    {dialog?.k === 'unggah' && <UnggahDialog caps={caps} p={p} t={dialog.t} l={dialog.l} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}
     {dialog?.k === 'versi' && <RiwayatVersi p={p} t={dialog.t} l={dialog.l} onClose={() => setDialog(null)} onPreview={setPreview} />}
-    {preview && <LampiranPreviewR5F15 stored={{ url: preview.url, name: preview.name, mime: 'application/pdf' }} maxBytes={MAKS_PDF}
+    {preview && <LampiranPreviewR5F15 stored={{ url: preview.url, name: preview.name, mime: 'application/pdf' }} maxBytes={caps.maksUkuran}
       title={preview.title} note="Lampiran tahapan Perkasatfung." onClose={() => setPreview(null)} />}
   </section>
 }
@@ -281,6 +296,11 @@ function TahapItem({ t, p, caps, kelola, onDialog, onPreview }: {
 }) {
   const bisa = kelola && !t.ditarik
   const lampAktif = t.lampiran.filter(l => !l.ditarik).length
+  const rapat = t.jenis === 'rapat'
+  // K16: daftar periksa jenis untuk Rapat Pembahasan (tidak wajib; hanya penanda yang sudah ada).
+  const urutan = new Map(caps.opsi.jenisLampiran.map((o, i) => [o.kode, i]))
+  const lampiran = rapat ? [...t.lampiran].sort((a, b) => (urutan.get(a.jenis) ?? 99) - (urutan.get(b.jenis) ?? 99)) : t.lampiran
+  const adaJenis = (k: string) => t.lampiran.filter(l => !l.ditarik && l.jenis === k).length
   return <li className={`sdl-r5h38__tahap is-${t.jenis}${t.ditarik ? ' is-ditarik' : ''}`}>
     <span className="sdl-r5h38__tgl sdl-sumda__mono">{tgl(t.tanggal)}</span>
     <div className="sdl-r5h38__isi">
@@ -294,14 +314,21 @@ function TahapItem({ t, p, caps, kelola, onDialog, onPreview }: {
       {t.catatan && <p className="sdl-r5h38__pre sdl-r5h38__catatan">{t.catatan}</p>}
       <small className="sdl-sumda__sub">Dicatat {waktu(t.createdAt)}{t.createdByName && ` oleh ${t.createdByName}`}</small>
       {t.ditarik && <p className="sdl-r5h38__alasan">Ditarik {waktu(t.ditarikAt)}{t.ditarikByName && ` oleh ${t.ditarikByName}`}{t.ditarikAlasan ? ` — ${t.ditarikAlasan}` : ' (tanpa alasan)'}</p>}
+      {rapat && <ul className="sdl-r5h38__periksa" aria-label={`Kelengkapan lampiran ${t.nama}`}>{caps.opsi.jenisLampiran.map(o => {
+        const n = adaJenis(o.kode)
+        return <li key={o.kode} className={n > 0 ? 'is-ada' : ''}><span aria-hidden="true">{n > 0 ? '✓' : '○'}</span> {o.label}{n > 1 ? ` (${n})` : ''}
+          <span className="sdl-sumda__sr">{n > 0 ? `, ${n} berkas` : ', belum ada'}</span></li>
+      })}</ul>}
       {(t.lampiran.length > 0 || bisa) && <div className="sdl-r5h38__lampiran" aria-label={`Lampiran ${t.nama}`}>
-        {t.lampiran.length > 0 && <ul>{t.lampiran.map(l => {
+        {t.lampiran.length > 0 && <ul>{lampiran.map(l => {
           const v = l.versiTerbaru
           const bisaL = bisa && !l.ditarik
           return <li key={l.id} className={l.ditarik ? 'is-ditarik' : ''}>
             <div className="sdl-r5h38__berkas">
-              <button type="button" className="sdl-sumda__link" onClick={() => onPreview({ url: urlBerkas(p.id, t.id, l.id, v.versi), name: v.filename, title: `${v.filename} (v${v.versi})` })}>{v.filename}</button>
-              <span className="sdl-sumda__muted"><b className="sdl-r5h38__v">v{v.versi}</b> · {ukuran(v.size)} · {v.uploadedByName || '—'} · {waktu(v.uploadedAt)}</span>
+              {l.jenisLabel && <span className="sdl-r5h38__jenislamp">{l.jenisLabel}</span>}
+              {bisaPratinjau(v) ? <button type="button" className="sdl-sumda__link" onClick={() => onPreview({ url: urlBerkas(p.id, t.id, l.id, v.versi), name: v.filename, title: `${v.filename} (v${v.versi})` })}>{v.filename}</button>
+                : <a className="sdl-sumda__link" href={urlBerkas(p.id, t.id, l.id, v.versi)} download>{v.filename}</a>}
+              <span className="sdl-sumda__muted"><b className="sdl-r5h38__v">v{v.versi}</b> · {TIPE[v.tipe ?? 'pdf']?.label ?? v.tipe} · {ukuran(v.size)} · {v.uploadedByName || '—'} · {waktu(v.uploadedAt)}</span>
               {v.catatan && <span className="sdl-sumda__muted sdl-r5h38__pre">Catatan: {v.catatan}</span>}
               {l.ditarik && <span className="sdl-r5h38__alasan">Lampiran ditarik {waktu(l.ditarikAt)}{l.ditarikAlasan ? ` — ${l.ditarikAlasan}` : ''}</span>}
             </div>
@@ -315,7 +342,7 @@ function TahapItem({ t, p, caps, kelola, onDialog, onPreview }: {
           </li>
         })}</ul>}
         {bisa && (lampAktif < caps.maksLampiran
-          ? <button type="button" className="btn" onClick={() => onDialog({ k: 'unggah', t, l: null })}>Unggah PDF</button>
+          ? <button type="button" className="btn" onClick={() => onDialog({ k: 'unggah', t, l: null })}>Unggah lampiran</button>
           : <p className="sdl-sumda__muted">Batas {caps.maksLampiran} lampiran aktif tercapai. Gunakan "Ganti berkas" untuk memperbarui lampiran yang ada.</p>)}
       </div>}
     </div>
@@ -507,18 +534,31 @@ function TarikDialog({ judul, nama, penjelasan, kirim, onClose, onSaved, onGagal
   </Shade>
 }
 
-function UnggahDialog({ p, t, l, onClose, onSaved, onGagal }: { p: Dok; t: Tahap; l: Lampiran | null; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void }) {
+/** Pratinjau bawaan hanya untuk PDF; berkas lain langsung diunduh (pratinjau foto di luar cakupan K18). */
+function bisaPratinjau(v: Versi) { return (v.tipe ?? 'pdf') === 'pdf' }
+
+function UnggahDialog({ caps, p, t, l, onClose, onSaved, onGagal }: {
+  caps: Caps; p: Dok; t: Tahap; l: Lampiran | null; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void
+}) {
   const [file, setFile] = useState<File | null>(null)
   const [catatan, setCatatan] = useState('')
+  // K15: lampiran baru di Rapat Pembahasan wajib memilih jenis; versi baru mewarisi jenis lampirannya.
+  const pilihJenis = !l && t.jenis === 'rapat'
+  const [jenis, setJenis] = useState('')
+  const jenisEfektif = l ? l.jenis : pilihJenis ? jenis : 'umum'
+  const tipe = caps.tipePerJenis[jenisEfektif] ?? []
+  const mb = Math.round(caps.maksUkuran / 1048576)
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   async function submit(e: FormEvent) {
     e.preventDefault(); if (busy) return
-    if (!file) return setError('Pilih berkas PDF.')
-    if (!/\.pdf$/i.test(file.name)) return setError('Berkas harus PDF (nama berakhiran .pdf).')
-    if (file.size > MAKS_PDF) return setError('Berkas lebih dari 5 MB.')
+    if (pilihJenis && !jenis) return setError('Pilih jenis lampiran.')
+    if (!file) return setError('Pilih berkas.')
+    if (!extCocok(file.name, tipe)) return setError(`Format berkas untuk lampiran ini: ${labelTipe(tipe)}.`)
+    if (file.size > caps.maksUkuran) return setError(`Berkas lebih dari ${mb} MB.`)
     const c = catatan.trim()
     if (panjang(c) > 500) return setError('Catatan paling banyak 500 karakter.')
     const fd = new FormData()
+    if (pilihJenis) fd.append('jenis', jenis)
     if (c) fd.append('catatan', c)
     // Server membaca nama multipart sebagai Latin-1: karakter non-ASCII diganti '_' (pola Sumda).
     fd.append('file', file, file.name.replace(/[^\x20-\x7e]/g, '_'))
@@ -533,13 +573,20 @@ function UnggahDialog({ p, t, l, onClose, onSaved, onGagal }: { p: Dok; t: Tahap
       else setError((err as Error).message)
     } finally { setBusy(false) }
   }
-  return <Shade onClose={onClose} label={l ? 'Ganti berkas' : 'Unggah lampiran PDF'} busy={busy}>
+  return <Shade onClose={onClose} label={l ? 'Ganti berkas' : 'Unggah lampiran'} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">{t.jenisLabel.toUpperCase()}</span><h2>{l ? 'Ganti berkas' : 'Unggah lampiran PDF'}</h2>
+      <header><span className="sdl-progar__eyebrow">{t.jenisLabel.toUpperCase()}{l?.jenisLabel ? ` · ${l.jenisLabel.toUpperCase()}` : ''}</span><h2>{l ? 'Ganti berkas' : 'Unggah lampiran'}</h2>
         <p className="sdl-r5h38__clamp">{l ? <>Menambah versi baru untuk <strong>{l.versiTerbaru.filename}</strong> (sekarang v{l.versiTerbaru.versi}). Versi lama tidak ditimpa dan tetap bisa diunduh lewat Riwayat.</> : t.nama}</p></header>
       <div className="sdl-progar__fields">
-        <Field label="Berkas PDF (maks. 5 MB)" wajib hint={file ? `${file.name} · ${ukuran(file.size)}` : undefined}>
-          <input type="file" accept="application/pdf,.pdf" autoFocus onChange={e => setFile(e.target.files?.[0] ?? null)} /></Field>
+        {pilihJenis && <Field label="Jenis lampiran" wajib>
+          <select value={jenis} autoFocus onChange={e => { setJenis(e.target.value); setError('') }}>
+            <option value="">Pilih jenis…</option>
+            {caps.opsi.jenisLampiran.map(o => <option key={o.kode} value={o.kode}>{o.label}</option>)}
+          </select></Field>}
+        <Field label={`Berkas (maks. ${mb} MB)`} wajib
+          hint={file ? `${file.name} · ${ukuran(file.size)}` : tipe.length ? `Format: ${labelTipe(tipe)}.` : 'Pilih jenis lampiran lebih dulu.'}>
+          <input type="file" accept={acceptTipe(tipe)} disabled={tipe.length === 0} autoFocus={!pilihJenis}
+            onChange={e => setFile(e.target.files?.[0] ?? null)} /></Field>
         <Field label="Catatan versi (opsional)" hint={`Mis. "revisi sesudah rapat kedua". ${panjang(catatan)}/500`}>
           <textarea rows={2} maxLength={500} value={catatan} onChange={e => setCatatan(e.target.value)} /></Field>
       </div>
@@ -566,10 +613,10 @@ function RiwayatVersi({ p, t, l, onClose, onPreview }: { p: Dok; t: Tahap; l: La
         return <li key={v.versi}>
           <b className="sdl-r5h38__v">v{v.versi}</b>
           <div><strong className="sdl-r5h38__nama">{v.filename}</strong>
-            <span className="sdl-sumda__muted">{ukuran(v.size)} · {v.uploadedByName || '—'} · {waktu(v.uploadedAt)}</span>
+            <span className="sdl-sumda__muted">{TIPE[v.tipe ?? 'pdf']?.label ?? v.tipe} · {ukuran(v.size)} · {v.uploadedByName || '—'} · {waktu(v.uploadedAt)}</span>
             {v.catatan && <span className="sdl-r5h38__pre">{v.catatan}</span>}</div>
           <span className="sdl-r5h38__aksi">
-            <button type="button" className="btn" onClick={() => onPreview({ url, name: v.filename, title: `${v.filename} (v${v.versi})` })}>Pratinjau</button>
+            {bisaPratinjau(v) && <button type="button" className="btn" onClick={() => onPreview({ url, name: v.filename, title: `${v.filename} (v${v.versi})` })}>Pratinjau</button>}
             <a className="btn" href={url} download>Unduh</a></span>
         </li>
       })}</ol>}

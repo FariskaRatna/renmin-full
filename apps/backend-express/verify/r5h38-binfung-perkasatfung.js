@@ -43,9 +43,11 @@ async function call(a, method, path, body, extra = {}) {
   let json = null; try { json = JSON.parse(text) } catch {}
   return { status: res.status, body: json, text, bytes, headers: res.headers }
 }
-const unggah = (a, path, bytes, { filename = 'notulen.pdf', catatan, lain } = {}) => call(a, 'POST', path, undefined, {
+// K15: lampiran baru di Rapat Pembahasan wajib ber-jenis; bawaan 'notulen' untuk jalur .../lampiran, `jenis: null` = tanpa jenis.
+const unggah = (a, path, bytes, { filename = 'notulen.pdf', catatan, lain, jenis = path.endsWith('/lampiran') ? 'notulen' : null } = {}) => call(a, 'POST', path, undefined, {
   multipart: [
-    { name: 'file', filename, contentType: 'application/pdf', bytes },
+    { name: 'file', filename, contentType: 'application/octet-stream', bytes },
+    ...(jenis !== null ? [{ name: 'jenis', value: jenis }] : []),
     ...(catatan !== undefined ? [{ name: 'catatan', value: catatan }] : []),
     ...(lain ? [{ name: lain, value: 'x' }] : []),
   ],
@@ -166,18 +168,18 @@ async function main() {
   check('catatan > 500 → 400', (await unggah(op, LP, pdf('x'), { catatan: 'c'.repeat(501) })).status === 400)
   for (const [lbl, bytes, fn] of [['bukan PDF', Buffer.from('halo'), 'a.pdf'], ['PDF terenkripsi/rusak', Buffer.from('%PDF-1.4\n%%EOF\n'), 'a.pdf'],
     ['ekstensi bukan .pdf', pdf('x'), 'a.exe']]) check(`${lbl} → 400`, (await unggah(op, LP, bytes, { filename: fn })).status === 400)
-  check('> 5 MB → 413', (await unggah(op, LP, Buffer.alloc(6 * 1024 * 1024, 0x41))).status === 413)
+  check('> 10 MB → 413', (await unggah(op, LP, Buffer.alloc(11 * 1024 * 1024, 0x41))).status === 413)
   await sql.query(`INSERT INTO sdl_binfung_perkasatfung_lampiran_versi(lampiran_id,versi,filename,size_bytes,sha256,body,uploaded_by)
     SELECT $1::uuid, g, 'isi.pdf', 1, repeat('0',64), decode('53444c3100','hex'), $2 FROM generate_series(4,20) g`, [lId, op.id])
   check('versi ke-21 → 409 batas_versi', (await unggah(op, `${LP}/${lId}/versi`, pdf('x'))).body?.error === 'batas_versi')
   const TN = `${B}/${d1.id}/tahapan/${tN.id}/lampiran`
   const aktif = []
-  for (let i = 0; i < 10; i++) aktif.push((await unggah(op, TN, pdf(`n${i}`))).status)
-  check('10 lampiran aktif per tahapan diterima', aktif.every((s) => s === 201))
-  check('lampiran aktif ke-11 → 409 batas_lampiran', (await unggah(op, TN, pdf('n10'))).body?.error === 'batas_lampiran')
+  for (let i = 0; i < 50; i++) aktif.push((await unggah(op, TN, pdf(`n${i}`), { jenis: null })).status)
+  check('50 lampiran aktif per tahapan diterima (K20)', aktif.every((s) => s === 201))
+  check('lampiran aktif ke-51 → 409 batas_lampiran', (await unggah(op, TN, pdf('n50'), { jenis: null })).body?.error === 'batas_lampiran')
   const lN = (await detail(d1.id)).tahapan.find((t) => t.id === tN.id).lampiran[0]
   check('tarik lampiran → 200', (await call(op, 'POST', `${TN}/${lN.id}/tarik`, { alasan: 'Duplikat' })).status === 200)
-  check('setelah tarik, lampiran ke-11 diterima', (await unggah(op, TN, pdf('n11'))).status === 201)
+  check('setelah tarik, lampiran ke-51 diterima', (await unggah(op, TN, pdf('n51'), { jenis: null })).status === 201)
   check('lampiran ditarik tersembunyi, muncul dengan ditarik=1',
     !(await detail(d1.id)).tahapan.find((t) => t.id === tN.id).lampiran.some((l) => l.id === lN.id) &&
     (await detail(d1.id, '?ditarik=1')).tahapan.find((t) => t.id === tN.id).lampiran.some((l) => l.id === lN.id && l.ditarik))
@@ -187,10 +189,28 @@ async function main() {
   const u3d = await unggah(op, `${B}/${d2.id}/tahapan/${(await detail(d2.id)).tahapan[0].id}/lampiran`, pdf('d2'))
   check('unggah ke tahapan d2', u3d.status === 201)
 
+  log('\n5b. Jenis lampiran Rapat Pembahasan (K15–K19)')
+  const caps = (await call(op, 'GET', `${B}/capabilities`)).body
+  check('capabilities: 7 jenis lampiran, 10 MB, 50/100', caps.opsi.jenisLampiran.map((j) => j.kode).join(',') === 'sprin,undangan,materi,absen,foto,notulen,rujukan' &&
+    caps.maksUkuran === 10 * 1024 * 1024 && caps.maksLampiran === 50 && caps.maksLampiranTotal === 100, JSON.stringify(caps).slice(0, 200))
+  const JPG = Buffer.concat([Buffer.from([0xff, 0xd8, 0xff, 0xe0]), Buffer.alloc(32, 1)])
+  for (const jenis of ['sprin', 'undangan', 'materi', 'absen', 'foto', 'notulen', 'rujukan']) {
+    const r = await unggah(op, LP, jenis === 'foto' ? JPG : pdf(`j-${jenis}`), { jenis, filename: jenis === 'foto' ? 'foto-rapat.jpg' : `${jenis}.pdf` })
+    check(`unggah jenis ${jenis} → 201`, r.status === 201 && r.body.jenis === jenis, short(r))
+  }
+  const lr = (await detail(d1.id)).tahapan.find((t) => t.id === t0.id).lampiran
+  check('detail: jenis + label + tipe', lr.some((l) => l.jenis === 'foto' && l.jenisLabel === 'Foto dokumentasi' && l.versiTerbaru.tipe === 'jpg'))
+  check('rapat tanpa jenis → 400 jenis_lampiran_wajib', (await unggah(op, LP, pdf('x'), { jenis: null })).body?.error === 'jenis_lampiran_wajib')
+  check('notulen berupa JPG diterima (pindaian)', (await unggah(op, LP, JPG, { jenis: 'notulen', filename: 'notulen.jpg' })).status === 201)
+  const rwj = (await call(op, 'GET', `${B}/${d1.id}/riwayat?size=100`)).body.items
+  check('riwayat menyebut jenis lampiran', rwj.some((x) => /Lampiran Foto dokumentasi diunggah/.test(x.ringkasan)), JSON.stringify(rwj.slice(0, 2)))
+
   log('\n6. Riwayat')
   const pr = await call(op, 'PATCH', `${B}/${d1.id}`, { tentang: `${PREFIX}Tata Cara Penyusunan (revisi)`, tahun: 2026, version: (await detail(d1.id)).item.version })
   check('PATCH identitas → 200', pr.status === 200, short(pr))
+  // K20: uji batas 50 lampiran membuat riwayat > 100 baris; kumpulkan semua halaman.
   const rw = (await call(kabag, 'GET', `${B}/${d1.id}/riwayat?size=100`)).body
+  for (let pg = 2; rw.items.length < rw.total; pg++) rw.items.push(...(await call(kabag, 'GET', `${B}/${d1.id}/riwayat?size=100&page=${pg}`)).body.items)
   const per = rw.items.map((h) => h.peristiwa)
   for (const p of ['buat', 'tahap_tambah', 'tahap_ubah', 'lamp_tambah', 'lamp_versi', 'lamp_tarik', 'ubah']) check(`riwayat memuat ${p}`, per.includes(p))
   const ubah = rw.items.find((h) => h.peristiwa === 'ubah')
