@@ -84,6 +84,28 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
 | C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (7 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
+| C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
+
+### C18 — R5H38: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
+
+C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
+
+- **Celah nomor migrasi**: MANIFEST di branch ini `…077, 080` (078 = R5H37, 079 dipesan R5H15). Runner hanya menuntut
+  kesamaan dengan MANIFEST (T1), jadi sah; saat R5H37 merge 078 disisipkan.
+- **D2 (pemilik)**: pengesah lewat permission ketiga `…sahkan`, bukan kode role. Grant: op/staf read+manage, Kasubbag
+  read+manage+sahkan, Kabag read (op/staf juga diberi read, mengikuti pola 076 — T12 rencana).
+- **T2** `HttpError` Binfung = kelas Sumda (diekspor ulang), karena `lampiran.js` melempar kelas itu dan `makeHandle` memakai
+  `instanceof`. **T4** `bacaPdf` kini juga mengembalikan `fields` (aditif; pemanggil Sumda tidak berubah); duplikat field
+  multipart tidak terdeteksi (`readSingleFile` menyimpan nilai pertama).
+- **Nama berkas berpath** (`../../etc/a.pdf`) diterima sebagai nama dasar `a.pdf`: busboy membuang path (preservePath=false).
+  Dicatat di x17, bukan ditolak.
+- **Tipe parameter** (ditemukan x17): satu parameter `$n` yang dipakai sebagai kolom `uuid` dan dibandingkan sebagai `text` di
+  predikat izin membuat Postgres gagal (503). Predikat izin di WHERE sahkan memakai parameter teks tersendiri.
+- **PATCH identitas** menolak 409 bila UPDATE (`WHERE status<>'sah'`) tidak mengenai baris — lapisan kedua yang ditemukan uji
+  mutasi (d); tanpa itu riwayat/audit tertulis untuk perubahan yang tidak terjadi.
+- **Batas tahapan 200** dihitung termasuk yang ditarik, kode `batas_tahapan` (tambahan atas dokumen rilis).
+- **x17 mode s3** memakai bucket sendiri `sdl-sec-r5h38`; uji "tanpa GET objek" dengan klien penghitung (pola x12) tidak
+  diulang — penyaringan SQL sebelum objek dibuktikan lewat 404/403 sebelum `bukaPdfDari`, dan x12 menjaga polanya.
 
 ### C16 — R5H34: temuan dan keanehan rumus yang dipertahankan (aturan kontrak no. 3)
 

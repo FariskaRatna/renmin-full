@@ -2119,11 +2119,50 @@ Endpoint lama tidak berubah. Golden harness 127/128 (daftar permission/role) ber
 
 **Rollback.** Image sebelum R5H36. Kode lama tetap start di atas skema 076 (hanya tabel baru); data pengadaan tetap di DB.
 
+## R5H38 — Subbagbinfung: Perkasatfung / Peraturan Satuan Fungsi (2026-12-06, EXPRESS SAJA)
+
+Migrasi `080_binfung_perkasatfung.sql` (tabel `sdl_binfung_perkasatfung`, `…_tahap`, `…_lampiran`, `…_lampiran_versi`,
+`…_riwayat`; permission `subbagbinfung.perkasatfung.read`/`.manage`/`.sahkan`); rancangan `docs/R5H38-BINFUNG-PERKASATFUNG.md`;
+uji `verify/r5h38-binfung-perkasatfung.js` dan skenario keamanan `x17`. Menggantikan menu SOP Binfung di layar; registry
+`/subbagbinfung/registry` (termasuk `kind=sop`) **tidak berubah**.
+Guard operasional (**O**). Hak: `R` = `read` **atau** `manage`, `M` = `manage`, `S` = `sahkan` (hanya Kasubbagbinfung), pada
+grant `subbagbinfung` (PERMIT_SQL `subbagbinfung/umum.js`; Superadmin 403). Validasi strict (kunci asing body/query/multipart
+→ 400); semua respons `no-store`. Prefix `/api/v1/subbagbinfung/perkasatfung`. Id bukan UUID → 404.
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,canSahkan,maksLampiran:10,maksVersi:20,maksTahapan:200,opsi:{hierarki,jenisTahapan,status}}` (masing-masing `[{kode,label}]`) |
+| GET | `/` | R | Query `q` (tentang/nomor, ILIKE ter-escape), `status∈{konsep,proses,sah}`, `tahun` (4 digit), `page`, `size∈{10,25,50,100}` (bawaan 25) → `{items,total,page,size}`; urut terbaru dibuat dulu. Item: `{id,hierarki,hierarkiLabel,nomor,tahun\|null,tentang,rujukan,status,statusLabel,disahkanAt,disahkanByName,jumlahTahapan(aktif),version,createdAt,createdByName,updatedAt,updatedByName}` |
+| POST | `/` | M | `{tentang(3–300),nomor?(≤100, teks bebas, spasi dirapikan),tahun?(2000–2100, bilangan),rujukan?(≤4000, multi-baris)}` → 201 `{item}`; hierarki selalu `perkadensus` (kunci `hierarki` dari klien → 400). Nomor+tahun sama (abaikan huruf besar/spasi) → 409 `nomor_sudah_dipakai` |
+| GET | `/:id` | R | `?ditarik=1` ikut menampilkan yang ditarik. `{item,tahapan:[{id,jenis,jenisLabel,nama,tanggal,catatan,isian,ditarik,ditarikAt,ditarikAlasan,ditarikByName,version,createdAt,createdByName,lampiran:[{id,ditarik,ditarikAt,ditarikAlasan,jumlahVersi,versiTerbaru:{versi,filename,size,catatan,uploadedAt,uploadedByName}}]}]}`; tahapan urut tanggal lalu waktu dibuat; tanpa isi berkas/`storage_key`/`sha256` |
+| GET | `/:id/riwayat` | R | `page,size` → `{items:[{peristiwa,ringkasan,detail:{field:{lama,baru}},tahapId,lampiranId,oleh,pada}],total,page,size}`, terbaru dulu |
+| PATCH | `/:id` | M | Parsial `{tentang?,nomor?,tahun?,rujukan?,version}`; `null`/`''` mengosongkan nomor/tahun/rujukan; tanpa perubahan → 200 tanpa riwayat. 409 `perkasatfung_sah`/`version_conflict`/`nomor_sudah_dipakai` |
+| DELETE | `/:id?version=` | M | Hapus fisik hanya Konsep yang **belum pernah** punya tahapan (riwayatnya ikut, audit `delete` tetap) → `{ok:true}`; 409 `pernah_ada_tahapan`/`perkasatfung_sah`/`version_conflict` |
+| POST | `/:id/sahkan` | S | `{version}` → `{item}` status `sah`. 409 `nomor_tahun_wajib` (nomor/tahun kosong), `tahapan_wajib` (tanpa tahapan aktif), `version_conflict`, `perkasatfung_sah`. Sah **final**: semua mutasi di bawah ini → 409 `perkasatfung_sah` |
+| POST | `/:id/tahapan` | M | `{jenis∈{rapat,naskah},nama(3–200),tanggal,catatan?(≤4000)}` → 201 `{item:{id}}`; ≤ 200 per dokumen termasuk yang ditarik (409 `batas_tahapan`). `isian` belum diterima (diisi `{}`) |
+| PATCH | `/:id/tahapan/:tahapId` | M | `{nama?,tanggal?,catatan?,version(tahap)}` → `{item:{id,version}}`; `jenis` → 400; ditarik → 409 `sudah_ditarik` |
+| POST | `/:id/tahapan/:tahapId/tarik` | M | `{alasan?(≤500),version(tahap)}` → `{ok:true}`; tahapan disembunyikan, tidak dihapus |
+| POST | `/:id/tahapan/:tahapId/lampiran` | M | multipart `file` (PDF ≤ 5 MB) + `catatan?` (≤ 500; field lain → 400) → 201 `{id,versi:1,sha256}`; hak diperiksa **sebelum** body dibaca; ≤ 10 lampiran aktif per tahapan (409 `batas_lampiran`) |
+| POST | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | M | Sama → 201 `{versi,sha256}` (versi berikutnya; versi lama tidak pernah ditimpa); > 20 → 409 `batas_versi`; lampiran/tahapan ditarik → 409 `sudah_ditarik` |
+| GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | R | `{items:[{versi,filename,size,sha256,catatan,uploadedAt,uploadedByName}]}`, terbaru dulu |
+| GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi/:versi/berkas` | R | `:versi` = `1`–`20` atau `terbaru` (lainnya 404). PDF `attachment` (CSP sandbox, nosniff); objek diambil setelah query ber-rantai; juga untuk yang ditarik dan sesudah Sah. Audit `.berkas.download` |
+| POST | `/:id/tahapan/:tahapId/lampiran/:lampId/tarik` | M | `{alasan?}` → `{ok:true}`; semua versi tetap tersimpan dan terunduh |
+
+Rantai kepemilikan diperiksa di SQL (lampiran ∈ tahapan ∈ dokumen); id anak milik dokumen lain → 404. Setiap mutasi tahapan/
+lampiran menaikkan `version` dokumen dan menghitung ulang status `konsep`/`proses`. Kode galat baru: `perkasatfung_sah`,
+`nomor_sudah_dipakai`, `nomor_tahun_wajib`, `tahapan_wajib`, `pernah_ada_tahapan`, `batas_tahapan`, `batas_versi`, `sudah_ditarik`.
+Audit: `subbagbinfung.perkasatfung.{create,update,delete,sahkan,tahap.add,tahap.update,tahap.tarik,lampiran.add,lampiran.tarik,versi.add,berkas.download}`
+(metadata whitelist `status,jenis,versi,version`; tanpa tentang/nomor/rujukan/catatan). Mode s3: objek `bf-ps/`.
+Endpoint lama tidak berubah. Golden harness 127/128 (daftar permission/role) berubah karena tiga permission baru: rekam ulang oleh pemilik.
+
+**Rollback.** Image sebelum R5H38. Kode lama tetap start di atas skema 080 (hanya tabel baru); data Perkasatfung tetap di DB;
+menu SOP lama muncul kembali di layar.
+
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`)
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:
