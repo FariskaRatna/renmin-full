@@ -130,7 +130,7 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
   useEffect(() => { void load() }, [load])
   const tahunSalah = tahunLive !== '' && tahun === ''
   return <section className="sdl-sumda">
-    <p className="sdl-sumda__rule">Peraturan Satuan Fungsi lingkup Densus 88 (hierarki Perkadensus). Nomor dan tahun diisi menjelang sah, dari Stum. Perkasatfung yang sudah Sah terkunci permanen.</p>
+    <p className="sdl-sumda__rule">Nomor dan tahun diisi menjelang sah, dari Stum. Perkasatfung yang sudah Sah terkunci permanen.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari Perkasatfung</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari tentang atau nomor…" onChange={e => setQLive(e.target.value)} /></label>
