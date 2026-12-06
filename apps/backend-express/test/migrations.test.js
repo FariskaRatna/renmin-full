@@ -207,3 +207,58 @@ test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
     await rm(base, { recursive: true, force: true })
   }
 })
+
+test('R5H37 078: hanya pemisahan NRP/NIP yang ditinjau yang diterima', async () => {
+  const { R5H37_NOMOR_SQL } = await import('../src/migrations/safety.js')
+  const name = 'sql/078_sumda_personel_nrp_nip.sql'
+  const ok = R5H37_NOMOR_SQL.map((s) => `${s};`)
+  assert.equal(migrationSafetyIssue(name, ok.join('\n')), '')
+  // Spasi/baris baru berbeda tetap diterima (penormal).
+  assert.equal(migrationSafetyIssue(name, ok[1].replace(' WHERE', '\n  WHERE')), '')
+  for (const sql of [
+    'UPDATE sdl_sumda_personel SET nip = nrp, nrp = NULL;', // tanpa WHERE
+    "UPDATE sdl_sumda_personel SET nip = nrp, nrp = NULL, version = version + 1, updated_at = now() WHERE jenis IS DISTINCT FROM 'PNS';",
+    "UPDATE sdl_sumda_personel SET nrp = NULL, version = version + 1, updated_at = now() WHERE jenis = 'PNS';", // nomor hilang
+    "UPDATE sdl_sumda_personel SET nip = nrp, nrp = NULL, catatan = '', version = version + 1, updated_at = now() WHERE jenis = 'PNS';",
+    'ALTER TABLE sdl_sumda_personel ADD COLUMN nip VARCHAR(64), ALTER COLUMN nama DROP NOT NULL;',
+    'ALTER TABLE sdl_sumda_personel ADD CONSTRAINT sdl_sumda_personel_nomor_check CHECK (TRUE);',
+    'ALTER TABLE sdl_sumda_personel ADD CONSTRAINT sdl_sumda_personel_nomor_check CHECK (nrp IS NOT NULL OR nip IS NOT NULL);',
+    'ALTER TABLE sdl_sumda_personel DROP COLUMN nrp;',
+    'ALTER TABLE sdl_sumda_personel RENAME COLUMN nrp TO nomor;',
+    'ALTER TABLE sdl_sumda_personel ALTER COLUMN nip TYPE TEXT;',
+    'DELETE FROM sdl_sumda_personel;',
+  ]) assert.notEqual(migrationSafetyIssue(name, sql), '', sql)
+  // Pernyataan yang sama di berkas lain ditolak.
+  for (const s of ok) assert.notEqual(migrationSafetyIssue('sql/079_lain.sql', s), '', s)
+})
+
+test('R5H37 078: berkas memuat ketiga pernyataan tinjau berurutan, audit sebelum UPDATE, indeks NIP', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H37_NOMOR_STATEMENTS } = await import('../src/migrations/safety.js')
+  const stmts = pernyataanTernormal(await readFile(join(migrationsDir({}), '078_sumda_personel_nrp_nip.sql'), 'utf8'))
+  const idx = R5H37_NOMOR_STATEMENTS.map((s) => stmts.indexOf(s))
+  assert.ok(idx.every((i) => i >= 0), `pernyataan tinjau hilang: ${idx}`)
+  assert.ok(idx[0] < idx[1] && idx[1] < idx[2], `urutan salah: ${idx}`)
+  const audit = stmts.findIndex((s) => s.startsWith('INSERT INTO SDL_AUDIT_EVENTS'))
+  assert.ok(audit >= 0 && audit < idx[1], 'jejak audit harus dihitung sebelum UPDATE')
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_PERSONEL_NIP_AKTIF_IDX') && s.endsWith('WHERE DELETED_AT IS NULL')))
+  // Selain tiga pernyataan tinjau: hanya audit dan indeks NIP.
+  const lain = stmts.filter((_, i) => !idx.includes(i))
+  for (const s of lain) assert.match(s, /^(INSERT INTO SDL_AUDIT_EVENTS|CREATE UNIQUE INDEX SDL_SUMDA_PERSONEL_NIP_AKTIF_IDX)/)
+  assert.equal(stmts.length, 5)
+})
+
+test('R5H37 BALIK_078 merujuk constraint, indeks, dan ledger yang sama dengan 078', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { BALIK_078 } = await import('../src/migrations/balik-078.js')
+  const sql = (await readFile(join(migrationsDir({}), '078_sumda_personel_nrp_nip.sql'), 'utf8')).toLowerCase()
+  const balik = BALIK_078.join(';\n').toLowerCase()
+  for (const nama of ['sdl_sumda_personel_nomor_check', 'sdl_sumda_personel_nip_aktif_idx']) {
+    assert.ok(sql.includes(nama) && balik.includes(nama), nama)
+  }
+  assert.ok(MANIFEST.includes('sql/078_sumda_personel_nrp_nip.sql'))
+  assert.ok(balik.includes("filename = 'sql/078_sumda_personel_nrp_nip.sql'"))
+  // Urutan: constraint & indeks dilepas sebelum nomor dikembalikan; NOT NULL dipasang sesudahnya.
+  const i = (t) => BALIK_078.findIndex((s) => s.includes(t))
+  assert.ok(i('DROP CONSTRAINT') < i('UPDATE') && i('DROP INDEX') < i('UPDATE') && i('UPDATE') < i('SET NOT NULL'))
+})

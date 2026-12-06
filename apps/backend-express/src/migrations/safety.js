@@ -75,6 +75,19 @@ export const R5H33_STATUS_STATEMENTS = [
   'ALTER TABLE sdl_sumda_personel VALIDATE CONSTRAINT sdl_sumda_personel_status_check',
 ].map((x) => pernyataanTernormal(x)[0])
 
+/**
+ * R5H37 (2026-12-06): NRP dan NIP dipisah (K1, K5). Tiga pernyataan persis dan berurutan (diuji): kolom nip + nrp
+ * boleh NULL, pindahkan nomor PNS ke nip, lalu CHECK tepat satu. Tidak menyentuh kolom lain selain
+ * nrp/nip/version/updated_at; tidak ada DELETE. Bentuk mentah diekspor supaya verify r5h37 bisa MENJALANKANNYA
+ * (harness tidak membaca db/migrations) bersama BALIK_078.
+ */
+export const R5H37_NOMOR_SQL = [
+  'ALTER TABLE sdl_sumda_personel ADD COLUMN nip VARCHAR(64) CHECK (length(btrim(nip)) BETWEEN 2 AND 64), ALTER COLUMN nrp DROP NOT NULL',
+  "UPDATE sdl_sumda_personel SET nip = nrp, nrp = NULL, version = version + 1, updated_at = now() WHERE jenis = 'PNS'",
+  'ALTER TABLE sdl_sumda_personel ADD CONSTRAINT sdl_sumda_personel_nomor_check CHECK ((nrp IS NULL) <> (nip IS NULL))',
+]
+export const R5H37_NOMOR_STATEMENTS = R5H37_NOMOR_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -82,6 +95,8 @@ const REVIEWED_STATEMENTS = {
   'sql/074_object_storage.sql': r6cStatements,
   // R5H33: konversi status personel (lihat R5H33_STATUS_STATEMENTS).
   'sql/075_sumda_personel_notulen.sql': R5H33_STATUS_STATEMENTS,
+  // R5H37: NRP dan NIP dipisah (lihat R5H37_NOMOR_STATEMENTS).
+  'sql/078_sumda_personel_nrp_nip.sql': R5H37_NOMOR_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.

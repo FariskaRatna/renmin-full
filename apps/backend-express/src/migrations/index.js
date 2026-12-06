@@ -121,6 +121,7 @@ export const MANIFEST = [
   'sql/075_sumda_personel_notulen.sql',
   'sql/076_sumda_pengadaan.sql',
   'sql/077_sumda_animo_ukp.sql',
+  'sql/078_sumda_personel_nrp_nip.sql',
 ]
 
 /**
