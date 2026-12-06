@@ -228,3 +228,5 @@
 .sdl-sumda__nomor{display:grid;gap:5px;min-width:0;margin:0;padding:0;border:0}
 .sdl-sumda__nomor legend{padding:0;margin-bottom:5px;font-size:12px;font-weight:750}
 .sdl-sumda__nomor legend b{color:#b23a30}
+/* R5H39 K6: centang KGB sudah maksimal sejajar isian MKG */
+.sdl-kgb__maks-personel{align-self:end;padding-bottom:9px}

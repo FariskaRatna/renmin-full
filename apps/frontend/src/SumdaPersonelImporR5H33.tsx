@@ -59,6 +59,7 @@ const MASALAH: Record<string, string> = {
   tanggal_tidak_sah: 'Tanggal tidak sah (tahun 1940–2100)',
   nilai_tidak_dikenal: 'Nilai tidak dikenal (lihat sheet Petunjuk)',
   teks_terlalu_panjang: 'Teks terlalu panjang',
+  kgb_tidak_sah: 'KGB harus angka MKG 0–40 (mis. 8 atau 8 TAHUN) atau SUDAH MAKSIMAL',
 }
 const LABEL_KOLOM: Record<string, string> = {
   nama: 'Nama', jenis: 'Jenis', pangkat: 'Pangkat', jabatan: 'Jabatan', nivelering: 'Nivelering', bagian: 'Bagian',

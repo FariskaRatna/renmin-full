@@ -9,6 +9,7 @@ import './SumdaKarierR5H28.css'
 
 /**
  * R5H28: Subbagsumda — Karier & Mutasi (UKP, KGB, Mutasi, Penyesuaian Jabatan).
+ * R5H39 K4: pengajuan KGB BARU ditutup (pindah ke menu KGB); pengajuan KGB lama tetap tampil dan bisa diselesaikan.
  *
  * Gaya "buku register" seperti R5H27. Alur: Diajukan → Diproses → Disetujui/Ditolak → Selesai
  * (atau Dibatalkan). Kasubbagsumda memutus, tetapi tidak untuk pengajuan yang ia catat/ubah sendiri.
@@ -36,10 +37,12 @@ type Rank = { code: string; shortName: string; fullName: string }
 
 const JENIS: { key: Jenis; label: string; bantuan: string }[] = [
   { key: 'UKP', label: 'UKP (kenaikan pangkat)', bantuan: 'Mengubah pangkat/golongan saat Selesai.' },
-  { key: 'KGB', label: 'KGB (kenaikan gaji berkala)', bantuan: 'Tidak mengubah Master Personel.' },
+  { key: 'KGB', label: 'KGB (kenaikan gaji berkala)', bantuan: 'Pengajuan lama. KGB baru dicatat di menu KGB.' },
   { key: 'MUTASI', label: 'Mutasi', bantuan: 'Mengubah jabatan dan/atau unit kerja saat Selesai.' },
   { key: 'PENYESUAIAN_JABATAN', label: 'Penyesuaian jabatan', bantuan: 'Mengubah jabatan saat Selesai.' },
 ]
+/** R5H39 K4: server menolak jenis KGB baru (400 jenis_ditutup); KGB tetap ada di saringan daftar. */
+const JENIS_BARU = JENIS.filter(j => j.key !== 'KGB')
 const JENIS_LABEL: Record<Jenis, string> = { UKP: 'UKP', KGB: 'KGB', MUTASI: 'Mutasi', PENYESUAIAN_JABATAN: 'Penyesuaian jabatan' }
 const STATUS: Status[] = ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan']
 const FIELD: Record<Jenis, (keyof Nilai)[]> = { UKP: ['pangkat'], KGB: [], MUTASI: ['jabatan', 'bagian'], PENYESUAIAN_JABATAN: ['jabatan'] }
@@ -48,6 +51,7 @@ const GOLONGAN_PNS = ['I', 'II', 'III', 'IV'].flatMap(g => (g === 'IV' ? ['a', '
 const MAKS_PDF = 5 * 1024 * 1024
 
 const ERRORS: Record<string, string> = {
+  jenis_ditutup: 'Pengajuan KGB baru tidak lagi lewat Karier & Mutasi. Catat KGB di menu KGB.',
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
   self_review_forbidden: 'Pengajuan yang Anda catat atau ubah sendiri harus diputuskan oleh orang lain.',
   invalid_input: 'Isian belum lengkap atau tidak sesuai. Periksa kembali.',
@@ -228,7 +232,7 @@ function FormPengajuan({ onClose, onSaved }: { onClose: () => void; onSaved: (k:
               <small>Hanya personel berstatus Aktif.</small></>}
         </label>
         <label><span>Jenis pengajuan<b aria-hidden="true"> *</b></span>
-          <select value={jenis} onChange={e => { setJenis(e.target.value as Jenis); setNilai({ pangkat: '', jabatan: '', bagian: '' }) }}>{JENIS.map(j => <option key={j.key} value={j.key}>{j.label}</option>)}</select>
+          <select value={jenis} onChange={e => { setJenis(e.target.value as Jenis); setNilai({ pangkat: '', jabatan: '', bagian: '' }) }}>{JENIS_BARU.map(j => <option key={j.key} value={j.key}>{j.label}</option>)}</select>
           <small>{JENIS.find(j => j.key === jenis)?.bantuan}</small></label>
         <label><span>No. referensi / SK</span><input value={v.nomorReferensi} maxLength={100} onChange={e => setV(s => ({ ...s, nomorReferensi: e.target.value }))} /></label>
         <label><span>Tanggal usulan<b aria-hidden="true"> *</b></span><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalUsulan} onChange={e => setV(s => ({ ...s, tanggalUsulan: e.target.value }))} /></label>

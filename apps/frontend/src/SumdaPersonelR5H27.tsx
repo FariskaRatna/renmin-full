@@ -56,12 +56,12 @@ export type OpsiPersonel = {
 }
 type Aktivitas = { jenis: string; personelId: string | null; personelNama: string | null; oleh: string; pada: string; rincian: Record<string, unknown> }
 type Dashboard = {
-  totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null; ukpTahunDepan?: number; animoTahunDepan?: number }
+  totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null; ukpTahunDepan?: number; animoTahunDepan?: number; kgbJatuhTempo90?: number | null; kgbTerlewat?: number | null }
   proyeksi: { bulan: string; jumlah: number }[]; alertTerdekat: Alert[]; terdekat: Personel[]; aktivitas: Aktivitas[]
 }
 type Rank = { code: string; shortName: string; fullName: string; group: string }
 type Mode = 'dashboard' | 'master' | 'pensiun'
-export type SumdaNav = (menu: 'personel' | 'pensiun' | 'karier' | 'ukp' | 'animo' | 'diklat' | 'cuti' | 'kesejahteraan' | 'kinerja' | 'inventaris' | 'arsip' | 'laporan', opts?: { recordID?: string; tab?: string }) => void
+export type SumdaNav = (menu: 'personel' | 'pensiun' | 'karier' | 'kgb' | 'ukp' | 'animo' | 'diklat' | 'cuti' | 'kesejahteraan' | 'kinerja' | 'inventaris' | 'arsip' | 'laporan', opts?: { recordID?: string; tab?: string }) => void
 
 const STATUS: Status[] = ['Aktif', 'Tidak aktif']
 // Nilai persis backend (personel.js); kosong = belum diisi.
@@ -177,6 +177,11 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('ukp', { tab: 'rekap' })}>Prediksi &amp; Rekap UKP</button></small></div>}
       {t.animoTahunDepan !== undefined && <div><dt>Animo SIP tahun depan</dt><dd>{t.animoTahunDepan}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('animo', { tab: 'rekap' })}>Animo SIP</button> · kumulatif</small></div>}
+      {/* R5H39: dua kartu KGB (rumus Jadwal KGB; null tanpa hak kgb.read → tidak tampil). */}
+      {typeof t.kgbJatuhTempo90 === 'number' && <div><dt>KGB jatuh tempo ≤ 90 hari</dt><dd>{t.kgbJatuhTempo90}</dd>
+        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('kgb', { tab: 'jadwal' })}>Jadwal KGB</button></small></div>}
+      {typeof t.kgbTerlewat === 'number' && <div className={t.kgbTerlewat ? 'is-attention' : ''}><dt>KGB terlewat</dt><dd>{t.kgbTerlewat}</dd>
+        <small>TMT KGB lewat, belum tercatat selesai</small></div>}
       {/* R5H33 K14/K41: Kesejahteraan dan Kinerja disembunyikan; kartu layanan diganti cuti saja, kartu pembinaan dihapus. */}
       {t.cutiMenunggu !== undefined && <div className={t.cutiMenunggu ? 'is-attention' : ''}><dt>Cuti menunggu keputusan</dt><dd>{t.cutiMenunggu}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti')}>Cuti &amp; Perizinan</button></small></div>}
@@ -426,7 +431,7 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
     ['Lama dinas', full.lamaDinas !== null && full.lamaDinas !== undefined ? <span className="sdl-sumda__mono">{full.lamaDinas} tahun</span> : '—'],
     ['Dikpol pertama', isi(full.dikpolPertama)], ['Dikbang akhir', isi(full.dikbangAkhir)],
     ['Dikum', isi(full.dikum)], ['TMT KGB', tglIsi(full.tmtKgb)],
-    ['KGB', isi(full.kgb)], ['Satyalancana', sl || '—'],
+    ['KGB (MKG)', isi(full.kgb)], ['Satyalancana', sl || '—'],
     ['Tanda kehormatan', isi(full.tandaKehormatan)],
   ] : []
   return <Shade onClose={onClose} label={`Detail ${x.nama}`}>
@@ -566,6 +571,15 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
     <select value={v[k]} onChange={set(k)}><option value="">— Kosong —</option>{nilai.map(n => <option key={n}>{n}</option>)}</select></label>
   const tanggal = (k: keyof Isian, label: string) => <label><span>{label}</span><input type="date" min="1940-01-01" max="2100-12-31" value={v[k]} onChange={set(k)} /></label>
   const teks = (k: keyof Isian, label: string, max: number) => <label><span>{label}</span><input value={v[k]} maxLength={max} onChange={set(k)} /></label>
+  // R5H39 K6: KGB = angka MKG 0–40 atau SUDAH MAKSIMAL (server menormalkan "8 TAHUN" → 8). Nilai lama berformat lain boleh dipertahankan.
+  const kgbMaks = v.kgb.trim().toUpperCase().replace(/\s+/g, ' ') === 'SUDAH MAKSIMAL'
+  const kgbSah = v.kgb.trim() === '' || kgbMaks || (/^\d{1,2}( ?(TAHUN|THN|TH))?$/i.test(v.kgb.trim()) && Number(v.kgb.trim().match(/^\d+/)![0]) <= 40)
+  const kgbIsian = <>
+    <label><span>KGB (MKG, tahun)</span><input inputMode="numeric" value={kgbMaks ? '' : v.kgb} disabled={kgbMaks} maxLength={20} placeholder={kgbMaks ? 'Sudah maksimal' : 'mis. 8'} onChange={set('kgb')} aria-invalid={!kgbSah && v.kgb !== (asal?.kgb ?? '')} />
+      {!kgbSah && (v.kgb === (asal?.kgb ?? '') ? <small>Format lama, boleh dipertahankan. Bila diubah, isi angka MKG 0–40.</small>
+        : <small className="sdl-progar__error">Isi angka MKG 0–40 (mis. 8) atau centang "KGB sudah maksimal".</small>)}</label>
+    <label className="sdl-sumda__check sdl-kgb__maks-personel"><input type="checkbox" checked={kgbMaks} onChange={e => setV(s => ({ ...s, kgb: e.target.checked ? 'SUDAH MAKSIMAL' : '' }))} /> KGB sudah maksimal</label>
+  </>
 
   return <Shade onClose={onClose} label={item ? 'Ubah personel' : 'Tambah personel'} busy={busy}>
     <form onSubmit={e => void submit(e)} className="sdl-sumda__form">
@@ -611,7 +625,7 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             {teks('dikbangAkhir', 'Dikbang akhir', 100)}
             {teks('dikum', 'Dikum', 60)}
             {tanggal('tmtKgb', 'TMT KGB')}
-            {teks('kgb', 'KGB', 20)}
+            {kgbIsian}
             {pilih('tanda', 'Polwan / PNS wanita', TANDA)}
             {pilih('agama', 'Agama', AGAMA)}
             {pilih('statusPernikahan', 'Status pernikahan', PERNIKAHAN)}
