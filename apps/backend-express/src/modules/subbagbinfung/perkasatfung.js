@@ -312,9 +312,11 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
       for (const [k, v] of Object.entries(baru)) if ((lama[k] ?? null) !== v) detail[k] = { lama: lama[k] ?? null, baru: v }
       if (Object.keys(detail).length === 0) return ambilDok(c, id)
       const n = { ...lama, ...baru }
-      await c.query(
+      const u = await c.query(
         `UPDATE sdl_binfung_perkasatfung SET tentang=$2,nomor=$3,tahun=$4,rujukan=$5,updated_by=$6,updated_at=now(),version=version+1
           WHERE id=$1::uuid AND status<>'sah'`, [id, n.tentang, n.nomor, n.tahun, n.rujukan, req.actor])
+      // Lapisan kedua (uji mutasi d): tanpa baris yang berubah, tidak ada riwayat/audit.
+      if (u.rowCount !== 1) throw new HttpError(409, 'perkasatfung_sah')
       await riwayat(c, id, 'ubah', `Identitas diubah: ${Object.keys(detail).map((k) => LABEL_FIELD[k]).join(', ')}`, req.actor, { detail })
       await audit(c, req.actor, 'update', id, { version: version + 1 })
       return ambilDok(c, id)
