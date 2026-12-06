@@ -1,0 +1,12 @@
+/* R5H39: KGB — hanya yang tidak ada di SumdaPersonelR5H27.css / SumdaR5H34.css. */
+.sdl-kgb__status{border-bottom:0;padding-bottom:0}
+.sdl-kgb__jadwal td .sdl-sumda__flag{margin-left:6px;margin-top:0}
+.sdl-kgb__jadwal td:nth-child(6){white-space:nowrap}
+.sdl-kgb__jadwal td small{font-size:11px}
+.sdl-kgb__mkg{display:block}
+.sdl-kgb__lewat{color:#9b2c22}
+:root[data-theme=dark] .sdl-kgb__lewat{color:#f0a097}
+@media (max-width:720px){
+  .sdl-kgb__jadwal td:nth-child(6){white-space:normal}
+  .sdl-kgb__jadwal td .sdl-sumda__flag{margin-left:0;margin-top:4px}
+}
