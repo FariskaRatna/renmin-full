@@ -104,8 +104,9 @@ C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
 - **PATCH identitas** menolak 409 bila UPDATE (`WHERE status<>'sah'`) tidak mengenai baris — lapisan kedua yang ditemukan uji
   mutasi (d); tanpa itu riwayat/audit tertulis untuk perubahan yang tidak terjadi.
 - **Batas tahapan 200** dihitung termasuk yang ditarik, kode `batas_tahapan` (tambahan atas dokumen rilis).
-- **Batas lampiran total 30 per tahapan** termasuk yang ditarik, di samping 10 aktif; kode tetap `batas_lampiran` (review
+- **Batas lampiran total per tahapan** termasuk yang ditarik, di samping batas aktif; kode tetap `batas_lampiran` (review
   R5H38 D1: lampiran tidak pernah dihapus, jadi tanpa batas total siklus unggah-tarik menumbuhkan disk tanpa batas).
+  Semula 10 aktif / 30 total; sejak K20 **50 aktif / 100 total**.
 - **`subject_id` audit dinormalkan huruf kecil** (review D2): `idParam` Sumda menerima UUID huruf besar apa adanya;
   Binfung menormalkan di `audit()` sendiri, `idParam` Sumda tidak diubah.
 - **Jenis lampiran Rapat Pembahasan (K15–K20, migrasi 082, bukan edit 080):** 080 sudah di-commit dan diterapkan di DB dev.
@@ -113,9 +114,24 @@ C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
   memakai regex tanpa koma agar setiap klausa tetap ADD COLUMN bagi penjaga. Pembaca berkas sendiri di modul Binfung
   (`bacaBerkas`, pola `directives/tindak-lanjut.js`), bukan `bacaPdf` Sumda; `bacaPdf` tidak lagi dipanggil Binfung.
   Unduhan tetap octet-stream + attachment untuk semua tipe; pratinjau hanya PDF. Batas naik ke 50 aktif / 100 total.
+- **Review K15–K20 (2026-12-06):**
+  - **S1 bom dekompresi PDF:** `PDFDocument.load` (pdf-lib) mendekode setiap stream `/Type/ObjStm` dan `/Type/XRef` dengan
+    semua filter tanpa batas keluaran; PDF 1,5 MB menaikkan RSS ke ±2,5 GB (diukur), 10 MB cukup untuk OOM seluruh
+    `/api/*`. Batas memori worker_threads tidak menolong (ArrayBuffer di luar heap). Perbaikan: `subbagbinfung/berkas-aman.js`
+    mengurai kamus objek dan mendekompresi ObjStm/XRef sendiri dengan batas (32 MB/stream, 64 MB total) **sebelum** pdf-lib;
+    filter selain satu FlateDecode ditolak. PDF ber-ObjStm wajar (pdf-lib `useObjectStreams`, Word, scanner) tetap diterima.
+  - **S2 konten aktif Office:** semula hanya nama `vbaProject.bin` yang ditolak. `officeAman` menolak VBA berganti nama,
+    ActiveX, OLE, lembar makro, tautan eksternal, customUI, entri program, `[Content_Types].xml` bermakro, template jarak
+    jauh, dan relasi External selain hyperlink. `readZip` myinterest diekspor untuk itu (tambahan, perilaku tetap).
+  - **S3:** batas lampiran/versi diputus di pra-cek sebelum body 10 MB dibaca dan objek disimpan; tetap diulang di bawah kunci.
+  - **S4 (menunggu pemilik):** tidak ada kuota penyimpanan per dokumen/unit; plafon teoretis per tahapan 100 × 20 × 10 MB.
+  - **Diketahui di modul lain, TIDAK diubah di rilis ini** (milik helper/modul bersama, perlu rilis sendiri):
+    `bacaPdf` Sumda (`subbagsumda/lampiran.js`, ≤ 5 MB) dan `unitwork/pdf-sign.js` memanggil `PDFDocument.load` tanpa
+    pra-periksa yang sama (S1); `directives/tindak-lanjut.js` hanya menolak nama `vbaProject.bin` (S2).
 - **Diketahui, tidak diubah (review D3, D5):** field multipart bernama properti prototipe (`constructor`, `toString`)
   tidak masuk `fields` (`multipart.js` memakai `in`) sehingga lolos pemeriksaan strict tanpa dampak data; field asing
-  baru ditolak 400 setelah PDF dibaca dan disegel (hasil benar, hanya boros proses ≤ 5 MB). Keduanya milik helper bersama.
+  baru ditolak 400 setelah berkas dibaca dan disegel (hasil benar, hanya boros proses ≤ 10 MB sejak K20). D3 milik helper
+  bersama `multipart.js`; sejak K15 Binfung memakai pembaca sendiri (`bacaBerkas`), bukan `bacaPdf` Sumda.
 - **x17 mode s3** memakai bucket sendiri `sdl-sec-r5h38`; uji "tanpa GET objek" dengan klien penghitung (pola x12) tidak
   diulang — penyaringan SQL sebelum objek dibuktikan lewat 404/403 sebelum `bukaPdfDari`, dan x12 menjaga polanya.
 
