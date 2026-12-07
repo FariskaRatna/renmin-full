@@ -50,6 +50,7 @@ const ERRORS: Record<string, string> = {
   duplicate_sl: 'Penerimaan Satyalancana jenis ini untuk personel tersebut sudah ada di register.',
   belum_memenuhi: 'Masa dinas personel ini belum cukup untuk jenis tersebut per 1 Juli tahun Kep. Periksa tanggal Kep, jenis, atau TMT di Master Personel.',
   bukan_polri: 'Satyalancana Pengabdian hanya untuk personel Polri. PNS tidak dihitung.',
+  kep_masa_depan: 'Tanggal Kep tidak boleh lebih dari 30 hari setelah hari ini. Periksa kembali tanggal Kep.',
   personel_terarsip: 'Personel sudah diarsipkan di Master Personel.',
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
   not_found: 'Data tidak ditemukan (mungkin sudah diarsipkan).',
@@ -59,6 +60,8 @@ const ERRORS: Record<string, string> = {
 const api = makeApi(ERRORS, 'Satyalancana tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
 const angka = (n: number) => n.toLocaleString('id-ID')
+/** Batas tanggal Kep di layar: hari ini (WIB) + 30 hari, sama dengan server (kep_masa_depan). */
+const batasKep = () => new Date(Date.now() + 7 * 3600e3 + 30 * 86400e3).toISOString().slice(0, 10)
 const LABEL_FIELD: Record<string, string> = { kepNomor: 'nomor Kep', kepTanggal: 'tanggal Kep', keterangan: 'keterangan' }
 const PERISTIWA: Record<string, string> = { catat: 'Dicatat', koreksi: 'Dikoreksi', arsip: 'Diarsipkan' }
 const DASAR: Record<BarisCalon['dasar'], string> = { tmt_mds: 'TMT MDS', tmt_pangkat_pertama: 'TMT pangkat pertama' }
@@ -316,6 +319,7 @@ function FormSl({ awal: awalProp, item, onClose, onSaved }: { awal?: Awal; item?
     if (!koreksi && !awal) return 'Pilih personel.'
     if (!kepNomor.trim()) return 'Isi nomor Kep.'
     if (!tanggalSah(kepTanggal)) return 'Isi tanggal Kep.'
+    if (kepTanggal > batasKep()) return ERRORS.kep_masa_depan
     if (!koreksi && awal && belumMemenuhi(awal.tanggalDasar, j, kepTanggal)) return ERRORS.belum_memenuhi
     return ''
   }
@@ -350,7 +354,7 @@ function FormSl({ awal: awalProp, item, onClose, onSaved }: { awal?: Awal; item?
       {(koreksi || awal) && <div className="sdl-progar__fields sdl-sumda__grid">
         <label><span>Jenis<b aria-hidden="true"> *</b></span>
           <select value={j} disabled={jenisTetap} onChange={e => setJenis(e.target.value)}>{JENIS.map(n => <option key={n} value={n}>Satyalancana Pengabdian {n} tahun</option>)}</select></label>
-        <label><span>Tanggal Kep<b aria-hidden="true"> *</b></span><input type="date" min="1960-01-01" max="2100-12-31" value={kepTanggal} onChange={e => setKepTanggal(e.target.value)} /></label>
+        <label><span>Tanggal Kep<b aria-hidden="true"> *</b></span><input type="date" min="1960-01-01" max={batasKep()} value={kepTanggal} onChange={e => setKepTanggal(e.target.value)} /></label>
         <label className="sdl-sumda__wide"><span>Nomor Kep<b aria-hidden="true"> *</b></span><input value={kepNomor} maxLength={100} placeholder="mis. Kep/123/VII/2026" onChange={e => setKepNomor(e.target.value)} /></label>
         <label className="sdl-sumda__wide"><span>Keterangan</span><input value={keterangan} maxLength={200} onChange={e => setKeterangan(e.target.value)} /></label>
       </div>}

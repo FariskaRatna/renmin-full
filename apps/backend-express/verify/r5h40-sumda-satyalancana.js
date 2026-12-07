@@ -8,7 +8,9 @@
  * terarsip/jenis kosong ber-NIP, tanpa TMT, saringan) · B catat (Master sl_N='Ada', tidak menimpa 'Sudah', K11 belum_memenuhi,
  * bukan_polri, K12 duplikat, validasi) · C koreksi dan arsip · D rekap · E ekspor, dashboard, capabilities · F CSRF.
  *
- * Tahun patokan uji T = 2030 (parameter `tahun`), jadi hasilnya tidak bergantung pada tanggal hari ini.
+ * Tahun patokan uji T (parameter `tahun`) = tahun lampau terdekat ≤ tahun ini − 2 yang berjarak kelipatan 4 dari 2030; semua
+ * tanggal uji ditulis untuk T = 2030 lalu digeser th() (29 Feb tetap sah). Kep paling jauh T+1, jadi selalu sudah lewat
+ * (review R5H40 S1: Kep > hari ini + 30 hari ditolak).
  * MENULIS KE DATABASE (personel NRP/NIP berawalan 992740, register/riwayat/audit miliknya; dihapus di awal dan di akhir).
  * Bagian E mencabut SEMENTARA sl.read dari br_kabagrenmin dan memasangnya lagi di `finally`. Hanya untuk database
  * pengembangan.
@@ -34,7 +36,11 @@ const AWALAN = awalanUji('40')
 const N = (label) => nrpUji(AWALAN, label)
 const NIP = (label) => nipUji(AWALAN, label)
 const BAGIAN = 'R5H40 Bagian Uji'
-const T = 2030
+const TAHUN_ASLI = 2030
+const TAHUN_WIB = new Date(Date.now() + 7 * 3600e3).getUTCFullYear()
+const T = (() => { let t = TAHUN_WIB - 2; while ((TAHUN_ASLI - t) % 4) t--; return t })()
+/** Tanggal ditulis untuk T = 2030, digeser ke T (selisih kelipatan 4: 29 Feb tetap sah). */
+const th = (s) => `${Number(s.slice(0, 4)) + T - TAHUN_ASLI}${s.slice(4)}`
 
 async function actorFor(username) {
   const id = await db.userIdByUsername(username)
@@ -54,7 +60,7 @@ const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 240)}`
 
 /** Personel uji lewat SQL: TMT pangkat pertama (tmt_dinas), TMT MDS, dan kolom SL bebas diatur. */
 async function personel(label, actor, v = {}) {
-  const x = { nrp: N(label), nip: null, jenis: 'Polri', pangkat: 'BRIPKA', status: 'Aktif', pensiun: '2060-01-01', dinas: null, mds: null,
+  const x = { nrp: N(label), nip: null, jenis: 'Polri', pangkat: 'BRIPKA', status: 'Aktif', pensiun: th('2060-01-01'), dinas: null, mds: null,
     sl8: '', sl16: '', sl24: '', sl32: '', bagian: '', registry: false, ...v }
   return (await sql.query(
     `INSERT INTO sdl_sumda_personel(nrp,nip,nama,jenis,pangkat,status,tanggal_pensiun,tmt_dinas,tmt_mds,sl_8,sl_16,sl_24,sl_32,unit_kerja,
@@ -93,27 +99,27 @@ async function main() {
   try {
     log(`\nA. Calon per 1 Juli ${T} (K2, K5, K6, K10, R1, R2, R3, R7, R8)`)
     const P = {}
-    P.tepat = await personel('TEPAT', op, { dinas: '2022-07-01', bagian: BAGIAN })      // T−8 tepat 1 Juli → calon SL8 baru
-    P.lewat = await personel('LEWAT', op, { dinas: '2022-07-02' })                      // sehari sesudah → bukan calon
-    P.juni = await personel('JUNI', op, { dinas: '2022-06-30', pangkat: 'AIPDA' })      // → calon
-    P.tg = await personel('TG', op, { dinas: '2021-07-01' })                            // T−9 tepat → tertunggak
-    P.br = await personel('BR', op, { dinas: '2021-07-02' })                            // → baru
-    P.mds = await personel('MDS', op, { dinas: '2024-01-01', mds: '2021-03-01' })       // TMT MDS menang
-    P.dua = await personel('DUA', op, { dinas: '2014-07-01' })                          // SL8 + SL16
-    P.kab = await personel('KAB', op, { dinas: '2020-02-29' })                          // 29 Feb
-    P.ada = await personel('ADA', op, { dinas: '2014-07-01', sl8: 'Ada', sl16: 'Sudah' })
-    P.r7 = await personel('R7', op, { dinas: '2014-07-01', sl16: 'Ada' })               // SL16 ada, SL8 kosong → tanda
-    P.pens = await personel('PENS', op, { dinas: '2022-01-01', pensiun: '2030-06-30' })
-    P.pns = await personel('PNS', op, { nrp: null, nip: NIP('PNS'), jenis: 'PNS', pangkat: 'III/a', dinas: '2010-01-01' })
-    P.ta = await personel('TA', op, { dinas: '2010-01-01', status: 'Tidak aktif' })
-    P.ars = await personel('ARS', op, { dinas: '2010-01-01' })
+    P.tepat = await personel('TEPAT', op, { dinas: th('2022-07-01'), bagian: BAGIAN })      // T−8 tepat 1 Juli → calon SL8 baru
+    P.lewat = await personel('LEWAT', op, { dinas: th('2022-07-02') })                      // sehari sesudah → bukan calon
+    P.juni = await personel('JUNI', op, { dinas: th('2022-06-30'), pangkat: 'AIPDA' })      // → calon
+    P.tg = await personel('TG', op, { dinas: th('2021-07-01') })                            // T−9 tepat → tertunggak
+    P.br = await personel('BR', op, { dinas: th('2021-07-02') })                            // → baru
+    P.mds = await personel('MDS', op, { dinas: th('2024-01-01'), mds: th('2021-03-01') })       // TMT MDS menang
+    P.dua = await personel('DUA', op, { dinas: th('2014-07-01') })                          // SL8 + SL16
+    P.kab = await personel('KAB', op, { dinas: th('2020-02-29') })                          // 29 Feb
+    P.ada = await personel('ADA', op, { dinas: th('2014-07-01'), sl8: 'Ada', sl16: 'Sudah' })
+    P.r7 = await personel('R7', op, { dinas: th('2014-07-01'), sl16: 'Ada' })               // SL16 ada, SL8 kosong → tanda
+    P.pens = await personel('PENS', op, { dinas: th('2022-01-01'), pensiun: th('2030-06-30') })
+    P.pns = await personel('PNS', op, { nrp: null, nip: NIP('PNS'), jenis: 'PNS', pangkat: 'III/a', dinas: th('2010-01-01') })
+    P.ta = await personel('TA', op, { dinas: th('2010-01-01'), status: 'Tidak aktif' })
+    P.ars = await personel('ARS', op, { dinas: th('2010-01-01') })
     await sql.query('UPDATE sdl_sumda_personel SET deleted_at=now() WHERE id=$1::uuid', [P.ars.id])
-    P.jnip = await personel('JNIP', op, { nrp: null, nip: NIP('JNIP'), jenis: null, registry: true, dinas: '2010-01-01' })
-    P.jnrp = await personel('JNRP', op, { jenis: null, registry: true, dinas: '2022-01-01' })
+    P.jnip = await personel('JNIP', op, { nrp: null, nip: NIP('JNIP'), jenis: null, registry: true, dinas: th('2010-01-01') })
+    P.jnrp = await personel('JNRP', op, { jenis: null, registry: true, dinas: th('2022-01-01') })
     P.kosong = await personel('KOSONG', op)
 
     const cl = await call(staf, 'GET', `${SL}/calon?tahun=${T}&q=${AWALAN}&size=100`)
-    check('calon → 200, tahun 2030', cl.status === 200 && cl.body?.tahun === T, short(cl))
+    check(`calon → 200, tahun ${T}`, cl.status === 200 && cl.body?.tahun === T, short(cl))
     const items = cl.body?.items ?? []
     const cari = (l, j = 8) => items.find((x) => x.personel.nama === `Uji SL ${l}` && x.jenis === j)
     const ada = (l, j = 8) => Boolean(cari(l, j))
@@ -123,11 +129,11 @@ async function main() {
     check('dasar 1 Juli T−9 → tertunggak', cari('TG')?.kategori === 'tertunggak', cari('TG')?.kategori)
     check('dasar 2 Juli T−9 → baru', cari('BR')?.kategori === 'baru', cari('BR')?.kategori)
     const m = cari('MDS')
-    check('TMT MDS mengalahkan TMT pangkat pertama', m?.dasar === 'tmt_mds' && m.tanggalDasar === '2021-03-01' && m.tanggalMemenuhi === '2029-03-01', JSON.stringify(m))
-    check('TEPAT: dasar tmt_pangkat_pertama, memenuhi 2030-07-01, masa dinas 8', cari('TEPAT')?.dasar === 'tmt_pangkat_pertama'
-      && cari('TEPAT')?.tanggalMemenuhi === '2030-07-01' && cari('TEPAT')?.masaDinasTahun === 8, JSON.stringify(cari('TEPAT')))
+    check('TMT MDS mengalahkan TMT pangkat pertama', m?.dasar === 'tmt_mds' && m.tanggalDasar === th('2021-03-01') && m.tanggalMemenuhi === th('2029-03-01'), JSON.stringify(m))
+    check('TEPAT: dasar tmt_pangkat_pertama, memenuhi 1 Juli T, masa dinas 8', cari('TEPAT')?.dasar === 'tmt_pangkat_pertama'
+      && cari('TEPAT')?.tanggalMemenuhi === th('2030-07-01') && cari('TEPAT')?.masaDinasTahun === 8, JSON.stringify(cari('TEPAT')))
     check('satu orang dua jenis → dua baris (SL8 tertunggak, SL16 baru)', cari('DUA', 8)?.kategori === 'tertunggak' && cari('DUA', 16)?.kategori === 'baru')
-    check('29 Feb: memenuhi 2028-02-29, tetap calon', cari('KAB')?.tanggalMemenuhi === '2028-02-29', JSON.stringify(cari('KAB')))
+    check('29 Feb: memenuhi 29 Feb T−2, tetap calon', cari('KAB')?.tanggalMemenuhi === th('2028-02-29'), JSON.stringify(cari('KAB')))
     check('SL8 Ada / SL16 Sudah → tidak muncul', !ada('ADA', 8) && !ada('ADA', 16))
     check('R7: SL16 Ada, SL8 kosong → calon SL8 bertanda jenisLebihTinggiAda', cari('R7', 8)?.jenisLebihTinggiAda === true && !ada('R7', 16) && cari('TEPAT')?.jenisLebihTinggiAda === false)
     check('R8: pensiun sebelum 1 Juli → tetap calon, bertanda', cari('PENS')?.pensiunSebelumPatokan === true && cari('TEPAT')?.pensiunSebelumPatokan === false)
@@ -181,9 +187,15 @@ async function main() {
     const blm = await call(op, 'POST', SL, catat(P.lewat))
     const blmSisa = (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_satyalancana WHERE personel_id=$1::uuid', [P.lewat.id])).rows[0].n
     check('K11: dasar + 8 > 1 Juli tahun Kep → 400 belum_memenuhi, tanpa sisa', blm.status === 400 && blm.body?.error === 'belum_memenuhi' && blmSisa === 0 && (await master(P.lewat.id)).sl_8 === '', short(blm))
-    const ok2031 = await call(op, 'POST', SL, catat(P.lewat, { kepTanggal: '2031-01-15' }))
-    check('K11: Kep tahun berikutnya → 201', ok2031.status === 201, short(ok2031))
-    const tnp = await call(op, 'POST', SL, catat(P.kosong, { kepTanggal: '1990-01-01' }))
+    const okBerikut = await call(op, 'POST', SL, catat(P.lewat, { kepTanggal: th('2031-01-15') }))
+    check('K11: Kep tahun berikutnya → 201', okBerikut.status === 201, short(okBerikut))
+    // Review R5H40 S1: tanggal Kep > hari ini (WIB) + 30 hari → 400 kep_masa_depan, tanpa sisa; tepat +30 hari masih boleh.
+    const tglWib = async (hari) => (await sql.query(`SELECT ((now() AT TIME ZONE 'Asia/Jakarta')::date + $1::int)::text AS d`, [hari])).rows[0].d
+    const depan = await call(op, 'POST', SL, catat(P.br, { kepTanggal: await tglWib(31) }))
+    check('S1: Kep hari ini + 31 hari → 400 kep_masa_depan, Master tetap', depan.status === 400 && depan.body?.error === 'kep_masa_depan'
+      && (await master(P.br.id)).sl_8 === '' && (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_satyalancana WHERE personel_id=$1::uuid', [P.br.id])).rows[0].n === 0, short(depan))
+    check('S1: Kep tahun 2099 → 400 kep_masa_depan', (await call(op, 'POST', SL, catat(P.br, { kepTanggal: '2099-07-01' }))).body?.error === 'kep_masa_depan')
+    const tnp = await call(op, 'POST', SL, catat(P.kosong, { kepTanggal: th('1990-01-01') }))
     check('K11: tanpa dasar hitung → 201 (data lama)', tnp.status === 201, short(tnp))
     check('PNS → 400 bukan_polri', (await call(op, 'POST', SL, catat(P.pns))).body?.error === 'bukan_polri')
     check('jenis kosong ber-NIP → 400 bukan_polri', (await call(op, 'POST', SL, catat(P.jnip))).body?.error === 'bukan_polri')
@@ -195,7 +207,7 @@ async function main() {
     check('personel tidak ada → 404', tiada.status === 404, short(tiada))
     const salah = [
       ['jenis 25', { jenis: 25 }], ['jenis "8" (string)', { jenis: '8' }], ['personelId bukan UUID', { personelId: 'abc' }],
-      ['kepNomor kosong', { kepNomor: '  ' }], ['kepTanggal kosong', { kepTanggal: '' }], ['kepTanggal 30 Feb', { kepTanggal: '2030-02-30' }],
+      ['kepNomor kosong', { kepNomor: '  ' }], ['kepTanggal kosong', { kepTanggal: '' }], ['kepTanggal 30 Feb', { kepTanggal: th('2030-02-30') }],
       ['kepNomor zero-width', { kepNomor: 'KEP​1' }], ['keterangan U+202E', { keterangan: 'a‮b' }], ['kepNomor NUL', { kepNomor: 'KEP\u00001' }],
       ['keterangan 201 karakter', { keterangan: 'x'.repeat(201) }], ['kunci asing sl8', { sl8: 'Ada' }],
     ]
@@ -203,7 +215,7 @@ async function main() {
       const r = await call(op, 'POST', SL, catat(P.juni, extra))
       check(`${label} → 400`, r.status === 400, short(r))
     }
-    const proto = await call(op, 'POST', SL, JSON.parse(`{"personelId":"${P.juni.id}","jenis":8,"kepNomor":"K","kepTanggal":"2030-07-01","__proto__":{"x":1}}`))
+    const proto = await call(op, 'POST', SL, JSON.parse(`{"personelId":"${P.juni.id}","jenis":8,"kepNomor":"K","kepTanggal":"${T}-07-01","__proto__":{"x":1}}`))
     check('kunci __proto__ → 400', proto.status === 400, short(proto))
     check('Juni belum tersentuh oleh isian salah', (await master(P.juni.id)).sl_8 === '')
 
@@ -219,8 +231,10 @@ async function main() {
     check('versi basi → 409 version_conflict', basi.status === 409 && basi.body?.error === 'version_conflict', short(basi))
     const ubahJenis = await call(op, 'PATCH', `${SL}/${rid}`, { kepNomor: 'X', kepTanggal: `${T}-07-01`, keterangan: '', version: 2, jenis: 16 })
     check('PATCH jenis → 400', ubahJenis.status === 400, short(ubahJenis))
-    const mundur = await call(op, 'PATCH', `${SL}/${rid}`, { kepNomor: 'X', kepTanggal: '2029-07-01', keterangan: '', version: 2 })
-    check('K11 saat PATCH: tahun Kep mundur ke 2029 → 400 belum_memenuhi', mundur.status === 400 && mundur.body?.error === 'belum_memenuhi', short(mundur))
+    const patchDepan = await call(op, 'PATCH', `${SL}/${rid}`, { kepNomor: 'X', kepTanggal: await tglWib(31), keterangan: '', version: 2 })
+    check('S1: PATCH tanggal Kep ke hari ini + 31 hari → 400 kep_masa_depan', patchDepan.status === 400 && patchDepan.body?.error === 'kep_masa_depan', short(patchDepan))
+    const mundur = await call(op, 'PATCH', `${SL}/${rid}`, { kepNomor: 'X', kepTanggal: th('2029-07-01'), keterangan: '', version: 2 })
+    check('K11 saat PATCH: tahun Kep mundur ke T−1 → 400 belum_memenuhi', mundur.status === 400 && mundur.body?.error === 'belum_memenuhi', short(mundur))
     const tanpaCsrf = await call(op, 'DELETE', `${SL}/${rid}?version=2`, undefined, { withCsrf: false })
     check('F: DELETE tanpa CSRF → 403, tetap aktif', tanpaCsrf.status === 403 && (await call(op, 'GET', `${SL}/${rid}`)).status === 200)
     const pTanpaCsrf = await call(op, 'PATCH', `${SL}/${rid}`, { kepNomor: 'Y', kepTanggal: `${T}-07-01`, keterangan: '', version: 2 }, { withCsrf: false })
@@ -237,16 +251,16 @@ async function main() {
 
     log('\nD. Rekap (K13, R9)')
     await call(op, 'POST', SL, catat(P.juni))
-    await call(op, 'POST', SL, catat(P.dua, { jenis: 16, kepTanggal: '2031-02-01' }))
+    await call(op, 'POST', SL, catat(P.dua, { jenis: 16, kepTanggal: th('2031-02-01') }))
     // R9: kolom Master dikosongkan lagi setelah dicatat → registerTanpaMaster.
     await sql.query("UPDATE sdl_sumda_personel SET sl_8='' WHERE id=$1::uuid", [P.juni.id])
     const rek = await call(kabag, 'GET', `${SL}/rekap?tahun=${T}`)
     const reg = (await sql.query(`SELECT jenis, extract(year FROM kep_tanggal)::int AS t, count(*)::int AS n FROM sdl_sumda_satyalancana
       WHERE deleted_at IS NULL AND extract(year FROM kep_tanggal) BETWEEN $1 AND $2 GROUP BY 1, 2`, [T - 1, T + 1])).rows
     const harap = [8, 16, 24, 32].map((j) => [T - 1, T, T + 1].map((t) => reg.find((r) => r.jenis === j && r.t === t)?.n ?? 0))
-    check('rekap → 200, tahun [2029,2030,2031]', rek.status === 200 && JSON.stringify(rek.body.tahun) === '[2029,2030,2031]', short(rek))
+    check('rekap → 200, tahun [T−1,T,T+1]', rek.status === 200 && JSON.stringify(rek.body.tahun) === JSON.stringify([T - 1, T, T + 1]), short(rek))
     check('rekap per jenis × tahun Kep = isi register aktif', JSON.stringify(rek.body?.perJenis?.map((x) => x.perTahun)) === JSON.stringify(harap), `${JSON.stringify(rek.body?.perJenis?.map((x) => x.perTahun))} vs ${JSON.stringify(harap)}`)
-    check('rekap SL8 2030 ≥ 3 (TEPAT ulang, JUNI, TA) dan SL16 2031 ≥ 1', rek.body?.perJenis?.[0]?.perTahun?.[1] >= 3 && rek.body?.perJenis?.[1]?.perTahun?.[2] >= 1)
+    check('rekap SL8 T ≥ 3 (TEPAT ulang, JUNI, TA) dan SL16 T+1 ≥ 1', rek.body?.perJenis?.[0]?.perTahun?.[1] >= 3 && rek.body?.perJenis?.[1]?.perTahun?.[2] >= 1)
     const calonT = await call(kabag, 'GET', `${SL}/calon?tahun=${T}&size=10`)
     check('rekap.calon = ringkas tab Calon', JSON.stringify(rek.body?.calon) === JSON.stringify(Object.fromEntries([8, 16, 24, 32].map((j) => [j, calonT.body?.ringkas?.[j]]))))
     const sel8 = (await sql.query(`SELECT

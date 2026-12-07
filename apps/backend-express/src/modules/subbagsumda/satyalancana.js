@@ -33,6 +33,8 @@ const UKURAN_HALAMAN = new Set([10, 25, 50, 100])
 const MAKS_RIWAYAT = 200
 const TAHUN_MIN = 2000
 const TAHUN_MAKS = 2100
+/** Review R5H40 S1: tanggal Kep paling jauh hari ini (WIB) + toleransi ini; selebihnya 400 kep_masa_depan. */
+const KEP_TOLERANSI_HARI = 30
 export const TAHUN_INI_SQL = `extract(year FROM ${HARI_INI})::int`
 
 export const handle = makeHandle({ sdl_sumda_satyalancana_aktif_uq: 'duplicate_sl' })
@@ -142,8 +144,12 @@ async function ringkasCalon(c, t, args = []) {
   return { perJenis: out, belumAdaTmt: tanpa }
 }
 
-/** R4: angka kartu dashboard = jumlah baris calon (personel × jenis) tahun berjalan (dipakai personel.js). */
-export const JUMLAH_CALON_SQL = `${calonWith(TAHUN_INI_SQL)} SELECT count(*)::int AS n FROM c`
+/**
+ * R4: angka kartu dashboard = jumlah baris calon (personel × jenis) tahun berjalan (dipakai personel.js).
+ * Review R5H40 S4: transaksi READ ONLY dengan statement_timeout, sama dengan jalur baca router.
+ */
+const JUMLAH_CALON_SQL = `${calonWith(TAHUN_INI_SQL)} SELECT count(*)::int AS n FROM c`
+export const jumlahCalonSl = (pool) => bacaSaja(pool, async (c) => (await c.query(JUMLAH_CALON_SQL)).rows[0].n)
 
 /* ------------------------------------------------------------------------------------ register (K7, K11, K12) */
 
@@ -204,6 +210,18 @@ async function cekMemenuhi(c, personelId, jenis, kepTanggal) {
        FROM sdl_sumda_personel p WHERE p.id=$1::uuid`, [personelId, kepTanggal, jenis])).rows[0]
   if (r?.belum) throw new HttpError(400, 'belum_memenuhi')
 }
+
+/** Review R5H40 S1: Kep bertanggal jauh di masa depan akan mengisi Master tanpa bisa dibalik (K12) → tolak. */
+async function cekKepMasaDepan(c, kepTanggal) {
+  const r = (await c.query(`SELECT $1::date > ${HARI_INI} + $2::int AS lewat`, [kepTanggal, KEP_TOLERANSI_HARI])).rows[0]
+  if (r.lewat) throw new HttpError(400, 'kep_masa_depan')
+}
+
+/**
+ * Review R5H40 S2: pemegang sl.manage tanpa sl.read tidak menerima data personel/Kep lewat jawaban tulis —
+ * hanya id dan version (cukup untuk koreksi/arsip berikutnya) serta keadaan kolom Master.
+ */
+const jawabTulis = (item, bolehBaca) => (bolehBaca ? item : { id: item.id, version: item.version })
 
 /* ------------------------------------------------------------------------------------ rekap (K13, R9) */
 
@@ -335,6 +353,7 @@ export function createSumdaSatyalancanaRouter({ pool }) {
       if (!p) throw new HttpError(404, 'not_found')
       if (p.deleted_at) throw new HttpError(409, 'personel_terarsip')
       if (!p.polri) throw new HttpError(400, 'bukan_polri')
+      await cekKepMasaDepan(c, v.kepTanggal)
       await cekMemenuhi(c, p.id, jenis, v.kepTanggal)
       const id = (await c.query(
         `INSERT INTO sdl_sumda_satyalancana(personel_id,jenis,nama,nrp,nip,pangkat,bagian,kep_nomor,kep_tanggal,keterangan,created_by,updated_by)
@@ -357,7 +376,7 @@ export function createSumdaSatyalancanaRouter({ pool }) {
       }
       return { item: await ambil(c, id), master }
     })
-    respond(res, 201, out)
+    respond(res, 201, { item: jawabTulis(out.item, await can(req.actor, P.read)), master: out.master })
   }))
 
   router.get('/:id', handle(async (req, res) => {
@@ -392,6 +411,7 @@ export function createSumdaSatyalancanaRouter({ pool }) {
       if (!cur) throw new HttpError(404, 'not_found')
       if (cur.version !== b.version) throw new HttpError(409, 'version_conflict')
       const fields = FIELD_ISIAN.filter((f) => cur[f] !== v[f])
+      if (v.kepTanggal !== cur.kepTanggal) await cekKepMasaDepan(c, v.kepTanggal)
       // K11 juga saat tahun Kep diubah.
       if (v.kepTanggal.slice(0, 4) !== cur.kepTanggal.slice(0, 4)) await cekMemenuhi(c, cur.personel_id, cur.jenis, v.kepTanggal)
       if (fields.length) {
@@ -403,7 +423,7 @@ export function createSumdaSatyalancanaRouter({ pool }) {
       }
       return ambil(c, id)
     })
-    respond(res, 200, { item })
+    respond(res, 200, { item: jawabTulis(item, await can(req.actor, P.read)) })
   }))
 
   router.delete('/:id', handle(async (req, res) => {
