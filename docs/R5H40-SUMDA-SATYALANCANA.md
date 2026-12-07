@@ -504,7 +504,7 @@ Regresi tambahan, juga lulus pada 2026-12-07:
 
 #### Menyimpang dari rencana
 
-1. **Frontend dibangun utuh sekaligus.** Rencana § 8 langkah 7 berbunyi: tab Calon disetujui pemilik dulu, baru tab lainnya. Yang terjadi, ketiga tab (Calon, Register, Rekap) dibangun sekaligus dengan pola yang sama persis dengan layar KGB R5H39. Tab Calon tetap perlu dilihat dan disetujui pemilik. Bila ada perubahan, tab lain mengikuti.
+1. **Frontend dibangun utuh sekaligus.** Rencana § 8 langkah 7 berbunyi: tab Calon disetujui pemilik dulu, baru tab lainnya. Yang terjadi, ketiga tab (Calon, Register, Rekap) dibangun sekaligus dengan pola yang sama persis dengan layar KGB R5H39. Tab Calon tetap perlu dilihat dan disetujui pemilik. Bila ada perubahan, tab lain mengikuti. **2026-12-07: pemilik menyetujui sementara.** Tampilan akan dimintakan pendapat pengguna dalam rapat berikutnya, dan masukannya dikerjakan sebagai perbaikan lanjutan.
 2. **Satu uji mutasi diganti.** Uji "audit memuat `meta` utuh" tidak bisa merah, karena pemanggil `auditSl` tidak pernah mengirim nilai sensitif. Daftar putih itu pertahanan berlapis, bukan satu-satunya penjaga. Penggantinya adalah mutasi "hapus `need(P.read)`". Dua mutasi lain dijalankan sesuai rencana dan merah.
 3. **Rekap memakai satu kolom.** Dua tabel Rekap ditumpuk satu kolom (lebar maksimal 880 px), tidak berdampingan. Di 1440 px tabel kedua (lima kolom) terpotong bila berdampingan.
 4. **Calon punya tiga field tambahan.** Item calon kini juga memuat `jenisLebihTinggiAda`, `pensiunSebelumPatokan`, dan `tanggalPensiun`. Ketiganya wujud R7 dan R8 yang sudah disetujui, dan sudah dicatat di API-CONTRACT.
