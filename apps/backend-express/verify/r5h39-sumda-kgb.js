@@ -363,7 +363,7 @@ async function main() {
     check('audit ekspor tanpa nilai', ae && Object.keys(ae).sort().join() === 'filter,jumlah,modul', JSON.stringify(ae))
     check('operator (tanpa laporan.export) → 403', (await call(op, 'GET', `${LAP}/ekspor/kgb`)).status === 403)
     const lc = (await call(ka, 'GET', `${LAP}/capabilities`)).body
-    check('laporan/capabilities: 16 modul, kgb & kgb-jadwal true', Object.keys(lc?.modul ?? {}).length === 16 && lc.modul.kgb === true && lc.modul['kgb-jadwal'] === true, JSON.stringify(lc?.modul))
+    check('laporan/capabilities: 18 modul (R5H40 +2), kgb & kgb-jadwal true', Object.keys(lc?.modul ?? {}).length === 18 && lc.modul.kgb === true && lc.modul['kgb-jadwal'] === true, JSON.stringify(lc?.modul))
     const dk = (await call(ka, 'GET', '/api/v1/subbagsumda/dashboard')).body?.totals
     check('dashboard Kasubbag: kgbJatuhTempo90 = ringkas jatuh_tempo, kgbTerlewat = terlewat',
       dk?.kgbJatuhTempo90 === (await call(ka, 'GET', `${KGB}/jadwal?status=jatuh_tempo`)).body?.total && dk?.kgbTerlewat === (await call(ka, 'GET', `${KGB}/jadwal?status=terlewat`)).body?.total, JSON.stringify(dk))
