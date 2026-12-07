@@ -23,7 +23,7 @@
 .sdl-r5h38__tabel tr.is-ditarik td{background:var(--subtle)}
 .sdl-r5h38__tabel tr.is-ditarik .sdl-r5h38__tgl,.sdl-r5h38__tabel tr.is-ditarik .sdl-r5h38__namatahap{color:var(--muted);text-decoration:line-through}
 .sdl-r5h38__tgl{font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;width:1%}
-.sdl-r5h38__tabel td:first-child{padding-left:14px}
+.sdl-r5h38__tabel.data-table td:first-child,.sdl-r5h38__tabel.data-table th:first-child{padding-left:18px}
 .sdl-r5h38__sel{display:grid;gap:3px;min-width:0;justify-items:start}
 .sdl-r5h38__tabel td:nth-child(2){min-width:220px}
 .sdl-r5h38__tabel td:nth-child(3){min-width:280px}
