@@ -37,6 +37,7 @@ import { verifyR5H33SumdaPersonelImpor } from './scenarios/r5h33.js'
 import { verifyR5H34SumdaAnimoUkp } from './scenarios/r5h34.js'
 import { verifyR5H36SumdaPengadaan } from './scenarios/r5h36.js'
 import { verifyR5H37SumdaNrpNip } from './scenarios/r5h37.js'
+import { verifyR5H38BinfungPerkasatfung } from './scenarios/r5h38.js'
 import { verifyR5H39SumdaKgb } from './scenarios/r5h39.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
@@ -95,7 +96,9 @@ const SCENARIOS = [
   ['x15_r5h36_sumda_pengadaan_guard', verifyR5H36SumdaPengadaan],
   // R5H37: NRP dan NIP dipisah.
   ['x16_r5h37_sumda_nrp_nip_guard', verifyR5H37SumdaNrpNip],
-  // R5H39: KGB (jadwal, register, rekap, impor RAKAP). x17 = R5H38 Binfung (branch terpisah).
+  // R5H38: Perkasatfung Binfung.
+  ['x17_r5h38_binfung_perkasatfung_guard', verifyR5H38BinfungPerkasatfung],
+  // R5H39: KGB (jadwal, register, rekap, impor RAKAP).
   ['x18_r5h39_sumda_kgb_guard', verifyR5H39SumdaKgb],
 ]
 

@@ -187,15 +187,7 @@ async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
   add('assets_care', 'Inventaris Perlu Perhatian', 'ASET', 'Kondisi rusak atau tidak layak pada register', 'sumda', 'sumda', assets)
   flag('assets_care', 'warning', 'Inventaris perlu penanganan', 'Periksa data kondisi aset dan kebutuhan pemeliharaan.', 'sumda', 'SUBBAGSUMDA', assets)
 
-  const sop = await countOrNull(
-    pool,
-    `SELECT count(*) FROM sdl_binfung_registry s
-       JOIN sdl_unit_work_records w ON w.id=s.work_record_id AND w.deleted_at IS NULL
-      WHERE s.deleted_at IS NULL AND s.kind='sop'
-        AND lower(trim(coalesce(s.fields->>'statusDokumen',''))) NOT IN ('final','disahkan','berlaku','approved')`,
-  )
-  add('sop_draft', 'SOP Belum Final', 'ITEM', 'Berdasarkan status metadata, bukan pengesahan resmi', 'binfung', 'binfung', sop)
-  flag('sop_draft', 'info', 'SOP perlu penyelesaian', 'Periksa dokumen SOP yang belum berstatus final.', 'binfung', 'SUBBAGBINFUNG', sop)
+  // R5H38: metrik 'sop_draft' (SOP Belum Final) dihapus atas arahan pemilik 2026-12-06 — menu SOP diganti Perkasatfung.
 }
 
 /** Tren 6 bulan surat masuk. Gagal = trendAvailable false, bukan error. */

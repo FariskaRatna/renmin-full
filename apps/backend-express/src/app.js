@@ -30,6 +30,7 @@ import { createSumdaAsetRouter } from './modules/subbagsumda/aset.js'
 import { createSumdaArsipRouter } from './modules/subbagsumda/arsip.js'
 import { createSumdaLaporanRouter } from './modules/subbagsumda/laporan.js'
 import { createSumdaPengadaanRouter } from './modules/subbagsumda/pengadaan.js'
+import { createPerkasatfungRouter } from './modules/subbagbinfung/perkasatfung.js'
 import { createSumdaAnimoRouter } from './modules/subbagsumda/animo.js'
 import { createSumdaUkpRouter } from './modules/subbagsumda/ukp.js'
 import { createSumdaKgbRouter } from './modules/subbagsumda/kgb.js'
@@ -120,6 +121,8 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/urmin/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'urmin' }))
   v1.use('/subbagsumda/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'subbagsumda' }))
   v1.use('/subbagbinfung/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'subbagbinfung' }))
+  // R5H38: Perkasatfung (migrasi 080, Express saja). Mount spesifik, tidak bertabrakan dengan /subbagbinfung/registry.
+  v1.use('/subbagbinfung/perkasatfung', operational, createPerkasatfungRouter({ pool, config, files }))
   // R5H27: Master Personel + Monitoring Pensiun + Dashboard Sumda (migrasi 068, Express saja).
   // Tiga mount spesifik, bukan satu '/subbagsumda', supaya request registry/opsi-dropdown
   // tidak menjalankan guard dua kali. Semuanya di bawah pola Caddy /api/v1/subbagsumda/*.

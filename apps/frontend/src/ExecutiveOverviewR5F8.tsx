@@ -19,7 +19,6 @@ function readiness(unit:Unit){if(!unit.ready)return 'Belum Tersambung';return 'D
 function attention(unit:Unit){if(!unit.ready)return null
  if(unit.id==='urmin')return unit.metrics.find(m=>m.label==='Perlu Perhatian')?.value??null
  if(unit.id==='sumda')return unit.metrics.find(m=>m.label==='BMN Perlu Perhatian')?.value??null
- if(unit.id==='binfung')return unit.metrics.find(m=>m.label==='SOP Belum Final')?.value??null
  if(unit.id==='ren')return unit.breakdown.find(b=>b.key==='pending')?.value??null
  return null}
 function percent(unit:Unit):{label:string;value:number}|null{
@@ -28,7 +27,6 @@ function percent(unit:Unit):{label:string;value:number}|null{
  let part=0,whole=0,label=''
  if(unit.id==='ren'){part=unit.breakdown.find(x=>x.key==='verified')?.value??0;whole=first('Pengajuan Anggaran');label='Pagu terverifikasi'}
  if(unit.id==='sumda'){part=first('BMN Kondisi Baik');whole=first('BMN Tercatat');label='Entri BMN kondisi baik'}
- if(unit.id==='binfung'){part=first('SOP Berstatus Final');whole=first('SOP Tercatat');label='SOP berstatus final'}
  if(unit.id==='urmin')return null
  return whole>0?{label,value:Math.max(0,Math.min(100,Math.round(part/whole*100)))}:null
 }

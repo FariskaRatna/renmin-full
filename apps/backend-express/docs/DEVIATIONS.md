@@ -85,6 +85,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
 | C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (7 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
 | C17 | **R5H37** NRP dan NIP dipisah di Master Personel (Express saja) | **078** | objek personel Sumda + `nip`; `nrp` = `''` untuk personel ber-NIP; CSV `NRP/NIP` → `NRP;NIP` (10 modul); galat impor dan `duplicate_nip` baru; tanpa permission baru | **Kode di branch R5H37 2026-12-06** · lihat `docs/R5H37-SUMDA-NRP-NIP.md` |
+| C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080, 082** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
 | C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
 
 ### C19 — R5H39: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
@@ -103,6 +104,56 @@ Rincian T5–T22 di `docs/R5H39-SUMDA-KGB.md` § Rencana Implementasi 0. Yang me
   terhitung "Terlewat" palsu.
 - **R6** Impor Master Personel (R5H33) ikut menormalkan `kgb` (`8 TAHUN` → `8`, varian `SUDAH MAKSIMAL` → kanonik); nilai
   lain → galat baris baru `kgb_tidak_sah`, kecuali sama dengan nilai yang tersimpan.
+
+### C18 — R5H38: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
+
+C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
+
+- **Celah nomor migrasi**: MANIFEST di branch ini `…077, 080` (078 = R5H37, 079 dipesan R5H15). Runner hanya menuntut
+  kesamaan dengan MANIFEST (T1), jadi sah; saat R5H37 merge 078 disisipkan.
+- **D2 (pemilik)**: pengesah lewat permission ketiga `…sahkan`, bukan kode role. Grant: op/staf read+manage, Kasubbag
+  read+manage+sahkan, Kabag read (op/staf juga diberi read, mengikuti pola 076 — T12 rencana).
+- **T2** `HttpError` Binfung = kelas Sumda (diekspor ulang), karena `lampiran.js` melempar kelas itu dan `makeHandle` memakai
+  `instanceof`. **T4** `bacaPdf` kini juga mengembalikan `fields` (aditif; pemanggil Sumda tidak berubah); duplikat field
+  multipart tidak terdeteksi (`readSingleFile` menyimpan nilai pertama).
+- **Nama berkas berpath** (`../../etc/a.pdf`) diterima sebagai nama dasar `a.pdf`: busboy membuang path (preservePath=false).
+  Dicatat di x17, bukan ditolak.
+- **Tipe parameter** (ditemukan x17): satu parameter `$n` yang dipakai sebagai kolom `uuid` dan dibandingkan sebagai `text` di
+  predikat izin membuat Postgres gagal (503). Predikat izin di WHERE sahkan memakai parameter teks tersendiri.
+- **PATCH identitas** menolak 409 bila UPDATE (`WHERE status<>'sah'`) tidak mengenai baris — lapisan kedua yang ditemukan uji
+  mutasi (d); tanpa itu riwayat/audit tertulis untuk perubahan yang tidak terjadi.
+- **Batas tahapan 200** dihitung termasuk yang ditarik, kode `batas_tahapan` (tambahan atas dokumen rilis).
+- **Batas lampiran total per tahapan** termasuk yang ditarik, di samping batas aktif; kode tetap `batas_lampiran` (review
+  R5H38 D1: lampiran tidak pernah dihapus, jadi tanpa batas total siklus unggah-tarik menumbuhkan disk tanpa batas).
+  **10 aktif / 30 total** (K20 sempat 50/100; pemilik mengembalikan ke 10 aktif saat review S4).
+- **`subject_id` audit dinormalkan huruf kecil** (review D2): `idParam` Sumda menerima UUID huruf besar apa adanya;
+  Binfung menormalkan di `audit()` sendiri, `idParam` Sumda tidak diubah.
+- **Jenis lampiran Rapat Pembahasan (K15–K20, migrasi 082, bukan edit 080):** 080 sudah di-commit dan diterapkan di DB dev.
+  082 hanya ADD COLUMN ber-DEFAULT (`jenis` 'umum', `tipe` 'pdf') + pelebaran CHECK ukuran 5 → 10 MB (pola 027). CHECK
+  memakai regex tanpa koma agar setiap klausa tetap ADD COLUMN bagi penjaga. Pembaca berkas sendiri di modul Binfung
+  (`bacaBerkas`, pola `directives/tindak-lanjut.js`), bukan `bacaPdf` Sumda; `bacaPdf` tidak lagi dipanggil Binfung.
+  Unduhan tetap octet-stream + attachment untuk semua tipe; pratinjau hanya PDF. Batas tetap 10 aktif / 30 total (S4).
+- **Review K15–K20 (2026-12-06):**
+  - **S1 bom dekompresi PDF:** `PDFDocument.load` (pdf-lib) mendekode setiap stream `/Type/ObjStm` dan `/Type/XRef` dengan
+    semua filter tanpa batas keluaran; PDF 1,5 MB menaikkan RSS ke ±2,5 GB (diukur), 10 MB cukup untuk OOM seluruh
+    `/api/*`. Batas memori worker_threads tidak menolong (ArrayBuffer di luar heap). Perbaikan: `subbagbinfung/berkas-aman.js`
+    mengurai kamus objek dan mendekompresi ObjStm/XRef sendiri dengan batas (32 MB/stream, 64 MB total) **sebelum** pdf-lib;
+    filter selain satu FlateDecode ditolak. PDF ber-ObjStm wajar (pdf-lib `useObjectStreams`, Word, scanner) tetap diterima.
+  - **S2 konten aktif Office:** semula hanya nama `vbaProject.bin` yang ditolak. `officeAman` menolak VBA berganti nama,
+    ActiveX, OLE, lembar makro, tautan eksternal, customUI, entri program, `[Content_Types].xml` bermakro, template jarak
+    jauh, dan relasi External selain hyperlink. `readZip` myinterest diekspor untuk itu (tambahan, perilaku tetap).
+  - **S3:** batas lampiran/versi diputus di pra-cek sebelum body 10 MB dibaca dan objek disimpan; tetap diulang di bawah kunci.
+  - **S4 (keputusan pemilik):** tidak ada kuota penyimpanan terpisah; batas lampiran aktif per tahapan dikembalikan ke
+    **10** (total 30 termasuk yang ditarik). Plafon teoretis per tahapan 30 × 20 versi × 10 MB.
+  - **Diketahui di modul lain, TIDAK diubah di rilis ini** (milik helper/modul bersama, perlu rilis sendiri):
+    `bacaPdf` Sumda (`subbagsumda/lampiran.js`, ≤ 5 MB) dan `unitwork/pdf-sign.js` memanggil `PDFDocument.load` tanpa
+    pra-periksa yang sama (S1); `directives/tindak-lanjut.js` hanya menolak nama `vbaProject.bin` (S2).
+- **Diketahui, tidak diubah (review D3, D5):** field multipart bernama properti prototipe (`constructor`, `toString`)
+  tidak masuk `fields` (`multipart.js` memakai `in`) sehingga lolos pemeriksaan strict tanpa dampak data; field asing
+  baru ditolak 400 setelah berkas dibaca dan disegel (hasil benar, hanya boros proses ≤ 10 MB sejak K20). D3 milik helper
+  bersama `multipart.js`; sejak K15 Binfung memakai pembaca sendiri (`bacaBerkas`), bukan `bacaPdf` Sumda.
+- **x17 mode s3** memakai bucket sendiri `sdl-sec-r5h38`; uji "tanpa GET objek" dengan klien penghitung (pola x12) tidak
+  diulang — penyaringan SQL sebelum objek dibuktikan lewat 404/403 sebelum `bukaPdfDari`, dan x12 menjaga polanya.
 
 ### C17 — R5H37: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
 

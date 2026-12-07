@@ -21,8 +21,9 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' // PUT: R5H34 D
 /**
  * Pemanggil API per modul: `errors` memetakan kode galat ke pesan, `pesan404` dipakai bila server
  * tidak mengenal endpoint. `body` FormData dikirim apa adanya (multipart), selainnya JSON.
+ * `base` (R5H38, aditif): prefix API; bawaan Subbagsumda, Binfung Perkasatfung memakai `/api/v1/subbagbinfung`.
  */
-export function makeApi(errors: Record<string, string>, pesan404: string) {
+export function makeApi(errors: Record<string, string>, pesan404: string, base: string = SUMDA_BASE) {
   return async function api<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
     const headers: Record<string, string> = {}
     if (method !== 'GET') {
@@ -32,7 +33,7 @@ export function makeApi(errors: Record<string, string>, pesan404: string) {
     }
     const form = body instanceof FormData
     if (body !== undefined && !form) headers['Content-Type'] = 'application/json'
-    const r = await fetch(`${SUMDA_BASE}${path}`, {
+    const r = await fetch(`${base}${path}`, {
       method, credentials: 'same-origin', cache: 'no-store', headers,
       ...(body !== undefined ? { body: form ? body : JSON.stringify(body) } : {}),
     })
