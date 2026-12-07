@@ -1,6 +1,6 @@
 # R5H40 — Subbagsumda: Satyalancana Pengabdian (calon, register penerimaan, rekap)
 
-Status: **implementasi dimulai 2026-12-07.** K1–K9 diputuskan pemilik; K10–K14 dan R1–R12 disetujui pemilik 2026-12-07 ("oke kerjakan ya").
+Status: **implementasi selesai 2026-12-07, belum di-push.** Menunggu `/verifikasi` dan `/review`, lalu golden 127/128 oleh pemilik. Rincian di § 10. K1–K9 diputuskan pemilik; K10–K14 dan R1–R12 disetujui pemilik 2026-12-07 ("oke kerjakan ya").
 Branch `feat/r5h40-sumda-satyalancana` (ditumpuk di atas `feat/r5h39-sumda-kgb`, tag `pre-r5h40`). Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
 - migrasi **083** (078 = R5H37, 079 = R5H15, 080/082 = R5H38, 081 = R5H39);
 - skenario keamanan **x19**;
@@ -462,3 +462,47 @@ Target suite keamanan: **40/40**.
 - Calon pertama akan sangat banyak (±1.600 tertunggak), sehingga tab dibuka dengan saringan bawaan `kategori=baru`.
 - Folder `panduan/` tidak di-commit.
 - Bisa terjadi konflik dengan R5H39 bila branch itu berubah lagi. Rebase setelah R5H39 di-merge.
+
+### 10. Hasil implementasi (2026-12-07)
+
+Commit di branch `feat/r5h40-sumda-satyalancana`:
+- `0ac76e3`: migrasi 083, permission, seed, DEVIATIONS C20;
+- `7f0ef5c`: router, rekap, ekspor, dashboard, verify `r5h40`;
+- `2e86799`: skenario keamanan x19;
+- `f87d4ad`: frontend;
+- satu commit dokumen (berkas ini, API-CONTRACT § R5H40, R2D5, MIGRATION-PLAN).
+
+**Uji yang sudah lulus:**
+
+| Uji | Hasil |
+|---|---|
+| `npm test` (penjaga migrasi) | 36/36 |
+| `verify/r5h40-sumda-satyalancana.js` | LULUS (bagian A–F, T = 2030) |
+| Regresi verify r5h32, r5h34, r5h39 | LULUS. Hitungan modul ekspor naik jadi 18 |
+| `bash scripts/security-test-express.sh` | **40/40** (x19 baru) |
+| Uji mutasi | Ketiganya merah sesuai harapan. Rinciannya di "Menyimpang dari rencana" |
+| `npm run build` frontend | OK |
+
+**Browser** (Edge 1440/390, akun Kasubbagsumda) sudah memeriksa:
+- tab Calon dengan saringan bawaan Baru, pil hitungan, dan CSV;
+- catat penerimaan: galat K11 tampil di klien, lalu tersimpan;
+- Master terisi `Ada`;
+- Register dan detail;
+- arsip dengan peringatan bahwa Master tidak dikosongkan;
+- Rekap;
+- kartu dashboard "Calon Satyalancana tahun ini" yang menuju tab Calon.
+
+Data uji browser di Master sudah dipulihkan. Catatan register yang diarsip dibiarkan.
+
+**Belum dijalankan (untuk `/verifikasi`):**
+- regresi penuh `npm run verify` serta verify r5h27/28/33/37 dan r6c;
+- golden harness: 127/128 berubah, direkam ulang oleh pemilik;
+- kueri baca-saja produksi R11 sebelum deploy, dijalankan pemilik.
+
+#### Menyimpang dari rencana
+
+1. **Frontend dibangun utuh sekaligus.** Rencana § 8 langkah 7 berbunyi: tab Calon disetujui pemilik dulu, baru tab lainnya. Yang terjadi, ketiga tab (Calon, Register, Rekap) dibangun sekaligus dengan pola yang sama persis dengan layar KGB R5H39. Tab Calon tetap perlu dilihat dan disetujui pemilik. Bila ada perubahan, tab lain mengikuti.
+2. **Satu uji mutasi diganti.** Uji "audit memuat `meta` utuh" tidak bisa merah, karena pemanggil `auditSl` tidak pernah mengirim nilai sensitif. Daftar putih itu pertahanan berlapis, bukan satu-satunya penjaga. Penggantinya adalah mutasi "hapus `need(P.read)`". Dua mutasi lain dijalankan sesuai rencana dan merah.
+3. **Rekap memakai satu kolom.** Dua tabel Rekap ditumpuk satu kolom (lebar maksimal 880 px), tidak berdampingan. Di 1440 px tabel kedua (lima kolom) terpotong bila berdampingan.
+4. **Calon punya tiga field tambahan.** Item calon kini juga memuat `jenisLebihTinggiAda`, `pensiunSebelumPatokan`, dan `tanggalPensiun`. Ketiganya wujud R7 dan R8 yang sudah disetujui, dan sudah dicatat di API-CONTRACT.
+

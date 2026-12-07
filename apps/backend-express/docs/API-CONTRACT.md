@@ -2150,6 +2150,78 @@ Audit: perubahan personel memuat nama field `nip` di `fields` (tanpa nilai); mig
 menduplikasi personel PNS. Jalur baku = maju-perbaiki; jalan darurat = `BALIK_078` (`src/migrations/balik-078.js`)
 lewat psql sebelum pengguna masuk. Runbook di dokumen rilis § Rencana Implementasi 3.
 
+## R5H40 — Subbagsumda: Satyalancana Pengabdian (calon, register penerimaan, rekap) (2026-12-07, EXPRESS SAJA)
+
+Migrasi `083_sumda_satyalancana.sql`:
+- tabel `sdl_sumda_satyalancana` dan `sdl_sumda_satyalancana_riwayat`;
+- permission `subbagsumda.sl.read` dan `subbagsumda.sl.manage`;
+- grant: Operator, Staf, dan Kasubbag Sumda mendapat keduanya; Kabagrenmin mendapat `read`.
+
+Rancangan ada di `docs/R5H40-SUMDA-SATYALANCANA.md` (K1–K14, R1–R12). Uji: `verify/r5h40-sumda-satyalancana.js` dan skenario keamanan `x19`. DEVIATIONS C20.
+
+Guard operasional (**O**). Hak diperiksa lewat PERMIT_SQL `umum.js` dengan grant `subbagsumda`; Superadmin mendapat 403.
+- `R` = `sl.read`, `M` = `sl.manage`. Keduanya **tidak** saling menurunkan.
+- Validasi strict: kunci asing → 400.
+- Baca (calon, rekap, register, detail) berjalan dalam transaksi `READ ONLY` dengan `statement_timeout` 5 s.
+
+Prefix: `/api/v1/subbagsumda/satyalancana`.
+
+**Rumus calon (K5/K10, R1/R3):**
+- Patokan per 1 Juli tahun T.
+- Dasar hitung = `TMT MDS`, atau `TMT pangkat pertama` bila MDS kosong.
+- Cakupan: hanya personel Polri Aktif yang belum diarsip. `jenis` kosong dianggap PNS bila ber-NIP, selain itu Polri.
+- Personel dihitung calon jenis N bila ketiganya terpenuhi:
+  - dasar ≤ 1 Juli (T−N);
+  - kolom `sl_N` Master kosong;
+  - belum ada catatan aktif di register.
+- Kategori `baru` bila dasar > 1 Juli (T−1−N); selain itu `tertunggak`.
+- `Ada` dan `Sudah` di Master sama-sama dibaca "sudah".
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,canExport: R∧laporan.export,jenis:[8,16,24,32],patokan:'07-01',tahunIni,opsi:{kategori:['baru','tertunggak']}}` |
+| GET | `/calon` | R | Query `tahun` (2000–2100, bawaan tahun ini WIB), `jenis∈{8,16,24,32}`, `kategori∈{baru,tertunggak}`, `bagian`, `pangkat`, `q` (nama/NRP/NIP), `page`, `size∈{10,25,50,100}` → `{tahun,ringkas:{8:{baru,tertunggak},…,belumAdaTmt},items:[{personel:{id,nrp,nip,nama,pangkat,pangkatLabel,bagian,version},jenis,dasar:'tmt_mds'\|'tmt_pangkat_pertama',tanggalDasar,tanggalMemenuhi,kategori,masaDinasTahun (per 1 Juli T),tandaKehormatan,jenisLebihTinggiAda (R7),pensiunSebelumPatokan (R8),tanggalPensiun}],total,page,size}`. Satu baris per (personel, jenis). `ringkas` tidak terkena saringan |
+| GET | `/rekap` | R | `?tahun=` (tahun tengah, bawaan tahun ini) → `{tahun:[t-1,t,t+1],perJenis:[{jenis,perTahun[3],total}],total:{perTahun[3],total},calon:{<jenis>:{baru,tertunggak}},belumAdaTmt,tanpaCatatanKep:{<jenis>:n},registerTanpaMaster:{<jenis>:n}}`. Penerimaan dihitung per tahun tanggal Kep, tanpa catatan yang diarsip. `tanpaCatatanKep` = `sl_N` Master terisi tanpa catatan aktif (mis. hasil impor Excel). `registerTanpaMaster` = ada catatan aktif tetapi `sl_N` Master kosong (R9) |
+| GET | `/` | R | Register: `tahun` (tahun Kep), `jenis`, `bagian`, `q` (nama/NRP/NIP/nomor Kep), `page`, `size` → `{items:[{id,personelId,jenis,nama,nrp,nip,pangkat,pangkatLabel,bagian,kepNomor,kepTanggal,keterangan,version,createdAt,createdByName,updatedAt,updatedByName}],total,page,size}` |
+| POST | `/` | M | Body `{personelId,jenis (angka 8/16/24/32),kepNomor (1–100),kepTanggal (1960–2100),keterangan (0–200)}` → 201 `{item,master:{sl,version}\|null}`. Dalam satu transaksi: baris personel dikunci (`FOR NO KEY UPDATE`), lalu `sl_N` Master diisi `Ada` **hanya bila masih kosong** (K7/R5; `Sudah`/`Ada` tidak ditimpa). `master` bernilai `null` bila Master tidak berubah. Nama/NRP/NIP/pangkat/bagian adalah snapshot Master. Galat: 404 `not_found` (personel tidak ada); 409 `personel_terarsip`; 400 `bukan_polri`; 400 `belum_memenuhi` (K11: dasar + N tahun > 1 Juli tahun Kep, berlaku hanya bila dasar ada; personel tanpa TMT tetap boleh dicatat, R3); 409 `duplicate_sl` (sudah ada catatan aktif untuk (personel, jenis), K12). Tanpa `personelVersion` (R12) |
+| GET | `/:id` | R | `{item,personel:{sl,version}\|null,riwayat[≤200]{peristiwa:'catat'\|'koreksi'\|'arsip',fields,masterDiisi,oleh,pada},riwayatTerpotong}`. Id bukan UUID atau terarsip → 404 |
+| PATCH | `/:id` | M | Body `{kepNomor,kepTanggal,keterangan,version}`; `personelId`/`jenis` tidak bisa diubah. K11 dicek ulang bila tahun Kep berubah. 409 `version_conflict`. Master tidak disentuh |
+| DELETE | `/:id?version=` | M | Arsip (204). Kolom `sl_N` Master **tidak** dikosongkan (K12); (personel, jenis) boleh dicatat lagi. 409 `version_conflict` |
+
+**Endpoint lama yang berubah (aditif):**
+
+| Endpoint | Perubahan |
+|---|---|
+| GET `/subbagsumda/dashboard` | + `totals.slCalon`: jumlah baris calon (baru + tertunggak) tahun berjalan (R4). Bernilai `null` tanpa `sl.read` |
+| GET `/subbagsumda/laporan/capabilities`, `/laporan/ekspor/:modul` | Dua modul baru, keduanya butuh hak `sl.read` + `laporan.export`. `modul` kini 18 kunci. Rincian modul ada di bawah tabel ini |
+| POST, PATCH `/subbagsumda/personel[/:id]` | Tidak berubah. Kolom `sl8`…`sl32` tetap teks bebas; register hanya mengisi kolom yang kosong |
+
+Dua modul ekspor baru:
+- `satyalancana`:
+  - filter `tahun` (tahun Kep) dan `jenis`;
+  - header `NRP;NIP;Nama;Pangkat;Bagian;Jenis;Nomor Kep;Tanggal Kep;Keterangan`;
+  - Keterangan ikut diekspor dan dinetralkan dari formula (R6, mengikuti preseden R5H39 R7).
+- `satyalancana-calon`:
+  - filter `tahun` (bawaan tahun ini WIB), `jenis`, `kategori`;
+  - header `NRP;NIP;Nama;Pangkat;Bagian;Jenis;Dasar hitung;Tanggal dasar;Memenuhi syarat;Masa dinas per 1 Juli (tahun);Kategori;Jenis lebih tinggi sudah ada;Pensiun sebelum 1 Juli`.
+
+**Audit dan riwayat.**
+- Event `subbagsumda.satyalancana.{create,update,archive}`. Metadata memakai daftar putih `{fields,version,jenis,masterDiisi}`.
+- Bila Master terisi, ditulis juga `subbagsumda.personel.update {fields:['sl<N>'],version}`, event yang sama dengan formulir Master.
+- Nomor Kep dan keterangan tidak pernah masuk audit, riwayat, atau badan galat. Riwayat hanya mencatat nama field.
+- Golden harness 127/128 (daftar permission/role) berubah karena dua permission baru. Rekam ulang oleh pemilik.
+
+**Rollback.** Image sebelum R5H40 aman di atas skema 083, karena migrasinya hanya menambah tabel dan permission:
+- register tetap tersimpan di DB;
+- kolom `sl_N` yang sudah diisi `Ada` tetap terisi.
+
+Selama rollback, build frontend R5H40 terdampak:
+- layar Satyalancana mendapat 404 ("tidak tersedia");
+- kartu "Calon Satyalancana" di dashboard kosong;
+- modul ekspor `satyalancana`/`satyalancana-calon` hilang dari Laporan.
+
+Rollback frontend bersama backend.
+
 ## R5H39 — Subbagsumda: KGB (jadwal, register KGB selesai, rekap, impor RAKAP) (2026-12-06, EXPRESS SAJA)
 
 Migrasi `081_sumda_kgb.sql` (tabel `sdl_sumda_kgb`, `sdl_sumda_kgb_riwayat`; permission `subbagsumda.kgb.read`/`.manage`/`.impor`;
