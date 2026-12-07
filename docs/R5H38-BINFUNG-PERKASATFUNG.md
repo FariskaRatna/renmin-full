@@ -588,10 +588,14 @@ Pemilik memilih opsi "Tabel + form gabung" dari dua usulan (opsi lain: linimasa 
   (jadi versi baru, catatan revisi opsional), atau **Tarik** (alasan opsional). Semua perubahan ditampung dulu dan
   baru dikirim saat Simpan. Daftar periksa jenis K16 ikut berubah sesuai isian.
 - Tombol "Unggah lampiran", "Ganti berkas", dan "Tarik" per lampiran di linimasa serta dialog terpisahnya dihapus.
-- **Buat Perkasatfung** (lanjutan permintaan pemilik: "kok ga muncul pas aku pencet buat perkasatfung?"; pemilik memilih
-  opsi "Tahapan pertama di form Buat", bukan lampiran milik dokumen): bagian opsional *Tahapan pertama dan lampiran*
-  (jenis, nama kegiatan, tanggal, berkas). Urutan kirim: POST dokumen → POST tahapan → unggah berkas; bila dokumen
-  sudah tersimpan, kegagalan berikutnya dilaporkan dan pengguna tetap diarahkan ke dokumen baru.
+- **Koreksi pemilik (2026-12-07):** "yang pertama simpan dulu baru nanti pas buat tambah tahapan itu sekalian lampiran
+  … fieldnya kasih masing-masing langsung aja, foto dokumentasi, sprin gitu". Jadi:
+  - form **Buat Perkasatfung** hanya data dokumen (bagian "tahapan pertama" yang sempat dibuat dihapus lagi);
+  - bagian Lampiran di form Tambah/Edit tahapan berupa **satu kolom per jenis**: Rapat Pembahasan → Sprin, Undangan,
+    Materi, Absen, Foto dokumentasi, Notulen, Rujukan (format yang diterima tertulis di bawah nama kolom); Penyusunan
+    Naskah → satu kolom "Berkas naskah". Tiap kolom punya tombol "Pilih berkas…" sendiri (boleh beberapa berkas) dan
+    menampilkan berkas yang sudah ada di jenis itu dengan Ganti…/Tarik. Dropdown jenis, tebakan jenis dari nama berkas,
+    dan chip kelengkapan di form dihapus. Lampiran lama berjenis `umum` di tahapan Rapat tampil di kolom "Lainnya".
 
 ### Tidak berubah
 
