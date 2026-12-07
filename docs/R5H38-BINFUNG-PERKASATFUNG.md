@@ -596,6 +596,13 @@ Pemilik memilih opsi "Tabel + form gabung" dari dua usulan (opsi lain: linimasa 
     Naskah → satu kolom "Berkas naskah". Tiap kolom punya tombol "Pilih berkas…" sendiri (boleh beberapa berkas) dan
     menampilkan berkas yang sudah ada di jenis itu dengan Ganti…/Tarik. Dropdown jenis, tebakan jenis dari nama berkas,
     dan chip kelengkapan di form dihapus. Lampiran lama berjenis `umum` di tahapan Rapat tampil di kolom "Lainnya".
+- **Riwayat revisi + istilah "Hapus" (pemilik, 2026-12-07):** "tambahkan riwayat revisi … disamping edit, tarik … nama
+  tarik ganti hapus aja, aneh soalnya bahasanya". Kolom aksi tabel kini Edit · **Riwayat revisi** · Hapus (Riwayat revisi
+  tampil untuk semua pembaca, juga di baris yang dihapus). Dialognya memuat semua versi tiap berkas (pratinjau/unduh) dan
+  catatan perubahan tahapan itu (riwayat dokumen disaring `tahapId` di klien, maks. 20 × 100 peristiwa — tanpa endpoint
+  baru). Kata "Tarik/ditarik" di tampilan menjadi "Hapus/dihapus", termasuk ringkasan riwayat dari server (diganti saat
+  ditampilkan). **Perilakunya tetap soft:** endpoint tetap `/tarik`, data dan berkas tidak dimusnahkan dan tetap bisa
+  dilihat lewat "Tampilkan yang dihapus". Hapus *dokumen* Perkasatfung (hanya Konsep tanpa tahapan) tetap hapus sungguhan.
 
 ### Tidak berubah
 
