@@ -183,6 +183,21 @@ test('R5H34 077: hanya CREATE TABLE/INDEX animo dan DSP, FK hanya ke sdl_users',
   assert.notEqual(migrationSafetyIssue('sql/077_sumda_animo_ukp.sql', 'ALTER TABLE sdl_sumda_personel ADD COLUMN animo TEXT;'), '')
 })
 
+test('R5H40 083: hanya CREATE TABLE/INDEX Satyalancana dan seed permission; Master tidak disentuh', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const stmts = pernyataanTernormal(await readFile(join(migrationsDir({}), '083_sumda_satyalancana.sql'), 'utf8'))
+  const boleh = /^(CREATE TABLE SDL_SUMDA_SATYALANCANA|CREATE (UNIQUE )?INDEX SDL_SUMDA_SATYALANCANA|INSERT INTO SDL_PERMISSIONS|INSERT INTO SDL_ROLE_PERMISSIONS)/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(SUMDA_SATYALANCANA[A-Z_]*|SUMDA_PERSONEL|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_SATYALANCANA_AKTIF_UQ') && s.includes('WHERE DELETED_AT IS NULL')))
+  assert.notEqual(migrationSafetyIssue('sql/083_sumda_satyalancana.sql', 'ALTER TABLE sdl_sumda_personel ADD COLUMN sl_x TEXT;'), '')
+  assert.notEqual(migrationSafetyIssue('sql/083_sumda_satyalancana.sql',
+    'CREATE TABLE sdl_sumda_satyalancana_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+})
+
 test('R5H39 081: hanya CREATE TABLE/INDEX KGB dan seed permission; Master dan Karier tidak disentuh', async () => {
   const { readFile } = await import('node:fs/promises')
   const { pernyataanTernormal } = await import('../src/migrations/safety.js')

@@ -1,7 +1,7 @@
 # R5H40 — Subbagsumda: Satyalancana Pengabdian (calon, register penerimaan, rekap)
 
-Status: **rancangan (`/fitur`) dan rencana (`/rencana`) 2026-12-07. K1–K9 diputuskan pemilik; K10–K14 dan R1–R12 menunggu persetujuan. Belum ada kode.**
-Langkah berikutnya `/rencana`. Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
+Status: **implementasi dimulai 2026-12-07.** K1–K9 diputuskan pemilik; K10–K14 dan R1–R12 disetujui pemilik 2026-12-07 ("oke kerjakan ya").
+Branch `feat/r5h40-sumda-satyalancana` (ditumpuk di atas `feat/r5h39-sumda-kgb`, tag `pre-r5h40`). Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
 - migrasi **083** (078 = R5H37, 079 = R5H15, 080/082 = R5H38, 081 = R5H39);
 - skenario keamanan **x19**;
 - DEVIATIONS **C20**.
@@ -56,11 +56,11 @@ Sumber:
 | K7 | Catat penerimaan | Isian: personel, jenis, nomor Kep, tanggal Kep, keterangan. Menyimpan **sekaligus** mengisi `sl_N = 'Ada'` di Master **dalam transaksi yang sama**, sehingga personel itu hilang dari Calon. Tanpa alur usulan (diusulkan → diterima/ditolak) | Pemilik (Q3) |
 | K8 | Hak akses | Permission baru `subbagsumda.sl.read` dan `subbagsumda.sl.manage`. Operator, staf, dan Kasubbag Sumda mendapat keduanya; Kabagrenmin hanya `read`. Karena tidak ada impor (K1), permission `impor` **tidak dibuat** | Pemilik (Q4) |
 | K9 | Di luar perhitungan | PNS tidak ikut (Satyalancana Karya Satya 10/20/30 aturannya berbeda). Syarat lain (bebas hukuman disiplin, dsb.) tidak dicek sistem; petugas yang menilai | Pemilik (Q5) |
-| K10 | Kategori calon | **Baru**: pertama kali memenuhi syarat pada 1 Juli T (dasar + N > 1 Juli T−1). **Tertunggak**: sudah memenuhi syarat di tahun sebelumnya. Satu baris per (personel, jenis), jadi orang yang belum punya SL 8 dan SL 16 muncul dua kali | Usulan, dikonfirmasi di `/rencana` |
-| K11 | Penjaga data fiktif (pelajaran review R5H39 D1) | POST ditolak bila dasar hitung ada dan dasar + N tahun > 1 Juli tahun tanggal Kep → 400 `belum_memenuhi`. Tanpa dasar hitung → boleh (data lama). Jenis selain 8/16/24/32 → 400 | Usulan |
-| K12 | Keunikan, koreksi, arsip | Satu catatan aktif per (personel, jenis) → 409 `duplicate_sl`. Koreksi (PATCH, ber-`version`) hanya untuk nomor/tanggal Kep dan keterangan. Arsip **tidak** mengosongkan `sl_N` di Master; dialog arsip mengingatkan petugas (pola R5H39 K11) | Usulan |
-| K13 | Rekap | Jumlah penerimaan per jenis per **tahun tanggal Kep** (tahun lalu, tahun ini, tahun depan; pola R5H39 K12), jumlah calon per jenis untuk tahun T, dan jumlah personel yang `sl_N`-nya terisi di Master tanpa catatan register ("tanpa catatan Kep") | Usulan |
-| K14 | Ekspor dan dashboard | Laporan: ekspor CSV `satyalancana` (register) dan `satyalancana-calon` (butuh `laporan.export` **dan** `sl.read`; netralisasi formula seperti modul lain). Dashboard SDM: kartu "Calon Satyalancana T" (baru + tertunggak) | Usulan |
+| K10 | Kategori calon | **Baru**: pertama kali memenuhi syarat pada 1 Juli T (dasar + N > 1 Juli T−1). **Tertunggak**: sudah memenuhi syarat di tahun sebelumnya. Satu baris per (personel, jenis), jadi orang yang belum punya SL 8 dan SL 16 muncul dua kali | Usulan, disetujui pemilik 2026-12-07 |
+| K11 | Penjaga data fiktif (pelajaran review R5H39 D1) | POST ditolak bila dasar hitung ada dan dasar + N tahun > 1 Juli tahun tanggal Kep → 400 `belum_memenuhi`. Tanpa dasar hitung → boleh (data lama). Jenis selain 8/16/24/32 → 400 | Usulan, disetujui pemilik 2026-12-07 |
+| K12 | Keunikan, koreksi, arsip | Satu catatan aktif per (personel, jenis) → 409 `duplicate_sl`. Koreksi (PATCH, ber-`version`) hanya untuk nomor/tanggal Kep dan keterangan. Arsip **tidak** mengosongkan `sl_N` di Master; dialog arsip mengingatkan petugas (pola R5H39 K11) | Usulan, disetujui pemilik 2026-12-07 |
+| K13 | Rekap | Jumlah penerimaan per jenis per **tahun tanggal Kep** (tahun lalu, tahun ini, tahun depan; pola R5H39 K12), jumlah calon per jenis untuk tahun T, dan jumlah personel yang `sl_N`-nya terisi di Master tanpa catatan register ("tanpa catatan Kep") | Usulan, disetujui pemilik 2026-12-07 |
+| K14 | Ekspor dan dashboard | Laporan: ekspor CSV `satyalancana` (register) dan `satyalancana-calon` (butuh `laporan.export` **dan** `sl.read`; netralisasi formula seperti modul lain). Dashboard SDM: kartu "Calon Satyalancana T" (baru + tertunggak) | Usulan, disetujui pemilik 2026-12-07 |
 
 ## Alur
 
@@ -192,7 +192,7 @@ Endpoint lama tidak berubah bentuk; hanya kunci aditif di dashboard dan modul ek
 > R5H38). Branch kerja: `feat/r5h40-sumda-satyalancana`, ditumpuk di atasnya. Nomor yang dipakai: migrasi **083**, skenario
 > **x19**, DEVIATIONS **C20**.
 >
-> Keputusan pemilik K1–K9 sudah final. **K10–K14 dan R1–R12 di §9 masih menunggu persetujuan.**
+> Keputusan pemilik K1–K9 sudah final. K10–K14 dan R1–R12 di §9 **disetujui pemilik 2026-12-07**.
 
 ### 0. Temuan dari membaca kode (T4–T15; T1–T3 ada di atas)
 
@@ -428,7 +428,7 @@ Target suite keamanan: **40/40**.
 | 7 | Frontend: tab Calon → **disetujui pemilik** → sisanya | `npm run build`; uji browser |
 | 8 | Dokumen → `/verifikasi` → `/review` → golden oleh pemilik | `/review` bersih |
 
-### 9. Keputusan yang perlu disetujui pemilik
+### 9. Keputusan pemilik (semua disetujui 2026-12-07)
 
 **Usulan dari `/fitur`:**
 

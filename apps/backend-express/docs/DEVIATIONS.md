@@ -87,6 +87,21 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C17 | **R5H37** NRP dan NIP dipisah di Master Personel (Express saja) | **078** | objek personel Sumda + `nip`; `nrp` = `''` untuk personel ber-NIP; CSV `NRP/NIP` → `NRP;NIP` (10 modul); galat impor dan `duplicate_nip` baru; tanpa permission baru | **Kode di branch R5H37 2026-12-06** · lihat `docs/R5H37-SUMDA-NRP-NIP.md` |
 | C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080, 082** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
 | C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
+| C20 | **R5H40** Satyalancana: calon, register penerimaan, rekap (Express saja) | **083** | prefix baru `/subbagsumda/satyalancana`; permission `subbagsumda.sl.read/.manage`; modul ekspor `satyalancana`, `satyalancana-calon` (16 → 18); kunci aditif dashboard `totals.slCalon` | **Kode di branch R5H40 2026-12-07** · lihat `docs/R5H40-SUMDA-SATYALANCANA.md` |
+
+### C20 — R5H40: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Rincian T4–T15 di `docs/R5H40-SUMDA-SATYALANCANA.md` § Rencana Implementasi 0. Yang mengubah kontrak atau kebiasaan:
+- **T10** `laporan/capabilities.modul` bertambah dua kunci (`satyalancana`, `satyalancana-calon`; 16 → 18) dan `hakModul`
+  mengenal `subbagsumda.sl.read`. Hitungan 16 di verify r5h32, r5h34, dan r5h39 diubah menjadi 18.
+- **T9/R2** Tanggal memenuhi syarat dihitung di SQL (`dasar + make_interval(years => N)`; 29 Feb → 28 Feb), bukan dengan
+  `tambahTahun` JS yang bisa menghasilkan tanggal yang tidak ada.
+- **T12/R6** Kolom `Keterangan` register ikut CSV: pengecualian sadar atas R5H32 K41, mengikuti preseden R5H39 R7 (≤ 200
+  karakter sebaris, dinetralkan).
+- **R1** Personel ber-`jenis` NULL: Polri bila tidak ber-NIP (fallback sama dengan KGB).
+- **R9/T13** Kolom `sl_N` Master tetap bisa dikosongkan lewat formulir/impor; Calon tetap tersaring oleh register aktif dan
+  Rekap menampilkan selisihnya (`registerTanpaMaster`).
+- Nomor: migrasi **083**, skenario **x19**, entri ini **C20**.
 
 ### C19 — R5H39: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
 
