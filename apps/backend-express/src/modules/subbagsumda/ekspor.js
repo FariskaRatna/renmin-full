@@ -13,6 +13,7 @@ import { PANGKAT_UKP } from './ukp-aturan.js'
 import { KETERANGAN_UKP, prediksiDaftar, rekapUkpData } from './ukp.js'
 import { STATUS_JADWAL } from './kgb-aturan.js'
 import { URUT_JADWAL, filterJadwal, jadwalWith } from './kgb.js'
+import { KATEGORI_CALON, KOLOM_CALON, TAHUN_INI_SQL, URUT_CALON, calonWith, filterCalon } from './satyalancana.js'
 
 /**
  * R5H32 K18/K41/K42: peta modul ekspor CSV Subbagsumda. Satu entri per modul:
@@ -265,5 +266,37 @@ export const MODUL_EKSPOR = Object.freeze({
     baris: (r) => [r.nrp ?? '', r.nip ?? '', r.nama, r.pangkat_label ?? '', r.unit_kerja, r.tmt ?? '', r.kgb, r.sisa_hari ?? '',
       { terlewat: 'Terlewat', jatuh_tempo: 'Jatuh tempo', akan_datang: 'Akan datang', tercatat: 'Sudah tercatat', belum_ada_tmt: 'Belum ada TMT' }[r.status],
       r.menjelang_pensiun ? 'Ya' : ''],
+  },
+  // R5H40 K14: register Satyalancana. Keterangan ikut diekspor (R6, pengecualian K41 mengikuti preseden R5H39 R7).
+  satyalancana: {
+    hak: 'subbagsumda.sl.read',
+    filter: { tahun: 'tahun', jenis: ['8', '16', '24', '32'] },
+    header: ['NRP', 'NIP', 'Nama', 'Pangkat', 'Bagian', 'Jenis', 'Nomor Kep', 'Tanggal Kep', 'Keterangan'],
+    sql: (f) => {
+      const args = []
+      const w = where(f, { tahun: (n) => `extract(year FROM r.kep_tanggal)=${n}`, jenis: (n) => `r.jenis=${n}::int` }, args, ['r.deleted_at IS NULL'])
+      return { text: `SELECT r.nrp,r.nip,r.nama,coalesce(rm.short_name,r.pangkat) AS pangkat_label,r.bagian,r.jenis,r.kep_nomor,
+          r.kep_tanggal::text AS kt,r.keterangan
+        FROM sdl_sumda_satyalancana r LEFT JOIN sdl_polri_rank_master rm ON rm.code=r.pangkat
+        WHERE ${w} ORDER BY r.kep_tanggal DESC, lower(r.nama), r.jenis, r.id ${LIMIT}`, args }
+    },
+    baris: (r) => [r.nrp ?? '', r.nip ?? '', r.nama, r.pangkat_label ?? '', r.bagian, `SL ${r.jenis}`, r.kep_nomor, r.kt, r.keterangan],
+  },
+  // R5H40 K14: calon per 1 Juli tahun T, rumus yang sama dengan tab Calon (calonWith). Tanpa tahun → tahun berjalan (WIB).
+  'satyalancana-calon': {
+    hak: 'subbagsumda.sl.read',
+    filter: { tahun: 'tahun', jenis: ['8', '16', '24', '32'], kategori: KATEGORI_CALON },
+    header: ['NRP', 'NIP', 'Nama', 'Pangkat', 'Bagian', 'Jenis', 'Dasar hitung', 'Tanggal dasar', 'Memenuhi syarat', 'Masa dinas per 1 Juli (tahun)',
+      'Kategori', 'Jenis lebih tinggi sudah ada', 'Pensiun sebelum 1 Juli'],
+    sql: (f) => {
+      const args = []
+      let t = TAHUN_INI_SQL
+      if (f.tahun !== undefined) { args.push(f.tahun); t = '$1::int' }
+      const w = filterCalon({ jenis: f.jenis, kategori: f.kategori }, args)
+      return { text: `${calonWith(t)} SELECT ${KOLOM_CALON} FROM c WHERE ${w} ${URUT_CALON} ${LIMIT}`, args }
+    },
+    baris: (r) => [r.nrp ?? '', r.nip ?? '', r.nama, r.pangkat_label ?? '', r.unit_kerja, `SL ${r.jenis}`,
+      r.dasar === 'tmt_mds' ? 'TMT MDS' : 'TMT pangkat pertama', r.tanggal_dasar, r.tanggal_memenuhi, r.masa_dinas_tahun,
+      r.kategori === 'baru' ? 'Baru' : 'Tertunggak', r.lebih_tinggi_ada ? 'Ya' : '', r.pensiun_sebelum_patokan ? 'Ya' : ''],
   },
 })

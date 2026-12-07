@@ -16,6 +16,7 @@ import { rekapAnimoData } from './animo.js'
 import { prediksiDaftar } from './ukp.js'
 import { normalKgb } from './kgb-aturan.js'
 import { RINGKAS_JADWAL_SQL } from './kgb.js'
+import { jumlahCalonSl } from './satyalancana.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks, NRP_BARU_RE, NIP_RE, cariNomorSql } from './umum.js'
 
 /**
@@ -553,6 +554,8 @@ export function createSumdaDashboardRouter({ pool }) {
         ...(await can(req.actor, 'subbagsumda.kgb.read')
           ? await pool.query(RINGKAS_JADWAL_SQL).then((r) => ({ kgbJatuhTempo90: r.rows[0].jatuh_tempo, kgbTerlewat: r.rows[0].terlewat }))
           : { kgbJatuhTempo90: null, kgbTerlewat: null }),
+        // R5H40 K14/R4 (aditif): rumus calon yang sama dengan tab Calon; null tanpa sl.read.
+        slCalon: (await can(req.actor, 'subbagsumda.sl.read')) ? await jumlahCalonSl(pool) : null,
       },
       proyeksi,
       alertTerdekat,

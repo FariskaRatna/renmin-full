@@ -127,6 +127,8 @@ export const MANIFEST = [
   'sql/081_sumda_kgb.sql',
   // R5H38 K15–K20: jenis lampiran Rapat Pembahasan.
   'sql/082_binfung_perkasatfung_jenis_lampiran.sql',
+  // R5H40: Satyalancana Subbagsumda (register penerimaan).
+  'sql/083_sumda_satyalancana.sql',
 ]
 
 /**

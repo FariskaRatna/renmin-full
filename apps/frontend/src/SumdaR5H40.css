@@ -1,0 +1,15 @@
+/* R5H40: Satyalancana — hanya yang tidak ada di SumdaPersonelR5H27.css / SumdaR5H34.css / SumdaR5H39.css. */
+.sdl-sl__jenis{white-space:nowrap}
+.sdl-sl__jenis strong{font-variant-numeric:tabular-nums}
+.sdl-sl__calon td small{display:block;font-size:11px;color:var(--muted)}
+.sdl-sl__calon td:nth-child(6) .sdl-sumda__flag{margin-left:6px;margin-top:0}
+.sdl-sl__calon td:nth-child(6){white-space:nowrap}
+.sdl-sl__catatan{margin:0 0 8px;font-size:13px}
+.sdl-sl__rekap{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;max-width:880px}
+.sdl-sl__rekap .is-num{padding-right:16px;padding-left:16px}
+.sdl-sl__rekap caption{text-align:left;font-weight:700;font-size:13px;padding:10px 12px 6px;color:var(--ink)}
+.sdl-sl__rekap .sdl-kgb__rekap tbody th{padding-left:10px}
+@media (max-width:720px){
+  .sdl-sl__calon td:nth-child(6){white-space:normal}
+  .sdl-sl__calon td:nth-child(6) .sdl-sumda__flag{margin-left:0;margin-top:4px}
+}
