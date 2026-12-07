@@ -11,7 +11,7 @@
  * 7 sidik/harap (K6/K38) · 8 batas (K7) · 9 detail/daftar/ekspor (K12/K40) · 10 /opsi (K27) · 11 konversi 075 ·
  * 12 audit tanpa PII (K20/K39).
  *
- * MENULIS KE DATABASE (personel NRP berawalan R5H33-, master bernama "R5H33 …", dihapus di awal dan akhir).
+ * MENULIS KE DATABASE (personel NRP/NIP berawalan 992733 — angka sintetis berbulan 27, R5H37 —, master bernama "R5H33 …", dihapus di awal dan akhir).
  */
 import { crc32 } from 'node:zlib'
 import pg from 'pg'
@@ -22,6 +22,7 @@ import { HarnessDb } from '../harness/db.js'
 import { buildXlsx } from '../src/http/xlsx.js'
 import { bacaXlsx } from '../src/http/xlsx-baca.js'
 import { nrpSel, pangkatPns, pangkatPolri, tanggalSel } from '../src/modules/subbagsumda/personel-normalisasi.js'
+import { awalanUji, nipUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -31,7 +32,9 @@ const log = (...p) => console.log(...p)
 const check = (label, ok, detail = '') => { if (!ok) fail++; log(`${ok ? '  OK    ' : '  GAGAL '} ${label}${detail ? ` — ${detail}` : ''}`) }
 const PER = '/api/v1/subbagsumda/personel'
 const IMPOR = `${PER}/impor`
-const PREFIX = 'R5H33-'
+// R5H37 K8: nomor uji angka (awalan + nomor urut 3 digit = 9 digit). Baris PNS memakai NIP 18 digit (kolom campur).
+const PREFIX = awalanUji('33')
+const NIP6 = nipUji(PREFIX, '006')
 const MASTER = 'R5H33 '
 const JUDUL = ['NO', 'NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'NIVELERING', 'BAGIAN', 'TANDA POLWAN / PNS WANITA', 'AGAMA', 'TMT PKT TERAKHIR',
   'PANGKAT PERTAMA', 'TMT PKT PERTAMA', 'TMT MDS', 'TMT PKT PERWIRA', 'DIKPOL PERTAMA', 'TAHUN DIKPOL', 'DIKBANG AKHIR', 'DIKUM', 'TMT KGB',
@@ -90,7 +93,7 @@ function zipMentah(files) {
 }
 
 async function bersihkan() {
-  const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(PREFIX)}`)).rows.map((r) => r.id)
   await sql.query(`DELETE FROM sdl_audit_events WHERE (subject_type='subbagsumda.personel' AND subject_id = ANY($1::text[]))
      OR (event_key LIKE 'subbagsumda.personel.opsi.%' AND subject_id IN (SELECT code FROM sdl_opsi_dropdown WHERE name LIKE '${MASTER}%'))`, [ids])
   await sql.query('DELETE FROM sdl_sumda_pensiun_tinjau WHERE personel_id = ANY($1::uuid[])', [ids])
@@ -134,7 +137,7 @@ async function main() {
     log('\n1. Pembaca XLSX')
     const ss = '<?xml version="1.0"?><sst><si/><si><t>NAMA</t></si><si><r><t>NR</t></r><r><t>P</t></r><rPh><t>x</t></rPh></si><si><t>PANGKAT</t></si><si><t>Uji Mentah</t></si></sst>'
     const sheet = '<worksheet><sheetData><row r="3"><c r="A3" t="s"><v>1</v></c><c r="B3" t="s"><v>2</v></c><c r="C3" t="s"><v>3</v></c><c r="D3" t="inlineStr"><is><t>TMT KGB</t></is></c></row>' +
-      `<row r="4"><c r="A4" t="s"><v>4</v></c><c r="B4" t="str"><f>CONCAT("R5H33-","M1")</f><v>${PREFIX}M1</v></c><c r="C4" t="inlineStr"><is><t>BRIPDA</t></is></c><c r="D4"><v>35000</v></c><c r="E4" t="s"><v>0</v></c></row></sheetData></worksheet>`
+      `<row r="4"><c r="A4" t="s"><v>4</v></c><c r="B4" t="str"><f>CONCAT("992733","801")</f><v>${PREFIX}801</v></c><c r="C4" t="inlineStr"><is><t>BRIPDA</t></is></c><c r="D4"><v>35000</v></c><c r="E4" t="s"><v>0</v></c></row></sheetData></worksheet>`
     const mentah = zipMentah([
       ['xl/workbook.xml', '<workbook><workbookPr date1904="1"/><sheets><sheet name="Lain" sheetId="1" r:id="rId1"/><sheet name="DATA KGB DAN SL" sheetId="2" r:id="rId2"/></sheets></workbook>'],
       ['xl/_rels/workbook.xml.rels', '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>'],
@@ -143,22 +146,22 @@ async function main() {
     const bm = bacaXlsx(mentah, { sheet: 'data kgb dan sl' })
     check('sheet dipilih berdasarkan nama (bukan sheet pertama), date1904 terbaca', bm.sheet === 'DATA KGB DAN SL' && bm.date1904 === true)
     check('<si/> tidak menggeser indeks; teks kaya <r>; fonetik dibuang', bm.rows.get(3).get(1).v === 'NAMA' && bm.rows.get(3).get(2).v === 'NRP' && bm.rows.get(4).get(1).v === 'Uji Mentah', JSON.stringify([...bm.rows.get(3).values()]))
-    check('sel str memakai nilai cache (rumus tidak dievaluasi)', bm.rows.get(4).get(2).v === `${PREFIX}M1`)
+    check('sel str memakai nilai cache (rumus tidak dievaluasi)', bm.rows.get(4).get(2).v === `${PREFIX}801`)
     const pm = await pratinjau(op, mentah)
     check('pratinjau berkas mentah: judul di baris 3, date1904 → TMT KGB 1999-10-29, 1 baru', pm.status === 200 && pm.body.ringkasan.baru === 1 && pm.body.sheet === 'DATA KGB DAN SL', short(pm))
-    const salahSheet = await pratinjau(op, berkas([baris(1, `${PREFIX}S1`)], { sheet: 'Personel' }))
+    const salahSheet = await pratinjau(op, berkas([baris(1, `${PREFIX}901`)], { sheet: 'Personel' }))
     check('sheet tidak ditemukan → 400 + daftar sheet', salahSheet.status === 400 && salahSheet.body?.error === 'sheet_tidak_ditemukan' && salahSheet.body.sheets?.includes('Personel'), short(salahSheet))
-    check('?sheet= memilih sheet lain', (await pratinjau(op, berkas([baris(1, `${PREFIX}S1`)], { sheet: 'Personel' }), '&sheet=Personel')).body?.ringkasan?.baru === 1)
+    check('?sheet= memilih sheet lain', (await pratinjau(op, berkas([baris(1, `${PREFIX}901`)], { sheet: 'Personel' }), '&sheet=Personel')).body?.ringkasan?.baru === 1)
     check('kolom wajib hilang → 400', (await pratinjau(op, berkas([['x']], { judul: ['NAMA', 'NRP'] }))).body?.error === 'kolom_wajib_hilang')
     check('judul ganda → 400 kolom_ganda', (await pratinjau(op, berkas([], { judul: ['NAMA', 'NRP', 'PANGKAT', 'NRP/NIP'] }))).body?.error === 'kolom_ganda')
-    check('judul di baris ke-3 (baris kop) dikenali', (await pratinjau(op, berkas([baris(1, `${PREFIX}S1`)], { awal: [['DAFTAR PERSONEL'], []] }))).body?.ringkasan?.baru === 1)
+    check('judul di baris ke-3 (baris kop) dikenali', (await pratinjau(op, berkas([baris(1, `${PREFIX}901`)], { awal: [['DAFTAR PERSONEL'], []] }))).body?.ringkasan?.baru === 1)
     check('bukan xlsx → 400 bukan_xlsx', (await pratinjau(op, Buffer.from('PK\u0003\u0004bukan zip'))).body?.error === 'bukan_xlsx')
     check('nama berkas bukan .xlsx → 400', (await kirim(op, 'mode=pratinjau', berkas([]), 'data.csv')).status === 400)
 
     log('\n2. Hak (K1)')
     const cap = async (a) => (await call(a, 'GET', `${PER}/capabilities`)).body
     check('op/staf/Kasubbag canImport, Kabag tidak', (await cap(op)).canImport && (await cap(staf)).canImport && (await cap(ka)).canImport && !(await cap(kabag)).canImport)
-    check('Kabag pratinjau → 403', (await pratinjau(kabag, berkas([baris(1, `${PREFIX}K1`)]))).status === 403)
+    check('Kabag pratinjau → 403', (await pratinjau(kabag, berkas([baris(1, `${PREFIX}902`)]))).status === 403)
     check('Kabag unduh contoh → 403', (await call(kabag, 'GET', `${IMPOR}/contoh`)).status === 403)
     check('query asing → 400; mode salah → 400', (await kirim(op, 'mode=pratinjau&x=1', berkas([]))).status === 400 && (await kirim(op, 'mode=hapus', berkas([]))).status === 400)
     check('simpan tanpa sidik/harap → 400', (await kirim(op, 'mode=simpan', berkas([]))).status === 400)
@@ -166,6 +169,7 @@ async function main() {
     log('\n3. Pratinjau tidak menulis DB')
     const rows = Array.from({ length: 30 }, (_, i) => baris(i + 1, `${PREFIX}${String(i + 1).padStart(3, '0')}`))
     rows[5][JUDUL.indexOf('PANGKAT')] = 'PENATA/III/C'; rows[5][JUDUL.indexOf('PANGKAT PERTAMA')] = 'PENGATUR/II/C'; rows[5][JUDUL.indexOf('TANDA POLWAN / PNS WANITA')] = 'PNS WANITA'
+    rows[5][JUDUL.indexOf('NRP')] = NIP6 // R5H37 K6: kolom campur, PNS -> NIP
     rows[6][JUDUL.indexOf('TMT PKT PERTAMA')] = '0313-01-17'
     rows[7][JUDUL.indexOf('AGAMA')] = 'CERAI'
     rows[8][JUDUL.indexOf('NRP')] = `${PREFIX}001`
@@ -184,8 +188,8 @@ async function main() {
     log('\n4. Simpan = pratinjau, idempoten (K5/K6)')
     const s1 = await simpan(staf, f1, p1.body)
     check('simpan → 200, angka sama dengan pratinjau', s1.status === 200 && s1.body.baru === 26 && s1.body.galat === 4 && s1.body.masterBaru.jabatan >= 2, short(s1))
-    const pnsRow = (await sql.query(`SELECT jenis,pangkat,pangkat_pertama,tanda,status,tanggal_pensiun,tmt_kgb::text,kgb FROM sdl_sumda_personel WHERE nrp=$1`, [`${PREFIX}006`])).rows[0]
-    check('PNS: jenis PNS, golongan III/c, pangkat pertama II/c, tanda PNS Wanita', pnsRow?.jenis === 'PNS' && pnsRow.pangkat === 'III/c' && pnsRow.pangkat_pertama === 'II/c' && pnsRow.tanda === 'PNS Wanita', JSON.stringify(pnsRow))
+    const pnsRow = (await sql.query(`SELECT jenis,pangkat,pangkat_pertama,tanda,status,tanggal_pensiun,tmt_kgb::text,kgb,nrp FROM sdl_sumda_personel WHERE nip=$1`, [NIP6])).rows[0]
+    check('PNS (kolom campur → NIP, R5H37): jenis PNS, golongan III/c, pangkat pertama II/c, tanda PNS Wanita', pnsRow?.jenis === 'PNS' && pnsRow.pangkat === 'III/c' && pnsRow.pangkat_pertama === 'II/c' && pnsRow.tanda === 'PNS Wanita' && pnsRow.nrp === null, JSON.stringify(pnsRow))
     check('baru: status Aktif, tanggal pensiun kosong (K19/K31), TMT KGB serial → 2027-12-01', pnsRow?.status === 'Aktif' && pnsRow.tanggal_pensiun === null && pnsRow.tmt_kgb === '2027-12-01' && pnsRow.kgb === '8')
     const p2 = await pratinjau(op, f1)
     check('impor ulang berkas sama → 26 sama, 0 baru/berubah', p2.body?.ringkasan?.sama === 26 && p2.body.ringkasan.baru === 0 && p2.body.ringkasan.berubah === 0, JSON.stringify(p2.body?.ringkasan))
@@ -236,7 +240,7 @@ async function main() {
     check('… dan tidak ada yang tersimpan (atomik)', hA.p === hB.p && hA.o === hB.o && hA.a === hB.a && (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_personel WHERE nrp=$1', [`${PREFIX}101`])).rows[0].n === 0)
 
     log('\n7. Batas (K7)')
-    const besar = berkas(Array.from({ length: 5001 }, (_, i) => baris(i + 1, `${PREFIX}B${i}`)))
+    const besar = berkas(Array.from({ length: 5001 }, (_, i) => baris(i + 1, `${PREFIX}${10000 + i}`)))
     check('5.001 baris → 413 terlalu_banyak', (await pratinjau(op, besar)).status === 413)
     check('berkas > 5 MB → 413', (await pratinjau(op, Buffer.concat([berkas([]), Buffer.alloc(5 << 20)]))).status === 413)
 
@@ -267,11 +271,11 @@ async function main() {
     check('set tak dikenal → 400', (await call(op, 'POST', `${PER}/opsi/pangkat`, { name: 'X Y' })).status === 400)
 
     log('\n9b. Tanggal pensiun dari tanggal lahir lewat formulir (K32, pemilik 2026-12-03)')
-    const fA = await call(op, 'POST', PER, { nrp: `${PREFIX}F01`, nama: 'Uji Form Lahir', jenis: 'Polri', status: 'Aktif', tanggalLahir: '1968-02-29' })
+    const fA = await call(op, 'POST', PER, { nrp: `${PREFIX}911`, nama: 'Uji Form Lahir', jenis: 'Polri', status: 'Aktif', tanggalLahir: '1968-02-29' })
     check('POST tanpa tanggal pensiun + lahir 29 Feb 1968 → pensiun 29 Feb 2028 (tepat 60 tahun)', fA.status === 201 && fA.body?.item?.tanggalPensiun === '2028-02-29', short(fA))
-    const fB = await call(op, 'POST', PER, { nrp: `${PREFIX}F02`, nama: 'Uji Form Koreksi', jenis: 'Polri', status: 'Aktif', tanggalLahir: '1970-03-10', tanggalPensiun: '2030-04-01' })
+    const fB = await call(op, 'POST', PER, { nrp: `${PREFIX}912`, nama: 'Uji Form Koreksi', jenis: 'Polri', status: 'Aktif', tanggalLahir: '1970-03-10', tanggalPensiun: '2030-04-01' })
     check('POST dengan tanggal pensiun koreksi → nilai koreksi dipakai', fB.status === 201 && fB.body?.item?.tanggalPensiun === '2030-04-01', short(fB))
-    check('POST Aktif tanpa lahir dan tanpa pensiun → 400 (K1 tetap)', (await call(op, 'POST', PER, { nrp: `${PREFIX}F03`, nama: 'Uji Form Kosong', jenis: 'Polri', status: 'Aktif' })).status === 400)
+    check('POST Aktif tanpa lahir dan tanpa pensiun → 400 (K1 tetap)', (await call(op, 'POST', PER, { nrp: `${PREFIX}913`, nama: 'Uji Form Kosong', jenis: 'Polri', status: 'Aktif' })).status === 400)
 
     log('\n10. Contoh format & konversi 075')
     const ct = await call(op, 'GET', `${IMPOR}/contoh`)

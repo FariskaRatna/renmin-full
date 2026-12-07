@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { AlasanDialog, CariPersonel, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari } from './SumdaBersama'
+import { AlasanDialog, CariPersonel, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari, labelNomor } from './SumdaBersama'
 import { hariIniWib } from './SumdaCutiR5H30'
 import { showToast } from './UIFeedback'
 import './ProgarR5H11.css'
@@ -19,7 +19,7 @@ type StatusAset = 'Aktif' | 'Pemeliharaan' | 'Usulan Penghapusan' | 'Dihapus'
 type Tahap = 'H-14' | 'JATUH_TEMPO'
 type Aset = {
   id: string; kodeBmn: string; nama: string; kategori: string; merekTipe: string; tahunPerolehan: number | null; jumlah: number; satuan: string
-  lokasi: string; kondisi: string; penanggungJawab: { id: string | null; nama: string | null; nrp: string | null; terarsip: boolean; teks: string }
+  lokasi: string; kondisi: string; penanggungJawab: { id: string | null; nama: string | null; nrp: string | null; nip?: string | null; terarsip: boolean; teks: string }
   jadwalPemeliharaan: string; sisaHari: number | null; tahap: Tahap | null; status: StatusAset; statusSebelum: string | null
   usulan: { alasan: string; oleh: string; olehNama: string; pada: string } | null; decidedByName: string | null
   catatan: string; salinan: boolean; version: number; updatedBy: string
@@ -195,7 +195,7 @@ function FormAset({ item, onClose, onSaved }: { item: Aset | null; onClose: () =
         <label><span>Jadwal pemeliharaan</span><input type="date" min="2000-01-01" max="2100-12-31" value={v.jadwalPemeliharaan} onChange={set('jadwalPemeliharaan')} /></label>
         <label className="sdl-sumda__wide"><span>Penanggung jawab</span>
           {pj ? <div className="sdl-karier__picked"><span><strong>{pj.label}</strong></span><button type="button" className="btn" onClick={() => setPj(null)}>Ganti</button></div>
-            : <><CariPersonel statusAktif={false} onPilih={(p: PersonelCari) => { setPj({ id: p.id, label: `${p.nama} · ${p.nrp}` }); setPjTeks('') }} />
+            : <><CariPersonel statusAktif={false} onPilih={(p: PersonelCari) => { setPj({ id: p.id, label: `${p.nama} · ${labelNomor(p)}` }); setPjTeks('') }} />
               <input value={pjTeksV} maxLength={200} placeholder="…atau tulis nama bila bukan personel terdata" onChange={e => setPjTeks(e.target.value)} /></>}</label>
         <label className="sdl-sumda__wide"><span>Catatan</span><textarea rows={2} maxLength={2000} value={v.catatan} onChange={set('catatan')} /></label>
       </div>

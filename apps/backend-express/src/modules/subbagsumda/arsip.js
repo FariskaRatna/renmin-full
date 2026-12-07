@@ -77,7 +77,7 @@ export const SURAT_SAH_SQL = `(s.status='dikirim' AND (s.unit_pengirim='subbagsu
 
 export const KOLOM_ARSIP = `a.id::text,a.nomor,a.jenis,a.perihal,a.tanggal::text AS tanggal,a.asal_tujuan,a.kode_klasifikasi,a.lokasi_simpan,
   a.retensi_sampai::text AS retensi_sampai,${sisaRetensiSql()} AS sisa_retensi,${tahapRetensiSql()} AS tahap_retensi,a.kerahasiaan,a.catatan,
-  a.personel_id::text,p.nama AS personel_nama,p.nrp AS personel_nrp,p.deleted_at IS NOT NULL AS personel_terarsip,
+  a.personel_id::text,p.nama AS personel_nama,p.nrp AS personel_nrp,p.nip AS personel_nip,p.deleted_at IS NOT NULL AS personel_terarsip,
   a.surat_id::text,a.status,mu.display_name AS musnah_name,a.musnah_at,a.created_by::text,cu.display_name AS created_name,
   a.version,a.created_at,a.updated_at,a.updated_by::text`
 export const DARI_ARSIP = `FROM sdl_sumda_arsip a
@@ -92,7 +92,7 @@ function mapArsip(r, ps = false) {
     kodeKlasifikasi: r.kode_klasifikasi, lokasiSimpan: r.lokasi_simpan, retensiSampai: r.retensi_sampai ?? '',
     sisaRetensi: r.tahap_retensi ? r.sisa_retensi : null, tahapRetensi: r.tahap_retensi ?? null,
     kerahasiaan: r.kerahasiaan, catatan: r.catatan,
-    personel: r.personel_id ? { id: r.personel_id, nama: r.personel_nama, nrp: r.personel_nrp, terarsip: r.personel_terarsip } : null,
+    personel: r.personel_id ? { id: r.personel_id, nama: r.personel_nama, nrp: r.personel_nrp ?? '', nip: r.personel_nip ?? '', terarsip: r.personel_terarsip } : null,
     suratId: ps ? (r.surat_id ?? null) : null, bertautSurat: r.surat_id !== null, status: r.status,
     musnah: r.musnah_at ? { olehNama: r.musnah_name ?? '', pada: r.musnah_at } : null,
     createdBy: r.created_by, createdByName: r.created_name ?? '', version: r.version,

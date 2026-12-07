@@ -4,6 +4,10 @@ import { createApp } from '../../src/app.js'
 import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
+import { awalanUji, nrpUji } from '../nomor-uji.js'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
+const N = (label) => nrpUji(awalanUji('99'), label)
+
 
 /**
  * R5H32 — Subbagsumda Persuratan & Arsip + Laporan & Analitik (migrasi 073). EXPRESS SAJA: `x7_`, setelah x6.
@@ -75,7 +79,7 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   const sa = await env.loginSuperadmin()
   const json = (r) => JSON.parse(r.text)
   const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
-  const per = item(await ka.call('POST', PER, { nrp: 'SEC-AR-001', nama: 'Personel Arsip Uji', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
+  const per = item(await ka.call('POST', PER, { nrp: N('SEC-AR-001'), nama: 'Personel Arsip Uji', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isi = (extra = {}) => ({ nomor: 'SEC/AR/1', jenis: 'SURAT_KEPUTUSAN', perihal: 'Arsip uji keamanan', tanggal: '2026-11-01', asalTujuan: '', kodeKlasifikasi: '',
     lokasiSimpan: '', retensiSampai: '', kerahasiaan: 'BIASA', catatan: '', personelId: null, suratId: null, ...extra })
   const patch = (s, it, extra = {}) => s.call('PATCH', `${AR}/${it.id}`, { ...isi(), perihal: it.perihal, kerahasiaan: it.kerahasiaan, personelId: it.personel?.id ?? null, suratId: it.suratId, version: it.version, ...extra }, true)
@@ -227,7 +231,8 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
     ('SEC-F-3', E'\\n=2+2 cmd', 'Polri', 'Aktif', $1, $1)`, [users.ka_r5h32.id])
   const csvP = (await ka.call('GET', `${LAP}/ekspor/personel`)).text
   for (const [nrp, awal] of [['SEC-F-1', "'\u00A0="], ['SEC-F-2', "'\uFE66"], ['SEC-F-3', "'\n="]]) {
-    equal(csvP.includes(`"${nrp}";"${awal}`), true, `S4: ${nrp} diberi awalan '`)
+    equal(csvP.includes(`"${nrp}";"";"${awal}`), true, // R5H37: kolom NIP kosong di antara NRP dan Nama
+      `S4: ${nrp} diberi awalan '`)
   }
   await env.pool.query("DELETE FROM sdl_sumda_personel WHERE nrp LIKE 'SEC-F-%'")
   // Usulan review: keterlihatan dicek sebelum body unggahan dibaca; GET oleh must_change_password ditolak.

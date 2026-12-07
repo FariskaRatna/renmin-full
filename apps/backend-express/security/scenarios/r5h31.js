@@ -4,6 +4,10 @@ import { createApp } from '../../src/app.js'
 import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
+import { awalanUji, nrpUji } from '../nomor-uji.js'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
+const N = (label) => nrpUji(awalanUji('99'), label)
+
 
 /**
  * R5H31 — Subbagsumda Kinerja & Pembinaan + Inventaris/BMN (migrasi 072). EXPRESS SAJA: `x6_`, setelah x5.
@@ -65,7 +69,7 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
   const sa = await env.loginSuperadmin()
   const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
   const json = (r) => JSON.parse(r.text)
-  const personel = async (nrp) => item(await ka.call('POST', PER, { nrp, nama: `Personel ${nrp}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
+  const personel = async (nrp) => item(await ka.call('POST', PER, { nrp: N(nrp), nama: `Personel ${nrp}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const per = await personel('SEC-KN-001')
   const isiK = (extra = {}) => ({ personelId: per.id, tahun: 2027, periode: 'TAHUNAN', kategori: 'BAIK', penilai: '', tanggalPenilaian: '', catatan: '', ...extra })
   const aksi = (s, base, it, act, extra = {}) => s.call('POST', `${base}/${it.id}/aksi`, { aksi: act, catatan: '', version: it.version, ...extra }, true)

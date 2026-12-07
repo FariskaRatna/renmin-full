@@ -3,7 +3,7 @@ import { Router } from 'express'
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
-import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks } from './umum.js'
+import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks, cariNomorSql } from './umum.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
@@ -70,7 +70,7 @@ const KOLOM = `k.id::text,k.personel_id::text,k.jenis,k.nomor_referensi,k.target
   (k.target_selesai < ${HARI_INI} AND k.status IN ('Diajukan','Diproses','Disetujui')) AS lewat_target,
   k.status,k.catatan,k.diterapkan,k.version,k.created_at,k.updated_at,
   k.created_by::text,cu.display_name AS created_name,k.updated_by::text,du.display_name AS decided_name,k.decided_at,k.selesai_at,
-  p.nrp,p.nama,p.status AS personel_status,p.tanggal_pensiun::text AS personel_tanggal_pensiun,p.version AS personel_version,
+  p.nrp,p.nip,p.nama,p.status AS personel_status,p.tanggal_pensiun::text AS personel_tanggal_pensiun,p.version AS personel_version,
   p.deleted_at IS NOT NULL AS personel_terarsip`
 const DARI = `FROM sdl_sumda_kesejahteraan k
   JOIN sdl_sumda_personel p ON p.id=k.personel_id
@@ -86,7 +86,7 @@ function mapLayanan(r) {
     decidedByName: r.decided_name ?? null, decidedAt: r.decided_at ?? null, selesaiAt: r.selesai_at ?? null,
     createdAt: r.created_at, updatedAt: r.updated_at,
     personel: {
-      id: r.personel_id, nrp: r.nrp, nama: r.nama, status: r.personel_status, tanggalPensiun: r.personel_tanggal_pensiun ?? '',
+      id: r.personel_id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.nama, status: r.personel_status, tanggalPensiun: r.personel_tanggal_pensiun ?? '',
       version: r.personel_version, terarsip: r.personel_terarsip,
     },
   }
@@ -158,7 +158,7 @@ export function createSumdaKesejahteraanRouter({ pool, config, files: store = cr
     const args = []
     if (q !== '') {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
-      where.push(`(p.nama ILIKE $${args.length} OR p.nrp ILIKE $${args.length} OR k.nomor_referensi ILIKE $${args.length})`)
+      where.push(`(p.nama ILIKE $${args.length} OR ${cariNomorSql('p', `$${args.length}`)} OR k.nomor_referensi ILIKE $${args.length})`)
     }
     if (status !== '') { args.push(status); where.push(`k.status=$${args.length}`) }
     if (jenis !== '') { args.push(jenis); where.push(`k.jenis=$${args.length}`) }

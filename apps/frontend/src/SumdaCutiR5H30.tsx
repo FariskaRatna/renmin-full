@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { AlasanDialog, BULAN, CariPersonel, LampiranPdf, Shade, StatusPengajuan, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari } from './SumdaBersama'
+import { AlasanDialog, BULAN, CariPersonel, LampiranPdf, Shade, StatusPengajuan, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari, labelNomor } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -18,7 +18,7 @@ type Status = 'Diajukan' | 'Diproses' | 'Disetujui' | 'Ditolak' | 'Selesai' | 'D
 type Cuti = {
   id: string; jenis: string; tanggalMulai: string; tanggalSelesai: string; tanggalKembali: string; jumlahHari: number; hariDisesuaikan: boolean
   status: Status; catatan: string | null; catatanDibatasi?: boolean; version: number; createdBy: string; createdByName: string; updatedBy: string; decidedByName: string | null
-  personel: { id: string; nrp: string; nama: string; status: string; terarsip: boolean }
+  personel: { id: string; nrp: string; nip?: string; nama: string; status: string; terarsip: boolean }
 }
 type Jatah = { tahun: number; jatah: number; terpakai: number; dalamProses: number; sisa: number }
 type Detail = { item: Cuti; jatah: Jatah; lampiran: LampiranItem[]; riwayat: { dari: string | null; ke: string; catatan: string | null; oleh: string; pada: string }[] }
@@ -105,7 +105,7 @@ function DaftarView({ caps, onLost, onOpen, refresh }: { caps: Caps | null; onLo
   return <>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari personel</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama atau NRP personel…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP, atau NIP personel…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Bulan</span><input type="month" min="2000-01" max="2100-12" value={bulan} onChange={e => setBulan(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{Object.entries(JENIS_CUTI).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
@@ -120,7 +120,7 @@ function DaftarView({ caps, onLost, onOpen, refresh }: { caps: Caps | null; onLo
           {data === null ? <tr><td colSpan={5} className="sdl-sumda__muted">Memuat…</td></tr>
             : data.items.length === 0 ? <tr><td colSpan={5} className="sdl-sumda__empty"><strong>Belum ada pengajuan cuti yang cocok.</strong></td></tr>
               : data.items.map(c => <tr key={c.id} className="sdl-sumda__click" onClick={() => onOpen(c.id)}>
-                <td><div className="sdl-sumda__who"><strong>{c.personel.nama}</strong><span className="sdl-sumda__mono">{c.personel.nrp}</span></div>{c.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
+                <td><div className="sdl-sumda__who"><strong>{c.personel.nama}</strong><span className="sdl-sumda__mono">{labelNomor(c.personel)}</span></div>{c.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
                 <td>{JENIS_CUTI[c.jenis] ?? c.jenis}</td>
                 <td className="is-num sdl-sumda__mono">{rentangTeks(c)}</td>
                 <td className="is-num sdl-sumda__mono">{c.jumlahHari}{c.hariDisesuaikan && <small>disesuaikan</small>}</td>
@@ -135,7 +135,7 @@ function DaftarView({ caps, onLost, onOpen, refresh }: { caps: Caps | null; onLo
 }
 
 function FormCuti({ item, onClose, onSaved }: { item: Cuti | null; onClose: () => void; onSaved: (c: Cuti) => void }) {
-  const [personel, setPersonel] = useState<PersonelCari | null>(item ? { id: item.personel.id, nrp: item.personel.nrp, nama: item.personel.nama, status: item.personel.status } : null)
+  const [personel, setPersonel] = useState<PersonelCari | null>(item ? { id: item.personel.id, nrp: item.personel.nrp, nip: item.personel.nip, nama: item.personel.nama, status: item.personel.status } : null)
   const catatanTersamar = item !== null && item.catatan === null
   const [v, setV] = useState({ jenis: item?.jenis ?? 'TAHUNAN', tanggalMulai: item?.tanggalMulai ?? '', tanggalSelesai: item?.tanggalSelesai ?? '', catatan: item?.catatan ?? '' })
   const [manual, setManual] = useState<string>(item?.hariDisesuaikan ? String(item.jumlahHari) : '')
@@ -173,8 +173,8 @@ function FormCuti({ item, onClose, onSaved }: { item: Cuti | null; onClose: () =
       <header><span className="sdl-progar__eyebrow">CUTI &amp; PERIZINAN</span><h2>{item ? 'Ubah pengajuan cuti' : 'Catat pengajuan cuti'}</h2></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label className="sdl-sumda__wide"><span>Personel<b aria-hidden="true"> *</b></span>
-          {item ? <input value={`${item.personel.nama} · ${item.personel.nrp}`} disabled /> : personel
-            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{personel.nrp}</span></span><button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button></div>
+          {item ? <input value={`${item.personel.nama} · ${labelNomor(item.personel)}`} disabled /> : personel
+            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(personel)}</span></span><button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button></div>
             : <CariPersonel statusAktif onPilih={setPersonel} />}</label>
         <label><span>Jenis cuti<b aria-hidden="true"> *</b></span><select value={v.jenis} disabled={Boolean(item)} onChange={set('jenis')}>{Object.entries(JENIS_CUTI).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select>
           {item && <small>Jenis tidak bisa diubah; batalkan lalu catat baru.</small>}</label>
@@ -215,7 +215,7 @@ function DetailCuti({ id, caps, userId, onClose, onChanged, onLost }: { id: stri
   const sudahMulai = hariIniWib() >= c.tanggalMulai
   return <Shade onClose={onClose} label={`Cuti ${c.personel.nama}`} busy={busy}>
     <header><span className="sdl-progar__eyebrow">CUTI &amp; PERIZINAN</span><h2>{c.personel.nama}</h2>
-      <p><StatusPengajuan status={c.status} /> Cuti {JENIS_CUTI[c.jenis]?.toLowerCase() ?? c.jenis} · <span className="sdl-sumda__mono">{c.personel.nrp}</span></p></header>
+      <p><StatusPengajuan status={c.status} /> Cuti {JENIS_CUTI[c.jenis]?.toLowerCase() ?? c.jenis} · <span className="sdl-sumda__mono">{labelNomor(c.personel)}</span></p></header>
     {c.personel.terarsip && <p className="sdl-sumda__notice is-warn">Personel sudah diarsipkan; pengajuan ini hanya bisa dibatalkan.</p>}
     {c.status === 'Diproses' && caps?.canApprove && pemutusSendiri && <p className="sdl-sumda__notice">Anda pencatat atau pengubah terakhir pengajuan ini, jadi keputusan harus diambil pemutus lain.</p>}
     <dl className="sdl-sumda__detail">

@@ -163,3 +163,15 @@ export async function cekPangkat(c, jenis, pangkat) {
   const r = await c.query('SELECT EXISTS(SELECT 1 FROM sdl_polri_rank_master WHERE code=$1 AND is_active) AS ok', [pangkat])
   if (!r.rows[0].ok) throw new HttpError(400, 'invalid_rank')
 }
+
+/**
+ * R5H37 K4 + R4 (pemilik 2026-12-06): format nomor BARU. NIP tepat 18 angka; NRP angka saja, 8–18 digit. Hanya ASCII
+ * [0-9] (digit full-width/Arab ditolak). Nilai lama yang tersimpan dan tidak standar boleh dipertahankan selama tidak
+ * diubah — pengecualian itu diputuskan pemanggil (formulir: sama dengan nilai lama; impor: sudah ada di DB).
+ */
+export const NRP_BARU_RE = /^[0-9]{8,18}$/
+export const NIP_RE = /^[0-9]{18}$/
+
+/** R5H37: potongan WHERE pencarian nomor (NRP atau NIP) untuk alias personel `a` dan parameter `n` (mis. `$1`). */
+// Dikurung di sini agar `WHERE ${boleh} AND ${cariNomorSql(...)}` tidak pernah melompati filter hak (review S3).
+export const cariNomorSql = (a, n) => `(${a}.nrp ILIKE ${n} OR ${a}.nip ILIKE ${n})`

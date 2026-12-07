@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { ApiError, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
+import { ApiError, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, labelNomor } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -19,11 +19,11 @@ type Hasil = 'Belum' | 'Lulus' | 'Tidak lulus' | 'Tidak hadir'
 type Tahap = 'H-60' | 'H-30' | 'KEDALUWARSA'
 type Lampiran = { id: string; filename: string; size: number; uploadedBy: string; uploadedByName: string; uploadedAt: string }
 type Kegiatan = { id: string; nama: string; jenis: string; penyelenggara: string; lokasi: string; nomorSurat: string; tanggalMulai: string; tanggalSelesai: string; status: StatusK; catatan: string; version: number; salinan: boolean; jumlahPeserta: number; createdByName: string }
-type Peserta = { id: string; personelId: string; nrp: string; nama: string; personelStatus: string; terarsip: boolean; pangkatLabel: string; bagian: string; hasil: Hasil; nomorSertifikat: string; keterangan: string; version: number; kompetensiId: string | null; lampiran: Lampiran[] }
+type Peserta = { id: string; personelId: string; nrp: string; nip?: string; nama: string; personelStatus: string; terarsip: boolean; pangkatLabel: string; bagian: string; hasil: Hasil; nomorSertifikat: string; keterangan: string; version: number; kompetensiId: string | null; lampiran: Lampiran[] }
 type DetailK = { item: Kegiatan; peserta: Peserta[]; lampiran: Lampiran[]; riwayat: { dari: string | null; ke: string; catatan: string; oleh: string; pada: string }[] }
-type Kompetensi = { id: string; personelId: string; nama: string; kategori: string; nomor: string; penerbit: string; tanggalTerbit: string; berlakuSampai: string; catatan: string; version: number; dariPesertaId: string | null; dariDiklat: { id: string; nama: string } | null; personel: { id: string; nrp: string; nama: string; status: string; terarsip: boolean }; sisaHari: number | null; tahap: Tahap | null }
+type Kompetensi = { id: string; personelId: string; nama: string; kategori: string; nomor: string; penerbit: string; tanggalTerbit: string; berlakuSampai: string; catatan: string; version: number; dariPesertaId: string | null; dariDiklat: { id: string; nama: string } | null; personel: { id: string; nrp: string; nip?: string; nama: string; status: string; terarsip: boolean }; sisaHari: number | null; tahap: Tahap | null }
 type Caps = { canRead: boolean; canManage: boolean; canArchive: boolean }
-type PersonelCari = { id: string; nrp: string; nama: string; status: string }
+type PersonelCari = { id: string; nrp: string; nip?: string; nama: string; status: string }
 
 const JENIS = ['Pendidikan', 'Pelatihan', 'Kursus', 'Seminar/Lokakarya', 'Sertifikasi', 'Lainnya']
 const STATUS: StatusK[] = ['Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan']
@@ -86,11 +86,11 @@ function CariPersonel({ onPilih, statusAktif, multi = false, terpilih = [] }: { 
     return () => clearTimeout(t)
   }, [cari, statusAktif])
   return <>
-    <input type="search" value={cari} placeholder="Ketik nama atau NRP (min. 2 huruf)…" onChange={e => setCari(e.target.value)} />
+    <input type="search" value={cari} placeholder="Ketik nama, NRP, atau NIP (min. 2 huruf)…" onChange={e => setCari(e.target.value)} />
     {hasil.length > 0 && <ul className="sdl-karier__hasil" role="listbox" aria-label="Hasil pencarian personel">{hasil.map(p => {
       const sudah = terpilih.includes(p.id)
       return <li key={p.id}><button type="button" role="option" aria-selected={sudah} disabled={sudah} onClick={() => { onPilih(p); if (!multi) setHasil([]) }}>
-        <strong>{p.nama}</strong> <span className="sdl-sumda__mono">{p.nrp}</span><small>{sudah ? 'dipilih' : p.status}</small></button></li>
+        <strong>{p.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(p)}</span><small>{sudah ? 'dipilih' : p.status}</small></button></li>
     })}</ul>}
   </>
 }
@@ -248,7 +248,7 @@ function DetailKegiatan({ id, caps, userId, onClose, onChanged, onEdit, onLost, 
         : <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-diklat__peserta">
           <thead><tr><th>Personel</th><th>Hasil</th><th>Sertifikat</th><th><span className="sdl-sumda__sr">Aksi</span></th></tr></thead>
           <tbody>{d.peserta.map(p => <tr key={p.id}>
-            <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nrp}</span></div>{p.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
+            <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{labelNomor(p)}</span></div>{p.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
             <td><span className={`sdl-diklat__hasil is-${p.hasil.replace(' ', '-').toLowerCase()}`}>{p.hasil}</span>{p.kompetensiId && <small className="sdl-sumda__sub">Sudah jadi kompetensi</small>}</td>
             <td><span className="sdl-sumda__mono">{p.nomorSertifikat || '—'}</span>{p.lampiran.length > 0 && <small className="sdl-sumda__sub">{p.lampiran.length} PDF</small>}</td>
             <td className="sdl-sumda__actions">
@@ -315,7 +315,7 @@ function TambahPeserta({ k, terpilih, onClose, onDone }: { k: Kegiatan; terpilih
       <header><span className="sdl-progar__eyebrow">DIKLAT &amp; KOMPETENSI</span><h2>Tambah peserta</h2><p>Hanya personel Aktif. Maks. 50 sekali simpan.</p></header>
       <div className="sdl-progar__fields"><label><span>Cari personel</span>
         <CariPersonel statusAktif multi terpilih={[...terpilih, ...pilih.map(p => p.id)]} onPilih={p => setPilih(s => s.length >= 50 || s.some(x => x.id === p.id) ? s : [...s, p])} /></label></div>
-      {pilih.length > 0 && <ul className="sdl-diklat__pilih">{pilih.map(p => <li key={p.id}>{p.nama} <span className="sdl-sumda__mono">{p.nrp}</span>
+      {pilih.length > 0 && <ul className="sdl-diklat__pilih">{pilih.map(p => <li key={p.id}>{p.nama} <span className="sdl-sumda__mono">{labelNomor(p)}</span>
         <button type="button" className="sdl-sumda__link" onClick={() => setPilih(s => s.filter(x => x.id !== p.id))}>Hapus</button></li>)}</ul>}
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
       <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="button" className="btn primary" disabled={busy} onClick={() => void simpan()}>Simpan {pilih.length || ''} peserta</button></footer>
@@ -355,7 +355,7 @@ function HasilPeserta({ k, p, caps, userId, onClose }: { k: Kegiatan; p: Peserta
 /* ----------------------------------------------------------- Kompetensi */
 
 function FormKompetensi({ item, dari, onClose, onSaved }: { item?: Kompetensi; dari?: { peserta: Peserta; kegiatan: Kegiatan }; onClose: () => void; onSaved: (k: Kompetensi) => void }) {
-  const [personel, setPersonel] = useState<PersonelCari | null>(dari ? { id: dari.peserta.personelId, nrp: dari.peserta.nrp, nama: dari.peserta.nama, status: dari.peserta.personelStatus } : null)
+  const [personel, setPersonel] = useState<PersonelCari | null>(dari ? { id: dari.peserta.personelId, nrp: dari.peserta.nrp, nip: dari.peserta.nip, nama: dari.peserta.nama, status: dari.peserta.personelStatus } : null)
   const [v, setV] = useState({
     nama: item?.nama ?? dari?.kegiatan.nama ?? '', kategori: item?.kategori ?? (dari?.kegiatan.jenis === 'Sertifikasi' ? 'Sertifikasi profesi' : 'Kursus'),
     nomor: item?.nomor ?? dari?.peserta.nomorSertifikat ?? '', penerbit: item?.penerbit ?? dari?.kegiatan.penyelenggara ?? '',
@@ -380,7 +380,7 @@ function FormKompetensi({ item, dari, onClose, onSaved }: { item?: Kompetensi; d
         {dari && <p>Dari kegiatan "{dari.kegiatan.nama}". Isian terisi otomatis dan bisa dikoreksi; sertifikat peserta ditautkan, tidak disalin.</p>}</header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label className="sdl-sumda__wide"><span>Personel<b aria-hidden="true"> *</b></span>
-          {item ? <input value={`${item.personel.nama} · ${item.personel.nrp}`} disabled /> : personel ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{personel.nrp}</span></span>
+          {item ? <input value={`${item.personel.nama} · ${labelNomor(item.personel)}`} disabled /> : personel ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(personel)}</span></span>
             {!dari && <button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button>}</div>
             : <CariPersonel statusAktif={false} onPilih={setPersonel} />}</label>
         <label className="sdl-sumda__wide"><span>Nama kompetensi / sertifikat<b aria-hidden="true"> *</b></span><input value={v.nama} maxLength={200} onChange={set('nama')} /></label>
@@ -428,7 +428,7 @@ function KompetensiView({ initialID, userId, onLost }: { initialID?: string; use
     <p className="sdl-sumda__rule">Alert dihitung dari tanggal "berlaku sampai" untuk personel Aktif: H-60 (31–60 hari), H-30 (1–30), Kedaluwarsa (hari ini atau terlewat). Kompetensi tanpa batas tidak masuk alert; yang sudah punya pengganti bernama sama dengan masa berlaku lebih lama juga tidak.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari kompetensi</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari kompetensi, nomor, penerbit, nama/NRP personel…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari kompetensi, nomor, penerbit, nama/NRP/NIP personel…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Kategori</span><select value={kategori} onChange={e => setKategori(e.target.value)}><option value="">Semua kategori</option>{KATEGORI.map(x => <option key={x}>{x}</option>)}</select></label>
       <span className="sdl-sumda__grow" />
       {caps?.canManage && <button type="button" className="btn primary" onClick={() => setForm({})}>Catat kompetensi</button>}
@@ -441,7 +441,7 @@ function KompetensiView({ initialID, userId, onLost }: { initialID?: string; use
           {data === null ? <tr><td colSpan={4} className="sdl-sumda__muted">Memuat…</td></tr>
             : data.items.length === 0 ? <tr><td colSpan={4} className="sdl-sumda__empty"><strong>Belum ada kompetensi yang cocok.</strong></td></tr>
               : data.items.map(x => <tr key={x.id} className="sdl-sumda__click" onClick={() => setOpen(x.id)}>
-                <td><div className="sdl-sumda__who"><strong>{x.personel.nama}</strong><span className="sdl-sumda__mono">{x.personel.nrp}</span></div>{x.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
+                <td><div className="sdl-sumda__who"><strong>{x.personel.nama}</strong><span className="sdl-sumda__mono">{labelNomor(x.personel)}</span></div>{x.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
                 <td><strong>{x.nama}</strong>{x.nomor && <small className="sdl-sumda__sub sdl-sumda__mono">{x.nomor}</small>}</td>
                 <td>{x.kategori}</td>
                 <td className="is-num"><span className="sdl-sumda__mono">{x.berlakuSampai ? tgl(x.berlakuSampai) : 'Tanpa batas'}</span><small className="sdl-sumda__sub">{x.tahap ? <TahapBadge tahap={x.tahap} /> : x.berlakuSampai ? sisaTeks(x.sisaHari) : ''}</small></td>
@@ -471,7 +471,7 @@ function DetailKompetensi({ id, caps, userId, onClose, onChanged, onEdit, onLost
   const bolehUbah = Boolean(caps?.canManage) && !x.personel.terarsip
   return <Shade onClose={onClose} label={`Kompetensi ${x.nama}`}>
     <header><span className="sdl-progar__eyebrow">DIKLAT &amp; KOMPETENSI</span><h2>{x.nama}</h2>
-      <p>{x.personel.nama} · <span className="sdl-sumda__mono">{x.personel.nrp}</span> {x.tahap && <TahapBadge tahap={x.tahap} />}</p></header>
+      <p>{x.personel.nama} · <span className="sdl-sumda__mono">{labelNomor(x.personel)}</span> {x.tahap && <TahapBadge tahap={x.tahap} />}</p></header>
     {x.personel.terarsip && <p className="sdl-sumda__notice is-warn">Personel sudah diarsipkan; kompetensi ini tidak bisa diubah lagi.</p>}
     <dl className="sdl-sumda__detail">
       <div><dt>Kategori</dt><dd>{x.kategori}</dd></div><div><dt>Nomor</dt><dd className="sdl-sumda__mono">{x.nomor || '—'}</dd></div>

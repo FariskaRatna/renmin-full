@@ -14,13 +14,13 @@ import './SumdaPersonelR5H27.css'
  * Hak: personel.create DAN personel.update (K1). Backend: POST /personel/impor, GET /personel/impor/contoh.
  */
 
-type Galat = { baris: number; nrp?: string; kode: string; kolom?: string; barisLain?: number[]; barisLainJumlah?: number }
+type Galat = { baris: number; nrp?: string; nomorJenis?: 'NRP' | 'NIP'; kode: string; kolom?: string; barisLain?: number[]; barisLainJumlah?: number }
 type Ringkasan = { baris: number; baru: number; berubah: number; sama: number; galat: number }
 type Pratinjau = {
   sidik: string; harap: string; sheet: string; sheets: string[]
   kolom: { dikenali: string[]; diabaikan: string[]; opsionalHilang: string[] }
   ringkasan: Ringkasan; galat: Galat[]; galatTerpotong: boolean
-  perubahan: { baris: number; nrp: string; kolom: { kolom: string; lama: string; baru: string }[] }[]
+  perubahan: { baris: number; nrp: string; nomorJenis?: 'NRP' | 'NIP'; kolom: { kolom: string; lama: string; baru: string }[] }[]
   masterBaru: { jabatan: string[]; bagian: string[] }
 }
 type Hasil = Ringkasan & { masterBaru: { jabatan: number; bagian: number } }
@@ -29,7 +29,7 @@ const ERRORS: Record<string, string> = {
   access_denied: 'Impor butuh hak tambah dan ubah Master Personel.',
   bukan_xlsx: 'Berkas tidak bisa dibaca sebagai Excel (.xlsx). Simpan ulang dari Excel sebagai "Excel Workbook" lalu coba lagi.',
   sheet_tidak_ditemukan: 'Sheet "DATA KGB DAN SL" tidak ada di berkas ini. Pilih sheet yang berisi data personel.',
-  kolom_wajib_hilang: 'Baris judul tidak ditemukan. Kolom NAMA, PANGKAT, dan NRP harus ada di 10 baris pertama.',
+  kolom_wajib_hilang: 'Baris judul tidak ditemukan. Kolom NAMA, PANGKAT, dan NRP atau NIP harus ada di 10 baris pertama.',
   kolom_ganda: 'Ada judul kolom yang muncul dua kali. Hapus salah satunya lalu coba lagi.',
   terlalu_banyak: 'Berkas berisi lebih dari 5.000 baris. Bagi menjadi beberapa berkas.',
   file_too_large: 'Berkas lebih dari 5 MB.',
@@ -44,15 +44,22 @@ const ERRORS: Record<string, string> = {
 const api = makeApi(ERRORS, 'Impor Master Personel tidak tersedia di server saat ini.')
 
 const MASALAH: Record<string, string> = {
-  nrp_ganda: 'NRP muncul lebih dari sekali di berkas',
-  nrp_tidak_sah: 'NRP/NIP tidak sah',
+  nrp_ganda: 'NRP muncul lebih dari sekali di berkas (sebagai NRP atau NIP)',
+  nip_ganda: 'NIP muncul lebih dari sekali di berkas (sebagai NIP atau NRP)',
+  nrp_tidak_sah: 'NRP tidak sah (angka saja, 8–18 digit; tulis sebagai teks di Excel)',
+  nip_tidak_sah: 'NIP tidak sah (tepat 18 angka; tulis sebagai teks di Excel)',
   nrp_terarsip: 'NRP milik personel yang sudah diarsipkan',
+  nip_terarsip: 'NIP milik personel yang sudah diarsipkan',
+  nomor_ganda: 'NRP dan NIP sama-sama terisi; isi salah satu',
+  nomor_kosong: 'NRP dan NIP kosong; isi salah satu',
+  nomor_beda_kolom: 'Nomor ini tersimpan di kolom lain (NRP/NIP); perbaiki lewat formulir personel',
   nama_tidak_sah: 'Nama kosong atau terlalu pendek/panjang',
   pangkat_tidak_dikenal: 'Pangkat tidak dikenal',
   jenis_tidak_konsisten: 'NRP/NIP tidak cocok dengan jenis pangkat (Polri/PNS)',
   tanggal_tidak_sah: 'Tanggal tidak sah (tahun 1940–2100)',
   nilai_tidak_dikenal: 'Nilai tidak dikenal (lihat sheet Petunjuk)',
   teks_terlalu_panjang: 'Teks terlalu panjang',
+  kgb_tidak_sah: 'KGB harus angka MKG 0–40 (mis. 8 atau 8 TAHUN) atau SUDAH MAKSIMAL',
 }
 const LABEL_KOLOM: Record<string, string> = {
   nama: 'Nama', jenis: 'Jenis', pangkat: 'Pangkat', jabatan: 'Jabatan', nivelering: 'Nivelering', bagian: 'Bagian',
@@ -66,7 +73,7 @@ const MAKS = 5 * 1024 * 1024
 
 function masalahTeks(g: Galat) {
   const dasar = MASALAH[g.kode] ?? g.kode
-  if (g.kode !== 'nrp_ganda' || !g.barisLain?.length) return dasar
+  if ((g.kode !== 'nrp_ganda' && g.kode !== 'nip_ganda') || !g.barisLain?.length) return dasar
   const sisa = (g.barisLainJumlah ?? g.barisLain.length) - g.barisLain.length
   return `${dasar} (juga baris ${g.barisLain.join(', ')}${sisa > 0 ? `, +${sisa} lagi` : ''})`
 }
@@ -144,7 +151,7 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
           <button type="submit" className="btn primary" disabled={!file || Boolean(busy) || (file?.size ?? 0) > MAKS || (sheets.length > 1 && !sheet)}>
             {busy === 'periksa' ? 'Memeriksa…' : 'Periksa berkas'}</button>
         </form>
-        <p className="sdl-sumda__rule">Format sheet <strong>DATA KGB DAN SL</strong>. Kunci pencocokan = NRP/NIP. Sel kosong tidak menghapus data yang sudah tersimpan,
+        <p className="sdl-sumda__rule">Format sheet <strong>DATA KGB DAN SL</strong>. Kunci pencocokan = NRP atau NIP. Kolom NRP dan NIP terpisah, atau satu kolom NRP/NIP (personel PNS disimpan sebagai NIP). Sel kosong tidak menghapus data yang sudah tersimpan,
           dan personel yang tidak ada di berkas tidak diubah. NO, TAHUN DIKPOL, dan LAMA DINAS dihitung sistem.</p>
       </li>
 
@@ -177,10 +184,10 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
           {pratinjau.galat.length > 0 && <section aria-labelledby="impor-galat-h">
             <h4 id="impor-galat-h">Baris galat <small>tidak akan disimpan; perbaiki di Excel lalu impor ulang</small></h4>
             <div className="table-scroll sdl-impor__tabel"><table className="data-table sdl-sumda__table">
-              <thead><tr><th className="is-num">Baris</th><th>NRP / NIP</th><th>Kolom</th><th>Masalah</th></tr></thead>
+              <thead><tr><th className="is-num">Baris</th><th>Nomor</th><th>Kolom</th><th>Masalah</th></tr></thead>
               <tbody>{pratinjau.galat.map((g, i) => <tr key={`${g.baris}-${i}`}>
                 <td className="is-num sdl-sumda__mono">{g.baris}</td>
-                <td className="sdl-sumda__mono">{g.nrp || <span className="sdl-sumda__muted">—</span>}</td>
+                <td className="sdl-sumda__mono">{g.nrp ? `${g.nomorJenis ?? 'NRP'} ${g.nrp}` : <span className="sdl-sumda__muted">—</span>}</td>
                 <td>{g.kolom || '—'}</td><td>{masalahTeks(g)}</td>
               </tr>)}</tbody>
             </table></div>
@@ -189,10 +196,10 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
           {pratinjau.perubahan.length > 0 && <details className="sdl-sumda__lipat">
             <summary>Perubahan pada personel yang sudah ada ({angka(r.berubah)}{r.berubah > pratinjau.perubahan.length ? `, ${pratinjau.perubahan.length} pertama ditampilkan` : ''})</summary>
             <div className="table-scroll sdl-impor__tabel"><table className="data-table sdl-sumda__table">
-              <thead><tr><th className="is-num">Baris</th><th>NRP / NIP</th><th>Kolom</th><th>Lama</th><th>Baru</th></tr></thead>
+              <thead><tr><th className="is-num">Baris</th><th>Nomor</th><th>Kolom</th><th>Lama</th><th>Baru</th></tr></thead>
               <tbody>{pratinjau.perubahan.flatMap(p => p.kolom.map((k, i) => <tr key={`${p.baris}-${k.kolom}`}>
                 <td className="is-num sdl-sumda__mono">{i === 0 ? p.baris : ''}</td>
-                <td className="sdl-sumda__mono">{i === 0 ? p.nrp : ''}</td>
+                <td className="sdl-sumda__mono">{i === 0 ? `${p.nomorJenis ?? 'NRP'} ${p.nrp}` : ''}</td>
                 <td>{LABEL_KOLOM[k.kolom] ?? k.kolom}</td>
                 <td className="sdl-sumda__muted">{k.lama || '—'}</td><td>{k.baru || '—'}</td>
               </tr>))}</tbody>

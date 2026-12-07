@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { ApiError, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
+import { ApiError, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, labelNomor } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -9,6 +9,7 @@ import './SumdaKarierR5H28.css'
 
 /**
  * R5H28: Subbagsumda — Karier & Mutasi (UKP, KGB, Mutasi, Penyesuaian Jabatan).
+ * R5H39 K4: pengajuan KGB BARU ditutup (pindah ke menu KGB); pengajuan KGB lama tetap tampil dan bisa diselesaikan.
  *
  * Gaya "buku register" seperti R5H27. Alur: Diajukan → Diproses → Disetujui/Ditolak → Selesai
  * (atau Dibatalkan). Kasubbagsumda memutus, tetapi tidak untuk pengajuan yang ia catat/ubah sendiri.
@@ -18,7 +19,7 @@ import './SumdaKarierR5H28.css'
 
 type Jenis = 'UKP' | 'KGB' | 'MUTASI' | 'PENYESUAIAN_JABATAN'
 type Status = 'Diajukan' | 'Diproses' | 'Disetujui' | 'Ditolak' | 'Selesai' | 'Dibatalkan'
-type PersonelRingkas = { id: string; nrp: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string; jabatan: string; bagian: string; status: string; version: number; terarsip?: boolean }
+type PersonelRingkas = { id: string; nrp: string; nip?: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string; jabatan: string; bagian: string; status: string; version: number; terarsip?: boolean }
 type Nilai = { pangkat: string; jabatan: string; bagian: string }
 /** R5H33 K28: jabatan/bagian usulan wajib nama master (`/personel/opsi`). */
 type OpsiMaster = { jabatan: { code: string; name: string }[]; bagian: { code: string; name: string }[] }
@@ -36,10 +37,12 @@ type Rank = { code: string; shortName: string; fullName: string }
 
 const JENIS: { key: Jenis; label: string; bantuan: string }[] = [
   { key: 'UKP', label: 'UKP (kenaikan pangkat)', bantuan: 'Mengubah pangkat/golongan saat Selesai.' },
-  { key: 'KGB', label: 'KGB (kenaikan gaji berkala)', bantuan: 'Tidak mengubah Master Personel.' },
+  { key: 'KGB', label: 'KGB (kenaikan gaji berkala)', bantuan: 'Pengajuan lama. KGB baru dicatat di menu KGB.' },
   { key: 'MUTASI', label: 'Mutasi', bantuan: 'Mengubah jabatan dan/atau unit kerja saat Selesai.' },
   { key: 'PENYESUAIAN_JABATAN', label: 'Penyesuaian jabatan', bantuan: 'Mengubah jabatan saat Selesai.' },
 ]
+/** R5H39 K4: server menolak jenis KGB baru (400 jenis_ditutup); KGB tetap ada di saringan daftar. */
+const JENIS_BARU = JENIS.filter(j => j.key !== 'KGB')
 const JENIS_LABEL: Record<Jenis, string> = { UKP: 'UKP', KGB: 'KGB', MUTASI: 'Mutasi', PENYESUAIAN_JABATAN: 'Penyesuaian jabatan' }
 const STATUS: Status[] = ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan']
 const FIELD: Record<Jenis, (keyof Nilai)[]> = { UKP: ['pangkat'], KGB: [], MUTASI: ['jabatan', 'bagian'], PENYESUAIAN_JABATAN: ['jabatan'] }
@@ -48,6 +51,7 @@ const GOLONGAN_PNS = ['I', 'II', 'III', 'IV'].flatMap(g => (g === 'IV' ? ['a', '
 const MAKS_PDF = 5 * 1024 * 1024
 
 const ERRORS: Record<string, string> = {
+  jenis_ditutup: 'Pengajuan KGB baru tidak lagi lewat Karier & Mutasi. Catat KGB di menu KGB.',
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
   self_review_forbidden: 'Pengajuan yang Anda catat atau ubah sendiri harus diputuskan oleh orang lain.',
   invalid_input: 'Isian belum lengkap atau tidak sesuai. Periksa kembali.',
@@ -113,7 +117,7 @@ export default function SumdaKarierR5H28({ initialID, userId }: { initialID?: st
   return <section className="sdl-sumda">
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari pengajuan</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP/NIP, atau nomor referensi…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP, NIP, atau nomor referensi…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Jenis</span>
         <select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{JENIS.map(j => <option key={j.key} value={j.key}>{JENIS_LABEL[j.key]}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Status</span>
@@ -129,7 +133,7 @@ export default function SumdaKarierR5H28({ initialID, userId }: { initialID?: st
           {data === null ? <tr><td colSpan={6} className="sdl-sumda__muted">Memuat…</td></tr>
             : data.items.length === 0 ? <tr><td colSpan={6} className="sdl-sumda__empty"><strong>Belum ada pengajuan yang cocok.</strong></td></tr>
               : data.items.map(k => <tr key={k.id} className="sdl-sumda__click" onClick={() => setOpenId(k.id)}>
-                <td><div className="sdl-sumda__who"><strong>{k.personel.nama}</strong><span className="sdl-sumda__mono">{k.personel.nrp}</span></div>
+                <td><div className="sdl-sumda__who"><strong>{k.personel.nama}</strong><span className="sdl-sumda__mono">{labelNomor(k.personel)}</span></div>
                   {k.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
                 <td>{JENIS_LABEL[k.jenis]}{k.nomorReferensi && <small className="sdl-sumda__sub sdl-sumda__mono">{k.nomorReferensi}</small>}</td>
                 <td>{k.ringkas}</td>
@@ -220,15 +224,15 @@ function FormPengajuan({ onClose, onSaved }: { onClose: () => void; onSaved: (k:
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label className="sdl-sumda__wide"><span>Personel<b aria-hidden="true"> *</b></span>
           {personel
-            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{personel.nrp}</span><small className="sdl-sumda__sub">{personel.pangkatLabel || '—'} · {personel.jabatan || '—'} · {personel.bagian || '—'}</small></span>
+            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(personel)}</span><small className="sdl-sumda__sub">{personel.pangkatLabel || '—'} · {personel.jabatan || '—'} · {personel.bagian || '—'}</small></span>
               <button type="button" className="btn" onClick={() => { setPersonel(null); setCari('') }}>Ganti</button></div>
-            : <><input type="search" value={cari} autoFocus placeholder="Ketik nama atau NRP (min. 2 huruf)…" onChange={e => setCari(e.target.value)} />
+            : <><input type="search" value={cari} autoFocus placeholder="Ketik nama, NRP, atau NIP (min. 2 huruf)…" onChange={e => setCari(e.target.value)} />
               {hasil.length > 0 && <ul className="sdl-karier__hasil" role="listbox" aria-label="Hasil pencarian personel">{hasil.map(p => <li key={p.id}>
-                <button type="button" role="option" aria-selected="false" onClick={() => { setPersonel(p); setHasil([]) }}><strong>{p.nama}</strong> <span className="sdl-sumda__mono">{p.nrp}</span><small>{p.status}</small></button></li>)}</ul>}
+                <button type="button" role="option" aria-selected="false" onClick={() => { setPersonel(p); setHasil([]) }}><strong>{p.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(p)}</span><small>{p.status}</small></button></li>)}</ul>}
               <small>Hanya personel berstatus Aktif.</small></>}
         </label>
         <label><span>Jenis pengajuan<b aria-hidden="true"> *</b></span>
-          <select value={jenis} onChange={e => { setJenis(e.target.value as Jenis); setNilai({ pangkat: '', jabatan: '', bagian: '' }) }}>{JENIS.map(j => <option key={j.key} value={j.key}>{j.label}</option>)}</select>
+          <select value={jenis} onChange={e => { setJenis(e.target.value as Jenis); setNilai({ pangkat: '', jabatan: '', bagian: '' }) }}>{JENIS_BARU.map(j => <option key={j.key} value={j.key}>{j.label}</option>)}</select>
           <small>{JENIS.find(j => j.key === jenis)?.bantuan}</small></label>
         <label><span>No. referensi / SK</span><input value={v.nomorReferensi} maxLength={100} onChange={e => setV(s => ({ ...s, nomorReferensi: e.target.value }))} /></label>
         <label><span>Tanggal usulan<b aria-hidden="true"> *</b></span><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalUsulan} onChange={e => setV(s => ({ ...s, tanggalUsulan: e.target.value }))} /></label>
@@ -296,7 +300,7 @@ function DetailPengajuan({ id, caps, userId, onClose, onChanged, onLost }: { id:
   const bisaHapusLampiran = (l: Lampiran) => caps?.canManage && ['Diajukan', 'Diproses'].includes(k.status) && (l.uploadedBy === userId || caps.canApprove)
   return <Shade onClose={onClose} label={`Pengajuan ${k.personel.nama}`} busy={busy}>
     <header><span className="sdl-progar__eyebrow">KARIER &amp; MUTASI</span><h2>{JENIS_LABEL[k.jenis]} · {k.personel.nama}</h2>
-      <p><StatusBadge status={k.status} /> <span className="sdl-sumda__mono">{k.personel.nrp}</span>{k.nomorReferensi && <> · Ref. <span className="sdl-sumda__mono">{k.nomorReferensi}</span></>}</p></header>
+      <p><StatusBadge status={k.status} /> <span className="sdl-sumda__mono">{labelNomor(k.personel)}</span>{k.nomorReferensi && <> · Ref. <span className="sdl-sumda__mono">{k.nomorReferensi}</span></>}</p></header>
     {k.personel.terarsip && <p className="sdl-sumda__notice is-warn">Personel sudah diarsipkan; pengajuan ini hanya bisa dibatalkan.</p>}
     {k.status === 'Diproses' && caps?.canApprove && sayaPencatat && <p className="sdl-sumda__notice">Anda mencatat atau terakhir mengubah pengajuan ini, jadi keputusannya harus diambil pemegang hak setuju lain.</p>}
 

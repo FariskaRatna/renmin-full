@@ -4,6 +4,10 @@ import { createApp } from '../../src/app.js'
 import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
+import { awalanUji, nrpUji } from '../nomor-uji.js'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
+const N = (label) => nrpUji(awalanUji('99'), label)
+
 
 /**
  * R5H30 — Subbagsumda Cuti & Perizinan + Kesejahteraan (migrasi 071). EXPRESS SAJA: `x5_`, setelah x4.
@@ -60,7 +64,7 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   const item = (r) => JSON.parse(r.text).item
   const json = (r) => JSON.parse(r.text)
 
-  const per = item(await ka.call('POST', PER, { nrp: 'SEC-C-001', nama: 'Personel Uji Cuti', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
+  const per = item(await ka.call('POST', PER, { nrp: N('SEC-C-001'), nama: 'Personel Uji Cuti', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isiC = (extra = {}) => ({ personelId: per.id, jenis: 'TAHUNAN', tanggalMulai: '2027-02-01', tanggalSelesai: '2027-02-02', catatan: '', ...extra })
   const aksi = (s, base, it, act, extra = {}) => s.call('POST', `${base}/${it.id}/aksi`, { aksi: act, catatan: '', version: it.version, ...extra }, true)
 
@@ -216,7 +220,7 @@ export async function verifyR5H30SumdaLayanan({ env }) {
 
 /** Irisan B: kesejahteraan — matriks, maker-checker, terapkan butuh personel.update, id silang antar-modul, bentuk. */
 async function bagianKesejahteraan({ ka, op, op2, apr, baca, aksi, item, json, lidS }) {
-  const p2 = item(await ka.call('POST', PER, { nrp: 'SEC-C-002', nama: 'Personel Uji Kesejahteraan', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
+  const p2 = item(await ka.call('POST', PER, { nrp: N('SEC-C-002'), nama: 'Personel Uji Kesejahteraan', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isiK = (extra = {}) => ({ personelId: p2.id, jenis: 'PERSIAPAN_PENSIUN', nomorReferensi: '', targetSelesai: '', catatan: '', ...extra })
   status(await baca.call('POST', KS, isiK(), true), 403, 'baca saja catat layanan')
   status(await apr.call('POST', KS, isiK(), true), 403, 'setuju-saja catat layanan')
@@ -238,7 +242,7 @@ async function bagianKesejahteraan({ ka, op, op2, apr, baca, aksi, item, json, l
   status(await aksi(ka, KS, k1, 'selesai'), 200, 'Kasubbag selesai tanpa terapkan')
   equal(item(await ka.call('GET', `${PER}/${p2.id}`)).status, 'Aktif', 'status personel tetap Aktif')
 
-  const p3 = item(await ka.call('POST', PER, { nrp: 'SEC-C-003', nama: 'Personel Uji Layanan Lain', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
+  const p3 = item(await ka.call('POST', PER, { nrp: N('SEC-C-003'), nama: 'Personel Uji Layanan Lain', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   let k2 = item(await ka.call('POST', KS, isiK({ personelId: p3.id, jenis: 'ASABRI' }), true))
   k2 = item(await aksi(op, KS, k2, 'proses'))
   contains(await aksi(ka, KS, k2, 'setujui'), 'self_review_forbidden', 'pencatat yang punya setuju tidak boleh memutus layanan')

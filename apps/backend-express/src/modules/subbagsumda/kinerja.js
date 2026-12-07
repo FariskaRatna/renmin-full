@@ -3,7 +3,7 @@ import { Router } from 'express'
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
-import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks } from './umum.js'
+import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks, cariNomorSql } from './umum.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
@@ -71,7 +71,8 @@ export function kolomKinerja(actor, detail) {
     `CASE WHEN k.status IN ('Disetujui','Selesai') THEN 'DINILAI' WHEN k.status='Diajukan' THEN 'DIAJUKAN' ELSE 'BELUM_DINILAI' END AS status_ringkas`,
     `NOT ${b} AS dibatasi`,
     s(`EXISTS(SELECT 1 FROM sdl_sumda_kinerja_tindak_lanjut t WHERE t.kinerja_id=k.id AND ${lewatTenggatSql('t')})`, 'lewat_tenggat'),
-    'p.nrp', 'p.nama', 'coalesce(rm.short_name,p.pangkat) AS pangkat_label', 'p.status AS personel_status',
+    'p.nrp', 'p.nip', 'p.nama', // R5H37: nip diperlakukan sama dengan nrp (identitas, tidak disamarkan)
+    'coalesce(rm.short_name,p.pangkat) AS pangkat_label', 'p.status AS personel_status',
     'p.deleted_at IS NOT NULL AS terarsip',
   ].join(',')
 }
@@ -92,7 +93,7 @@ function mapKinerja(r) {
     createdBy: r.created_by ?? null, createdByName: r.created_name ?? null, updatedBy: r.updated_by ?? null,
     decidedByName: r.decided_name ?? null, decidedAt: r.decided_at ?? null, selesaiAt: r.selesai_at ?? null,
     createdAt: r.created_at ?? null, updatedAt: r.updated_at ?? null,
-    personel: { id: r.personel_id, nrp: r.nrp, nama: r.nama, pangkatLabel: r.pangkat_label ?? '', status: r.personel_status, terarsip: r.terarsip },
+    personel: { id: r.personel_id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.nama, pangkatLabel: r.pangkat_label ?? '', status: r.personel_status, terarsip: r.terarsip },
   }
 }
 
@@ -224,7 +225,7 @@ export function createSumdaKinerjaRouter({ pool, config, files: store = createFi
     const where = ['TRUE']
     if (q !== '') {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
-      where.push(`(v.nama ILIKE $${args.length} OR v.nrp ILIKE $${args.length})`)
+      where.push(`(v.nama ILIKE $${args.length} OR ${cariNomorSql('v', `$${args.length}`)})`)
     }
     if (tahun !== null) { args.push(tahun); where.push(`v.tahun=$${args.length}`) }
     if (periode !== '') { args.push(periode); where.push(`v.periode=$${args.length}`) }
