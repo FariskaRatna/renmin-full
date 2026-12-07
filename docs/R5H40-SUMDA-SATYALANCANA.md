@@ -477,7 +477,7 @@ Commit di branch `feat/r5h40-sumda-satyalancana`:
 | Uji | Hasil |
 |---|---|
 | `npm test` (penjaga migrasi) | 36/36 |
-| `verify/r5h40-sumda-satyalancana.js` | LULUS (bagian A–F, T = 2030) |
+| `verify/r5h40-sumda-satyalancana.js` | LULUS (bagian A–F; sejak /review T bergeser ke tahun lampau, lihat di bawah) |
 | Regresi verify r5h32, r5h34, r5h39 | LULUS. Hitungan modul ekspor naik jadi 18 |
 | `bash scripts/security-test-express.sh` | **40/40** (x19 baru) |
 | Uji mutasi | Ketiganya merah sesuai harapan. Rinciannya di "Menyimpang dari rencana" |
@@ -508,4 +508,31 @@ Regresi tambahan, juga lulus pada 2026-12-07:
 2. **Satu uji mutasi diganti.** Uji "audit memuat `meta` utuh" tidak bisa merah, karena pemanggil `auditSl` tidak pernah mengirim nilai sensitif. Daftar putih itu pertahanan berlapis, bukan satu-satunya penjaga. Penggantinya adalah mutasi "hapus `need(P.read)`". Dua mutasi lain dijalankan sesuai rencana dan merah.
 3. **Rekap memakai satu kolom.** Dua tabel Rekap ditumpuk satu kolom (lebar maksimal 880 px), tidak berdampingan. Di 1440 px tabel kedua (lima kolom) terpotong bila berdampingan.
 4. **Calon punya tiga field tambahan.** Item calon kini juga memuat `jenisLebihTinggiAda`, `pensiunSebelumPatokan`, dan `tanggalPensiun`. Ketiganya wujud R7 dan R8 yang sudah disetujui, dan sudah dicatat di API-CONTRACT.
+
+#### Hasil /review dan tindak lanjutnya (2026-12-07)
+
+`migration-guard` dan `security-reviewer` tidak menemukan yang wajib diperbaiki. Pemilik meminta kelima saran dikerjakan ("oke kerjakan ya"):
+
+| # | Saran | Tindak lanjut |
+|---|---|---|
+| S1 | Kep bertanggal jauh di masa depan bisa mengisi Master tanpa bisa dibalik (K12) | Server menolak tanggal Kep > hari ini (WIB) + 30 hari dengan 400 `kep_masa_depan`, di POST dan di PATCH yang mengubah tanggal. Layar memberi batas `max` yang sama dan pesan galatnya |
+| S2 | Pemegang `sl.manage` tanpa `sl.read` menerima data personel lewat jawaban POST/PATCH | Jawaban tulis untuk pemanggil seperti itu dipangkas menjadi `item: {id, version}` (+ `master` saat POST). Kode galat POST (404/409/400) tetap berbeda-beda; ini diterima karena UUID personel tidak bisa didaftar tanpa hak baca, dan di produksi semua role kelola juga punya hak baca |
+| S3 | `sl.read` ikut membuka NIP, tanggal pensiun, dan tanda kehormatan Master | Dicatat sebagai ketergantungan: **role yang diberi `sl.read` harus juga boleh membaca Master Personel (`personel.read`)**. Kini terpenuhi di semua role yang di-seed. Bila kelak ada role khusus Satyalancana, pangkas kolom calon lebih dulu |
+| S4 | Kartu dashboard dihitung tanpa batas waktu | `jumlahCalonSl()` memakai transaksi `READ ONLY` + `statement_timeout` 5 s, sama dengan jalur baca router. Kartu KGB (R5H39) masih memakai pola lama, di luar lingkup ini |
+| S5 | Dokumen dan cakupan x19 | Penanda `+R5H39`/`+R5H40` di API-CONTRACT § R5H27 dan § R5H32; CLAUDE.md (R5H11–R5H40, verify per 2026-12-07); x19 ditambah: Kep masa depan, jawaban tulis kelola-saja, personel terarsip, PNS, kolom `Sudah`, catat serentak, `slCalon` null tanpa `sl.read`, dashboard Superadmin 403 |
+
+**Tahun uji bergeser.** Verify dan x19 tadinya memakai T = 2030 dan Kep 2030/2031, yang kini ditolak S1.
+- Verify memilih T = tahun lampau terdekat ≤ tahun ini − 2 yang berjarak kelipatan 4 dari 2030, dan menggeser semua tanggal uji lewat `th()`. Kasus 29 Februari tetap sah, dan Kep paling jauh T+1 selalu sudah lewat.
+- x19 memakai tanggal Kep tetap `2024-07-01`.
+
+**Uji ulang setelah perbaikan:**
+- `npm test` 36/36;
+- verify r5h40 LULUS, termasuk 3 pemeriksaan S1;
+- suite keamanan **40/40**;
+- regresi verify r5h27, r5h32, r5h39 LULUS;
+- `tsc` frontend bersih.
+
+Uji mutasi tambahan, keduanya membuat x19 merah sesuai harapan:
+- hapus penjaga `kep_masa_depan`;
+- `jawabTulis` selalu mengembalikan item utuh.
 

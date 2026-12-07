@@ -17,7 +17,7 @@ sungguhan, bukan sekadar test merah.
 | Direktori | Stack | Peran |
 |---|---|---|
 | `apps/backend/` | Go 1.27 + chi + pgx | **Pensiun sejak R6A (2026-11-30).** Tidak dibangun, dijalankan, atau di-deploy; versi terakhir: tag `pre-pensiun-go`. Lihat `apps/backend/PENSIUN.md` |
-| `apps/backend-express/` | Node/Express (JavaScript, ESM) | **Produksi, satu-satunya backend.** 142/142 endpoint Go diporting (harness 382/382, 2026-11-01) + seluruh fitur baru R5H11–R5H37. Caddy meneruskan seluruh `/api/*` ke sini; worker email juga di sini |
+| `apps/backend-express/` | Node/Express (JavaScript, ESM) | **Produksi, satu-satunya backend.** 142/142 endpoint Go diporting (harness 382/382, 2026-11-01) + seluruh fitur baru R5H11–R5H40. Caddy meneruskan seluruh `/api/*` ke sini; worker email juga di sini |
 | `apps/frontend/` | React 19 + Vite 8 + Tailwind 4 | Dipakai keduanya, tidak disentuh |
 
 Migrasi Go → Express **selesai** (peralihan produksi + R6A, 2026-11-30). Aturan kerja setelahnya ada
@@ -113,7 +113,7 @@ lewat browser, password harus diganti dulu di layar pertama.
 cd apps/backend-express && npm test
 
 # Paritas kripto/JSON/email + verify script per fitur
-npm run verify   # lulus per 2026-12-06 (exit 0; paritas email 16/16)
+npm run verify   # lulus per 2026-12-07 (exit 0; paritas email 16/16)
 docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --entrypoint node harness verify/<fitur>.js
 ```
 
