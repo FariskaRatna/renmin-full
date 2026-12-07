@@ -494,8 +494,11 @@ Commit di branch `feat/r5h40-sumda-satyalancana`:
 
 Data uji browser di Master sudah dipulihkan. Catatan register yang diarsip dibiarkan.
 
-**Belum dijalankan (untuk `/verifikasi`):**
-- regresi penuh `npm run verify` serta verify r5h27/28/33/37 dan r6c;
+Regresi tambahan, juga lulus pada 2026-12-07:
+- `npm run verify`: paritas email 16/16;
+- verify r5h27, r5h28, r5h33, r5h37, dan r6c.
+
+**Belum dijalankan:**
 - golden harness: 127/128 berubah, direkam ulang oleh pemilik;
 - kueri baca-saja produksi R11 sebelum deploy, dijalankan pemilik.
 
