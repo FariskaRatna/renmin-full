@@ -183,6 +183,40 @@ test('R5H34 077: hanya CREATE TABLE/INDEX animo dan DSP, FK hanya ke sdl_users',
   assert.notEqual(migrationSafetyIssue('sql/077_sumda_animo_ukp.sql', 'ALTER TABLE sdl_sumda_personel ADD COLUMN animo TEXT;'), '')
 })
 
+test('R5H38 080: hanya CREATE TABLE/INDEX perkasatfung dan seed permission, tanpa menyentuh registry lama', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const stmts = pernyataanTernormal(await readFile(join(migrationsDir({}), '080_binfung_perkasatfung.sql'), 'utf8'))
+  const boleh = /^(CREATE TABLE SDL_BINFUNG_PERKASATFUNG|CREATE (UNIQUE )?INDEX SDL_BINFUNG_PERKASATFUNG|INSERT INTO SDL_PERMISSIONS|INSERT INTO SDL_ROLE_PERMISSIONS)/
+  for (const s of stmts) assert.match(s, boleh)
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERKASATFUNG_LAMPIRAN_VERSI_PAYLOAD_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PERKASATFUNG_LAMPIRAN_VERSI_STORAGE_KEY_UQ')))
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERKASATFUNG_SAH_NOMOR_CHECK')), 'K6: sah wajib nomor+tahun')
+  // K2: registry SOP lama tidak disentuh.
+  assert.ok(!stmts.some((s) => s.includes('SDL_BINFUNG_REGISTRY')))
+  assert.notEqual(migrationSafetyIssue('sql/080_binfung_perkasatfung.sql',
+    'CREATE TABLE sdl_binfung_perkasatfung_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+  assert.notEqual(migrationSafetyIssue('sql/080_binfung_perkasatfung.sql', 'ALTER TABLE sdl_binfung_registry ADD COLUMN x TEXT;'), '')
+})
+
+test('R5H38 082: hanya ADD COLUMN jenis/tipe dan pelebaran batas ukuran, tanpa menghapus apa pun', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/082_binfung_perkasatfung_jenis_lampiran.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  assert.equal(stmts.length, 3)
+  for (const s of stmts) assert.match(s, /^ALTER TABLE SDL_BINFUNG_PERKASATFUNG_LAMPIRAN(_VERSI)? /)
+  assert.ok(stmts.some((s) => s.includes("ADD COLUMN JENIS VARCHAR(20) NOT NULL DEFAULT 'UMUM'")))
+  assert.ok(stmts.some((s) => s.includes("ADD COLUMN TIPE VARCHAR(8) NOT NULL DEFAULT 'PDF'")))
+  // Penjaga: tabel lain, DROP CONSTRAINT lain, atau DROP COLUMN tetap ditolak untuk berkas ini.
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_binfung_registry ADD COLUMN x TEXT;'), '')
+  assert.notEqual(migrationSafetyIssue(nama,
+    'ALTER TABLE sdl_binfung_perkasatfung_lampiran_versi DROP CONSTRAINT sdl_binfung_perkasatfung_lampiran_versi_payload_check;'), '')
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_binfung_perkasatfung_lampiran DROP COLUMN jenis;'), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

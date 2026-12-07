@@ -8,7 +8,7 @@ type Row = { id:string; source:string; label:string; title:string; status:string
 type Loaded = { rows:Row[]; available:number; total:number; failures:string[]; budget?:{pagu:number;realization:number} }
 type Range = 30|90|365|0
 
-type RawItem = {id?:string;title?:string;code?:string;number?:number;status?:string;reviewStatus?:string;createdAt?:string;transactionDate?:string;authorizationDate?:string;fields?:Record<string,string>;amount?:string|number;proposedBudget?:number;authorizationNumber?:string;proposalTitle?:string;description?:string;fiscalYear?:number}
+type RawItem = {id?:string;title?:string;code?:string;number?:number;status?:string;reviewStatus?:string;createdAt?:string;transactionDate?:string;authorizationDate?:string;fields?:Record<string,string>;amount?:string|number;proposedBudget?:number;authorizationNumber?:string;proposalTitle?:string;description?:string;fiscalYear?:number;tentang?:string;statusLabel?:string;updatedAt?:string}
 
 const sources:Record<UnitKey,Source[]> = {
   urmin:[
@@ -28,7 +28,7 @@ const sources:Record<UnitKey,Source[]> = {
     {id:'berkas',title:'Berkas & Tugas',route:'__unitwork',endpoint:'/api/v1/unit-work/subbagsumda/records'}
   ],
   binfung:[
-    {id:'sop',title:'SOP & Regulasi',route:'sop',endpoint:'/api/v1/subbagbinfung/registry/?kind=sop'},
+    {id:'perkasatfung',title:'Perkasatfung',route:'perkasatfung',endpoint:'/api/v1/subbagbinfung/perkasatfung?size=100'},
     {id:'pid',title:'Informasi & Dokumentasi',route:'pid',endpoint:'/api/v1/subbagbinfung/registry/?kind=pid'},
     {id:'rb',title:'RB & SPIP',route:'rb',endpoint:'/api/v1/subbagbinfung/registry/?kind=rb'},
     {id:'abk',title:'Analisis Beban Kerja',route:'abk',endpoint:'/api/v1/subbagbinfung/registry/?kind=abk'},
@@ -43,6 +43,8 @@ const dateLabel=(s:string)=>{const d=new Date(s);return Number.isNaN(d.getTime()
 const parseAmount=(raw:unknown)=>{const n=typeof raw==='number'?raw:Number(raw);return Number.isFinite(n)&&n>=0?n:0}
 function validDate(s:string){const n=Date.parse(s);return Number.isFinite(n)?n:0}
 function toRow(item:RawItem,source:Source):Row {
+  // R5H38: Perkasatfung memakai `tentang` sebagai judul dan label status dari server (Konsep/Dalam Proses/Sah).
+  if(source.id==='perkasatfung')return {id:String(item.id||''),source:source.id,label:source.title,title:item.tentang||source.title,status:item.statusLabel||item.status||'Tercatat',date:item.createdAt||'',amount:0}
   const fields=item.fields||{}
   const status=fields.status||fields.kondisi||item.reviewStatus||item.status||'Tercatat'
   return {id:String(item.id||''),source:source.id,label:source.title,title:item.title||item.proposalTitle||item.description||item.code||String(item.number||source.title),status,date:item.createdAt||item.transactionDate||item.authorizationDate||fields.tanggalMulai||'',amount:parseAmount(item.proposedBudget??item.amount)}

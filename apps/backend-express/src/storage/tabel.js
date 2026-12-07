@@ -34,6 +34,8 @@ export const FILE_TABLES = Object.freeze({
   sdl_sumda_arsip_lampiran: { prefix: 'sd-ar', column: 'body', segel: 'evidence' },
   // R5H36: dokumen pengadaan (PDF opsional per dokumen).
   sdl_sumda_pengadaan_dokumen: { prefix: 'sd-pg', column: 'body', segel: 'evidence' },
+  // R5H38: versi lampiran Perkasatfung (versi hanya ditambah, tidak pernah dihapus).
+  sdl_binfung_perkasatfung_lampiran_versi: { prefix: 'bf-ps', column: 'body', segel: 'evidence' },
 })
 
 /** Pola kunci objek yang sah (dipakai sebelum GET/DELETE agar kunci asing tidak pernah diteruskan). */

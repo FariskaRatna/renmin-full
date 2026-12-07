@@ -24,7 +24,7 @@ import MasterDataTahapR5H25 from './MasterDataTahapR5H25'
 
 type Row = { code: string; name: string }
 type SetKey = 'jenis-surat' | 'kode-arsip' | 'disposisi' | 'jalur-surat' | 'penandatangan' | 'pemberi-nomor' | 'verifikator' | 'tembusan' | 'tipe-surat'
-  | 'arsip-jenis' | 'arsip-status' | 'agenda-hadir' | 'personel-status' | 'kondisi-barang' | 'sop-jenis' | 'sop-status' | 'pid-kategori' | 'pid-tingkat-akses' | 'pid-status' | 'rb-status'
+  | 'arsip-jenis' | 'arsip-status' | 'agenda-hadir' | 'personel-status' | 'kondisi-barang' | 'pid-kategori' | 'pid-tingkat-akses' | 'pid-status' | 'rb-status'
   | 'sumda-jabatan' | 'sumda-bagian'
 type Group = 'persuratan' | 'sumda' | 'binfung' | 'subbagren'
 
@@ -132,8 +132,6 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     ['sumda-jabatan', 'Jabatan Personel', 'Pilihan "Jabatan" pada Master Personel dan usulan Karier & Mutasi. Tidak bisa dihapus selama dipakai personel.', 'sumda'],
     ['sumda-bagian', 'Bagian Personel', 'Pilihan "Bagian" pada Master Personel dan usulan mutasi. Tidak bisa dihapus selama dipakai personel.', 'sumda'],
     ['kondisi-barang', 'Kondisi Barang', 'Pilihan kondisi pada registry Inventaris lama (cadangan saat rollback). Inventaris & BMN baru memakai kondisi baku.', 'sumda'],
-    ['sop-jenis', 'Jenis Dokumen SOP', 'Pilihan "Jenis Dokumen" pada SOP, Regulasi & Metode.', 'binfung'],
-    ['sop-status', 'Status Dokumen SOP', 'Pilihan "Status" pada SOP, Regulasi & Metode.', 'binfung'],
     ['pid-kategori', 'Kategori Informasi', 'Pilihan "Kategori" pada Informasi & Dokumentasi (PID).', 'binfung'],
     ['pid-tingkat-akses', 'Tingkat Akses Informasi', 'Pilihan "Tingkat Akses" pada PID. Hanya label; tidak membatasi siapa yang bisa membuka data.', 'binfung'],
     ['pid-status', 'Status Informasi', 'Pilihan "Status" pada Informasi & Dokumentasi (PID).', 'binfung'],

@@ -33,14 +33,15 @@ export function usePaged<T>(items: T[], resetKeys: unknown[] = [], initialSize =
 
 export type PagerState = ReturnType<typeof usePaged>['pager']
 
-export function Pager({ pager, label = 'data' }: { pager: PagerState; label?: string }) {
+/** `sizes` (R5H38, aditif): pilihan ukuran halaman bila server hanya menerima ukuran tertentu (paginasi server). */
+export function Pager({ pager, label = 'data', sizes = PAGE_SIZES }: { pager: PagerState; label?: string; sizes?: readonly number[] }) {
   const { total, size, page, pageCount, start, setSize, setPage } = pager
   if (total === 0) return null
   return <div className="sdl-pager-r5h5" aria-label={`Navigasi halaman ${label}`}>
     <span className="sdl-pager-r5h5__info">Menampilkan {start + 1}–{Math.min(start + size, total)} dari {total}</span>
     <label className="sdl-pager-r5h5__size"><span className="sdl-pager-r5h5__sr">Jumlah {label} per halaman</span>
       <select value={size} onChange={(e) => setSize(Number(e.target.value))} aria-label={`Jumlah ${label} per halaman`}>
-        {PAGE_SIZES.map((n) => <option key={n} value={n}>{n} per halaman</option>)}
+        {sizes.map((n) => <option key={n} value={n}>{n} per halaman</option>)}
       </select>
     </label>
     <div className="sdl-pager-r5h5__nav">

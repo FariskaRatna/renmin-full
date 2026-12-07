@@ -48,7 +48,8 @@ export async function bacaPdf(req, evidenceKey) {
   } catch { throw new HttpError(400, 'invalid_file_type') }
   let sealed
   try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
-  return { blob, filename, sealed, digest: createHash('sha256').update(blob).digest('hex') }
+  // R5H38 (aditif): field multipart lain ikut dikembalikan; pemanggil Sumda lama mengabaikannya.
+  return { blob, filename, sealed, digest: createHash('sha256').update(blob).digest('hex'), fields: up.fields ?? {} }
 }
 
 /** R6C: galat lapisan penyimpanan -> HttpError Sumda (integritas = kode yang sudah ada). */

@@ -36,6 +36,7 @@ import { verifyR5H32SumdaArsipLaporan } from './scenarios/r5h32.js'
 import { verifyR5H33SumdaPersonelImpor } from './scenarios/r5h33.js'
 import { verifyR5H34SumdaAnimoUkp } from './scenarios/r5h34.js'
 import { verifyR5H36SumdaPengadaan } from './scenarios/r5h36.js'
+import { verifyR5H38BinfungPerkasatfung } from './scenarios/r5h38.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -91,6 +92,8 @@ const SCENARIOS = [
   ['x14_r5h34_sumda_animo_ukp_guard', verifyR5H34SumdaAnimoUkp],
   // R5H36: Pengadaan barang/jasa.
   ['x15_r5h36_sumda_pengadaan_guard', verifyR5H36SumdaPengadaan],
+  // R5H38: Perkasatfung Binfung (x16 = R5H37 di branch lain; disisipkan saat merge).
+  ['x17_r5h38_binfung_perkasatfung_guard', verifyR5H38BinfungPerkasatfung],
 ]
 
 function line(text = '') {
