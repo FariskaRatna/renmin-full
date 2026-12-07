@@ -16,31 +16,52 @@
 .sdl-r5h38__sakelar{display:inline-flex;gap:6px;align-items:center;font-size:12px;font-weight:600;color:var(--ink);cursor:pointer}
 .sdl-r5h38__sakelar input{accent-color:#1d3557;margin:0}
 
-/* Linimasa: tanggal tabular di kiri, garis tipis, penanda jenis kecil. */
-.sdl-r5h38__linimasa{list-style:none;margin:0;padding:0;display:grid}
-.sdl-r5h38__tahap{display:grid;grid-template-columns:104px minmax(0,1fr);gap:14px;padding:12px 0;border-bottom:1px solid var(--border)}
-.sdl-r5h38__tahap:last-child{border-bottom:0}
-.sdl-r5h38__tgl{font-size:12.5px;font-weight:700;color:var(--ink);padding-top:2px}
-.sdl-r5h38__isi{display:grid;gap:6px;min-width:0;padding-left:14px;border-left:2px solid var(--border)}
-.sdl-r5h38__tahap.is-rapat .sdl-r5h38__isi{border-left-color:#ca9250}
-.sdl-r5h38__tahap.is-naskah .sdl-r5h38__isi{border-left-color:#1d3557}
-.sdl-r5h38__judul{display:flex;gap:10px;justify-content:space-between;align-items:flex-start;flex-wrap:wrap}
-.sdl-r5h38__judul>div{display:grid;gap:2px;min-width:0}
-.sdl-r5h38__judul strong{font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+/* R5H38b: tabel tahapan — tanggal tabular, penanda jenis tipis di sel pertama, lampiran langsung di baris. */
+.sdl-r5h38__tabel td{vertical-align:top}
+.sdl-r5h38__tabel tr.is-rapat td:first-child{box-shadow:inset 3px 0 0 #ca9250}
+.sdl-r5h38__tabel tr.is-naskah td:first-child{box-shadow:inset 3px 0 0 #1d3557}
+.sdl-r5h38__tabel tr.is-ditarik td{background:var(--subtle)}
+.sdl-r5h38__tabel tr.is-ditarik .sdl-r5h38__tgl,.sdl-r5h38__tabel tr.is-ditarik .sdl-r5h38__namatahap{color:var(--muted);text-decoration:line-through}
+.sdl-r5h38__tgl{font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap;width:1%}
+.sdl-r5h38__tabel td:first-child{padding-left:14px}
+.sdl-r5h38__sel{display:grid;gap:3px;min-width:0;justify-items:start}
+.sdl-r5h38__tabel td:nth-child(2){min-width:220px}
+.sdl-r5h38__tabel td:nth-child(3){min-width:280px}
+.sdl-r5h38__namatahap{font-size:13.5px;color:var(--ink);overflow-wrap:anywhere}
+.sdl-r5h38__aksisel{width:1%;white-space:nowrap}
+.sdl-r5h38__aksisel .sdl-r5h38__aksi{flex-wrap:nowrap}
 .sdl-r5h38__jenis{font-size:11px;font-weight:700;color:var(--muted)}
 .sdl-r5h38__catatan{margin:0;font-size:12.5px;color:var(--ink);line-height:1.55}
 .sdl-r5h38__aksi{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
 .sdl-r5h38__aksi .btn{min-height:30px;padding:4px 10px;font-size:12px}
 .sdl-r5h38__ditarik{justify-self:start;font-size:10.5px;font-weight:750;padding:1px 7px;border-radius:6px;border:1px dashed #9b2c22;color:#9b2c22}
 .sdl-r5h38__alasan{margin:0;font-size:11.5px;color:#9b2c22}
-.sdl-r5h38__tahap.is-ditarik .sdl-r5h38__isi{border-left-style:dashed;opacity:.85}
-.sdl-r5h38__tahap.is-ditarik .sdl-r5h38__tgl,.sdl-r5h38__tahap.is-ditarik .sdl-r5h38__judul strong{color:var(--muted);text-decoration:line-through}
+.sdl-r5h38__berkaslist{list-style:none;margin:0;padding:0;display:grid;gap:4px;width:100%}
+.sdl-r5h38__berkaslist li{font-size:12.5px;overflow-wrap:anywhere;line-height:1.45}
+.sdl-r5h38__berkaslist li.is-ditarik .sdl-sumda__link{color:var(--muted);text-decoration:line-through}
+.sdl-r5h38__berkaslist .sdl-sumda__link{text-align:left}
+.sdl-r5h38__berkaslist .sdl-sumda__muted{font-size:11.5px}
+.sdl-r5h38__vbtn{font:inherit;font-size:11px;font-weight:800;font-variant-numeric:tabular-nums;color:var(--ink);background:none;border:1px solid var(--border);border-radius:5px;padding:0 5px;cursor:pointer;line-height:1.5}
+.sdl-r5h38__vbtn:hover{border-color:currentColor}
+.sdl-r5h38__vbtn:focus-visible{outline:2px solid #c9a227;outline-offset:1px}
+.sdl-r5h38__kelengkapan{font-size:11.5px;color:var(--muted)}
 
-.sdl-r5h38__lampiran{display:grid;gap:8px;justify-items:start}
-.sdl-r5h38__lampiran ul{list-style:none;margin:0;padding:0;width:100%;border:1px solid var(--border);border-radius:8px}
-.sdl-r5h38__lampiran li{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px dashed var(--border)}
-.sdl-r5h38__lampiran li:last-child{border-bottom:0}
-.sdl-r5h38__lampiran li.is-ditarik{background:var(--subtle)}
+/* R5H38b: lampiran di form Tambah/Edit tahapan. */
+.sdl-r5h38__lampform{border:0;margin:0;padding:0;grid-column:1/-1;display:grid;gap:8px;min-width:0}
+.sdl-r5h38__lampform legend{font-size:12px;font-weight:750;margin-bottom:5px;padding:0}
+.sdl-r5h38__berkasform{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:8px;max-height:40dvh;overflow:auto}
+.sdl-r5h38__berkasform li{display:flex;gap:10px;justify-content:space-between;align-items:center;flex-wrap:wrap;padding:8px 10px;border-bottom:1px dashed var(--border)}
+.sdl-r5h38__berkasform li:last-child{border-bottom:0}
+.sdl-r5h38__berkasform li.is-ubah{box-shadow:inset 3px 0 0 #c9a227}
+.sdl-r5h38__berkasform li.is-tarik{background:var(--subtle)}
+.sdl-r5h38__berkasform li.is-tarik .sdl-r5h38__nama{color:var(--muted);text-decoration:line-through}
+.sdl-progar__fields .sdl-r5h38__berkasform input:not([type=file]),.sdl-progar__fields .sdl-r5h38__berkasform select{width:100%;max-width:360px;min-height:32px;padding:4px 8px;font-size:12.5px}
+.sdl-r5h38__tambahberkas{display:grid;gap:4px;justify-items:start}
+.sdl-r5h38__tambahberkas small{font-size:11.5px}
+.sdl-r5h38__pilih{position:relative;cursor:pointer}
+.sdl-r5h38__pilih:focus-within{outline:2px solid #c9a227;outline-offset:2px}
+.sdl-r5h38__pilih.is-off{opacity:.5;cursor:not-allowed}
+
 .sdl-r5h38__berkas{display:grid;gap:2px;min-width:0;flex:1 1 260px}
 .sdl-r5h38__berkas .sdl-sumda__link{overflow-wrap:anywhere;text-align:left}
 .sdl-r5h38__berkas>span{font-size:11.5px}
@@ -79,7 +100,6 @@
 .sdl-r5h38__nama{overflow-wrap:anywhere}
 
 @media (max-width:720px){
-  .sdl-r5h38__tahap{grid-template-columns:1fr;gap:4px}
   .sdl-r5h38__riwayat>li{grid-template-columns:1fr;gap:3px}
   .sdl-r5h38__riwayat dl>div{grid-template-columns:1fr;gap:0}
   .sdl-r5h38__pilihjenis{grid-template-columns:1fr}
@@ -92,7 +112,7 @@
 :root[data-theme=dark] .sdl-r5h38__status.is-sah{background:#173a2b;color:#8fd6b0;border-color:#2c6b4d}
 :root[data-theme=dark] .sdl-r5h38__ditarik{color:#f0a39b;border-color:#f0a39b}
 :root[data-theme=dark] .sdl-r5h38__alasan{color:#f0a39b}
-:root[data-theme=dark] .sdl-r5h38__tahap.is-naskah .sdl-r5h38__isi{border-left-color:#7f9cc9}
+:root[data-theme=dark] .sdl-r5h38__tabel tr.is-naskah td:first-child{box-shadow:inset 3px 0 0 #7f9cc9}
 
 /* K15/K16: daftar periksa jenis lampiran Rapat Pembahasan (penanda, tidak wajib) dan label jenis per berkas. */
 .sdl-r5h38__periksa{list-style:none;margin:2px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
