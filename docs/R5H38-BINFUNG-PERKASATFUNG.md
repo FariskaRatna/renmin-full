@@ -588,6 +588,10 @@ Pemilik memilih opsi "Tabel + form gabung" dari dua usulan (opsi lain: linimasa 
   (jadi versi baru, catatan revisi opsional), atau **Tarik** (alasan opsional). Semua perubahan ditampung dulu dan
   baru dikirim saat Simpan. Daftar periksa jenis K16 ikut berubah sesuai isian.
 - Tombol "Unggah lampiran", "Ganti berkas", dan "Tarik" per lampiran di linimasa serta dialog terpisahnya dihapus.
+- **Buat Perkasatfung** (lanjutan permintaan pemilik: "kok ga muncul pas aku pencet buat perkasatfung?"; pemilik memilih
+  opsi "Tahapan pertama di form Buat", bukan lampiran milik dokumen): bagian opsional *Tahapan pertama dan lampiran*
+  (jenis, nama kegiatan, tanggal, berkas). Urutan kirim: POST dokumen → POST tahapan → unggah berkas; bila dokumen
+  sudah tersimpan, kegagalan berikutnya dilaporkan dan pengguna tetap diarahkan ke dokumen baru.
 
 ### Tidak berubah
 
