@@ -168,10 +168,10 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
               <td className="sdl-sumda__mono">{p.nomor || <span className="sdl-sumda__muted">Belum bernomor</span>}</td>
               <td className="is-num sdl-sumda__mono">{p.tahun ?? '—'}</td>
               <td><button type="button" className="sdl-sumda__rowlink" onClick={e => { e.stopPropagation(); onNavigate({ recordID: p.id }) }}>
-                <span className="sdl-sumda__who"><strong>{p.tentang}</strong></span></button></td>
+                <span className="sdl-sumda__who"><strong>{p.tentang}</strong><span>{p.hierarkiLabel}</span></span></button></td>
               <td><StatusPerkasatfung s={p.status} label={p.statusLabel} /></td>
               <td className="is-num sdl-sumda__mono">{p.jumlahTahapan}</td>
-              <td className="is-num"><span className="sdl-sumda__mono" title={p.updatedByName ? `oleh ${p.updatedByName}` : undefined}>{waktu(p.updatedAt)}</span></td>
+              <td className="is-num"><span className="sdl-sumda__mono">{waktu(p.updatedAt)}</span>{p.updatedByName && <small className="sdl-sumda__sub">{p.updatedByName}</small>}</td>
             </tr>)}</tbody>
       </table></div>
       <Pager pager={pager} label="Perkasatfung" sizes={UKURAN} />
@@ -231,19 +231,27 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string;
       </div>}
     </div>
     {sah && <div className="sdl-sumda__notice is-warn sdl-r5h38__kunci" role="status">
-      <strong>Sah dan terkunci.</strong> Tidak dapat diubah lagi; perubahan aturan dibuat sebagai Perkasatfung baru. Berkas tetap bisa diunduh.</div>}
-    {caps.canSahkan && !sah && <p className="sdl-r5h38__syaratbaris" id="ps-syarat"><span>Syarat sah:</span>
-      <span className={syaratNomor ? 'is-ok' : ''}><span aria-hidden="true">{syaratNomor ? '✓' : '○'}</span> Nomor dan tahun{syaratNomor ? '' : ' (lewat Ubah identitas)'}</span>
-      <span className={syaratTahap ? 'is-ok' : ''}><span aria-hidden="true">{syaratTahap ? '✓' : '○'}</span> Minimal satu tahapan</span></p>}
+      <strong>Terkunci.</strong> Disahkan {p.disahkanByName ? `oleh ${p.disahkanByName} ` : ''}pada {waktu(p.disahkanAt)}. Identitas, tahapan, dan lampiran tidak dapat diubah lagi; perubahan aturan dilakukan dengan membuat Perkasatfung baru. Berkas tetap bisa dilihat dan diunduh.</div>}
     <section className="panel sdl-sumda__block" aria-labelledby="ps-id-h">
       <header><h2 id="ps-id-h">Identitas</h2></header>
-      <dl className="sdl-r5h38__identitas">
+      <dl className="sdl-sumda__detail">
+        <div><dt>Hierarki</dt><dd>{p.hierarkiLabel}</dd></div>
+        <div><dt>Status</dt><dd><StatusPerkasatfung s={p.status} label={p.statusLabel} /></dd></div>
         <div><dt>Nomor</dt><dd className="sdl-sumda__mono">{p.nomor || <span className="sdl-sumda__muted">Belum diisi</span>}</dd></div>
         <div><dt>Tahun</dt><dd className="sdl-sumda__mono">{p.tahun ?? <span className="sdl-sumda__muted">Belum diisi</span>}</dd></div>
-        <div><dt>{sah ? 'Disahkan' : 'Dibuat'}</dt><dd>{sah ? `${waktu(p.disahkanAt)}${p.disahkanByName ? ` · ${p.disahkanByName}` : ''}` : `${waktu(p.createdAt)}${p.createdByName ? ` · ${p.createdByName}` : ''}`}</dd></div>
-        <div className="is-lebar"><dt>Rujukan</dt><dd>{p.rujukan ? <span className="sdl-r5h38__pre">{p.rujukan}</span> : <span className="sdl-sumda__muted">Belum ada</span>}</dd></div>
+        <div><dt>Dibuat</dt><dd>{waktu(p.createdAt)}{p.createdByName && ` · ${p.createdByName}`}</dd></div>
+        <div><dt>{sah ? 'Disahkan' : 'Tahapan aktif'}</dt><dd>{sah ? `${waktu(p.disahkanAt)}${p.disahkanByName ? ` · ${p.disahkanByName}` : ''}` : <span className="sdl-sumda__mono">{p.jumlahTahapan}</span>}</dd></div>
       </dl>
+      <div className="sdl-sumda__catatan"><strong>Tentang</strong><p>{p.tentang}</p></div>
+      <div className="sdl-sumda__catatan"><strong>Rujukan</strong>{p.rujukan ? <p className="sdl-r5h38__pre">{p.rujukan}</p> : <p className="sdl-sumda__muted">Belum ada rujukan.</p>}</div>
     </section>
+    {caps.canSahkan && !sah && <section className="panel sdl-sumda__block" aria-labelledby="ps-syarat-h">
+      <header><h2 id="ps-syarat-h">Syarat pengesahan</h2></header>
+      <ul className="sdl-r5h36__syarat" id="ps-syarat">
+        <li className={syaratNomor ? 'is-ok' : ''}>Nomor dan tahun terisi{syaratNomor ? '' : ' (ubah lewat "Ubah identitas")'}</li>
+        <li className={syaratTahap ? 'is-ok' : ''}>Minimal satu tahapan aktif (sekarang {p.jumlahTahapan})</li>
+      </ul>
+    </section>}
     <nav className="sdl-sumda__tabs" aria-label="Bagian Perkasatfung">
       <button type="button" className={aktif === 'tahapan' ? 'is-on' : ''} aria-pressed={aktif === 'tahapan'} onClick={() => ke('tahapan')}>Tahapan<span>{aktifTahap}</span></button>
       <button type="button" className={aktif === 'riwayat' ? 'is-on' : ''} aria-pressed={aktif === 'riwayat'} onClick={() => ke('riwayat')}>Riwayat</button>
@@ -284,9 +292,11 @@ function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
   tahapan: Tahap[]; p: Dok; caps: Caps; kelola: boolean; onDialog: (d: Dialog) => void; onPreview: (x: Pratinjau) => void
 }) {
   return <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-r5h38__tabel">
-    <thead><tr><th>Tanggal</th><th>Tahapan</th><th>Lampiran</th><th className="sdl-r5h38__aksith">Aksi</th></tr></thead>
+    <thead><tr><th>Tanggal</th><th>Tahapan</th><th>Lampiran</th><th>Aksi</th></tr></thead>
     <tbody>{tahapan.map(t => {
       const bisa = kelola && !t.ditarik
+      // K16: penanda kelengkapan jenis untuk Rapat Pembahasan (tidak wajib).
+      const kurang = t.jenis === 'rapat' ? caps.opsi.jenisLampiran.filter(o => !t.lampiran.some(l => !l.ditarik && l.jenis === o.kode)) : []
       const lamp = urutLampiran(t, caps)
       return <tr key={t.id} className={`is-${t.jenis}${t.ditarik ? ' is-ditarik' : ''}`}>
         <td className="sdl-sumda__mono sdl-r5h38__tgl">{tgl(t.tanggal)}</td>
@@ -294,10 +304,12 @@ function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
           <span className="sdl-r5h38__jenis">{t.jenisLabel}</span>
           <strong className="sdl-r5h38__namatahap">{t.nama}</strong>
           {t.ditarik && <span className="sdl-r5h38__ditarik">Dihapus</span>}
-          {t.ditarik && <p className="sdl-r5h38__alasan">Dihapus {waktu(t.ditarikAt)}{t.ditarikAlasan ? ` — ${t.ditarikAlasan}` : ''}</p>}
+          {t.catatan && <p className="sdl-r5h38__pre sdl-r5h38__catatan">{t.catatan}</p>}
+          <small className="sdl-sumda__sub">Dicatat {waktu(t.createdAt)}{t.createdByName && ` oleh ${t.createdByName}`}</small>
+          {t.ditarik && <p className="sdl-r5h38__alasan">Dihapus {waktu(t.ditarikAt)}{t.ditarikByName && ` oleh ${t.ditarikByName}`}{t.ditarikAlasan ? ` — ${t.ditarikAlasan}` : ' (tanpa alasan)'}</p>}
         </div></td>
         <td><div className="sdl-r5h38__sel">
-          {lamp.length === 0 ? <span className="sdl-sumda__muted">—</span>
+          {lamp.length === 0 ? <span className="sdl-sumda__muted">Belum ada lampiran</span>
             : <ul className="sdl-r5h38__berkaslist" aria-label={`Lampiran ${t.nama}`}>{lamp.map(l => {
               const v = l.versiTerbaru
               const url = urlBerkas(p.id, t.id, l.id, v.versi)
@@ -305,11 +317,14 @@ function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
                 {l.jenisLabel && <span className="sdl-r5h38__jenislamp">{l.jenisLabel}</span>}
                 {bisaPratinjau(v) ? <button type="button" className="sdl-sumda__link" onClick={() => onPreview({ url, name: v.filename, title: `${v.filename} (v${v.versi})` })}>{v.filename}</button>
                   : <a className="sdl-sumda__link" href={url} download>{v.filename}</a>}
-                {l.jumlahVersi > 1 && <>{' '}<button type="button" className="sdl-r5h38__vbtn" title="Riwayat versi" aria-label={`Riwayat versi ${v.filename}, versi ${v.versi}`}
-                  onClick={() => onDialog({ k: 'versi', t, l })}>v{v.versi}</button></>}
-                {l.ditarik && <span className="sdl-r5h38__alasan"> · dihapus</span>}
+                {' '}<button type="button" className="sdl-r5h38__vbtn" title="Riwayat versi" aria-label={`Riwayat versi ${v.filename}, versi ${v.versi} dari ${l.jumlahVersi}`}
+                  onClick={() => onDialog({ k: 'versi', t, l })}>v{v.versi}</button>
+                <span className="sdl-sumda__muted"> · {TIPE[v.tipe ?? 'pdf']?.label ?? v.tipe} · {ukuran(v.size)}</span>
+                {l.ditarik && <span className="sdl-r5h38__alasan"> · Dihapus {waktu(l.ditarikAt)}{l.ditarikAlasan ? ` — ${l.ditarikAlasan}` : ''}</span>}
               </li>
             })}</ul>}
+          {t.jenis === 'rapat' && !t.ditarik && <small className="sdl-r5h38__kelengkapan">
+            {kurang.length === 0 ? 'Semua jenis lampiran rapat sudah ada.' : `Belum ada: ${kurang.map(o => o.label).join(', ')}.`}</small>}
         </div></td>
         <td className="sdl-r5h38__aksisel"><span className="sdl-r5h38__aksi">
           {bisa && <button type="button" className="btn" aria-label={`Edit tahapan ${t.nama}`} onClick={() => onDialog({ k: 'tahap', t })}>Edit</button>}

@@ -603,13 +603,10 @@ Pemilik memilih opsi "Tabel + form gabung" dari dua usulan (opsi lain: linimasa 
   baru). Kata "Tarik/ditarik" di tampilan menjadi "Hapus/dihapus", termasuk ringkasan riwayat dari server (diganti saat
   ditampilkan). **Perilakunya tetap soft:** endpoint tetap `/tarik`, data dan berkas tidak dimusnahkan dan tetap bisa
   dilihat lewat "Tampilkan yang dihapus". Hapus *dokumen* Perkasatfung (hanya Konsep tanpa tahapan) tetap hapus sungguhan.
-- **Perapian (pemilik, 2026-12-07):** "hilangkan informasi yang terlalu banyak … rapikan … berikan judul aksi di tabelnya".
-  Detail: Identitas tinggal Nomor · Tahun · Dibuat/Disahkan · Rujukan dalam satu baris (Hierarki, Status, Tentang, jumlah
-  tahapan sudah ada di judul/tab); panel Syarat pengesahan jadi satu baris "Syarat sah: ○/✓ …" di bawah judul; catatan
-  aturan panjang di bawah tabel dihapus; pemberitahuan Sah dipersingkat. Tabel tahapan: kolom **Aksi** berjudul; baris
-  "Dicatat … oleh …", catatan, dan "Belum ada: …" (penanda K16) dihapus dari tabel — kelengkapan jenis terlihat di kolom
-  per jenis pada form; lampiran tinggal jenis + nama, `vN` hanya bila lebih dari satu versi. Daftar: kalimat aturan di
-  atas tabel, label hierarki per baris, dan nama pengubah (kini tooltip) dihapus.
+- **Perapian (pemilik, 2026-12-07):** perapian besar (identitas satu baris, info tabel dipangkas) sempat dibuat lalu
+  dibatalkan pemilik: "balikin ke sebelumnya … informasi sebenernya bagus aja, coba kalimat-kalimat tambahan tuh yang ga
+  perlu". Yang tersisa: kolom aksi tabel berjudul **Aksi**; kalimat keterangan dihapus (di atas daftar, "Tombol Sahkan
+  aktif setelah …", dan paragraf aturan di bawah tabel tahapan). Batas lampiran tetap terlihat di form saat batas tercapai.
 
 ### Tidak berubah
 
