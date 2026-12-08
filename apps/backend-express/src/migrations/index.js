@@ -136,6 +136,8 @@ export const MANIFEST = [
   'sql/085_sumda_ukp_lanjutan.sql',
   // R5H43: Perpol Subbagbinfung.
   'sql/086_binfung_perpol.sql',
+  // 087/088 dipesan R5H44/R5H45 (belum di-merge); R5H46: Kendaraan Dinas Subbagsumda (ruang kerja Logistik).
+  'sql/089_sumda_kendaraan.sql',
 ]
 
 /**
