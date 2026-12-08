@@ -296,6 +296,32 @@ test('R5H43 086: hanya CREATE TABLE/INDEX perpol dan seed permission, tanpa CASC
   assert.deepEqual(inti(isi).slice(0, -2), inti(isi084).slice(0, -2))
 })
 
+test('R5H44 087: hanya tabel rujukan Perkasatfung + pemecahan data lama, tanpa CASCADE, ALTER, atau permission', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/087_binfung_perkasatfung_rujukan.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(CREATE TABLE SDL_BINFUNG_PERKASATFUNG_RUJUKAN |CREATE (UNIQUE )?INDEX SDL_BINFUNG_PERKASATFUNG_RUJUKAN_|INSERT INTO SDL_BINFUNG_PERKASATFUNG_RUJUKAN\()/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(BINFUNG_PERKASATFUNG_RUJUKAN[A-Z_]*|BINFUNG_PERKASATFUNG|BINFUNG_PERPOL|BINFUNG_DOKUMEN_HUKUM|USERS)$/, t)
+  }
+  assert.ok(!stmts.some((s) => s.includes('CASCADE')))
+  assert.ok(!stmts.some((s) => s.includes('SDL_PERMISSIONS')))
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERKASATFUNG_RUJUKAN_BENTUK_CHECK')))
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERKASATFUNG_RUJUKAN_URUTAN_UQ UNIQUE (PERKASATFUNG_ID, URUTAN)')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PERKASATFUNG_RUJUKAN_PERPOL_UQ')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PERKASATFUNG_RUJUKAN_DOKUMEN_HUKUM_UQ')))
+  const ins = stmts.filter((s) => s.startsWith('INSERT INTO'))
+  assert.equal(ins.length, 1)
+  for (const k of ['REGEXP_SPLIT_TO_TABLE', 'WITH ORDINALITY', 'LEAST(S.N, 30)', 'STRING_AGG']) assert.ok(ins[0].includes(k), k)
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_binfung_perkasatfung ADD COLUMN x TEXT;'), '')
+  assert.notEqual(migrationSafetyIssue(nama,
+    'CREATE TABLE sdl_binfung_perkasatfung_rujukan_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

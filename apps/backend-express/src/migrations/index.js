@@ -136,6 +136,8 @@ export const MANIFEST = [
   'sql/085_sumda_ukp_lanjutan.sql',
   // R5H43: Perpol Subbagbinfung.
   'sql/086_binfung_perpol.sql',
+  // R5H44: rujukan Perkasatfung multi-entri.
+  'sql/087_binfung_perkasatfung_rujukan.sql',
 ]
 
 /**

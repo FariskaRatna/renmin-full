@@ -2371,6 +2371,8 @@ Endpoint lain tidak berubah; `/subbagbinfung/opsi-dropdown` tetap melayani set `
 hanya layar Master Data yang tidak lagi menampilkannya. Golden harness 127/128 (daftar permission/role) berubah karena tiga
 permission baru, dan golden n:77 bila menangkap metrik binfung: rekam ulang oleh pemilik.
 
+**Sejak R5H44** `rujukan` di POST/GET berbentuk array butir dan PATCH tidak menerimanya lagi; lihat § R5H44.
+
 **Rollback.** Image sebelum R5H38. Kode lama tetap start di atas skema 080/082 (tabel dan kolom baru ber-DEFAULT); data
 Perkasatfung tetap di DB; menu SOP lama muncul kembali di layar. Rollback ke image R5H38 **sebelum K15–K20** (skema 082 tetap):
 lampiran rapat baru tersimpan `jenis='umum'`, `tipe='pdf'`; frontend lama memperlakukan berkas non-PDF sebagai PDF di
@@ -2436,6 +2438,42 @@ Endpoint lama tidak berubah kodenya; Dokumen Hukum kini dilayani cetakan yang sa
 x20 tetap hijau). Data `GET /admin/permissions` dan `GET /admin/roles` bertambah 2 permission + grant → golden 127/128
 direkam ulang pemilik (bersama R5H41). **Rollback:** sama dengan R5H41; skema 086 aditif, path `/perpol` jatuh ke 404 dan
 frontend baru menampilkan "Modul Perpol tidak tersedia"; objek `bf-pp/` tidak disentuh pembersih lama.
+
+## R5H44 — Subbagbinfung: Rujukan Perkasatfung multi-entri (2026-12-08, EXPRESS SAJA)
+
+Migrasi `087_binfung_perkasatfung_rujukan.sql`: tabel `sdl_binfung_perkasatfung_rujukan` (butir berurutan 1–30; sumber
+`teks` / `perpol` / `dokumen_hukum`; tautan id + salinan `judul`/`tentang` saat dipilih) dan pemecahan teks rujukan lama per
+baris. Tanpa permission baru. Rancangan `docs/R5H44-PERKASATFUNG-RUJUKAN.md` (J1–J13, R1–R17). Uji
+`verify/r5h44-perkasatfung-rujukan.js`, skenario keamanan `x23`, `test/perkasatfung-rujukan.test.js`,
+`test/binfung-perkasatfung-rujukan-hak.test.js`. DEVIATIONS C24. Prefix `/api/v1/subbagbinfung/perkasatfung`, guard
+operasional; `M` = `subbagbinfung.perkasatfung.manage`, `R` = `.read` atau `.manage`.
+
+**Butir di body** (array, urutan array = urutan tampil, 0–30 butir; bentuk lain atau kunci asing → 400 `invalid_input`):
+- `{teks}` — diketik sendiri, satu baris, 1–500 karakter.
+- `{sumber:'perpol'|'dokumen_hukum', id}` — dari arsip. Server menyalin `judul`/`tentang` sumber **saat itu**. Sumber tidak
+  ada, terhapus, atau tidak boleh dibaca pengisi (hak baca menu sumber, diputus di SQL) → 400 `rujukan_tidak_ditemukan`
+  (satu kode untuk ketiganya).
+- `{butir}` — **hanya PUT**: pertahankan butir yang sudah ada (id dari `GET /:id`) apa adanya, termasuk salinannya
+  (R2/R3). Butir milik Perkasatfung lain → 400 `rujukan_tidak_ditemukan`.
+- Sumber arsip atau butir yang sama dua kali → 400 `rujukan_ganda`.
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| GET | `/rujukan/cari?q=` | M | **Baru.** `q` 2–100 karakter, dipecah per kata (≤ 8 kata dipakai; semua harus cocok, ILIKE ter-escape) pada `judul` + `tentang` → `{items:[{sumber,sumberLabel,id,judul,tentang}]}`; ≤ 10 per sumber, terbaru diubah dulu, dokumen terhapus tidak ikut, sumber yang tidak boleh dibaca pengisi tidak ikut (di SQL) |
+| PUT | `/:id/rujukan` | M | **Baru.** `{rujukan:[butir…],version}` → `{item}`; ganti seluruh daftar. Sah → 409 `perkasatfung_sah`; version basi → 409 `version_conflict`. Tanpa perubahan → 200 tanpa riwayat dan `version` tetap. Riwayat (peristiwa `ubah`): satu baris per simpan (review D4, disetujui pemilik 2026-12-08): "Rujukan dihapus: A; B · ditambahkan: C · urutan diubah" (bagian yang kosong dilewati; satu perubahan tetap "Rujukan ditambahkan: …" / "Rujukan dihapus: …"; hanya urutan → "Urutan rujukan diubah"), dipotong ≤ 300 karakter; `detail.rujukan = {lama,baru}` (teks bernomor) selalu ada. Audit `subbagbinfung.perkasatfung.rujukan.update` (`{jumlah,sumber:{teks,perpol,dokumen_hukum}}`) |
+| POST | `/` | M | **Berubah.** `rujukan?` kini array butir (`{teks}` / `{sumber,id}`); string → 400 `invalid_input`. Riwayat "Perkasatfung dibuat" + satu baris "Rujukan ditambahkan: A; B; …" dengan `detail.rujukan` (`lama` = null) (R12, review D4) |
+| PATCH | `/:id` | M | **Berubah.** Kunci `rujukan` tidak diterima lagi → 400 `invalid_body` |
+| GET | `/:id` dan semua `{item}` (POST, PATCH, sahkan, PUT) | R | **Berubah.** `item.rujukan` = `[{id,urutan,sumber:'teks'\|'perpol'\|'dokumen_hukum',sumberLabel,teks,judul,tentang,tautan?:{id},berubah?,sumberDihapus?}]` + `item.jumlahRujukan`. Butir teks: `judul`/`tentang` `''`; butir arsip: `teks` `''`, judul/tentang = salinan. `tautan` (sumber belum dihapus), `berubah` (judul/tentang arsip kini beda dari salinan), dan `sumberDihapus` **hanya ada** bila pembaca punya hak baca menu sumber (diputus di SQL; tanpa hak tidak ada id sumber di respons) |
+| GET | `/` | R | **Berubah.** Item tidak lagi memuat `rujukan`; diganti `jumlahRujukan` |
+| GET | `/capabilities` | — | Tambahan `maksRujukan:30`, `maksTeksRujukan:500` |
+
+Batas body POST `/` dan PUT `/:id/rujukan` naik ke `BODY_LIMITS.BINFUNG_DOKUMEN` (128 KB; sebelumnya 32 KB,
+R7). Kolom lama `rujukan` (TEXT) tetap diisi setiap simpan: satu butir per baris (`teks`, atau `<judul> tentang <tentang>`),
+dipotong 3999 karakter + `…` bila lebih (R1, R11) — hanya untuk image lama saat rollback. Kode galat baru:
+`rujukan_tidak_ditemukan`, `rujukan_ganda`. Golden harness tidak terdampak (tidak ada kasus Perkasatfung; tanpa permission
+baru). **Rollback:** image Express **dan** frontend sebelum R5H44 bersama-sama; skema 087 tetap. Image lama membaca kolom teks
+(terkini); DELETE Konsep yang punya butir → 400 selama rollback (FK RESTRICT, R6); butir menjadi basi bila image lama
+menyimpan rujukan — pecah ulang manual (R14).
 
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
