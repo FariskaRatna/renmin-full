@@ -4,9 +4,9 @@ import './BinfungRujukanR5H44.css'
 
 /**
  * R5H44: rujukan Perkasatfung multi-entri. Satu kotak isian: pengisi mengetik nomor/tahun/judul, server mencari di Perpol
- * dan Dokumen Hukum sekaligus (hanya menu yang boleh dibaca pengisi), dan pilihan terakhir selalu "Pakai … apa adanya"
+ * dan Dokumen Hukum sekaligus (hanya menu yang boleh dibaca pengisi), dan pilihan terakhir selalu "+ Tambahkan “…” · diketik sendiri"
  * (J2). Istilah di layar: "dari arsip" / "diketik sendiri" (J3). Combobox ARIA: panah, Enter, Esc; Enter tanpa memilih
- * hasil = pakai teks apa adanya. Daftar di form bisa diurutkan (↑ ↓) dan dihapus (✕), semua lewat tombol berlabel.
+ * hasil = tambahkan ketikan sendiri. Daftar di form bisa diurutkan (↑ ↓) dan dihapus (✕), semua lewat tombol berlabel.
  */
 
 export type SumberArsip = 'perpol' | 'dokumen_hukum'
@@ -102,7 +102,7 @@ export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
   }, [buka])
 
   const sudah = new Set(value.map(kunciSumber).filter(Boolean))
-  // Opsi: hasil arsip, lalu "pakai apa adanya". Indeks terakhir = opsi ketik sendiri.
+  // Opsi: hasil arsip, lalu "tambahkan ketikan sendiri". Indeks terakhir = opsi ketik sendiri.
   const opsi: ({ k: 'arsip'; h: HasilCari; mati: boolean } | { k: 'teks'; mati: boolean })[] = [
     ...hasil.map(h => ({ k: 'arsip' as const, h, mati: sudah.has(`${h.sumber}:${h.id}`) })),
     ...(teks ? [{ k: 'teks' as const, mati: !teksSah }] : []),
@@ -173,13 +173,13 @@ export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
           {o.k === 'arsip'
             ? <><span className="sdl-r5h44__judul">{o.h.judul} <span className="sdl-r5h44__tentang">tentang {o.h.tentang}</span></span>
               <span className="sdl-r5h44__label">{o.mati ? '✓ Sudah ditambahkan' : o.h.sumberLabel}</span></>
-            : <span>✎ Pakai “{teks}” apa adanya{!teksSah && <span className="sdl-r5h44__label"> · paling banyak {maksTeks} karakter</span>}</span>}
+            : <span>+ Tambahkan “{teks}” <span className="sdl-r5h44__label">· {teksSah ? 'diketik sendiri' : `paling banyak ${maksTeks} karakter`}</span></span>}
         </li>)}
       </ul>}
     </div>
     <small id={`${id}-hint`} className="sdl-r5h44__hint">
       {penuh ? `Batas ${maks} rujukan tercapai; hapus salah satu untuk menambah.`
-        : `Dicari di Perpol dan Dokumen Hukum. Tidak ada di arsip? Tekan Enter untuk memakai ketikan apa adanya. ${value.length}/${maks}`}
+        : `Dicari di Perpol dan Dokumen Hukum. Tidak ada di arsip? Tekan Enter untuk menambahkannya sebagai ketikan sendiri. ${value.length}/${maks}`}
     </small>
   </div>
 }

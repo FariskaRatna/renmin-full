@@ -26,7 +26,7 @@ Ini menggantikan R5H38 K4a (rujukan = satu teks bebas, tidak tertaut).
 | # | Hal | Keputusan | Sumber |
 |---|---|---|---|
 | J1 | Bentuk | Rujukan = **daftar berurutan**, 0–30 butir. Tiap butir salah satu dari: **dari arsip** (Perpol atau Dokumen Hukum) atau **diketik sendiri** (teks satu baris, 1–500 karakter) | Pemilik |
-| J2 | Cara mengisi | **Satu kotak** "Tambah rujukan: ketik nomor, tahun, atau judul…". Hasil pencarian dari Perpol dan Dokumen Hukum tampil bersama dengan label kecil asalnya; pilihan terakhir selalu *"Pakai "…" apa adanya"* (Enter tanpa memilih hasil = pilihan ini). Pengisi tidak pernah harus menentukan jenis sumber | Pemilik |
+| J2 | Cara mengisi | **Satu kotak** "Tambah rujukan: ketik nomor, tahun, atau judul…". Hasil pencarian dari Perpol dan Dokumen Hukum tampil bersama dengan label kecil asalnya; pilihan terakhir selalu *"+ Tambahkan "…" · diketik sendiri"* (Enter tanpa memilih hasil = pilihan ini; nama diganti dari *"Pakai "…" apa adanya"* atas permintaan pemilik 2026-12-08 karena terdengar janggal). Pengisi tidak pernah harus menentukan jenis sumber | Pemilik |
 | J3 | Istilah | "dari arsip" / "diketik sendiri". Nama menu (Perpol, Dokumen Hukum) hanya keterangan, bukan pilihan | Pemilik |
 | J4 | Salinan + tautan | Saat dipilih, server **menyalin judul dan tentang** sumber ke butir rujukan, dan menyimpan tautan (id) ke sumbernya. Detail Perkasatfung selalu menampilkan salinan itu | Pemilik |
 | J5 | Sumber berubah | Bila judul/tentang di arsip kini berbeda dari salinan → keterangan kecil **"judul di arsip sudah berubah"**; selama belum Sah pengisi bisa memilih ulang. Bila sumber dihapus → **"sumber sudah dihapus"**. Kedua keterangan dan tautan "buka" hanya untuk pembaca yang punya hak baca menu sumber | Pemilik (2) |
@@ -49,7 +49,7 @@ Formulir Buat/Ubah identitas (Konsep / Proses)
   │ [ Tambah rujukan: ketik nomor, tahun, atau judul… ]
   │     Ditemukan di arsip
   │       UU No. 2 Tahun 2002 tentang …            Dokumen Hukum
-  │     ✎ Pakai "uu 2 2002" apa adanya
+  │     + Tambahkan "uu 2 2002" · diketik sendiri
   └──────────────────────────────────────────────────────┘
         │ Simpan (satu permintaan, seluruh daftar)
         ▼
