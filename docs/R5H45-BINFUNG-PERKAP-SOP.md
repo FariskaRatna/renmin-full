@@ -1,7 +1,7 @@
 # R5H45 — Subbagbinfung: menu Perkap dan SOP
 
-Status: **/verifikasi lulus 2026-12-08** (R1–R18 disetujui; migrasi 088 diterapkan ke DB dev dengan izin pemilik). Menunggu
-/review dan persetujuan UI. Belum di-push. Worktree `D88/sdl-binfung`, branch
+Status: **/review selesai 2026-12-08, siap PR** (tanpa temuan Wajib). Golden direkam ulang dan CLAUDE.md diperbarui atas
+permintaan pemilik. Menunggu persetujuan UI dan push oleh pemilik. Worktree `D88/sdl-binfung`, branch
 `feat/r5h45-binfung-perkap-sop`, dibuat dari `feat/r5h44-perkasatfung-rujukan` 4ac79df (butuh tabel rujukan 087).
 Migrasi **088**, skenario keamanan **x24**, DEVIATIONS **C25**.
 
@@ -297,7 +297,7 @@ Hasil uji di mesin pengembang (tanpa stack dev):
 | `npm test` / `npm run verify` | 121/121 / lulus (paritas email 16/16) |
 | Suite keamanan Express | 45/45 |
 | Build frontend | lulus |
-| Harness golden | tidak dijalankan (`seed-docs` menghapus data latihan; n:127/128 memang berubah, rekam ulang oleh pemilik) |
+| Harness golden | direkam ulang atas permintaan pemilik (lihat /review) |
 
 Sebelum /verifikasi (catatan /implementasi): verify r5h45 dan pengulangan verify r5h38/r5h41/r5h43/r5h44,
 md5 tabel Perkasatfung sebelum/sesudah 088, browser 1440/390. Golden n:127/128 direkam ulang oleh pemilik (R17).
@@ -310,4 +310,27 @@ md5 tabel Perkasatfung sebelum/sesudah 088, browser 1440/390. Golden n:127/128 d
   bukan 23503. Constraint-nya tetap `…_rujukan_perkap_id_fkey`. Sumber asing di `…_rujukan` dilaporkan Postgres lewat
   `sumber_check` atau `bentuk_check` (keduanya dilanggar); x24 menerima keduanya.
 - Frontend: tombol "buka ↗" pada butir Perkap membuka menu Perkap; `MENU_DOKUMEN_BERTAHAP` di `App.tsx` memetakan id menu.
+
+## /review (2026-12-08)
+
+Tidak ada temuan **Wajib** dari migration-guard maupun security-reviewer.
+
+**Disarankan / catatan (belum dikerjakan, keputusan pemilik):**
+- **C1 / R1:** sebelum deploy, jalankan `SELECT role_key FROM sdl_role_permissions WHERE permission_key='subbagbinfung.sop.read'` di
+  produksi. Role buatan editor yang memegang `sop.read` (dari 003) dengan grant di subbagbinfung langsung bisa membaca menu SOP baru,
+  termasuk mengunduh lampirannya.
+- **R2/R3:** deploy R5H44 dan R5H45 bersama dalam satu jendela "Izinkan migrasi" (087 + 088). Image di bawah R5H45 menampilkan
+  baris Perkap/SOP di menu Perkasatfung.
+- **D1 (rendah):** `kunciTahap` dan `riwayat` diekspor tanpa parameter menu. Sekarang selalu didahului `kunciDok` (aman). Bisa
+  dipindah ke `alatDokumen(M)` sebagai lapis kedua.
+- **D2 (rendah):** `MENU_DOKUMEN_BERTAHAP[...]` di `App.tsx` memakai indeks objek; `Object.hasOwn` lebih tahan kunci seperti `constructor`.
+- Skenario x24 tambahan yang diusulkan: grant `perkap.read` kedaluwarsa, must_change_password di cari/unduh/sahkan, Superadmin di
+  cari/PUT rujukan Perkap, balapan PUT rujukan vs sahkan, pemegang `sop.read` saja mengunduh lampiran SOP.
+
+**Golden (atas permintaan pemilik):** dicadangkan dulu (DB dev `D88/_cadangan-db/sdl_root_dev-sebelum-golden-r5h45-20261208.dump`,
+golden lama `D88/_cadangan-db/golden-sebelum-r5h45-20261208/`). Dengan image R5H45: `seed-docs` → `capture` (301 kasus, 152/152
+endpoint, 130 kasus mutasi dilewati seperti rekaman sebelumnya) → `seed-docs` → `compare` 301/301 cocok, juga dari checkout `sdl-express`.
+Berkas berubah: n:127 `/admin/permissions` dan n:128 `/admin/roles` (6 permission baru); n:077 overview 90 hari dan n:107 pelacakan
+disposisi (bergantung waktu: tenggat fixture kini lewat); n:048 workflow registry (golden lama masih berisi respons galat basi).
+134 berkas kasus mutasi lama dipertahankan. Sesudahnya DB dev dipulihkan dari cadangan dan container kembali ke image R5H42.
 
