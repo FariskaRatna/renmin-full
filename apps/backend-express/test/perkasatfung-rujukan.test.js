@@ -31,7 +31,7 @@ test('R5H44 validator: bentuk lain → 400 invalid_input', () => {
     Array.from({ length: MAKS_RUJUKAN + 1 }, () => ({ teks: 'x' })),
     [{ teks: '' }], [{ teks: '   ' }], [{ teks: 'a'.repeat(MAKS_TEKS_RUJUKAN + 1) }], [{ teks: 'baris\nkedua' }], [{ teks: 'a\u0007' }],
     [{ teks: 5 }], [{ teks: 'x', lain: 1 }],
-    [{ sumber: 'perkap', id: A }], [{ sumber: 'teks', id: A }], [{ sumber: '__proto__', id: A }], [{ sumber: 'perpol', id: 'bukan-uuid' }],
+    [{ sumber: 'sop', id: A }], [{ sumber: 'perkasatfung', id: A }], [{ sumber: 'teks', id: A }], [{ sumber: '__proto__', id: A }], [{ sumber: 'perpol', id: 'bukan-uuid' }],
     [{ sumber: 'perpol' }], [{ id: A }], [{ sumber: 'perpol', id: A, judul: 'disuntik' }],
     [{ butir: A }], // tanpa bolehButir (POST)
     [JSON.parse('{"__proto__":{"teks":"x"}}')], [JSON.parse('{"teks":"x","__proto__":1}')],
@@ -80,7 +80,7 @@ test('R5H44 kolom lama: satu butir per baris, arsip "<judul> tentang <tentang>",
 })
 
 test('R5H44 audit: hanya hitungan, tanpa teks', () => {
-  assert.deepEqual(metaAudit([t1, t2, t3]), { jumlah: 3, sumber: { teks: 2, perpol: 1, dokumen_hukum: 0 } })
+  assert.deepEqual(metaAudit([t1, t2, t3]), { jumlah: 3, sumber: { teks: 2, perpol: 1, dokumen_hukum: 0, perkap: 0 } })
 })
 
 test('R5H44 review D4: satu ringkasan riwayat per simpan, ≤ 300 karakter', () => {

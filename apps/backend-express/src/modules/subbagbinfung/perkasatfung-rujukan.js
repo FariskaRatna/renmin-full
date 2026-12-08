@@ -4,7 +4,8 @@ import { UUID_RE } from '../subbagsumda/umum.js'
 import { JENIS as JENIS_DOKUMEN_HUKUM } from './dokumen-hukum.js'
 import { hakBaca } from './peraturan.js'
 import { JENIS as JENIS_PERPOL } from './perpol.js'
-import { ambilDok, audit, handle, kunciDok, P, riwayat, versiBody } from './perkasatfung.js'
+import { MENU } from './perkasatfung-menu.js'
+import { handle, riwayat, versiBody } from './perkasatfung.js'
 import { HttpError, body, idParam, teks } from './umum.js'
 
 /**
@@ -21,6 +22,11 @@ import { HttpError, body, idParam, teks } from './umum.js'
  *
  * KUNCI: dokumen Perkasatfung (FOR UPDATE, kunciDok) lebih dulu, lalu baris sumber (FOR SHARE, urut id). Modul
  * Perpol/Dokumen Hukum tidak pernah mengunci Perkasatfung, jadi urutan ini tidak bisa deadlock.
+ *
+ * R5H45: rute dipasang per menu (Perkap, Perkasatfung, SOP; `dok` = alatDokumen(M)), dan **Perkap Sah** menjadi sumber
+ * ketiga (L7): hanya baris `hierarki='perkap' AND status='sah'` yang boleh dibaca pengisi lewat hak `perkap.*`, diputus di
+ * SQL. Perkap Sah terkunci (tidak bisa diubah atau dihapus), jadi yang menguncinya FOR UPDATE langsung berhenti 409 tanpa
+ * mengunci baris lain: urutan kunci di atas tetap bebas deadlock. Perkap tidak bisa merujuk dirinya (L8, + CHECK 088).
  */
 
 export const MAKS_RUJUKAN = 30
@@ -30,10 +36,37 @@ const MAKS_TEKS_LAMA = 4000
 const MAKS_KATA_CARI = 8
 const HASIL_PER_SUMBER = 10
 
-/** Sumber arsip. Nama tabel dan kolom hanya dari konstanta ini, tidak pernah dari masukan. */
+/** Sumber peraturan arsip (R5H41/R5H43): judul + tentang + soft delete. */
+function sumberPeraturan(J, kolom, label) {
+  return Object.freeze({
+    T: J.T, kolom, label, argHak: J.argHak,
+    judul: (a) => `${a}.judul`,
+    /** Boleh disalin / dicari. */
+    aktif: (a) => `${a}.dihapus_at IS NULL`,
+    /** Syarat JOIN detail (yang terhapus tetap di-JOIN untuk tanda sumberDihapus). */
+    cocok: () => 'TRUE',
+    dihapus: (a) => `${a}.dihapus_at IS NOT NULL`,
+    urut: (a) => `${a}.updated_at DESC, ${a}.id`,
+  })
+}
+
+/**
+ * Sumber arsip. Nama tabel, kolom, dan potongan SQL hanya dari konstanta ini, tidak pernah dari masukan. Urutan entri =
+ * urutan bagian UNION di cari.
+ */
 export const SUMBER = Object.freeze({
-  perpol: Object.freeze({ J: JENIS_PERPOL, kolom: 'perpol_id', label: 'Perpol' }),
-  dokumen_hukum: Object.freeze({ J: JENIS_DOKUMEN_HUKUM, kolom: 'dokumen_hukum_id', label: 'Dokumen Hukum' }),
+  perpol: sumberPeraturan(JENIS_PERPOL, 'perpol_id', 'Perpol'),
+  dokumen_hukum: sumberPeraturan(JENIS_DOKUMEN_HUKUM, 'dokumen_hukum_id', 'Dokumen Hukum'),
+  // R5H45 L7: Perkap Sah. Judul salinan disusun dari nomor + tahun (wajib terisi saat Sah, CHECK sah_nomor 080).
+  perkap: Object.freeze({
+    T: 'sdl_binfung_perkasatfung', kolom: 'perkap_id', label: 'Perkap', argHak: MENU.perkap.argHak,
+    judul: (a) => `('Perkap No. ' || ${a}.nomor || ' Tahun ' || ${a}.tahun)`,
+    aktif: (a) => `${a}.hierarki='perkap' AND ${a}.status='sah'`,
+    cocok: (a) => `${a}.hierarki='perkap' AND ${a}.status='sah'`,
+    // Perkap Sah tidak bisa dihapus; dihitung generik (R8).
+    dihapus: () => 'FALSE',
+    urut: (a) => `${a}.disahkan_at DESC, ${a}.id`,
+  }),
 })
 const LABEL_TEKS = 'Diketik sendiri'
 
@@ -80,10 +113,10 @@ export function bacaDaftarRujukan(v, { bolehButir = false } = {}) {
 /** Butir yang tersimpan, urut tampil. Dipanggil di bawah kunci dokumen. */
 export async function bacaButir(c, perkasatfungId) {
   const r = await c.query(
-    `SELECT id::text,sumber,teks,perpol_id::text,dokumen_hukum_id::text,judul_salin,tentang_salin,created_by::text,created_at
+    `SELECT id::text,sumber,teks,perpol_id::text,dokumen_hukum_id::text,perkap_id::text,judul_salin,tentang_salin,created_by::text,created_at
        FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id=$1::uuid ORDER BY urutan`, [perkasatfungId])
   return r.rows.map((x) => ({
-    id: x.id, sumber: x.sumber, teks: x.teks, sumberId: x.perpol_id ?? x.dokumen_hukum_id ?? null,
+    id: x.id, sumber: x.sumber, teks: x.teks, sumberId: x.perpol_id ?? x.dokumen_hukum_id ?? x.perkap_id ?? null,
     judul: x.judul_salin, tentang: x.tentang_salin, createdBy: x.created_by, createdAt: x.created_at,
   }))
 }
@@ -93,7 +126,7 @@ export async function bacaButir(c, perkasatfungId) {
  * `{sumber,id}` disalin dari sumber yang belum dihapus DAN boleh dibaca aktor, diputus di SQL (FOR SHARE: salinan =
  * keadaan saat commit). Satu kode galat untuk tidak ada / terhapus / tidak berhak.
  */
-export async function siapkanDaftar(c, actor, daftar, lama = []) {
+export async function siapkanDaftar(c, actor, daftar, lama = [], { diriId = null } = {}) {
   const perSumber = new Map()
   for (const b of daftar) {
     if (b.jenis !== 'arsip') continue
@@ -102,11 +135,13 @@ export async function siapkanDaftar(c, actor, daftar, lama = []) {
   }
   const salinan = new Map()
   for (const [sumber, ids] of perSumber) {
-    const { J } = SUMBER[sumber]
+    const S = SUMBER[sumber]
+    // L8: dokumen yang sedang diedit tidak bisa menjadi sumbernya sendiri (lapis kode; CHECK 088 lapis DB).
+    const diri = diriId === null ? '' : ' AND d.id <> $4::uuid'
     const r = await c.query(
-      `SELECT d.id::text,d.judul,d.tentang FROM ${J.T} d
-        WHERE d.id = ANY($1::uuid[]) AND d.dihapus_at IS NULL AND ${hakBaca('$2', '$3')}
-        ORDER BY d.id FOR SHARE OF d`, [ids, ...J.argHak(actor)])
+      `SELECT d.id::text,${S.judul('d')} AS judul,d.tentang FROM ${S.T} d
+        WHERE d.id = ANY($1::uuid[]) AND ${S.aktif('d')} AND ${hakBaca('$2', '$3')}${diri}
+        ORDER BY d.id FOR SHARE OF d`, [ids, ...S.argHak(actor), ...(diriId === null ? [] : [diriId])])
     if (r.rowCount !== ids.length) throw galatTidakDitemukan()
     for (const x of r.rows) salinan.set(`${sumber}:${x.id}`, x)
   }
@@ -171,11 +206,12 @@ export async function tulisDaftar(c, perkasatfungId, daftar, actor) {
   await c.query('DELETE FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id=$1::uuid', [perkasatfungId])
   for (const [i, b] of daftar.entries()) {
     await c.query(
-      `INSERT INTO sdl_binfung_perkasatfung_rujukan(id,perkasatfung_id,urutan,sumber,teks,perpol_id,dokumen_hukum_id,
+      `INSERT INTO sdl_binfung_perkasatfung_rujukan(id,perkasatfung_id,urutan,sumber,teks,perpol_id,dokumen_hukum_id,perkap_id,
                                                     judul_salin,tentang_salin,created_by,created_at)
-       VALUES(COALESCE($1::uuid, gen_random_uuid()),$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8,$9,$10,COALESCE($11::timestamptz, now()))`,
+       VALUES(COALESCE($1::uuid, gen_random_uuid()),$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9,$10,$11,COALESCE($12::timestamptz, now()))`,
       [b.id ?? null, perkasatfungId, i + 1, b.sumber, b.teks, b.sumber === 'perpol' ? b.sumberId : null,
-        b.sumber === 'dokumen_hukum' ? b.sumberId : null, b.judul, b.tentang, b.createdBy ?? actor, b.createdAt ?? null])
+        b.sumber === 'dokumen_hukum' ? b.sumberId : null, b.sumber === 'perkap' ? b.sumberId : null,
+        b.judul, b.tentang, b.createdBy ?? actor, b.createdAt ?? null])
   }
 }
 
@@ -202,7 +238,7 @@ export async function catatRiwayatRujukan(c, perkasatfungId, lama, baru, d, acto
 
 /** Audit tanpa teks bebas: hanya hitungan (R13 kontrak). */
 export function metaAudit(daftar) {
-  const sumber = { teks: 0, perpol: 0, dokumen_hukum: 0 }
+  const sumber = { teks: 0, perpol: 0, dokumen_hukum: 0, perkap: 0 }
   for (const b of daftar) sumber[b.sumber] += 1
   return { jumlah: daftar.length, sumber }
 }
@@ -212,19 +248,21 @@ export function metaAudit(daftar) {
  * itu ada, sehingga id, judul terkini, dan status hapus sumber tidak keluar dari database bagi pembaca tanpa hak.
  */
 export async function muatRujukan(c, perkasatfungId, actor) {
-  const [a, pp] = SUMBER.perpol.J.argHak(actor)
-  const [, dh] = SUMBER.dokumen_hukum.J.argHak(actor)
+  const ents = Object.values(SUMBER)
+  const args = [perkasatfungId, String(actor)]
+  const hak = ents.map((S, i) => { args.push(S.argHak(actor)[1]); return `${hakBaca('$2', `$${args.length}`)} AS h${i}` })
+  const join = ents.map((S, i) => `LEFT JOIN ${S.T} s${i} ON hak.h${i} AND s${i}.id=b.${S.kolom} AND ${S.cocok(`s${i}`)}`)
+  const pilih = (f) => `CASE ${ents.map((S, i) => `WHEN s${i}.id IS NOT NULL THEN ${f(S, `s${i}`)}`).join(' ')} END`
   const r = await c.query(
-    `WITH hak AS (SELECT ${hakBaca('$2', '$3')} AS pp, ${hakBaca('$2', '$4')} AS dh)
+    `WITH hak AS (SELECT ${hak.join(', ')})
      SELECT b.id::text,b.urutan,b.sumber,b.teks,b.judul_salin,b.tentang_salin,
-            COALESCE(sp.id, sd.id)::text AS s_id, COALESCE(sp.judul, sd.judul) AS s_judul,
-            COALESCE(sp.tentang, sd.tentang) AS s_tentang, COALESCE(sp.dihapus_at, sd.dihapus_at) IS NOT NULL AS s_dihapus
+            ${pilih((S, a) => `${a}.id::text`)} AS s_id, ${pilih((S, a) => S.judul(a))} AS s_judul,
+            ${pilih((S, a) => `${a}.tentang`)} AS s_tentang, ${pilih((S, a) => S.dihapus(a))} AS s_dihapus
        FROM sdl_binfung_perkasatfung_rujukan b
       CROSS JOIN hak
-       LEFT JOIN ${SUMBER.perpol.J.T} sp ON hak.pp AND sp.id=b.perpol_id
-       LEFT JOIN ${SUMBER.dokumen_hukum.J.T} sd ON hak.dh AND sd.id=b.dokumen_hukum_id
+      ${join.join('\n      ')}
       WHERE b.perkasatfung_id=$1::uuid
-      ORDER BY b.urutan`, [perkasatfungId, a, pp, dh])
+      ORDER BY b.urutan`, args)
   return r.rows.map((x) => {
     const arsip = x.sumber !== 'teks'
     const out = {
@@ -246,7 +284,9 @@ function escapeLike(s) {
 
 /* ------------------------------------------------------------------------------------- rute */
 
-export function pasangRuteRujukan(router, { pool, need, json }) {
+export function pasangRuteRujukan(router, { pool, need, json, dok }) {
+  const { M, ambilDok, audit, kunciDok } = dok
+  const P = M.P
   /** J2/R9: cari lintas sumber per kata; tiap sumber hanya bila pengisi boleh membacanya (di SQL). */
   router.get('/rujukan/cari', handle(async (req, res) => {
     await need(req, P.manage)
@@ -257,13 +297,13 @@ export function pasangRuteRujukan(router, { pool, need, json }) {
     const kata = q.split(/\s+/).filter(Boolean).slice(0, MAKS_KATA_CARI)
     const args = [String(req.actor)]
     const pola = kata.map((k) => { args.push(`%${escapeLike(k)}%`); return `$${args.length}` })
-    const bagian = Object.entries(SUMBER).map(([kode, { J }]) => {
-      args.push(J.argHak(req.actor)[1])
+    const bagian = Object.entries(SUMBER).map(([kode, S]) => {
+      args.push(S.argHak(req.actor)[1])
       const hak = hakBaca('$1', `$${args.length}`)
-      const cocok = pola.map((p) => `(d.judul || ' ' || d.tentang) ILIKE ${p}`).join(' AND ')
-      return `(SELECT '${kode}'::text AS sumber,d.id::text,d.judul,d.tentang FROM ${J.T} d
-                WHERE d.dihapus_at IS NULL AND ${hak} AND ${cocok}
-                ORDER BY d.updated_at DESC, d.id LIMIT ${HASIL_PER_SUMBER})`
+      const cocok = pola.map((p) => `(${S.judul('d')} || ' ' || d.tentang) ILIKE ${p}`).join(' AND ')
+      return `(SELECT '${kode}'::text AS sumber,d.id::text,${S.judul('d')} AS judul,d.tentang FROM ${S.T} d
+                WHERE ${S.aktif('d')} AND ${hak} AND ${cocok}
+                ORDER BY ${S.urut('d')} LIMIT ${HASIL_PER_SUMBER})`
     })
     const rows = (await pool.query(bagian.join(' UNION ALL '), args)).rows
     respond(res, 200, {
@@ -281,13 +321,13 @@ export function pasangRuteRujukan(router, { pool, need, json }) {
     const item = await withTransaction(pool, async (c) => {
       await kunciDok(c, id, { version })
       const lama = await bacaButir(c, id)
-      const baru = await siapkanDaftar(c, req.actor, daftar, lama)
+      const baru = await siapkanDaftar(c, req.actor, daftar, lama, { diriId: id })
       const d = diffRujukan(lama, baru)
       if (!d.berubah) return ambilDok(c, id, req.actor)
       await tulisDaftar(c, id, baru, req.actor)
       const u = await c.query(
         `UPDATE sdl_binfung_perkasatfung SET rujukan=$2,updated_by=$3,updated_at=now(),version=version+1
-          WHERE id=$1::uuid AND status<>'sah' AND version=$4`, [id, teksLama(baru), req.actor, version])
+          WHERE id=$1::uuid AND hierarki=$5 AND status<>'sah' AND version=$4`, [id, teksLama(baru), req.actor, version, M.hierarki])
       if (u.rowCount !== 1) throw new HttpError(409, 'perkasatfung_sah')
       await catatRiwayatRujukan(c, id, lama, baru, d, req.actor)
       await audit(c, req.actor, 'rujukan.update', id, { ...metaAudit(baru), version: version + 1 })
