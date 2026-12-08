@@ -68,8 +68,9 @@ function berkasR4(baris, { tambahanJudul = [] } = {}) {
 async function bersihkan() {
   const kids = (await sql.query(`SELECT id::text FROM sdl_sumda_kendaraan WHERE nomor_rangka LIKE '${RANGKA}%'`)).rows.map((r) => r.id)
   const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
-  await sql.query('UPDATE sdl_sumda_kendaraan_pemegang SET koreksi_dari=NULL WHERE kendaraan_id = ANY($1::uuid[])', [kids])
-  await sql.query('DELETE FROM sdl_sumda_kendaraan_pemegang WHERE kendaraan_id = ANY($1::uuid[])', [kids])
+  // Entri koreksi wajib menunjuk entri lain (CHECK 089), jadi dihapus satu per satu dari yang terbaru (FK RESTRICT).
+  const entri = (await sql.query('SELECT id::text FROM sdl_sumda_kendaraan_pemegang WHERE kendaraan_id = ANY($1::uuid[]) ORDER BY urutan DESC', [kids])).rows
+  for (const e of entri) await sql.query('DELETE FROM sdl_sumda_kendaraan_pemegang WHERE id=$1::uuid', [e.id])
   await sql.query('UPDATE sdl_sumda_kendaraan_servis SET koreksi_dari=NULL WHERE kendaraan_id = ANY($1::uuid[])', [kids])
   await sql.query('DELETE FROM sdl_sumda_kendaraan_servis WHERE kendaraan_id = ANY($1::uuid[])', [kids])
   await sql.query('DELETE FROM sdl_sumda_kendaraan_lampiran WHERE kendaraan_id = ANY($1::uuid[])', [kids])
@@ -329,7 +330,13 @@ async function main() {
     check('harap basi → 409 pratinjau_kedaluwarsa', basi.status === 409 && basi.body?.error === 'pratinjau_kedaluwarsa', short(basi))
     const r2 = await kirim(op, 'mode=pratinjau&golongan=R2', berkas)
     check('golongan R2 untuk kendaraan R4 tersimpan → galat golongan_beda', r2.status === 200 && r2.body.galat.some((x) => x.kode === 'golongan_beda' && x.nomorRangka === sudah.nomorRangka), short(r2))
-    const sim = await kirim(op, `mode=simpan&golongan=R4&sidik=${p.sidik}&harap=${p.harap}`, berkas)
+    // Keputusan /verifikasi 2026-12-08: kendaraan Usulan Penghapusan — baris sama = "sama", baris mengubah = galat.
+    const usul = (k) => berkasR4([[1, 'SEDAN', '', '', '', f2.nomorRangka, '', '', ...k, '', '', '', '', '', '', '', '']])
+    const uSama = await kirim(op, 'mode=pratinjau&golongan=R4', usul(['X', '', '']))
+    const uUbah = await kirim(op, 'mode=pratinjau&golongan=R4', usul(['', 'X', '']))
+    check('kendaraan Usulan: baris tanpa perubahan → sama, bukan galat', uSama.status === 200 && uSama.body.ringkasan.sama === 1 && uSama.body.ringkasan.galat === 0, short(uSama))
+    check('kendaraan Usulan: baris mengubah kondisi → galat status_tidak_sesuai', uUbah.status === 200 && uUbah.body.galat.some((x) => x.kode === 'status_tidak_sesuai'), short(uUbah))
+    const sim = await kirim(op,`mode=simpan&golongan=R4&sidik=${p.sidik}&harap=${p.harap}`, berkas)
     check('simpan → 200', sim.status === 200 && sim.body.baru === 3, short(sim))
     const cari = async (r) => (await call(op, 'GET', `${V}?q=${r}`)).body.items[0]
     const i1 = await cari(`${RANGKA}IMP001`)
@@ -402,7 +409,7 @@ async function main() {
     const lcap = (await call(kabag, 'GET', `${LAP}/capabilities`)).body
     check('laporan/capabilities: 21 modul, kendaraan true', Object.keys(lcap.modul).length === 21 && lcap.modul.kendaraan === true, JSON.stringify(lcap.modul))
     const csv = await call(kabag, 'GET', `${LAP}/ekspor/kendaraan`)
-    const head = csv.text.replace(/^﻿/, '').split(/\r?\n/)[0]
+    const head = csv.text.replace(/^﻿/, '').split(/\r?\n/)[0].replaceAll('"', '')
     check('ekspor CSV kendaraan: header konstanta tanpa NRP', csv.status === 200 && head.startsWith('Golongan;Jenis;Merek/tipe;Nopol dinas') && !/NRP/i.test(head), head)
     check('ekspor CSV tanpa UUID', !/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(csv.text))
     check('ekspor filter tak sah → 400', (await call(kabag, 'GET', `${LAP}/ekspor/kendaraan?status=Hilang`)).status === 400)

@@ -259,7 +259,6 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
     const kodeLain = n.kodeNup && kodeAda.get(`${n.kodeNup.kodeBarang}/${n.kodeNup.nup}`)
     if (cur) {
       if (cur.golongan !== golongan) { galat('golongan_beda', 'GOLONGAN'); continue }
-      if (cur.status === 'Usulan Penghapusan') { galat('status_tidak_sesuai', 'NOMOR RANGKA'); continue }
       if (nopolLain && nopolLain !== cur.id) { galat('nopol_ganda', 'NO. POL.'); continue }
       if (kodeLain && kodeLain !== cur.id) { galat('kode_nup_ganda', 'KODE BARANG / NUP'); continue }
       // K30-pola R5H33: sel kosong tidak menghapus nilai tersimpan.
@@ -273,6 +272,13 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
       for (const f of ['jenis', 'merek_tipe', 'nopol_dinas', 'nomor_mesin', 'tahun', 'cc', 'kondisi', 'bbm', 'kode_barang', 'nup']) {
         gabung[f] = cur[f]
         if (usul[f] !== undefined && usul[f] !== (cur[f] ?? null)) { fields.push({ kolom: f, lama: cur[f] ?? '', baru: usul[f] }); gabung[f] = usul[f] }
+      }
+      // R6 + R11 (keputusan pemilik /verifikasi 2026-12-08): kendaraan Usulan Penghapusan beku. Baris tanpa perubahan = "sama"
+      // (unduhan rekap tetap bisa diimpor ulang); baris yang akan mengubah data -> galat.
+      if (cur.status === 'Usulan Penghapusan') {
+        if (fields.length) galat('status_tidak_sesuai', 'NOMOR RANGKA')
+        else out.sama++
+        continue
       }
       // R9: pemegang/subsatker/Luar Satker tidak diubah impor.
       const pemegangSimpan = normBesar(cur.pemegang_teks || cur.p_nama || '')
