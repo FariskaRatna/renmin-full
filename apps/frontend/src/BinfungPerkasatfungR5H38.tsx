@@ -1,6 +1,11 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import {
+  BarisBerkasBaru, BarisVersi, DaftarPeristiwa, Field, Kaki, PilihBerkas, TIPE, TarikDialog, UKURAN, acceptTipe, bisaPratinjau, extCocok,
+  keBerkasBaru, labelTipe, namaAman, panjang, ukuran, usePagerServer, waktu,
+  type BerkasBaru, type GantiBerkas, type Halaman, type Peristiwa, type Pratinjau, type Versi,
+} from './BinfungBersama'
 import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
-import { Pager, type PagerState } from './PaginationR5H5'
+import { Pager } from './PaginationR5H5'
 import { ApiError, Shade, TidakTersedia, UUID_RE, makeApi, tgl } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
@@ -23,7 +28,6 @@ type Dok = {
   status: Status; statusLabel: string; disahkanAt: string | null; disahkanByName: string; jumlahTahapan: number; version: number
   createdAt: string; createdByName: string; updatedAt: string; updatedByName: string
 }
-type Versi = { versi: number; filename: string; tipe?: string; size: number; sha256?: string; catatan: string | null; uploadedAt: string; uploadedByName: string }
 type Lampiran = { id: string; jenis: string; jenisLabel: string; ditarik: boolean; ditarikAt: string | null; ditarikAlasan: string | null; jumlahVersi: number; versiTerbaru: Versi }
 type Tahap = {
   id: string; jenis: string; jenisLabel: string; nama: string; tanggal: string; catatan: string | null; isian: unknown
@@ -37,27 +41,10 @@ type Caps = {
   maksUkuran: number; tipePerJenis: Record<string, string[]>
   opsi: { hierarki: Opsi[]; jenisTahapan: Opsi[]; status: Opsi[]; jenisLampiran: Opsi[] }
 }
-type Peristiwa = {
-  peristiwa: string; ringkasan: string; detail: Record<string, { lama: unknown; baru: unknown }> | null
-  tahapId: string | null; lampiranId: string | null; oleh: string; pada: string
-}
-type Halaman<T> = { items: T[]; total: number; page: number; size: number }
 export type NavPerkasatfung = (o?: { recordID?: string; tab?: string }) => void
 
 const BASE = '/api/v1/subbagbinfung'
 /** K18: label dan atribut `accept` per tipe berkas. Server memutus tipe dari ISI berkas; ini hanya bantuan pilih. */
-const TIPE: Record<string, { label: string; ext: string[]; mime: string }> = {
-  pdf: { label: 'PDF', ext: ['.pdf'], mime: 'application/pdf' },
-  jpg: { label: 'JPG', ext: ['.jpg', '.jpeg'], mime: 'image/jpeg' },
-  png: { label: 'PNG', ext: ['.png'], mime: 'image/png' },
-  docx: { label: 'Word', ext: ['.docx'], mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
-  xlsx: { label: 'Excel', ext: ['.xlsx'], mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
-  pptx: { label: 'PowerPoint', ext: ['.pptx'], mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
-}
-const labelTipe = (tipe: string[]) => tipe.map(t => TIPE[t]?.label ?? t).join(', ')
-const acceptTipe = (tipe: string[]) => tipe.flatMap(t => [TIPE[t]?.mime, ...(TIPE[t]?.ext ?? [])]).filter(Boolean).join(',')
-const extCocok = (nama: string, tipe: string[]) => tipe.some(t => (TIPE[t]?.ext ?? []).some(e => nama.toLowerCase().endsWith(e)))
-const UKURAN = [10, 25, 50, 100] as const
 
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
@@ -68,11 +55,11 @@ const ERRORS: Record<string, string> = {
   nomor_sudah_dipakai: 'Nomor dan tahun tersebut sudah dipakai Perkasatfung lain.',
   nomor_tahun_wajib: 'Isi nomor dan tahun lebih dulu sebelum mengesahkan.',
   tahapan_wajib: 'Tambahkan minimal satu tahapan sebelum mengesahkan.',
-  pernah_ada_tahapan: 'Perkasatfung yang pernah punya tahapan tidak dapat dihapus (termasuk tahapan yang sudah ditarik). Biarkan sebagai Konsep atau lanjutkan pengerjaannya.',
+  pernah_ada_tahapan: 'Perkasatfung yang pernah punya tahapan tidak dapat dihapus (termasuk tahapan yang sudah dihapus). Biarkan sebagai Konsep atau lanjutkan pengerjaannya.',
   batas_versi: 'Batas versi berkas untuk lampiran ini sudah tercapai.',
-  batas_lampiran: 'Batas lampiran untuk tahapan ini sudah tercapai (lampiran aktif, atau total termasuk yang ditarik).',
+  batas_lampiran: 'Batas lampiran untuk tahapan ini sudah tercapai (lampiran aktif, atau total termasuk yang dihapus).',
   batas_tahapan: 'Batas jumlah tahapan untuk satu Perkasatfung sudah tercapai.',
-  sudah_ditarik: 'Data ini sudah ditarik sebelumnya.',
+  sudah_ditarik: 'Data ini sudah dihapus sebelumnya.',
   version_conflict: 'Data sudah berubah sejak terakhir dimuat (oleh Anda di bagian lain atau pengguna lain). Data dimuat ulang; periksa lalu ulangi.',
   invalid_file_type: 'Isi berkas tidak sesuai jenisnya atau rusak. Terima: PDF (tidak terkunci kata sandi), JPG, PNG, Word/Excel/PowerPoint tanpa makro (.docx/.xlsx/.pptx).',
   tipe_tidak_sesuai_jenis: 'Format berkas ini tidak diterima untuk jenis lampiran tersebut.',
@@ -89,13 +76,6 @@ const enc = encodeURIComponent
 const kode = (e: unknown) => (e instanceof ApiError ? e.code : '')
 
 const hariIni = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
-function waktu(iso: string | null) {
-  if (!iso) return '—'
-  const d = new Date(iso)
-  return Number.isNaN(d.getTime()) ? '—' : new Intl.DateTimeFormat('id-ID', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Jakarta' }).format(d)
-}
-const ukuran = (n: number) => (n < 1024 ? '< 1 KB' : n < 1024 * 1024 ? `${Math.round(n / 1024)} KB` : `${(n / 1024 / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB`)
-const panjang = (s: string) => [...s].length
 const urlBerkas = (id: string, tahapId: string, lampId: string, versi: number | 'terbaru') =>
   `${BASE}/perkasatfung/${enc(id)}/tahapan/${enc(tahapId)}/lampiran/${enc(lampId)}/versi/${versi}/berkas`
 
@@ -103,11 +83,6 @@ export function StatusPerkasatfung({ s, label }: { s: Status; label?: string }) 
   return <span className={`sdl-r5h38__status is-${s}`}>{label || { konsep: 'Konsep', proses: 'Dalam Proses', sah: 'Sah' }[s]}</span>
 }
 
-function usePagerServer(total: number, initial = 10) {
-  const [page, setPage] = useState(1); const [size, setSize] = useState(initial)
-  const pager = useMemo(() => ({ total, size, page, pageCount: Math.max(1, Math.ceil(total / size)), start: (page - 1) * size, setSize: (n: number) => { setSize(n); setPage(1) }, setPage } as PagerState), [total, size, page])
-  return { page, size, setPage, pager }
-}
 
 export default function BinfungPerkasatfungR5H38({ tab, initialID, onNavigate }: { tab?: string; initialID?: string; onNavigate: NavPerkasatfung }) {
   const [caps, setCaps] = useState<Caps | null>(null)
@@ -145,7 +120,6 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
   useEffect(() => { void load() }, [load])
   const tahunSalah = tahunLive !== '' && tahun === ''
   return <section className="sdl-sumda">
-    <p className="sdl-sumda__rule">Nomor dan tahun diisi menjelang sah, dari Stum. Perkasatfung yang sudah Sah terkunci permanen.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari Perkasatfung</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari tentang atau nomor…" onChange={e => setQLive(e.target.value)} /></label>
@@ -185,9 +159,7 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
 
 type Dialog =
   | { k: 'ubah' } | { k: 'sahkan' } | { k: 'tahap'; t: Tahap | null }
-  | { k: 'tarikTahap'; t: Tahap } | { k: 'tarikLamp'; t: Tahap; l: Lampiran }
-  | { k: 'unggah'; t: Tahap; l: Lampiran | null } | { k: 'versi'; t: Tahap; l: Lampiran }
-type Pratinjau = { url: string; name: string; title: string }
+  | { k: 'tarikTahap'; t: Tahap } | { k: 'versi'; t: Tahap; l: Lampiran } | { k: 'revisi'; t: Tahap }
 
 function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string; caps: Caps; tab?: string; onNavigate: NavPerkasatfung; onLost: () => void }) {
   const [d, setD] = useState<Detail | null>(null)
@@ -253,7 +225,6 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string;
         <li className={syaratNomor ? 'is-ok' : ''}>Nomor dan tahun terisi{syaratNomor ? '' : ' (ubah lewat "Ubah identitas")'}</li>
         <li className={syaratTahap ? 'is-ok' : ''}>Minimal satu tahapan aktif (sekarang {p.jumlahTahapan})</li>
       </ul>
-      {(!syaratNomor || !syaratTahap) && <p className="sdl-sumda__rule">Tombol Sahkan aktif setelah kedua syarat terpenuhi.</p>}
     </section>}
     <nav className="sdl-sumda__tabs" aria-label="Bagian Perkasatfung">
       <button type="button" className={aktif === 'tahapan' ? 'is-on' : ''} aria-pressed={aktif === 'tahapan'} onClick={() => ke('tahapan')}>Tahapan<span>{aktifTahap}</span></button>
@@ -262,101 +233,86 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string;
     {aktif === 'tahapan' && <section className="panel sdl-sumda__block" aria-labelledby="ps-th-h">
       <header><h2 id="ps-th-h">Tahapan pekerjaan</h2>
         <span className="sdl-r5h38__alat">
-          <label className="sdl-r5h38__sakelar"><input type="checkbox" checked={ditarik} onChange={e => setDitarik(e.target.checked)} /> Tampilkan yang ditarik</label>
+          <label className="sdl-r5h38__sakelar"><input type="checkbox" checked={ditarik} onChange={e => setDitarik(e.target.checked)} /> Tampilkan yang dihapus</label>
           {kelola && <button type="button" className="btn primary" disabled={d.tahapan.length >= caps.maksTahapan} onClick={() => setDialog({ k: 'tahap', t: null })}>Tambah tahapan</button>}
         </span></header>
-      {d.tahapan.length === 0 ? <p className="sdl-sumda__muted">{ditarik ? 'Belum ada tahapan, termasuk yang ditarik.' : kelola ? 'Belum ada tahapan. Tambahkan Rapat Pembahasan atau Penyusunan Naskah.' : 'Belum ada tahapan.'}</p>
-        : <ol className="sdl-r5h38__linimasa">{d.tahapan.map(t => <TahapItem key={t.id} t={t} p={p} caps={caps} kelola={kelola}
-          onDialog={setDialog} onPreview={setPreview} />)}</ol>}
-      <p className="sdl-sumda__rule">Urutan menurut tanggal kegiatan. Tahapan dan lampiran yang ditarik tidak dihapus: tetap tersimpan beserta berkasnya dan tercatat di Riwayat. Lampiran maks. {Math.round(caps.maksUkuran / 1048576)} MB per berkas, {caps.maksLampiran} lampiran aktif (total {caps.maksLampiranTotal} termasuk yang ditarik) per tahapan, {caps.maksVersi} versi per lampiran.</p>
+      {d.tahapan.length === 0 ? <p className="sdl-sumda__muted">{ditarik ? 'Belum ada tahapan, termasuk yang dihapus.' : kelola ? 'Belum ada tahapan. Tambahkan Rapat Pembahasan atau Penyusunan Naskah.' : 'Belum ada tahapan.'}</p>
+        : <TabelTahapan tahapan={d.tahapan} p={p} caps={caps} kelola={kelola} onDialog={setDialog} onPreview={setPreview} />}
     </section>}
     {aktif === 'riwayat' && <RiwayatDokumen key={p.version} id={p.id} onLost={onLost} />}
     {dialog?.k === 'ubah' && <FormDok caps={caps} item={p} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}
     {dialog?.k === 'sahkan' && <SahkanDialog p={p} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}
     {dialog?.k === 'tahap' && <FormTahap caps={caps} p={p} t={dialog.t} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}
-    {dialog?.k === 'tarikTahap' && <TarikDialog judul="Tarik tahapan" nama={`${dialog.t.jenisLabel}: ${dialog.t.nama}`}
-      penjelasan={'Tahapan disembunyikan dari linimasa, tetapi tidak dihapus: data dan seluruh lampirannya tetap tersimpan, bisa dilihat lewat "Tampilkan yang ditarik", dan tercatat di Riwayat.'}
-      onClose={() => setDialog(null)} onGagal={gagal}
+    {dialog?.k === 'tarikTahap' && <TarikDialog judul="Hapus tahapan" nama={`${dialog.t.jenisLabel}: ${dialog.t.nama}`}
+      penjelasan={'Tahapan hilang dari tabel, tetapi datanya tidak dimusnahkan: tahapan dan seluruh lampirannya tetap tersimpan, bisa dilihat lewat "Tampilkan yang dihapus", dan tercatat di Riwayat.'}
+      onClose={() => setDialog(null)} onGagal={gagal} kodeMuatUlang={['version_conflict', 'perkasatfung_sah', 'sudah_ditarik', 'not_found']}
       kirim={alasan => api(`/perkasatfung/${enc(p.id)}/tahapan/${enc(dialog.t.id)}/tarik`, 'POST', { ...(alasan ? { alasan } : {}), version: dialog.t.version })}
-      onSaved={() => { showToast('Tahapan ditarik.'); selesai() }} />}
-    {dialog?.k === 'tarikLamp' && <TarikDialog judul="Tarik lampiran" nama={dialog.l.versiTerbaru.filename}
-      penjelasan={'Lampiran disembunyikan dari tahapan, tetapi tidak dihapus: semua versinya tetap tersimpan, bisa diunduh lewat "Tampilkan yang ditarik", dan tercatat di Riwayat.'}
-      onClose={() => setDialog(null)} onGagal={gagal}
-      kirim={alasan => api(`/perkasatfung/${enc(p.id)}/tahapan/${enc(dialog.t.id)}/lampiran/${enc(dialog.l.id)}/tarik`, 'POST', alasan ? { alasan } : {})}
-      onSaved={() => { showToast('Lampiran ditarik.'); selesai() }} />}
-    {dialog?.k === 'unggah' && <UnggahDialog caps={caps} p={p} t={dialog.t} l={dialog.l} onClose={() => setDialog(null)} onSaved={selesai} onGagal={gagal} />}
+      onSaved={() => { showToast('Tahapan dihapus.'); selesai() }} />}
     {dialog?.k === 'versi' && <RiwayatVersi p={p} t={dialog.t} l={dialog.l} onClose={() => setDialog(null)} onPreview={setPreview} />}
+    {dialog?.k === 'revisi' && <RiwayatRevisi caps={caps} p={p} t={dialog.t} onClose={() => setDialog(null)} onPreview={setPreview} />}
     {preview && <LampiranPreviewR5F15 stored={{ url: preview.url, name: preview.name, mime: 'application/pdf' }} maxBytes={caps.maksUkuran}
       title={preview.title} note="Lampiran tahapan Perkasatfung." onClose={() => setPreview(null)} />}
   </section>
 }
 
-function TahapItem({ t, p, caps, kelola, onDialog, onPreview }: {
-  t: Tahap; p: Dok; caps: Caps; kelola: boolean; onDialog: (d: Dialog) => void; onPreview: (x: Pratinjau) => void
-}) {
-  const bisa = kelola && !t.ditarik
-  const lampAktif = t.lampiran.filter(l => !l.ditarik).length
-  const rapat = t.jenis === 'rapat'
-  // K16: daftar periksa jenis untuk Rapat Pembahasan (tidak wajib; hanya penanda yang sudah ada).
+/** R5H38b: tahapan sebagai tabel; lampiran tampil langsung di barisnya, dan Edit membuka satu form untuk data + berkas. */
+function urutLampiran(t: Tahap, caps: Caps) {
+  if (t.jenis !== 'rapat') return t.lampiran
   const urutan = new Map(caps.opsi.jenisLampiran.map((o, i) => [o.kode, i]))
-  const lampiran = rapat ? [...t.lampiran].sort((a, b) => (urutan.get(a.jenis) ?? 99) - (urutan.get(b.jenis) ?? 99)) : t.lampiran
-  const adaJenis = (k: string) => t.lampiran.filter(l => !l.ditarik && l.jenis === k).length
-  return <li className={`sdl-r5h38__tahap is-${t.jenis}${t.ditarik ? ' is-ditarik' : ''}`}>
-    <span className="sdl-r5h38__tgl sdl-sumda__mono">{tgl(t.tanggal)}</span>
-    <div className="sdl-r5h38__isi">
-      <div className="sdl-r5h38__judul">
-        <div><span className="sdl-r5h38__jenis">{t.jenisLabel}</span><strong>{t.nama}</strong>
-          {t.ditarik && <span className="sdl-r5h38__ditarik">Ditarik</span>}</div>
-        {bisa && <span className="sdl-r5h38__aksi">
-          <button type="button" className="btn" onClick={() => onDialog({ k: 'tahap', t })}>Ubah</button>
-          <button type="button" className="btn sdl-progar__danger" onClick={() => onDialog({ k: 'tarikTahap', t })}>Tarik</button></span>}
-      </div>
-      {t.catatan && <p className="sdl-r5h38__pre sdl-r5h38__catatan">{t.catatan}</p>}
-      <small className="sdl-sumda__sub">Dicatat {waktu(t.createdAt)}{t.createdByName && ` oleh ${t.createdByName}`}</small>
-      {t.ditarik && <p className="sdl-r5h38__alasan">Ditarik {waktu(t.ditarikAt)}{t.ditarikByName && ` oleh ${t.ditarikByName}`}{t.ditarikAlasan ? ` — ${t.ditarikAlasan}` : ' (tanpa alasan)'}</p>}
-      {rapat && <ul className="sdl-r5h38__periksa" aria-label={`Kelengkapan lampiran ${t.nama}`}>{caps.opsi.jenisLampiran.map(o => {
-        const n = adaJenis(o.kode)
-        return <li key={o.kode} className={n > 0 ? 'is-ada' : ''}><span aria-hidden="true">{n > 0 ? '✓' : '○'}</span> {o.label}{n > 1 ? ` (${n})` : ''}
-          <span className="sdl-sumda__sr">{n > 0 ? `, ${n} berkas` : ', belum ada'}</span></li>
-      })}</ul>}
-      {(t.lampiran.length > 0 || bisa) && <div className="sdl-r5h38__lampiran" aria-label={`Lampiran ${t.nama}`}>
-        {t.lampiran.length > 0 && <ul>{lampiran.map(l => {
-          const v = l.versiTerbaru
-          const bisaL = bisa && !l.ditarik
-          return <li key={l.id} className={l.ditarik ? 'is-ditarik' : ''}>
-            <div className="sdl-r5h38__berkas">
-              {l.jenisLabel && <span className="sdl-r5h38__jenislamp">{l.jenisLabel}</span>}
-              {bisaPratinjau(v) ? <button type="button" className="sdl-sumda__link" onClick={() => onPreview({ url: urlBerkas(p.id, t.id, l.id, v.versi), name: v.filename, title: `${v.filename} (v${v.versi})` })}>{v.filename}</button>
-                : <a className="sdl-sumda__link" href={urlBerkas(p.id, t.id, l.id, v.versi)} download>{v.filename}</a>}
-              <span className="sdl-sumda__muted"><b className="sdl-r5h38__v">v{v.versi}</b> · {TIPE[v.tipe ?? 'pdf']?.label ?? v.tipe} · {ukuran(v.size)} · {v.uploadedByName || '—'} · {waktu(v.uploadedAt)}</span>
-              {v.catatan && <span className="sdl-sumda__muted sdl-r5h38__pre">Catatan: {v.catatan}</span>}
-              {l.ditarik && <span className="sdl-r5h38__alasan">Lampiran ditarik {waktu(l.ditarikAt)}{l.ditarikAlasan ? ` — ${l.ditarikAlasan}` : ''}</span>}
-            </div>
-            <span className="sdl-r5h38__aksi">
-              <a className="btn" href={urlBerkas(p.id, t.id, l.id, v.versi)} download>Unduh</a>
-              {bisaL && <button type="button" className="btn" disabled={l.jumlahVersi >= caps.maksVersi} title={l.jumlahVersi >= caps.maksVersi ? `Batas ${caps.maksVersi} versi tercapai` : undefined}
-                onClick={() => onDialog({ k: 'unggah', t, l })}>Ganti berkas</button>}
-              <button type="button" className="btn" onClick={() => onDialog({ k: 'versi', t, l })}>Riwayat · {l.jumlahVersi} versi</button>
-              {bisaL && <button type="button" className="btn sdl-progar__danger" onClick={() => onDialog({ k: 'tarikLamp', t, l })}>Tarik</button>}
-            </span>
-          </li>
-        })}</ul>}
-        {bisa && (lampAktif < caps.maksLampiran
-          ? <button type="button" className="btn" onClick={() => onDialog({ k: 'unggah', t, l: null })}>Unggah lampiran</button>
-          : <p className="sdl-sumda__muted">Batas {caps.maksLampiran} lampiran aktif tercapai. Gunakan "Ganti berkas" untuk memperbarui lampiran yang ada.</p>)}
-      </div>}
-    </div>
-  </li>
+  return [...t.lampiran].sort((a, b) => (urutan.get(a.jenis) ?? 99) - (urutan.get(b.jenis) ?? 99))
+}
+
+function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
+  tahapan: Tahap[]; p: Dok; caps: Caps; kelola: boolean; onDialog: (d: Dialog) => void; onPreview: (x: Pratinjau) => void
+}) {
+  return <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-r5h38__tabel">
+    <thead><tr><th>Tanggal</th><th>Tahapan</th><th>Lampiran</th><th>Aksi</th></tr></thead>
+    <tbody>{tahapan.map(t => {
+      const bisa = kelola && !t.ditarik
+      // K16: penanda kelengkapan jenis untuk Rapat Pembahasan (tidak wajib).
+      const kurang = t.jenis === 'rapat' ? caps.opsi.jenisLampiran.filter(o => !t.lampiran.some(l => !l.ditarik && l.jenis === o.kode)) : []
+      const lamp = urutLampiran(t, caps)
+      return <tr key={t.id} className={`is-${t.jenis}${t.ditarik ? ' is-ditarik' : ''}`}>
+        <td className="sdl-sumda__mono sdl-r5h38__tgl">{tgl(t.tanggal)}</td>
+        <td><div className="sdl-r5h38__sel">
+          <span className="sdl-r5h38__jenis">{t.jenisLabel}</span>
+          <strong className="sdl-r5h38__namatahap">{t.nama}</strong>
+          {t.ditarik && <span className="sdl-r5h38__ditarik">Dihapus</span>}
+          {t.catatan && <p className="sdl-r5h38__pre sdl-r5h38__catatan">{t.catatan}</p>}
+          <small className="sdl-sumda__sub">Dicatat {waktu(t.createdAt)}{t.createdByName && ` oleh ${t.createdByName}`}</small>
+          {t.ditarik && <p className="sdl-r5h38__alasan">Dihapus {waktu(t.ditarikAt)}{t.ditarikByName && ` oleh ${t.ditarikByName}`}{t.ditarikAlasan ? ` — ${t.ditarikAlasan}` : ' (tanpa alasan)'}</p>}
+        </div></td>
+        <td><div className="sdl-r5h38__sel">
+          {lamp.length === 0 ? <span className="sdl-sumda__muted">Belum ada lampiran</span>
+            : <ul className="sdl-r5h38__berkaslist" aria-label={`Lampiran ${t.nama}`}>{lamp.map(l => {
+              const v = l.versiTerbaru
+              const url = urlBerkas(p.id, t.id, l.id, v.versi)
+              return <li key={l.id} className={l.ditarik ? 'is-ditarik' : ''}>
+                {l.jenisLabel && <span className="sdl-r5h38__jenislamp">{l.jenisLabel}</span>}
+                {bisaPratinjau(v) ? <button type="button" className="sdl-sumda__link" onClick={() => onPreview({ url, name: v.filename, title: `${v.filename} (v${v.versi})` })}>{v.filename}</button>
+                  : <a className="sdl-sumda__link" href={url} download>{v.filename}</a>}
+                {' '}<button type="button" className="sdl-r5h38__vbtn" title="Riwayat versi" aria-label={`Riwayat versi ${v.filename}, versi ${v.versi} dari ${l.jumlahVersi}`}
+                  onClick={() => onDialog({ k: 'versi', t, l })}>v{v.versi}</button>
+                <span className="sdl-sumda__muted"> · {TIPE[v.tipe ?? 'pdf']?.label ?? v.tipe} · {ukuran(v.size)}</span>
+                {l.ditarik && <span className="sdl-r5h38__alasan"> · Dihapus {waktu(l.ditarikAt)}{l.ditarikAlasan ? ` — ${l.ditarikAlasan}` : ''}</span>}
+              </li>
+            })}</ul>}
+          {t.jenis === 'rapat' && !t.ditarik && <small className="sdl-r5h38__kelengkapan">
+            {kurang.length === 0 ? 'Semua jenis lampiran rapat sudah ada.' : `Belum ada: ${kurang.map(o => o.label).join(', ')}.`}</small>}
+        </div></td>
+        <td className="sdl-r5h38__aksisel"><span className="sdl-r5h38__aksi">
+          {bisa && <button type="button" className="btn" aria-label={`Edit tahapan ${t.nama}`} onClick={() => onDialog({ k: 'tahap', t })}>Edit</button>}
+          <button type="button" className="btn" aria-label={`Riwayat revisi tahapan ${t.nama}`} onClick={() => onDialog({ k: 'revisi', t })}>Riwayat revisi</button>
+          {bisa && <button type="button" className="btn sdl-progar__danger" aria-label={`Hapus tahapan ${t.nama}`} onClick={() => onDialog({ k: 'tarikTahap', t })}>Hapus</button>}
+        </span></td>
+      </tr>
+    })}</tbody>
+  </table></div>
 }
 
 /* ------------------------------------------------------------------------------------ riwayat */
 
 const LABEL_FIELD: Record<string, string> = { tentang: 'Tentang', nomor: 'Nomor', tahun: 'Tahun', rujukan: 'Rujukan', nama: 'Nama kegiatan', tanggal: 'Tanggal', catatan: 'Catatan', alasan: 'Alasan' }
-function nilai(k: string, v: unknown) {
-  if (v === null || v === undefined || v === '') return <em className="sdl-sumda__muted">kosong</em>
-  if (k === 'tanggal' && typeof v === 'string') return tgl(v)
-  return String(v)
-}
 
 function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
   const [data, setData] = useState<Halaman<Peristiwa> | null>(null)
@@ -370,30 +326,13 @@ function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
     <header><h2 id="ps-rw-h">Riwayat dokumen</h2><span className="sdl-sumda__muted">Terbaru di atas</span></header>
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
     {data === null ? <p className="sdl-sumda__muted">Memuat…</p> : data.items.length === 0 ? <p className="sdl-sumda__muted">Belum ada peristiwa.</p>
-      : <ol className="sdl-r5h38__riwayat">{data.items.map((h, i) => {
-        const det = Object.entries(h.detail ?? {})
-        return <li key={`${h.pada}-${i}`}>
-          <span className="sdl-sumda__mono">{waktu(h.pada)}</span>
-          <div><strong>{h.ringkasan}</strong>
-            {det.length > 0 && <dl>{det.map(([k, x]) => <div key={k}><dt>{LABEL_FIELD[k] ?? k}</dt>
-              <dd>{k === 'alasan' ? nilai(k, x.baru) : <><span className="sdl-r5h38__lama">{nilai(k, x.lama)}</span><span aria-label="menjadi"> → </span><span>{nilai(k, x.baru)}</span></>}</dd></div>)}</dl>}
-          </div>
-          <span className="sdl-sumda__muted">{h.oleh || '—'}</span>
-        </li>
-      })}</ol>}
+      : <DaftarPeristiwa items={data.items} labelField={LABEL_FIELD} />}
     {data && <Pager pager={pager} label="peristiwa" sizes={UKURAN} />}
   </section>
 }
 
 /* ----------------------------------------------------------------------------------- formulir */
 
-function Field({ label, wajib, wide, children, hint }: { label: string; wajib?: boolean; wide?: boolean; children: ReactNode; hint?: ReactNode }) {
-  return <label className={wide ? 'sdl-sumda__wide' : undefined}><span>{label}{wajib && <b aria-hidden="true"> *</b>}</span>{children}{hint && <small>{hint}</small>}</label>
-}
-function Kaki({ busy, onClose, label }: { busy: boolean; onClose: () => void; label: string }) {
-  return <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button>
-    <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : label}</button></footer>
-}
 
 function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: Dok | null; onClose: () => void; onSaved: (d: Dok) => void; onGagal?: (e: unknown) => void }) {
   const awal = { tentang: item?.tentang ?? '', nomor: item?.nomor ?? '', tahun: item?.tahun ? String(item.tahun) : '', rujukan: item?.rujukan ?? '' }
@@ -438,7 +377,7 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
   return <Shade onClose={onClose} label={item ? 'Ubah identitas Perkasatfung' : 'Buat Perkasatfung'} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
       <header><span className="sdl-progar__eyebrow">PERKASATFUNG</span><h2>{item ? 'Ubah identitas' : 'Buat Perkasatfung'}</h2>
-        <p>{item ? 'Perubahan tercatat di Riwayat dengan nilai lama dan baru.' : 'Dokumen dibuat berstatus Konsep. Tahapan pekerjaan ditambahkan sesudahnya.'}</p></header>
+        <p>{item ? 'Perubahan tercatat di Riwayat dengan nilai lama dan baru.' : 'Dokumen dibuat berstatus Konsep. Sesudah disimpan, tambahkan tahapan beserta lampirannya.'}</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <Field label="Hierarki" hint="Otomatis untuk lingkup Densus; tidak dapat diubah."><input value={hierarki} readOnly aria-readonly="true" className="sdl-r5h38__terkunci" tabIndex={-1} /></Field>
         <Field label="Tahun" hint="4 digit, opsional."><input inputMode="numeric" value={v.tahun} maxLength={4} placeholder="mis. 2027" onChange={e => setV(s => ({ ...s, tahun: e.target.value.replace(/\D/g, '') }))} /></Field>
@@ -453,10 +392,85 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
   </Shade>
 }
 
+
+const tipeBerkasBaru = (caps: Caps, rapat: boolean, jenis: string) => caps.tipePerJenis[rapat ? jenis : 'umum'] ?? []
+/** Validasi klien berkas baru; '' = lolos. Server tetap memutus tipe dari isi berkas. */
+function cekBerkasBaru(baru: BerkasBaru[], rapat: boolean, caps: Caps) {
+  const mb = Math.round(caps.maksUkuran / 1048576)
+  for (const b of baru) {
+    const tipe = tipeBerkasBaru(caps, rapat, b.jenis)
+    if (!extCocok(b.file.name, tipe)) return `"${b.file.name}": format untuk lampiran ini ${labelTipe(tipe)}.`
+    if (b.file.size > caps.maksUkuran) return `"${b.file.name}" lebih dari ${mb} MB.`
+  }
+  return ''
+}
+/** Unggah berkas baru satu per satu ke `base` (…/lampiran); kegagalan dikumpulkan ke `gagal`, tidak menghentikan sisanya. */
+async function unggahBerkasBaru(base: string, baru: BerkasBaru[], rapat: boolean, gagal: string[]) {
+  for (const b of baru) {
+    const fd = new FormData()
+    if (rapat) fd.append('jenis', b.jenis)
+    fd.append('file', b.file, namaAman(b.file))
+    try { await api(base, 'POST', fd) } catch (err) { gagal.push(`Unggah ${b.file.name}: ${(err as Error).message.replace(/\.$/, '')}`) }
+  }
+}
+
+/**
+ * R5H38b: satu form untuk data tahapan DAN lampirannya. Perubahan berkas ditampung dulu, lalu dikirim berurutan sesudah
+ * tahapan tersimpan memakai endpoint yang sama (tarik → versi baru → lampiran baru, agar slot dari tarikan terpakai).
+ * Tidak atomik: kegagalan per berkas dikumpulkan dan dilaporkan; yang sudah tersimpan tetap tersimpan.
+ */
 function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: Dok; t: Tahap | null; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void }) {
   const [v, setV] = useState({ jenis: t?.jenis ?? '', nama: t?.nama ?? '', tanggal: t?.tanggal ?? hariIni(), catatan: t?.catatan ?? '' })
+  const [baru, setBaru] = useState<BerkasBaru[]>([])
+  const [ganti, setGanti] = useState<Record<string, GantiBerkas>>({})
+  const [tarik, setTarik] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
+  const rapat = (t?.jenis ?? v.jenis) === 'rapat'
+  const mb = Math.round(caps.maksUkuran / 1048576)
+  const ada = t ? urutLampiran(t, caps).filter(l => !l.ditarik) : []
+  const nTarik = Object.keys(tarik).length
+  const sisa = Math.max(0, Math.min(caps.maksLampiran - (ada.length - nTarik + baru.length), caps.maksLampiranTotal - (t?.lampiran.length ?? 0) - baru.length))
+  const tanpaKey = <T,>(o: Record<string, T>, k: string) => { const n = { ...o }; delete n[k]; return n }
+  // Pemilik: satu kolom per jenis lampiran (Rapat: Sprin … Rujukan; Naskah: satu kolom). Lampiran lama berjenis 'umum'
+  // di tahapan Rapat (sebelum 082) tampil di kolom "Lainnya" tanpa tombol tambah.
+  const kodeRapat = new Set(caps.opsi.jenisLampiran.map(o => o.kode))
+  const grup: Opsi[] = rapat
+    ? [...caps.opsi.jenisLampiran, ...(ada.some(l => !kodeRapat.has(l.jenis)) ? [{ kode: 'umum', label: 'Lainnya' }] : [])]
+    : [{ kode: 'umum', label: 'Berkas naskah' }]
+  const diGrup = (g: string, jenis: string) => !rapat || (g === 'umum' ? !kodeRapat.has(jenis) : jenis === g)
+
+  function tambah(files: File[], jenis: string) {
+    const ambil = files.slice(0, sisa)
+    setBaru(s => [...s, ...keBerkasBaru(ambil, jenis)])
+    setError(files.length > ambil.length ? `Hanya ${sisa} berkas lagi yang dapat ditambahkan ke tahapan ini; sisanya diabaikan.` : '')
+  }
+
+  const barisLama = (l: Lampiran) => {
+    const lv = l.versiTerbaru; const g = ganti[l.id]; const tr = Object.hasOwn(tarik, l.id)
+    const penuh = l.jumlahVersi >= caps.maksVersi
+    return <li key={l.id} className={tr ? 'is-tarik' : g ? 'is-ubah' : ''}>
+      <div className="sdl-r5h38__berkas">
+        <span><strong className="sdl-r5h38__nama">{lv.filename}</strong><span className="sdl-sumda__muted"> · v{lv.versi} · {ukuran(lv.size)}</span></span>
+        {g && <>
+          <span>Diganti dengan <strong className="sdl-r5h38__nama">{g.file.name}</strong> ({ukuran(g.file.size)}), disimpan sebagai v{lv.versi + 1}. Versi lama tetap tersimpan.</span>
+          <input value={g.catatan} maxLength={500} placeholder="Catatan revisi (opsional)" aria-label={`Catatan revisi ${lv.filename}`}
+            onChange={e => setGanti(s => ({ ...s, [l.id]: { ...g, catatan: e.target.value } }))} /></>}
+        {tr && <>
+          <span className="sdl-r5h38__alasan">Dihapus saat disimpan. Berkas tetap tersimpan dan bisa dilihat lewat "Tampilkan yang dihapus".</span>
+          <input value={tarik[l.id]} maxLength={500} placeholder="Alasan hapus (opsional)" aria-label={`Alasan hapus ${lv.filename}`}
+            onChange={e => setTarik(s => ({ ...s, [l.id]: e.target.value }))} /></>}
+      </div>
+      <span className="sdl-r5h38__aksi">
+        {!g && !tr && <PilihBerkas label="Ganti…" sr={`Ganti berkas ${lv.filename}`} accept={acceptTipe(caps.tipePerJenis[l.jenis] ?? [])} disabled={penuh}
+          title={penuh ? `Batas ${caps.maksVersi} versi tercapai` : undefined} onPick={f => setGanti(s => ({ ...s, [l.id]: { file: f[0], catatan: '' } }))} />}
+        {!g && !tr && <button type="button" className="btn sdl-progar__danger" aria-label={`Hapus ${lv.filename}`} onClick={() => setTarik(s => ({ ...s, [l.id]: '' }))}>Hapus</button>}
+        {g && <button type="button" className="btn" onClick={() => setGanti(s => tanpaKey(s, l.id))}>Batal ganti</button>}
+        {tr && <button type="button" className="btn" onClick={() => setTarik(s => tanpaKey(s, l.id))}>Batal hapus</button>}
+      </span>
+    </li>
+  }
+
   async function submit(e: FormEvent) {
     e.preventDefault(); if (busy) return
     const nama = v.nama.trim(); const catatan = v.catatan.replace(/\s+$/, '')
@@ -464,138 +478,104 @@ function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: D
     if (panjang(nama) < 3 || panjang(nama) > 200) return setError('Nama kegiatan wajib diisi, 3–200 karakter.')
     if (!/^\d{4}-\d{2}-\d{2}$/.test(v.tanggal)) return setError('Tanggal wajib diisi.')
     if (panjang(catatan) > 4000) return setError('Catatan paling banyak 4000 karakter.')
+    const salahBaru = cekBerkasBaru(baru, rapat, caps)
+    if (salahBaru) return setError(salahBaru)
+    for (const l of ada) {
+      const g = ganti[l.id]
+      if (g) {
+        const tipe = caps.tipePerJenis[l.jenis] ?? []
+        if (!extCocok(g.file.name, tipe)) return setError(`"${g.file.name}": format pengganti ${l.versiTerbaru.filename} harus ${labelTipe(tipe)}.`)
+        if (g.file.size > caps.maksUkuran) return setError(`"${g.file.name}" lebih dari ${mb} MB.`)
+        if (panjang(g.catatan.trim()) > 500) return setError('Catatan revisi paling banyak 500 karakter.')
+      }
+      if (Object.hasOwn(tarik, l.id) && panjang(tarik[l.id].trim()) > 500) return setError('Alasan hapus paling banyak 500 karakter.')
+    }
+    const adaBerkas = baru.length + nTarik + Object.keys(ganti).length > 0
     setBusy(true); setError('')
+    let tahapId = t?.id ?? ''
     try {
       if (t) {
         const ubah: Record<string, unknown> = {}
         if (nama !== t.nama) ubah.nama = nama
         if (v.tanggal !== t.tanggal) ubah.tanggal = v.tanggal
         if (catatan !== (t.catatan ?? '')) ubah.catatan = catatan
-        if (Object.keys(ubah).length === 0) { onClose(); return }
-        await api(`/perkasatfung/${enc(p.id)}/tahapan/${enc(t.id)}`, 'PATCH', { ...ubah, version: t.version })
-        showToast('Tahapan diperbarui.')
+        if (Object.keys(ubah).length === 0 && !adaBerkas) { onClose(); return }
+        if (Object.keys(ubah).length > 0) await api(`/perkasatfung/${enc(p.id)}/tahapan/${enc(t.id)}`, 'PATCH', { ...ubah, version: t.version })
       } else {
-        await api(`/perkasatfung/${enc(p.id)}/tahapan`, 'POST', { jenis: v.jenis, nama, tanggal: v.tanggal, ...(catatan ? { catatan } : {}) })
-        showToast('Tahapan ditambahkan.')
+        const r = await api<{ item: { id: string } }>(`/perkasatfung/${enc(p.id)}/tahapan`, 'POST', { jenis: v.jenis, nama, tanggal: v.tanggal, ...(catatan ? { catatan } : {}) })
+        tahapId = r.item.id
       }
-      onSaved()
     } catch (err) {
+      setBusy(false)
       if (['version_conflict', 'perkasatfung_sah', 'sudah_ditarik', 'not_found'].includes(kode(err))) onGagal(err)
       else setError((err as Error).message)
-    } finally { setBusy(false) }
+      return
+    }
+    const base = `/perkasatfung/${enc(p.id)}/tahapan/${enc(tahapId)}/lampiran`
+    const gagal: string[] = []
+    const coba = async (label: string, f: () => Promise<unknown>) => { try { await f() } catch (err) { gagal.push(`${label}: ${(err as Error).message.replace(/\.$/, '')}`) } }
+    for (const l of ada) if (Object.hasOwn(tarik, l.id)) {
+      const a = tarik[l.id].trim()
+      await coba(`Hapus ${l.versiTerbaru.filename}`, () => api(`${base}/${enc(l.id)}/tarik`, 'POST', a ? { alasan: a } : {}))
+    }
+    for (const l of ada) if (ganti[l.id]) {
+      const g = ganti[l.id]; const fd = new FormData()
+      if (g.catatan.trim()) fd.append('catatan', g.catatan.trim())
+      fd.append('file', g.file, namaAman(g.file))
+      await coba(`Ganti ${l.versiTerbaru.filename}`, () => api(`${base}/${enc(l.id)}/versi`, 'POST', fd))
+    }
+    await unggahBerkasBaru(base, baru, rapat, gagal)
+    setBusy(false)
+    if (gagal.length) showToast(`Tahapan tersimpan, tetapi ${gagal.length} perubahan berkas gagal — ${gagal.join('; ')}. Ulangi lewat Edit.`, 'error')
+    else showToast(t ? 'Tahapan diperbarui.' : adaBerkas ? 'Tahapan dan lampirannya ditambahkan.' : 'Tahapan ditambahkan.')
+    onSaved()
   }
-  return <Shade onClose={onClose} label={t ? 'Ubah tahapan' : 'Tambah tahapan'} busy={busy}>
+
+  return <Shade onClose={onClose} label={t ? 'Edit tahapan' : 'Tambah tahapan'} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">TAHAPAN</span><h2>{t ? 'Ubah tahapan' : 'Tambah tahapan'}</h2>
+      <header><span className="sdl-progar__eyebrow">TAHAPAN</span><h2>{t ? 'Edit tahapan' : 'Tambah tahapan'}</h2>
         <p className="sdl-r5h38__clamp">{p.tentang}</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
-        {t ? <Field label="Jenis tahapan" wide hint="Jenis tidak dapat diubah. Bila keliru, tarik tahapan ini lalu tambah yang baru."><input value={t.jenisLabel} readOnly aria-readonly="true" className="sdl-r5h38__terkunci" tabIndex={-1} /></Field>
+        {t ? <Field label="Jenis tahapan" wide hint="Jenis tidak dapat diubah. Bila keliru, hapus tahapan ini lalu tambah yang baru."><input value={t.jenisLabel} readOnly aria-readonly="true" className="sdl-r5h38__terkunci" tabIndex={-1} /></Field>
           : <fieldset className="sdl-r5h38__pilihjenis sdl-sumda__wide"><legend>Jenis tahapan<b aria-hidden="true"> *</b></legend>
             {caps.opsi.jenisTahapan.map(j => <label key={j.kode} className={v.jenis === j.kode ? 'is-on' : ''}>
-              <input type="radio" name="jenis" value={j.kode} checked={v.jenis === j.kode} onChange={set('jenis')} />
+              <input type="radio" name="jenis" value={j.kode} checked={v.jenis === j.kode} onChange={e => { set('jenis')(e); setBaru([]) }} />
               <span><strong>{j.label}</strong><small>{j.kode === 'rapat' ? 'Rapat atau pertemuan pembahasan.' : j.kode === 'naskah' ? 'Proses penyusunan dokumen/naskah.' : ''}</small></span></label>)}
           </fieldset>}
         <Field label="Nama kegiatan" wajib wide><input value={v.nama} maxLength={200} autoFocus={Boolean(t)} onChange={set('nama')} /></Field>
         <Field label="Tanggal" wajib><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggal} onChange={set('tanggal')} /></Field>
-        <Field label="Catatan" wide hint={`${panjang(v.catatan)}/4000`}><textarea rows={4} maxLength={4000} value={v.catatan} onChange={set('catatan')} /></Field>
+        <Field label="Catatan" wide hint={`${panjang(v.catatan)}/4000`}><textarea rows={3} maxLength={4000} value={v.catatan} onChange={set('catatan')} /></Field>
+        <fieldset className="sdl-r5h38__lampform">
+          <legend>Lampiran</legend>
+          {!t && !v.jenis ? <p className="sdl-sumda__muted">Pilih jenis tahapan lebih dulu; kolom lampiran menyesuaikan jenisnya.</p>
+            : grup.map(g => {
+              const lama = ada.filter(l => diGrup(g.kode, l.jenis))
+              const bar = baru.filter(b => diGrup(g.kode, b.jenis))
+              const tipe = tipeBerkasBaru(caps, rapat, g.kode)
+              const bisaTambah = !(rapat && g.kode === 'umum')
+              return <div key={g.kode} className="sdl-r5h38__grup" role="group" aria-label={`Lampiran ${g.label}`}>
+                <div className="sdl-r5h38__gruplabel"><strong>{g.label}</strong>{bisaTambah && <small>{labelTipe(tipe)}</small>}</div>
+                <div className="sdl-r5h38__grupisi">
+                  {lama.length + bar.length > 0 && <ul className="sdl-r5h38__berkasform">
+                    {lama.map(barisLama)}
+                    {bar.map(b => <BarisBerkasBaru key={b.kunci} b={b} setBaru={setBaru} />)}
+                  </ul>}
+                  {bisaTambah && sisa > 0 && <PilihBerkas label={lama.length + bar.length > 0 ? '+ Tambah' : 'Pilih berkas…'} sr={`Pilih berkas ${g.label}`}
+                    multiple accept={acceptTipe(tipe)} onPick={f => tambah(f, g.kode)} />}
+                </div>
+              </div>
+            })}
+          <small className="sdl-sumda__muted">{sisa > 0 ? `Semua kolom opsional. Maks. ${mb} MB per berkas; boleh pilih beberapa berkas sekaligus.`
+            : `Batas ${caps.maksLampiran} lampiran aktif (total ${caps.maksLampiranTotal}) tercapai. Ganti berkas yang ada, atau hapus yang tidak dipakai.`}</small>
+        </fieldset>
       </div>
-      {!t && <p className="sdl-sumda__rule">Lampiran PDF diunggah sesudah tahapan tersimpan, dari linimasa.</p>}
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
       <Kaki busy={busy} onClose={onClose} label={t ? 'Simpan perubahan' : 'Tambah tahapan'} />
     </form>
   </Shade>
 }
 
-function TarikDialog({ judul, nama, penjelasan, kirim, onClose, onSaved, onGagal }: {
-  judul: string; nama: string; penjelasan: string; kirim: (alasan: string) => Promise<unknown>; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void
-}) {
-  const [alasan, setAlasan] = useState('')
-  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
-  async function submit(e: FormEvent) {
-    e.preventDefault(); if (busy) return
-    const a = alasan.trim()
-    if (panjang(a) > 500) return setError('Alasan paling banyak 500 karakter.')
-    setBusy(true); setError('')
-    try { await kirim(a); onSaved() } catch (err) {
-      if (['version_conflict', 'perkasatfung_sah', 'sudah_ditarik', 'not_found'].includes(kode(err))) onGagal(err)
-      else setError((err as Error).message)
-    } finally { setBusy(false) }
-  }
-  return <Shade onClose={onClose} label={judul} busy={busy}>
-    <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><h2>{judul}</h2><p className="sdl-r5h38__clamp"><strong>{nama}</strong></p></header>
-      <p className="sdl-sumda__notice">{penjelasan}</p>
-      <div className="sdl-progar__fields"><Field label="Alasan (opsional)" hint={`${panjang(alasan)}/500`}>
-        <textarea rows={3} maxLength={500} value={alasan} autoFocus onChange={e => setAlasan(e.target.value)} /></Field></div>
-      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button>
-        <button type="submit" className="btn primary sdl-progar__danger-solid" disabled={busy}>{busy ? 'Menarik…' : 'Tarik'}</button></footer>
-    </form>
-  </Shade>
-}
 
-/** Pratinjau bawaan hanya untuk PDF; berkas lain langsung diunduh (pratinjau foto di luar cakupan K18). */
-function bisaPratinjau(v: Versi) { return (v.tipe ?? 'pdf') === 'pdf' }
-
-function UnggahDialog({ caps, p, t, l, onClose, onSaved, onGagal }: {
-  caps: Caps; p: Dok; t: Tahap; l: Lampiran | null; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void
-}) {
-  const [file, setFile] = useState<File | null>(null)
-  const [catatan, setCatatan] = useState('')
-  // K15: lampiran baru di Rapat Pembahasan wajib memilih jenis; versi baru mewarisi jenis lampirannya.
-  const pilihJenis = !l && t.jenis === 'rapat'
-  const [jenis, setJenis] = useState('')
-  const jenisEfektif = l ? l.jenis : pilihJenis ? jenis : 'umum'
-  const tipe = caps.tipePerJenis[jenisEfektif] ?? []
-  const mb = Math.round(caps.maksUkuran / 1048576)
-  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
-  async function submit(e: FormEvent) {
-    e.preventDefault(); if (busy) return
-    if (pilihJenis && !jenis) return setError('Pilih jenis lampiran.')
-    if (!file) return setError('Pilih berkas.')
-    if (!extCocok(file.name, tipe)) return setError(`Format berkas untuk lampiran ini: ${labelTipe(tipe)}.`)
-    if (file.size > caps.maksUkuran) return setError(`Berkas lebih dari ${mb} MB.`)
-    const c = catatan.trim()
-    if (panjang(c) > 500) return setError('Catatan paling banyak 500 karakter.')
-    const fd = new FormData()
-    if (pilihJenis) fd.append('jenis', jenis)
-    if (c) fd.append('catatan', c)
-    // Server membaca nama multipart sebagai Latin-1: karakter non-ASCII diganti '_' (pola Sumda).
-    fd.append('file', file, file.name.replace(/[^\x20-\x7e]/g, '_'))
-    setBusy(true); setError('')
-    try {
-      const base = `/perkasatfung/${enc(p.id)}/tahapan/${enc(t.id)}/lampiran`
-      if (l) { const r = await api<{ versi: number }>(`${base}/${enc(l.id)}/versi`, 'POST', fd); showToast(`Berkas diganti (v${r.versi}). Versi lama tetap tersimpan.`) }
-      else { await api(base, 'POST', fd); showToast('Lampiran diunggah.') }
-      onSaved()
-    } catch (err) {
-      if (['perkasatfung_sah', 'sudah_ditarik', 'not_found'].includes(kode(err))) onGagal(err)
-      else setError((err as Error).message)
-    } finally { setBusy(false) }
-  }
-  return <Shade onClose={onClose} label={l ? 'Ganti berkas' : 'Unggah lampiran'} busy={busy}>
-    <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">{t.jenisLabel.toUpperCase()}{l?.jenisLabel ? ` · ${l.jenisLabel.toUpperCase()}` : ''}</span><h2>{l ? 'Ganti berkas' : 'Unggah lampiran'}</h2>
-        <p className="sdl-r5h38__clamp">{l ? <>Menambah versi baru untuk <strong>{l.versiTerbaru.filename}</strong> (sekarang v{l.versiTerbaru.versi}). Versi lama tidak ditimpa dan tetap bisa diunduh lewat Riwayat.</> : t.nama}</p></header>
-      <div className="sdl-progar__fields">
-        {pilihJenis && <Field label="Jenis lampiran" wajib>
-          <select value={jenis} autoFocus onChange={e => { setJenis(e.target.value); setError('') }}>
-            <option value="">Pilih jenis…</option>
-            {caps.opsi.jenisLampiran.map(o => <option key={o.kode} value={o.kode}>{o.label}</option>)}
-          </select></Field>}
-        <Field label={`Berkas (maks. ${mb} MB)`} wajib
-          hint={file ? `${file.name} · ${ukuran(file.size)}` : tipe.length ? `Format: ${labelTipe(tipe)}.` : 'Pilih jenis lampiran lebih dulu.'}>
-          <input type="file" accept={acceptTipe(tipe)} disabled={tipe.length === 0} autoFocus={!pilihJenis}
-            onChange={e => setFile(e.target.files?.[0] ?? null)} /></Field>
-        <Field label="Catatan versi (opsional)" hint={`Mis. "revisi sesudah rapat kedua". ${panjang(catatan)}/500`}>
-          <textarea rows={2} maxLength={500} value={catatan} onChange={e => setCatatan(e.target.value)} /></Field>
-      </div>
-      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button>
-        <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Mengunggah…' : l ? 'Simpan sebagai versi baru' : 'Unggah'}</button></footer>
-    </form>
-  </Shade>
-}
 
 function RiwayatVersi({ p, t, l, onClose, onPreview }: { p: Dok; t: Tahap; l: Lampiran; onClose: () => void; onPreview: (x: Pratinjau) => void }) {
   const [items, setItems] = useState<Versi[] | null>(null)
@@ -606,20 +586,67 @@ function RiwayatVersi({ p, t, l, onClose, onPreview }: { p: Dok; t: Tahap; l: La
   return <Shade onClose={onClose} label="Riwayat versi lampiran">
     <div className="sdl-sumda__form sdl-r5h38__versi">
       <header><span className="sdl-progar__eyebrow">RIWAYAT VERSI</span><h2 className="sdl-r5h38__clamp">{l.versiTerbaru.filename}</h2>
-        <p>{t.jenisLabel}: {t.nama}. Setiap versi tersimpan utuh; versi terbaru tampil di linimasa.</p></header>
+        <p>{t.jenisLabel}: {t.nama}. Setiap versi tersimpan utuh; versi terbaru tampil di tabel tahapan.</p></header>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-      {items === null && !error ? <p className="sdl-sumda__muted">Memuat…</p> : items && <ol className="sdl-r5h38__daftarversi">{items.map(v => {
-        const url = urlBerkas(p.id, t.id, l.id, v.versi)
-        return <li key={v.versi}>
-          <b className="sdl-r5h38__v">v{v.versi}</b>
-          <div><strong className="sdl-r5h38__nama">{v.filename}</strong>
-            <span className="sdl-sumda__muted">{TIPE[v.tipe ?? 'pdf']?.label ?? v.tipe} · {ukuran(v.size)} · {v.uploadedByName || '—'} · {waktu(v.uploadedAt)}</span>
-            {v.catatan && <span className="sdl-r5h38__pre">{v.catatan}</span>}</div>
-          <span className="sdl-r5h38__aksi">
-            {bisaPratinjau(v) && <button type="button" className="btn" onClick={() => onPreview({ url, name: v.filename, title: `${v.filename} (v${v.versi})` })}>Pratinjau</button>}
-            <a className="btn" href={url} download>Unduh</a></span>
-        </li>
-      })}</ol>}
+      {items === null && !error ? <p className="sdl-sumda__muted">Memuat…</p> : items && <ol className="sdl-r5h38__daftarversi">{items.map(v =>
+        <BarisVersi key={v.versi} v={v} url={urlBerkas(p.id, t.id, l.id, v.versi)} onPreview={onPreview} />)}</ol>}
+      <footer><button type="button" className="btn" onClick={onClose}>Tutup</button></footer>
+    </div>
+  </Shade>
+}
+
+
+/**
+ * Riwayat revisi satu tahapan: semua versi tiap berkasnya + peristiwa riwayat yang menyangkut tahapan ini. Memakai endpoint
+ * yang sudah ada (versi per lampiran; riwayat dokumen disaring tahapId di klien, maks. 20 halaman × 100 peristiwa).
+ */
+function RiwayatRevisi({ caps, p, t, onClose, onPreview }: { caps: Caps; p: Dok; t: Tahap; onClose: () => void; onPreview: (x: Pratinjau) => void }) {
+  const [versi, setVersi] = useState<Record<string, Versi[]> | null>(null)
+  const [peristiwa, setPeristiwa] = useState<Peristiwa[] | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    let batal = false
+    void (async () => {
+      try {
+        const v: Record<string, Versi[]> = {}
+        await Promise.all(t.lampiran.map(async l => {
+          v[l.id] = (await api<{ items: Versi[] }>(`/perkasatfung/${enc(p.id)}/tahapan/${enc(t.id)}/lampiran/${enc(l.id)}/versi`)).items
+        }))
+        if (!batal) setVersi(v)
+        const semua: Peristiwa[] = []
+        for (let page = 1; page <= 20; page++) {
+          const r = await api<Halaman<Peristiwa>>(`/perkasatfung/${enc(p.id)}/riwayat?page=${page}&size=100`)
+          semua.push(...r.items.filter(h => h.tahapId === t.id))
+          if (page * 100 >= r.total) break
+        }
+        if (!batal) setPeristiwa(semua)
+      } catch (e) { if (!batal) setError((e as Error).message) }
+    })()
+    return () => { batal = true }
+  }, [p.id, t])
+  const lamp = urutLampiran(t, caps)
+  return <Shade onClose={onClose} label="Riwayat revisi tahapan">
+    <div className="sdl-sumda__form sdl-r5h38__versi">
+      <header><span className="sdl-progar__eyebrow">RIWAYAT REVISI</span><h2 className="sdl-r5h38__clamp">{t.nama}</h2>
+        <p>{t.jenisLabel} · {tgl(t.tanggal)}. Setiap versi berkas tersimpan utuh dan bisa diunduh.</p></header>
+      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
+      <section className="sdl-r5h38__revbagian" aria-labelledby="rv-berkas-h">
+        <h3 id="rv-berkas-h">Berkas dan versinya</h3>
+        {versi === null && !error ? <p className="sdl-sumda__muted">Memuat…</p> : lamp.length === 0 ? <p className="sdl-sumda__muted">Belum ada lampiran.</p>
+          : <ul className="sdl-r5h38__revberkas">{lamp.map(l => <li key={l.id}>
+            <div className="sdl-r5h38__revkepala">{l.jenisLabel && <span className="sdl-r5h38__jenislamp">{l.jenisLabel}</span>}
+              <strong className="sdl-r5h38__nama">{l.versiTerbaru.filename}</strong>
+              <span className="sdl-sumda__muted">{l.jumlahVersi} versi</span>
+              {l.ditarik && <span className="sdl-r5h38__ditarik">Dihapus</span>}</div>
+            <ol className="sdl-r5h38__daftarversi">{(versi?.[l.id] ?? []).map(v =>
+              <BarisVersi key={v.versi} v={v} url={urlBerkas(p.id, t.id, l.id, v.versi)} onPreview={onPreview} />)}</ol>
+          </li>)}</ul>}
+      </section>
+      <section className="sdl-r5h38__revbagian" aria-labelledby="rv-ubah-h">
+        <h3 id="rv-ubah-h">Catatan perubahan</h3>
+        {peristiwa === null && !error ? <p className="sdl-sumda__muted">Memuat…</p> : peristiwa && (peristiwa.length === 0
+          ? <p className="sdl-sumda__muted">Belum ada perubahan.</p> : <DaftarPeristiwa items={peristiwa} labelField={LABEL_FIELD} />)}
+      </section>
       <footer><button type="button" className="btn" onClick={onClose}>Tutup</button></footer>
     </div>
   </Shade>

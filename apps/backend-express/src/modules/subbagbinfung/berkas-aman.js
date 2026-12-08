@@ -1,5 +1,8 @@
 import { inflateSync } from 'node:zlib'
 
+import { PDFDocument } from 'pdf-lib'
+
+import { detectFileType } from '../../http/multipart.js'
 import { readZip, zipNames } from '../subbagren/myinterest-xlsx.js'
 
 /**
@@ -151,4 +154,33 @@ export function officeAman(buf) {
     }
   }
   return true
+}
+
+const INTI_OFFICE = { docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' }
+
+/**
+ * Tipe dari isi berkas, atau '' bila isi tidak cocok dengan ekstensinya. Dipakai Perkasatfung (R5H38) dan Dokumen Hukum
+ * (R5H41) — satu sumber, dipindah murni dari perkasatfung-lampiran.js (R5H41 R1). Pemanggil tetap membatasi ekstensi
+ * lewat pola nama berkasnya sendiri.
+ */
+export async function tipeBerkasDariIsi(blob, ext) {
+  const tipe = ext === 'jpeg' ? 'jpg' : ext
+  if (tipe === 'pdf') {
+    const tail = blob.subarray(Math.max(0, blob.length - 2048))
+    if (detectFileType(blob) !== 'application/pdf' || blob.subarray(0, 5).toString('latin1') !== '%PDF-' || !tail.includes('%%EOF')) return ''
+    // Review K15–K20 S1: ObjStm/XRef yang mengembang tanpa batas ditolak SEBELUM pdf-lib (berkas-aman.js).
+    if (!pdfAmanDimuat(blob)) return ''
+    // Pola review R5H29 S2: PDF terenkripsi atau tanpa halaman terbaca ditolak.
+    try {
+      const doc = await PDFDocument.load(blob, { ignoreEncryption: true, updateMetadata: false })
+      if (doc.isEncrypted || doc.getPageCount() < 1) return ''
+    } catch { return '' }
+    return 'pdf'
+  }
+  if (tipe === 'jpg') return detectFileType(blob) === 'image/jpeg' ? 'jpg' : ''
+  if (tipe === 'png') return detectFileType(blob) === 'image/png' ? 'png' : ''
+  // ZIP utuh, [Content_Types].xml + berkas inti, lalu review K15–K20 S2: tanpa konten aktif/tautan eksternal.
+  const names = zipNames(blob)
+  const ok = Boolean(names) && names.has('[Content_Types].xml') && names.has(INTI_OFFICE[tipe]) && officeAman(blob)
+  return ok ? tipe : ''
 }

@@ -4,6 +4,9 @@
 > segel `evidence`, daftar `FILE_TABLES_SESUDAH_074` di `safety.js`). Angka "20 tabel" di bawah adalah keadaan R6C.
 > **2026-12-06:** menjadi **22** — R5H38 menambah `sdl_binfung_perkasatfung_lampiran_versi` (prefix `bf-ps/`, segel
 > `evidence`). Baris versi tidak pernah dihapus (lampiran hanya ditarik di tabel induk), jadi objeknya tidak pernah yatim.
+> **2026-12-08:** menjadi **23** — R5H41 menambah `sdl_binfung_dokumen_hukum_lampiran_versi` (prefix `bf-dh/`, segel
+> `evidence`). Sama: berkas dan dokumen hanya dihapus soft, baris versi tidak pernah dihapus.
+> **2026-12-08:** menjadi **24** — R5H43 menambah `sdl_binfung_perpol_lampiran_versi` (prefix `bf-pp/`, segel `evidence`).
 
 Status: **Langkah B sebagian besar terimplementasi di branch `feat/r6c-object-storage` (2026-12-01), belum di-push.**
 Tahap 1–4 dan pembersih K10 selesai + diuji (lihat "Progres implementasi" di akhir dokumen); yang tersisa: backup bucket

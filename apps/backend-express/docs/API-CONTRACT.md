@@ -2310,11 +2310,72 @@ Perkasatfung tetap di DB; menu SOP lama muncul kembali di layar. Rollback ke ima
 lampiran rapat baru tersimpan `jenis='umum'`, `tipe='pdf'`; frontend lama memperlakukan berkas non-PDF sebagai PDF di
 pratinjau (gagal tampil, unduhan tetap octet-stream); batas sama (10 aktif / 30 total).
 
+## R5H41 — Subbagbinfung: Dokumen Hukum (2026-12-08, EXPRESS SAJA)
+
+Migrasi `084_binfung_dokumen_hukum.sql`:
+- tabel `sdl_binfung_dokumen_hukum`, `…_lampiran`, `…_lampiran_versi`, `…_riwayat` (semua FK RESTRICT, tanpa CASCADE);
+- permission `subbagbinfung.dokumen_hukum.read` dan `subbagbinfung.dokumen_hukum.manage`;
+- grant: Operator, Staf, dan Kasubbag Binfung mendapat keduanya; Kabagrenmin mendapat `read`.
+
+Rancangan `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` (K1–K10, R1–R11). Uji: `verify/r5h41-binfung-dokumen-hukum.js` dan skenario
+keamanan `x20`. DEVIATIONS C21.
+Guard operasional (**O**). Hak: `R` = `read` **atau** `manage`, `M` = `manage`, pada grant `subbagbinfung` (PERMIT_SQL
+`subbagbinfung/umum.js`; Superadmin 403). Hak baca **diulang di WHERE** daftar, detail, daftar versi, dan unduh (R9).
+Validasi strict (kunci asing body/query/multipart → 400); semua respons `no-store`. Prefix
+`/api/v1/subbagbinfung/dokumen-hukum`. Id bukan UUID → 404. Body JSON ≤ 128 KB (`BODY_LIMITS.BINFUNG_DOKUMEN`).
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,maksLampiran:10,maksLampiranTotal:30,maksVersi:20,maksUkuran:10485760,tipe:['pdf','docx'],maksJudul:300,maksTentang:500,maksMateri:20000}` |
+| GET | `/` | R | Query `q` (≤ 100; judul/tentang/materi pokok, ILIKE ter-escape), `dihapus=1` (ikut menampilkan yang dihapus), `page`, `size∈{10,25,50,100}` (bawaan 25) → `{items,total,page,size}`; urut terakhir diubah dulu. Item: `{id,judul,tentang,jumlahLampiran(aktif),dihapus,dihapusAt,dihapusByName,dihapusAlasan,version,createdAt,createdByName,updatedAt,updatedByName}` (tanpa `materiPokok`) |
+| POST | `/` | M | `{judul(3–300),tentang(3–500),materiPokok?(≤ 20.000 karakter, multi-baris)}` → 201 `{item}` (item detail, termasuk `materiPokok`; kosong = `''`). Judul tidak unik |
+| GET | `/:id` | R | `?dihapus=1` ikut menampilkan berkas yang dihapus. `{item:{…,materiPokok},lampiran:[{id,dihapus,dihapusAt,dihapusAlasan,dihapusByName,createdAt,jumlahVersi,versiTerbaru:{versi,filename,tipe,size,catatan,uploadedAt,uploadedByName}}]}`; dokumen yang dihapus tetap 200 dengan `dihapus:true` (R8); tanpa isi berkas/`storage_key`/`sha256` |
+| GET | `/:id/riwayat` | R | `page,size` → `{items:[{peristiwa∈{buat,ubah,hapus,lamp_tambah,lamp_versi,lamp_hapus},ringkasan,detail:{field:{lama,baru}},lampiranId,oleh,pada}],total,page,size}`, terbaru dulu; `detail.materiPokok` menyimpan nilai lama dan baru utuh (R6) |
+| PATCH | `/:id` | M | Parsial `{judul?,tentang?,materiPokok?,version}`; `materiPokok` `null`/`''` mengosongkan; tanpa perubahan → 200 tanpa riwayat. 409 `version_conflict`/`sudah_dihapus` |
+| POST | `/:id/hapus` | M | `{alasan?(≤500),version}` → `{ok:true}`; disembunyikan (soft), tidak ada pulihkan. 409 `sudah_dihapus`/`version_conflict` |
+| POST | `/:id/lampiran` | M | multipart `file` (≤ 10 MB) + `catatan?` (≤ 500; field lain → 400 `invalid_body`) → 201 `{id,versi:1,tipe,sha256}`. Tipe diputus dari **isi** (`tipeBerkasDariIsi`, satu sumber dengan Perkasatfung): hanya PDF (≥ 1 halaman, tidak terenkripsi, tanpa bom ObjStm) dan DOCX (tanpa makro/ActiveX/OLE/tautan eksternal selain hyperlink), cocok dengan ekstensi `.pdf`/`.docx` → selain itu 400 `invalid_file_type`. Hak diperiksa **sebelum** body dibaca (403 mendahului 413); ≤ 10 berkas aktif **dan** ≤ 30 total termasuk yang dihapus (409 `batas_lampiran`, sebelum body dibaca dan diulang di bawah kunci); dokumen dihapus → 409 `sudah_dihapus`; > 10 MB → 413 `file_too_large` |
+| POST | `/:id/lampiran/:lampId/versi` | M | Sama → 201 `{versi,tipe,sha256}` (versi berikutnya; versi lama tidak pernah ditimpa); > 20 → 409 `batas_versi` (sebelum body dibaca); berkas/dokumen dihapus → 409 `sudah_dihapus` |
+| GET | `/:id/lampiran/:lampId/versi` | R | `{items:[{versi,filename,tipe,size,sha256,catatan,uploadedAt,uploadedByName}]}`, terbaru dulu; juga untuk berkas yang dihapus |
+| GET | `/:id/lampiran/:lampId/versi/:versi/berkas` | R | `:versi` = `1`–`20` atau `terbaru` (lainnya 404). Selalu `application/octet-stream` + `attachment` (CSP sandbox, nosniff); objek diambil setelah query ber-rantai dan ber-hak; juga untuk berkas/dokumen yang dihapus. Audit `.berkas.download` |
+| POST | `/:id/lampiran/:lampId/hapus` | M | `{alasan?}` → `{ok:true}`; semua versi tetap tersimpan dan terunduh. 409 `sudah_dihapus` |
+
+Rantai kepemilikan diperiksa di SQL (versi ∈ berkas ∈ dokumen); id anak milik dokumen lain → 404. Setiap mutasi, termasuk
+berkas, menaikkan `version` dan `updatedAt/updatedByName` dokumen (R3). Kode galat baru: `sudah_dihapus` (409); lainnya
+dipakai ulang dengan arti R5H38.
+Audit: `subbagbinfung.dokumen_hukum.{create,update,hapus,lampiran.add,versi.add,lampiran.hapus,berkas.download}` (metadata
+whitelist `versi,version,tipe`; tanpa judul/tentang/materi/catatan/alasan). Mode s3: objek `bf-dh/` (tabel berkas ke-23).
+**Endpoint lama tidak berubah kodenya.** Hanya data `GET /admin/permissions` dan `GET /admin/roles` bertambah 2 permission +
+grant → golden harness 127/128 direkam ulang oleh pemilik. Path baru tidak masuk registry harness.
+
+**Rollback.** Image sebelum R5H41 (tag `pre-r5h41`) aman di atas skema 084 (migrasi murni aditif; `verify()` hanya memeriksa
+berkas di MANIFEST image). Data tetap; path baru jatuh ke 404 teks yang dibaca frontend baru sebagai "Modul Dokumen Hukum tidak
+tersedia"; objek `bf-dh/` tidak dikenal pembersih lama sehingga tidak disentuh. `pg_dump -Fc` sebelum `--migrate`.
+
+## R5H43 — Subbagbinfung: Perpol (2026-12-08, EXPRESS SAJA)
+
+Migrasi `086_binfung_perpol.sql`: tabel `sdl_binfung_perpol`, `…_lampiran`, `…_lampiran_versi`, `…_riwayat` berbentuk
+**identik** dengan 084; permission `subbagbinfung.perpol.read` dan `subbagbinfung.perpol.manage`, grant persis seperti
+R5H41 (Operator/Staf/Kasubbag Binfung keduanya, Kabagrenmin `read`). Rancangan `docs/R5H43-BINFUNG-PERPOL.md` (P1–P6).
+Uji: `verify/r5h43-binfung-perpol.js`, skenario keamanan `x22`, `test/binfung-peraturan-hak.test.js`. DEVIATIONS C23.
+
+Prefix **`/api/v1/subbagbinfung/perpol`**. Dua belas rute, hak, validasi, bentuk respons, batas, dan kode galat **sama persis
+dengan § R5H41** (satu cetakan kode `subbagbinfung/peraturan.js`), dengan perbedaan berikut:
+- Hak memakai permission Perpol sendiri: permission Dokumen Hukum **tidak** membuka Perpol dan sebaliknya (x22).
+- Tabel terpisah: id dokumen Dokumen Hukum lewat jalur Perpol (dan sebaliknya) → 404.
+- Riwayat: ringkasan `Perpol ditambahkan` / `Perpol dihapus` (Dokumen Hukum tetap `Dokumen hukum …`).
+- Audit: `subbagbinfung.perpol.{create,update,hapus,lampiran.add,versi.add,lampiran.hapus,berkas.download}`, whitelist
+  metadata sama. Mode s3: objek `bf-pp/` (tabel berkas ke-24).
+
+Endpoint lama tidak berubah kodenya; Dokumen Hukum kini dilayani cetakan yang sama tanpa beda perilaku (verify r5h41 dan
+x20 tetap hijau). Data `GET /admin/permissions` dan `GET /admin/roles` bertambah 2 permission + grant → golden 127/128
+direkam ulang pemilik (bersama R5H41). **Rollback:** sama dengan R5H41; skema 086 aditif, path `/perpol` jatuh ke 404 dan
+frontend baru menampilkan "Modul Perpol tidak tersedia"; objek `bf-pp/` tidak disentuh pembersih lama.
+
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`)
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:
