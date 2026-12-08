@@ -9,8 +9,9 @@ import { tipeBerkasDariIsi } from './berkas-aman.js'
 import { HttpError, body, idParam, teks } from './umum.js'
 
 /**
- * R5H41 K4: lampiran berversi Dokumen Hukum. Dipasang ke router dokumen-hukum.js; semua yang dibagi (hak, kunci
- * dokumen, riwayat, audit, batas) DISUNTIKKAN oleh pemanggil, jadi tidak ada impor melingkar.
+ * R5H41 K4 / R5H43: lampiran berversi menu peraturan (Dokumen Hukum, Perpol). Dipasang ke router peraturan.js; semua
+ * yang dibagi (tabel jenis `T`, hak, kunci dokumen, riwayat, audit, batas) DISUNTIKKAN oleh pemanggil, jadi tidak ada
+ * impor melingkar. Nama tabel hanya dari jenisPeraturan(), tidak pernah dari masukan pengguna.
  *
  *   POST /:id/lampiran                              multipart file (+catatan) -> lampiran baru, v1
  *   POST /:id/lampiran/:lampId/versi                multipart file (+catatan) -> versi berikutnya ("Ganti")
@@ -27,11 +28,11 @@ import { HttpError, body, idParam, teks } from './umum.js'
  * 413), lalu batas berkas/versi (409 mendahului 413).
  */
 
-const TABEL_VERSI = 'sdl_binfung_dokumen_hukum_lampiran_versi'
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|docx)$/iu
 
-export function pasangRuteLampiranDokumenHukum(router, d) {
-  const { pool, store, evidenceKey, need, needRead, json, P, handle, kunciDok, segarkan, riwayat, audit, hakBaca, argHak, cekQuery } = d
+export function pasangRuteLampiranPeraturan(router, d) {
+  const { T, pool, store, evidenceKey, need, needRead, json, P, handle, kunciDok, segarkan, riwayat, audit, hakBaca, argHak, cekQuery } = d
+  const TABEL_VERSI = `${T}_lampiran_versi`
 
   /** Satu berkas (≤ 10 MB) dari multipart `file`, diperiksa isinya dan disegel. Kunci tidak sah -> 503 (fail-closed). */
   async function bacaBerkas(req) {
@@ -57,14 +58,14 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
   async function praCek(id, lampId = null) {
     const r = await pool.query(
       `SELECT d.dihapus_at AS dok_dihapus,
-              ${lampId ? '(SELECT l.dihapus_at FROM sdl_binfung_dokumen_hukum_lampiran l WHERE l.id=$2::uuid AND l.dokumen_id=d.id)' : 'NULL'} AS lamp_dihapus,
-              ${lampId ? 'EXISTS(SELECT 1 FROM sdl_binfung_dokumen_hukum_lampiran l WHERE l.id=$2::uuid AND l.dokumen_id=d.id)' : 'TRUE'} AS lamp_ada,
+              ${lampId ? `(SELECT l.dihapus_at FROM ${T}_lampiran l WHERE l.id=$2::uuid AND l.dokumen_id=d.id)` : 'NULL'} AS lamp_dihapus,
+              ${lampId ? `EXISTS(SELECT 1 FROM ${T}_lampiran l WHERE l.id=$2::uuid AND l.dokumen_id=d.id)` : 'TRUE'} AS lamp_ada,
               ${lampId
     ? `0 AS aktif, 0 AS semua,
               (SELECT COALESCE(max(v.versi),0) FROM ${TABEL_VERSI} v WHERE v.lampiran_id=$2::uuid)::int AS versi`
-    : `(SELECT count(*) FROM sdl_binfung_dokumen_hukum_lampiran l WHERE l.dokumen_id=d.id AND l.dihapus_at IS NULL)::int AS aktif,
-              (SELECT count(*) FROM sdl_binfung_dokumen_hukum_lampiran l WHERE l.dokumen_id=d.id)::int AS semua, 0 AS versi`}
-         FROM sdl_binfung_dokumen_hukum d WHERE d.id=$1::uuid`, lampId ? [id, lampId] : [id])
+    : `(SELECT count(*) FROM ${T}_lampiran l WHERE l.dokumen_id=d.id AND l.dihapus_at IS NULL)::int AS aktif,
+              (SELECT count(*) FROM ${T}_lampiran l WHERE l.dokumen_id=d.id)::int AS semua, 0 AS versi`}
+         FROM ${T} d WHERE d.id=$1::uuid`, lampId ? [id, lampId] : [id])
     if (r.rowCount !== 1 || !r.rows[0].lamp_ada) throw new HttpError(404, 'not_found')
     const x = r.rows[0]
     if (x.dok_dihapus !== null || x.lamp_dihapus !== null) throw new HttpError(409, 'sudah_dihapus')
@@ -77,7 +78,7 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
     const r = await c.query(
       `SELECT l.id::text,l.dihapus_at,
               (SELECT v.filename FROM ${TABEL_VERSI} v WHERE v.lampiran_id=l.id ORDER BY v.versi DESC LIMIT 1) AS filename
-         FROM sdl_binfung_dokumen_hukum_lampiran l WHERE l.id=$1::uuid AND l.dokumen_id=$2::uuid FOR UPDATE OF l`, [lampId, id])
+         FROM ${T}_lampiran l WHERE l.id=$1::uuid AND l.dokumen_id=$2::uuid FOR UPDATE OF l`, [lampId, id])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     return r.rows[0]
   }
@@ -91,12 +92,12 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
       await kunciDok(c, id)
       const n = (await c.query(
         `SELECT count(*) FILTER (WHERE dihapus_at IS NULL)::int AS aktif, count(*)::int AS semua
-           FROM sdl_binfung_dokumen_hukum_lampiran WHERE dokumen_id=$1::uuid`, [id])).rows[0]
+           FROM ${T}_lampiran WHERE dokumen_id=$1::uuid`, [id])).rows[0]
       // Aktif ≤ 10 DAN total termasuk yang dihapus ≤ 30: berkas tidak pernah dihapus fisik, jadi tanpa batas total
       // siklus unggah-hapus menumbuhkan disk tanpa batas (pola review R5H38 D1).
       if (n.aktif >= d.MAKS_LAMPIRAN_AKTIF || n.semua >= d.MAKS_LAMPIRAN_TOTAL) throw new HttpError(409, 'batas_lampiran')
       const lampId = (await c.query(
-        'INSERT INTO sdl_binfung_dokumen_hukum_lampiran(dokumen_id,created_by) VALUES($1::uuid,$2) RETURNING id::text', [id, req.actor])).rows[0].id
+        `INSERT INTO ${T}_lampiran(dokumen_id,created_by) VALUES($1::uuid,$2) RETURNING id::text`, [id, req.actor])).rows[0].id
       await c.query(
         `INSERT INTO ${TABEL_VERSI}(lampiran_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
          VALUES($1::uuid,1,$2,$3,$4,$5,$6,$7,$8,$9)`, [lampId, catatan, filename, tipe, blob.length, digest, s.body, s.storageKey, req.actor])
@@ -139,7 +140,7 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
     const r = await pool.query(
       `SELECT v.versi,v.filename,v.tipe,v.size_bytes,v.sha256,v.catatan,v.uploaded_at,u.display_name AS uploaded_name
          FROM ${TABEL_VERSI} v
-         JOIN sdl_binfung_dokumen_hukum_lampiran l ON l.id=v.lampiran_id
+         JOIN ${T}_lampiran l ON l.id=v.lampiran_id
          LEFT JOIN sdl_users u ON u.id=v.uploaded_by
         WHERE l.id=$1::uuid AND l.dokumen_id=$2::uuid AND ${hakBaca('$3', '$4')} ORDER BY v.versi DESC`, [lampId, id, ...argHak(req.actor)])
     if (r.rowCount === 0) throw new HttpError(404, 'not_found')
@@ -164,7 +165,7 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
     const r = await pool.query(
       `SELECT v.versi,v.filename,v.sha256,v.body,v.storage_key
          FROM ${TABEL_VERSI} v
-         JOIN sdl_binfung_dokumen_hukum_lampiran l ON l.id=v.lampiran_id
+         JOIN ${T}_lampiran l ON l.id=v.lampiran_id
         WHERE l.id=$1::uuid AND l.dokumen_id=$2::uuid AND ${hakBaca('$3', '$4')} ${terbaru ? '' : 'AND v.versi=$5'}
         ORDER BY v.versi DESC LIMIT 1`, args)
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
@@ -187,7 +188,7 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
       const l = await kunciLampiran(c, id, lampId)
       if (l.dihapus_at !== null) throw new HttpError(409, 'sudah_dihapus')
       await c.query(
-        'UPDATE sdl_binfung_dokumen_hukum_lampiran SET dihapus_at=now(),dihapus_by=$2,dihapus_alasan=$3 WHERE id=$1::uuid', [lampId, req.actor, alasan])
+        `UPDATE ${T}_lampiran SET dihapus_at=now(),dihapus_by=$2,dihapus_alasan=$3 WHERE id=$1::uuid`, [lampId, req.actor, alasan])
       await segarkan(c, id, req.actor)
       await riwayat(c, id, 'lamp_hapus', `Berkas dihapus: ${l.filename ?? ''}`, req.actor,
         { lampiranId: lampId, detail: alasan ? { alasan: { lama: null, baru: alasan } } : {} })
