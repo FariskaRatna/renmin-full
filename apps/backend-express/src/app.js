@@ -30,7 +30,7 @@ import { createSumdaAsetRouter } from './modules/subbagsumda/aset.js'
 import { createSumdaArsipRouter } from './modules/subbagsumda/arsip.js'
 import { createSumdaLaporanRouter } from './modules/subbagsumda/laporan.js'
 import { createSumdaPengadaanRouter } from './modules/subbagsumda/pengadaan.js'
-import { createPerkasatfungRouter } from './modules/subbagbinfung/perkasatfung.js'
+import { createPerkapRouter, createPerkasatfungRouter, createSopRouter } from './modules/subbagbinfung/perkasatfung.js'
 import { createDokumenHukumRouter } from './modules/subbagbinfung/dokumen-hukum.js'
 import { createPerpolRouter } from './modules/subbagbinfung/perpol.js'
 import { createSumdaAnimoRouter } from './modules/subbagsumda/animo.js'
@@ -125,7 +125,10 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagsumda/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'subbagsumda' }))
   v1.use('/subbagbinfung/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'subbagbinfung' }))
   // R5H38: Perkasatfung (migrasi 080, Express saja). Mount spesifik, tidak bertabrakan dengan /subbagbinfung/registry.
+  // R5H45: Perkap dan SOP memakai cetakan yang sama atas tabel yang sama, dipisah oleh kolom hierarki (migrasi 088).
+  v1.use('/subbagbinfung/perkap', operational, createPerkapRouter({ pool, config, files }))
   v1.use('/subbagbinfung/perkasatfung', operational, createPerkasatfungRouter({ pool, config, files }))
+  v1.use('/subbagbinfung/sop', operational, createSopRouter({ pool, config, files }))
   // R5H41: Dokumen Hukum (migrasi 084, Express saja).
   v1.use('/subbagbinfung/dokumen-hukum', operational, createDokumenHukumRouter({ pool, config, files }))
   // R5H43: Perpol Subbagbinfung (cetakan yang sama dengan Dokumen Hukum, tabel dan hak sendiri).
