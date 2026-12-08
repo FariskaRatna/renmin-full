@@ -6,6 +6,12 @@ disetujui 2026-12-07; §10 R1–R11 disetujui pemilik 2026-12-08 ("oke lakukan /
 Satyalancana) digabung ke sana**; tag `pre-r5h41` di titik cabang. Migrasi **084** (083 = R5H40, 079 dicadangkan R5H15).
 Skenario keamanan **x20** (x19 = R5H40). DEVIATIONS **C21**. Belum di-push.
 
+> **Sejak R5H43 (2026-12-08):** kode di dokumen ini dipindah ke cetakan bersama Dokumen Hukum dan Perpol. Nama berkas di
+> bawah adalah nama saat R5H41: `dokumen-hukum.js` → `peraturan.js` (+ `dokumen-hukum.js` tinggal pengaturan),
+> `dokumen-hukum-lampiran.js` / `pasangRuteLampiranDokumenHukum` → `peraturan-lampiran.js` / `pasangRuteLampiranPeraturan`,
+> `test/binfung-dokumen-hukum-hak.test.js` → `test/binfung-peraturan-hak.test.js`, `BinfungDokumenHukumR5H41.tsx` →
+> `BinfungPeraturan.tsx`. Perilaku tidak berubah. Lihat `docs/R5H43-BINFUNG-PERPOL.md`.
+
 ## Kebutuhan (kata pemilik)
 
 > "selanjutnya, kita buat menu baru yaitu dokumen hukum, dimana isinya adalah judul, tentang, materi pokok peraturan,

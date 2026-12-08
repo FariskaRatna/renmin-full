@@ -111,7 +111,7 @@ Rincian T1–T16 di `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` § Rencana Implementas
   (satu sumber); rute dan SQL Perkasatfung tidak berubah.
 - **T9** Riwayat 084 memakai FK RESTRICT (080 memakai CASCADE karena hapus fisik Konsep); di sini tidak ada hapus fisik.
 - **T3/R7** `BODY_LIMITS.SUMDA` (32 KB) terlalu kecil untuk materi pokok 20.000 karakter UTF-8; konstanta baru 128 KB.
-- Pemasangan rute berkas memakai injeksi dependensi (`pasangRuteLampiranDokumenHukum(router, {...})`), bukan impor melingkar
+- Pemasangan rute berkas memakai injeksi dependensi (`pasangRuteLampiranDokumenHukum(router, {...})`; sejak R5H43 bernama `pasangRuteLampiranPeraturan` di `peraturan-lampiran.js`, lihat C23), bukan impor melingkar
   seperti `perkasatfung-lampiran.js`. Tanpa beda perilaku.
 - Nomor: migrasi **084**, skenario **x20**, entri ini **C21** (C20 = R5H40, R5H42 memakai 085/x21/C22).
 

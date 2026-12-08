@@ -28,33 +28,37 @@ const LAMP = '33333333-3333-4333-8333-333333333333'
 /** Pool tiruan: semua cek hak `permit` lolos; query lain direkam dan mengembalikan nol baris (→ 404). */
 function poolTiruan() {
   const tercatat = []
+  const hakDicek = []
   const pool = {
     async query(sql, params = []) {
       // Cek hak `permit` (umum.js, PERMIT_SQL tidak diekspor): SELECT EXISTS(...) dengan [aktor, permission].
       const cekHak = sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
-      if (cekHak) return { rowCount: 1, rows: [{ ok: true }] }
+      if (cekHak) { hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: true }] } }
       tercatat.push({ sql, params })
       return { rowCount: 0, rows: [] }
     },
   }
-  return { pool, tercatat }
+  return { pool, tercatat, hakDicek }
 }
 
 async function jalankan(menu, path) {
-  const { pool, tercatat } = poolTiruan()
+  const { pool, tercatat, hakDicek } = poolTiruan()
   const app = express()
   app.use((req, _res, next) => { req.actor = AKTOR; next() })
   app.use('/dh', menu.buat({ pool, config: {}, files: {} }))
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/dh${path}`)
-    return { status: res.status, tercatat }
+    return { status: res.status, tercatat, hakDicek }
   } finally {
     await new Promise((resolve) => server.close(resolve))
   }
 }
 
-function periksaHakDiWhere(menu, tercatat) {
+function periksaHakDiWhere(menu, tercatat, hakDicek) {
+  // Review R5H43 S2: lapis pertama (needRead) juga harus memeriksa permission menu itu sendiri, bukan menu lain.
+  assert.ok(hakDicek.length > 0, 'needRead memeriksa hak')
+  for (const k of hakDicek) assert.ok([menu.P.read, menu.P.manage].includes(k), `permission yang dicek milik menu ini: ${k}`)
   const q = tercatat.find((t) => t.sql.includes(menu.tabel))
   assert.ok(q, 'query berkas harus dijalankan')
   const where = q.sql.slice(q.sql.indexOf('WHERE'))
@@ -66,20 +70,20 @@ function periksaHakDiWhere(menu, tercatat) {
 
 for (const menu of MENU) {
   test(`${menu.nama} unduh versi tertentu: hak baca diulang di WHERE (M1)`, async () => {
-    const { status, tercatat } = await jalankan(menu, `/${DOK}/lampiran/${LAMP}/versi/1/berkas`)
+    const { status, tercatat, hakDicek } = await jalankan(menu, `/${DOK}/lampiran/${LAMP}/versi/1/berkas`)
     assert.equal(status, 404)
-    periksaHakDiWhere(menu, tercatat)
+    periksaHakDiWhere(menu, tercatat, hakDicek)
   })
 
   test(`${menu.nama} unduh versi terbaru: hak baca diulang di WHERE (M1)`, async () => {
-    const { status, tercatat } = await jalankan(menu, `/${DOK}/lampiran/${LAMP}/versi/terbaru/berkas`)
+    const { status, tercatat, hakDicek } = await jalankan(menu, `/${DOK}/lampiran/${LAMP}/versi/terbaru/berkas`)
     assert.equal(status, 404)
-    periksaHakDiWhere(menu, tercatat)
+    periksaHakDiWhere(menu, tercatat, hakDicek)
   })
 
   test(`${menu.nama} daftar versi berkas: hak baca diulang di WHERE`, async () => {
-    const { status, tercatat } = await jalankan(menu, `/${DOK}/lampiran/${LAMP}/versi`)
+    const { status, tercatat, hakDicek } = await jalankan(menu, `/${DOK}/lampiran/${LAMP}/versi`)
     assert.equal(status, 404)
-    periksaHakDiWhere(menu, tercatat)
+    periksaHakDiWhere(menu, tercatat, hakDicek)
   })
 }

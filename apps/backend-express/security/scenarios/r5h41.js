@@ -350,9 +350,37 @@ export async function verifyR5H43BinfungPerpol({ env }) {
     status(await sesi.call('POST', bukan.P, { judul: 'Menyusup ke menu lain', tentang: 'Uji' }, true), 403, `${nama}: tambah di menu lain`)
     status(await sesi.upload(`${bukan.P}/${idBukan}/lampiran`, { filename: 'x.pdf', data: pdf('x') }), 403, `${nama}: unggah di menu lain`)
   }
-  // Tabel terpisah: id Perpol lewat jalur Dokumen Hukum (dan sebaliknya) tidak ditemukan, walau pemanggil berhak di jalur itu.
-  status(await dh.call('GET', `${DOKUMEN_HUKUM.P}/${dPp.id}`), 404, 'id Perpol lewat jalur Dokumen Hukum')
-  status(await pp.call('GET', `${PERPOL.P}/${dDh.id}`), 404, 'id Dokumen Hukum lewat jalur Perpol')
-  equal((await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type='subbagbinfung.perpol' AND subject_id=$1", [dDh.id])).rows[0].n, 0,
-    'audit Perpol tidak memuat dokumen Dokumen Hukum')
+  // Tabel terpisah (review R5H43 S1): id dan berkas menu lain tidak ditemukan di SEMUA jalur, walau pemanggil berhak penuh
+  // di jalur itu — termasuk mutasi. Kedua menu tidak berubah sedikit pun (baris, version, audit).
+  const lDh = JSON.parse((await dh.upload(`${DOKUMEN_HUKUM.P}/${dDh.id}/lampiran`, { filename: 'dh.pdf', data: pdf('dh') })).text)
+  const lPp = JSON.parse((await pp.upload(`${PERPOL.P}/${dPp.id}/lampiran`, { filename: 'pp.pdf', data: pdf('pp') })).text)
+  const vDh = item(await dh.call('GET', `${DOKUMEN_HUKUM.P}/${dDh.id}`)).version
+  const vPp = item(await pp.call('GET', `${PERPOL.P}/${dPp.id}`)).version
+  const sebelumSilang = (await hitung(env, DOKUMEN_HUKUM)) + (await hitung(env, PERPOL))
+  const silang = (sesi, m, idAsing, lampAsing, idSendiri, versi) => [
+    ['GET', `${m.P}/${idAsing}`], ['GET', `${m.P}/${idAsing}/riwayat`],
+    ['PATCH', `${m.P}/${idAsing}`, { judul: 'Bajak menu lain', version: versi }], ['POST', `${m.P}/${idAsing}/hapus`, { version: versi }],
+    ['UPLOAD', `${m.P}/${idAsing}/lampiran`], ['UPLOAD', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi`],
+    ['GET', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi`], ['GET', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi/1/berkas`],
+    ['GET', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi/terbaru/berkas`], ['POST', `${m.P}/${idAsing}/lampiran/${lampAsing}/hapus`, {}],
+    // Berkas menu lain di bawah dokumen sendiri (rantai lintas tabel).
+    ['UPLOAD', `${m.P}/${idSendiri}/lampiran/${lampAsing}/versi`], ['GET', `${m.P}/${idSendiri}/lampiran/${lampAsing}/versi`],
+    ['GET', `${m.P}/${idSendiri}/lampiran/${lampAsing}/versi/1/berkas`], ['POST', `${m.P}/${idSendiri}/lampiran/${lampAsing}/hapus`, {}],
+  ].map(([method, path, body]) => [sesi, method, path, body])
+  for (const [sesi, method, path, body] of [
+    ...silang(pp, PERPOL, dDh.id, lDh.id, dPp.id, vDh),
+    ...silang(dh, DOKUMEN_HUKUM, dPp.id, lPp.id, dDh.id, vPp),
+  ]) {
+    const r = method === 'UPLOAD' ? await sesi.upload(path, { filename: 's.pdf', data: pdf('s') }) : await sesi.call(method, path, body, method !== 'GET')
+    status(r, 404, `id/berkas menu lain: ${method} ${path.split('/').slice(4).map((x) => (/^[0-9a-f-]{36}$/.test(x) ? ':id' : x)).join('/')}`)
+  }
+  equal((await hitung(env, DOKUMEN_HUKUM)) + (await hitung(env, PERPOL)), sebelumSilang, 'percobaan lintas menu tanpa jejak di kedua menu')
+  for (const [sesi, m, d, v] of [[dh, DOKUMEN_HUKUM, dDh, vDh], [pp, PERPOL, dPp, vPp]]) {
+    const x = item(await sesi.call('GET', `${m.P}/${d.id}`))
+    truthy(x.version === v && !x.dihapus && x.judul === d.judul, `${m.kode}: dokumen tetap utuh sesudah percobaan lintas menu`)
+  }
+  for (const [kunci, id] of [['perpol', dDh.id], ['dokumen_hukum', dPp.id]]) {
+    equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type=$1 AND subject_id=$2', [`subbagbinfung.${kunci}`, id])).rows[0].n, 0,
+      `audit ${kunci} tidak memuat dokumen menu lain`)
+  }
 }

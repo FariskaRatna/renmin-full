@@ -30,12 +30,12 @@ let fail = 0
 const log = (...p) => console.log(...p)
 const check = (label, ok, detail = '') => { if (!ok) fail++; log(`${ok ? '  OK    ' : '  GAGAL '} ${label}${detail ? ` — ${detail}` : ''}`) }
 const MENU = {
-  dokumen_hukum: { kode: 'R5H41', B: '/api/v1/subbagbinfung/dokumen-hukum', T: 'sdl_binfung_dokumen_hukum' },
-  perpol: { kode: 'R5H43', B: '/api/v1/subbagbinfung/perpol', T: 'sdl_binfung_perpol' },
+  dokumen_hukum: { kode: 'R5H41', B: '/api/v1/subbagbinfung/dokumen-hukum', T: 'sdl_binfung_dokumen_hukum', label: 'Dokumen hukum' },
+  perpol: { kode: 'R5H43', B: '/api/v1/subbagbinfung/perpol', T: 'sdl_binfung_perpol', label: 'Perpol' },
 }
 const JENIS = process.env.SDL_VERIFY_PERATURAN ?? 'dokumen_hukum'
 if (!Object.hasOwn(MENU, JENIS)) throw new Error(`SDL_VERIFY_PERATURAN tidak dikenal: ${JENIS}`)
-const { kode: KODE, B, T } = MENU[JENIS]
+const { kode: KODE, B, T, label: LABEL } = MENU[JENIS]
 const SUBJ = `subbagbinfung.${JENIS}`
 const PREFIX = `UJI-${KODE}-`
 const pdf = (tag) => Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
@@ -194,6 +194,8 @@ async function main() {
   check('riwayat ubah: lama → baru (materi utuh, R6)', ubah?.detail.tentang?.lama === 'Kepolisian Negara Republik Indonesia' &&
     ubah.detail.materiPokok?.lama === MATERI && ubah.detail.materiPokok?.baru === null, JSON.stringify(ubah?.detail).slice(0, 200))
   check('riwayat terbaru dulu: ubah lalu buat', rw0.items.map((h) => h.peristiwa).join(',') === 'ubah,buat')
+  // Review R5H43 M5: teks riwayat memakai label menu (P6).
+  check(`riwayat buat: "${LABEL} ditambahkan"`, rw0.items.find((h) => h.peristiwa === 'buat')?.ringkasan === `${LABEL} ditambahkan`)
 
   log('\n5. Berkas')
   const LP = `${B}/${d1.id}/lampiran`
@@ -264,6 +266,7 @@ async function main() {
   const dH = (await daftar('size=100&dihapus=1')).items.find((x) => x.id === d2.id)
   check('dihapus=1: dokumen muncul + alasan + oleh', dH?.dihapus && dH.dihapusAlasan === 'Duplikat' && dH.dihapusByName)
   check('R8: detail dokumen dihapus → 200 dihapus:true', (await detail(d2.id)).item.dihapus === true)
+  check(`riwayat hapus: "${LABEL} dihapus"`, (await call(op, 'GET', `${B}/${d2.id}/riwayat?size=100`)).body.items.find((h) => h.peristiwa === 'hapus')?.ringkasan === `${LABEL} dihapus`)
   check('berkas dokumen dihapus tetap terunduh', (await call(kabag, 'GET', `${B}/${d2.id}/lampiran/${l2.id}/versi/1/berkas`)).bytes.equals(pdf('d2')))
   const snap = async () => JSON.stringify((await sql.query(`SELECT
     (SELECT row_to_json(d) FROM ${T} d WHERE id=$1) AS d,
