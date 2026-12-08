@@ -140,6 +140,9 @@ export const MANIFEST = [
   'sql/087_binfung_perkasatfung_rujukan.sql',
   // R5H45: menu Perkap dan SOP (hierarki) + Perkap Sah sebagai sumber rujukan.
   'sql/088_binfung_perkap_sop.sql',
+  // 089 milik R5H46 Kendaraan Dinas (branch terpisah); runner hanya menuntut kesamaan dengan MANIFEST.
+  // R5H47: SPIP Subbagbinfung (data dukung per tahun, organisasi, uraian, butir).
+  'sql/090_binfung_spip.sql',
 ]
 
 /**

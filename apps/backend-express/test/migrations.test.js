@@ -357,6 +357,47 @@ test('R5H45 088: lima ALTER persis, indeks, permission dan grant Perkap/SOP, tan
     'ALTER TABLE sdl_binfung_perkasatfung_rujukan ADD COLUMN x TEXT;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
 
+test('R5H47 090: hanya CREATE TABLE/INDEX SPIP dan seed permission, tanpa CASCADE, tanpa ALTER, registry RB tidak disentuh', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/090_binfung_spip.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(CREATE TABLE SDL_BINFUNG_SPIP_|CREATE (UNIQUE )?INDEX SDL_BINFUNG_SPIP_|INSERT INTO SDL_PERMISSIONS\(|INSERT INTO SDL_ROLE_PERMISSIONS\()/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(BINFUNG_SPIP_[A-Z_]+|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  assert.equal(stmts.filter((s) => s.startsWith('CREATE TABLE')).length, 7)
+  for (const k of ['CASCADE', 'UPDATE ', 'DELETE FROM', 'DROP ', 'ALTER ', 'SDL_BINFUNG_REGISTRY']) assert.ok(!stmts.some((s) => s.includes(k)), k)
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_SPIP_BERKAS_VERSI_PAYLOAD_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_SPIP_BERKAS_VERSI_STORAGE_KEY_UQ')))
+  const kunci = (s) => [...s.matchAll(/'(SUBBAGBINFUNG\.[A-Z_.]+)'/g)].map((m) => m[1].toLowerCase())
+  const izin = stmts.find((s) => s.startsWith('INSERT INTO SDL_PERMISSIONS('))
+  assert.deepEqual(kunci(izin).sort(), ['subbagbinfung.spip.manage', 'subbagbinfung.spip.master', 'subbagbinfung.spip.read'])
+  assert.ok(izin.includes('ON CONFLICT (PERMISSION_KEY) DO NOTHING'))
+  const grant = stmts.find((s) => s.startsWith('INSERT INTO SDL_ROLE_PERMISSIONS('))
+  const pasangan = [...grant.matchAll(/\('(BR_[A-Z_]+)', '(SUBBAGBINFUNG\.[A-Z_.]+)'\)/g)].map((m) => `${m[1]} ${m[2]}`.toLowerCase()).sort()
+  const harap = []
+  for (const r of ['br_op_subbagbinfung', 'br_staf_subbagbinfung', 'br_kasubbagbinfung']) for (const h of ['read', 'manage']) harap.push(`${r} subbagbinfung.spip.${h}`)
+  harap.push('br_kasubbagbinfung subbagbinfung.spip.master', 'br_kabagrenmin subbagbinfung.spip.read')
+  assert.deepEqual(pasangan, harap.sort())
+  // Uji mutasi: ALTER, FK ON-UPDATE CASCADE, dan DROP di nama 090 ditolak penjaga.
+  for (const x of ['ALTER TABLE sdl_binfung_registry ADD COLUMN x TEXT;',
+    'CREATE TABLE sdl_binfung_spip_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);',
+    'ALTER TABLE sdl_binfung_spip_kegiatan DROP COLUMN nama;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
+test('R5H47: seed-bagrenmin membawa grant SPIP yang sama dengan 090', async () => {
+  const { ROLES } = await import('../src/cli/seed-bagrenmin.js')
+  const spip = (k) => ROLES.find((r) => r.key === k).permissions.filter((p) => p.startsWith('subbagbinfung.spip.')).sort()
+  assert.deepEqual(spip('br_op_subbagbinfung'), ['subbagbinfung.spip.manage', 'subbagbinfung.spip.read'])
+  assert.deepEqual(spip('br_staf_subbagbinfung'), ['subbagbinfung.spip.manage', 'subbagbinfung.spip.read'])
+  assert.deepEqual(spip('br_kasubbagbinfung'), ['subbagbinfung.spip.manage', 'subbagbinfung.spip.master', 'subbagbinfung.spip.read'])
+  assert.deepEqual(spip('br_kabagrenmin'), ['subbagbinfung.spip.read'])
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))
