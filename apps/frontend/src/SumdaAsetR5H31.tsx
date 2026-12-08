@@ -64,7 +64,7 @@ function StatusAsetBadge({ s }: { s: StatusAset }) {
 }
 const pjTeks = (a: Aset) => a.penanggungJawab.id ? `${a.penanggungJawab.nama}${a.penanggungJawab.terarsip ? ' (terarsip)' : ''}` : a.penanggungJawab.teks || '—'
 
-export default function SumdaAsetR5H31({ tab, onTab, initialID, userId, legacy, onOpenFiles }: { tab?: string; onTab: (t: 'daftar' | 'jadwal') => void; initialID?: string; userId: string; legacy?: ReactNode; onOpenFiles?: () => void }) {
+export default function SumdaAsetR5H31({ tab, onTab, initialID, userId, legacy, onOpenFiles, onOpenKendaraan }: { tab?: string; onTab: (t: 'daftar' | 'jadwal') => void; initialID?: string; userId: string; legacy?: ReactNode; onOpenFiles?: () => void; onOpenKendaraan?: () => void }) {
   const [unavailable, setUnavailable] = useState(false)
   const [showLegacy, setShowLegacy] = useState(false)
   const lost = useCallback(() => setUnavailable(true), [])
@@ -83,6 +83,10 @@ export default function SumdaAsetR5H31({ tab, onTab, initialID, userId, legacy, 
       <button type="button" className={aktif === 'daftar' ? 'is-on' : ''} aria-pressed={aktif === 'daftar'} onClick={() => onTab('daftar')}>Daftar aset</button>
       <button type="button" className={aktif === 'jadwal' ? 'is-on' : ''} aria-pressed={aktif === 'jadwal'} onClick={() => onTab('jadwal')}>Jadwal pemeliharaan</button>
     </nav>
+    {/* R5H46 K19: kendaraan dinas punya menu sendiri; aset lama berkategori Kendaraan tidak disalin otomatis. */}
+    {aktif === 'daftar' && <p className="sdl-sumda__rule">Kendaraan dinas (R2/R4) dicatat di menu {onOpenKendaraan
+      ? <button type="button" className="sdl-sumda__link" onClick={onOpenKendaraan}>Kendaraan</button> : <strong>Kendaraan</strong>}, lengkap dengan pemegang, pajak/STNK, dan servis.
+      Aset lama berkategori Kendaraan di sini tidak dipindahkan otomatis.</p>}
     {aktif === 'daftar' ? <DaftarAset caps={caps} onLost={lost} onOpen={setOpenId} refresh={refresh} /> : <JadwalAset onLost={lost} onOpen={setOpenId} refresh={refresh} />}
     {openId && <DetailAset id={openId} caps={caps} userId={userId} onClose={() => setOpenId(null)} onChanged={() => setRefresh(n => n + 1)} onLost={lost} onOpenFiles={onOpenFiles} />}
   </section>

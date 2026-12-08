@@ -4,6 +4,7 @@ Status: **`/implementasi` selesai (2026-12-08), menunggu `/verifikasi`.** K1–K
 disetujui ("oke kerjakan /rencana"); R1–R20 disetujui sesuai rekomendasi ("oke setuju sesuai rekomendasi"). Branch
 `feat/r5h46-sumda-kendaraan`, belum di-push. Suite keamanan Express **44/44** (x25 baru); uji mutasi x25 3/3 merah sesuai
 harapan. Verify `r5h46-sumda-kendaraan.js` ditulis, belum dijalankan (butuh DB dev pada 089 — izin pemilik).
+Frontend selesai (`npm run build` lulus), belum diuji di browser.
 Terbuka: arti RANJEN dan pajak/STNK plat dinas (lihat § Menyimpang dari rencana).
 
 Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
@@ -826,3 +827,6 @@ Dicatat saat `/implementasi` (2026-12-08); rinciannya di DEVIATIONS C26 "Saat im
 | M3 | R11: sheet `Daftar` | Sheet `Daftar R4` dan `Daftar R2` (plus `Rekap`) | Impor berlaku per golongan; satu sheet per golongan bisa diimpor ulang apa adanya |
 | M4 | Kode galat menurut rencana | Tambahan `bukan_entri_terakhir` (R5), dan galat baris impor `jenis_kosong`, `teks_tidak_sah`, `bbm_ganda`, `kode_nup_tidak_lengkap`, `kode_nup_tidak_sah` | Pesan yang lebih tepat; tidak mengubah perilaku yang disetujui |
 | M5 | Uji mutasi §7.3 tujuh baris | Tiga mutasi x25 dijalankan (semua hanya x25 merah); empat mutasi verify (C, G, H, L) dipindah ke `/verifikasi` | Verify butuh DB dev pada 089 |
+| M6 | Dashboard Logistik: pajak/STNK ≤ 30 hari | Ditampilkan sebagai "x pajak · y STNK" (hitungan **tanggal**, dari `/jadwal` `ringkas`); Laporan `pajakStnk30` menghitung **kendaraan** | Konsekuensi R2 (tanpa `/ringkas`): satu kendaraan dengan pajak dan STNK bertanda terhitung dua kali di dashboard |
+| M7 | Lampiran memakai komponen Sumda bersama | Bagian lampiran khusus kendaraan (memakai `LampiranPreviewR5F15`) | Komponen bersama tidak bisa mengirim field `jenis` |
+| M8 | Saran subsatker statis (ABSEN) | Saran hanya dari `/opsi` | Daftar ABSEN tidak ada di repo |
