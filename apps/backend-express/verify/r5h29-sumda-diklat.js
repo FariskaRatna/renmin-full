@@ -18,6 +18,7 @@ import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
 import { tahapKompetensiSql } from '../src/modules/subbagsumda/kompetensi.js'
 import { hariDari } from '../src/modules/subbagsumda/umum.js'
+import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -30,6 +31,8 @@ const KP = '/api/v1/subbagsumda/kompetensi'
 const PER = '/api/v1/subbagsumda/personel'
 const DASH = '/api/v1/subbagsumda/dashboard'
 const PREFIX = 'UJI-R5H29-'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (verify/sumda-nomor-uji.js); PREFIX tetap untuk data non-personel.
+const NOMOR = awalanUji('29')
 const TAG = '[UJI-R5H29]'
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
 
@@ -51,7 +54,7 @@ const unggah = (a, path, bytes = PDF, filename = 'sk.pdf') => call(a, 'POST', pa
 const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 160)}`
 
 async function bersihkan() {
-  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
   const dids = (await sql.query('SELECT id::text FROM sdl_sumda_diklat WHERE nama LIKE $1', [`${TAG}%`])).rows.map((r) => r.id)
   const psids = (await sql.query('SELECT id::text FROM sdl_sumda_diklat_peserta WHERE diklat_id = ANY($1::uuid[]) OR personel_id = ANY($2::uuid[])', [dids, pids])).rows.map((r) => r.id)
   const kids = (await sql.query('SELECT id::text FROM sdl_sumda_kompetensi WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
@@ -79,7 +82,7 @@ async function main() {
   let urut = 0
   const personel = async (extra = {}) => {
     urut += 1
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${urut}`, nama: `Uji Diklat ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: nrpUji(NOMOR, `${urut}`), nama: `Uji Diklat ${urut}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel: ${short(r)}`)
     return r.body.item
   }
@@ -236,12 +239,12 @@ async function main() {
     const d0 = (await call(kabag, 'GET', DASH)).body.totals.kompetensiKedaluwarsa60
     await call(op, 'POST', KP, { personelId: pB.id, nama: 'Sert Dashboard', kategori: 'Kursus', nomor: '', penerbit: '', tanggalTerbit: '', berlakuSampai: await tambahHari(today, 10), catatan: '' })
     check('dashboard kompetensiKedaluwarsa60 +1', (await call(kabag, 'GET', DASH)).body.totals.kompetensiKedaluwarsa60 === d0 + 1)
-    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
     const ev = (await sql.query(`SELECT event_key, metadata::text AS m FROM sdl_audit_events
       WHERE subject_type IN ('subbagsumda.diklat','subbagsumda.kompetensi') AND created_at > now() - interval '15 minutes'`)).rows
     const keys = new Set(ev.map((e) => e.event_key))
     check('event audit tercatat', ['subbagsumda.diklat.create', 'subbagsumda.diklat.selesai', 'subbagsumda.diklat.peserta.add', 'subbagsumda.diklat.lampiran.download', 'subbagsumda.kompetensi.create', 'subbagsumda.diklat.archive'].every((k) => keys.has(k)), [...keys].join(','))
-    check('metadata tanpa NRP/nama/sertifikat/berkas', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('Uji ') && !e.m.includes('SERT-') && !e.m.includes('.pdf') && !e.m.includes(TAG)))
+    check('metadata tanpa NRP/nama/sertifikat/berkas', ev.every((e) => !e.m.includes(NOMOR) && !e.m.includes('Uji ') && !e.m.includes('SERT-') && !e.m.includes('.pdf') && !e.m.includes(TAG)))
     void pids
 
     if ((await hariIni()) !== today) { fail++; log('  GAGAL  tanggal WIB berganti selama uji — ulangi') }

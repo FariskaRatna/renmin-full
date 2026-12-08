@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { AlasanDialog, CariPersonel, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari } from './SumdaBersama'
+import { AlasanDialog, CariPersonel, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari, labelNomor } from './SumdaBersama'
 import { showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -20,7 +20,7 @@ type TahapRetensi = 'H-30' | 'JATUH_TEMPO'
 type Arsip = {
   id: string; nomor: string; jenis: string; perihal: string; tanggal: string; asalTujuan: string; kodeKlasifikasi: string; lokasiSimpan: string
   retensiSampai: string; sisaRetensi: number | null; tahapRetensi: TahapRetensi | null; kerahasiaan: 'BIASA' | 'TERBATAS'; catatan: string
-  personel: { id: string; nama: string; nrp: string; terarsip: boolean } | null; suratId: string | null; bertautSurat: boolean; status: Status
+  personel: { id: string; nama: string; nrp: string; nip?: string; terarsip: boolean } | null; suratId: string | null; bertautSurat: boolean; status: Status
   musnah: { olehNama: string; pada: string } | null; createdBy: string; createdByName: string; version: number
 }
 type Surat = { id?: string; arah?: 'masuk' | 'keluar'; nomor?: string; tanggal?: string; perihal?: string; unitPengirim?: string; dibatasi?: true; hilang?: true }
@@ -147,7 +147,7 @@ function FormArsip({ item, caps, onClose, onSaved }: { item: Arsip | null; caps:
     asalTujuan: item?.asalTujuan ?? '', kodeKlasifikasi: item?.kodeKlasifikasi ?? '', lokasiSimpan: item?.lokasiSimpan ?? '',
     retensiSampai: item?.retensiSampai ?? '', kerahasiaan: item?.kerahasiaan ?? 'BIASA', catatan: item?.catatan ?? '',
   })
-  const [personel, setPersonel] = useState<{ id: string; label: string } | null>(item?.personel ? { id: item.personel.id, label: `${item.personel.nama} · ${item.personel.nrp}${item.personel.terarsip ? ' (terarsip)' : ''}` } : null)
+  const [personel, setPersonel] = useState<{ id: string; label: string } | null>(item?.personel ? { id: item.personel.id, label: `${item.personel.nama} · ${labelNomor(item.personel)}${item.personel.terarsip ? ' (terarsip)' : ''}` } : null)
   const [suratId, setSuratId] = useState<string | null>(item?.suratId ?? null)
   const [surat, setSurat] = useState<SuratPilihan[] | null>(null)
   const [kode, setKode] = useState<{ code: string; name: string }[]>([])
@@ -217,7 +217,7 @@ function FormArsip({ item, caps, onClose, onSaved }: { item: Arsip | null; caps:
           <small>{turunTerbatas ? 'Hanya Kasubbagsumda/Kabagrenmin yang bisa menurunkan ke Biasa.' : 'Terbatas: hanya pencatat, Kasubbagsumda, dan Kabagrenmin yang bisa melihat.'}</small></label>
         <label className="sdl-sumda__wide"><span>Personel terkait (opsional)</span>
           {personel ? <div className="sdl-karier__picked"><span><strong>{personel.label}</strong></span><button type="button" className="btn" onClick={() => setPersonel(null)}>Lepas</button></div>
-            : <CariPersonel statusAktif={false} onPilih={(p: PersonelCari) => setPersonel({ id: p.id, label: `${p.nama} · ${p.nrp}` })} />}</label>
+            : <CariPersonel statusAktif={false} onPilih={(p: PersonelCari) => setPersonel({ id: p.id, label: `${p.nama} · ${labelNomor(p)}` })} />}</label>
         <label className="sdl-sumda__wide"><span>Catatan</span><textarea rows={2} maxLength={2000} value={v.catatan} onChange={set('catatan')} /></label>
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
@@ -261,7 +261,7 @@ function DetailArsip({ id, caps, userId, onClose, onChanged, onLost, onOpenSurat
       <div><dt>Tanggal dokumen</dt><dd className="sdl-sumda__mono">{tgl(a.tanggal)}</dd></div><div><dt>Asal / tujuan</dt><dd>{a.asalTujuan || '—'}</dd></div>
       <div><dt>Kode klasifikasi</dt><dd className="sdl-sumda__mono">{a.kodeKlasifikasi || '—'}</dd></div><div><dt>Lokasi simpan</dt><dd>{a.lokasiSimpan || '—'}</dd></div>
       <div><dt>Retensi sampai</dt><dd className="sdl-sumda__mono">{a.retensiSampai ? tgl(a.retensiSampai) : '—'}</dd></div>
-      <div><dt>Personel terkait</dt><dd>{a.personel ? `${a.personel.nama} · ${a.personel.nrp}${a.personel.terarsip ? ' (terarsip)' : ''}` : '—'}</dd></div>
+      <div><dt>Personel terkait</dt><dd>{a.personel ? `${a.personel.nama} · ${labelNomor(a.personel)}${a.personel.terarsip ? ' (terarsip)' : ''}` : '—'}</dd></div>
       <div><dt>Dicatat oleh</dt><dd>{a.createdByName || '—'}</dd></div>
     </dl>
     {d.surat && <div className="sdl-sumda__catatan"><strong>Surat tertaut</strong>

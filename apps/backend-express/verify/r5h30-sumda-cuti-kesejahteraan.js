@@ -21,6 +21,7 @@ import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
 import { cutiHariIniSql, hariKerja } from '../src/modules/subbagsumda/cuti.js'
 import { hariDari } from '../src/modules/subbagsumda/umum.js'
+import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -33,6 +34,8 @@ const KS = '/api/v1/subbagsumda/kesejahteraan'
 const PER = '/api/v1/subbagsumda/personel'
 const DASH = '/api/v1/subbagsumda/dashboard'
 const PREFIX = 'UJI-R5H30-'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (verify/sumda-nomor-uji.js); PREFIX tetap untuk data non-personel.
+const NOMOR = awalanUji('30')
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
 
 async function actorFor(username) {
@@ -56,7 +59,7 @@ const tambah = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).t
 const senin = (d) => tambah(d, -((new Date(`${d}T00:00:00Z`).getUTCDay() + 6) % 7))
 
 async function bersihkan() {
-  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
   if (!pids.length) return
   const cids = (await sql.query('SELECT id::text FROM sdl_sumda_cuti WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
   const kids = (await sql.query('SELECT id::text FROM sdl_sumda_kesejahteraan WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
@@ -83,7 +86,7 @@ async function main() {
   let urut = 0
   const personel = async (extra = {}) => {
     const s = String(++urut).padStart(2, '0')
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Cuti ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: nrpUji(NOMOR, `${s}`), nama: `Uji Cuti ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${s}: ${short(r)}`)
     return r.body.item
   }
@@ -224,7 +227,7 @@ async function main() {
     const kal = await call(kabag, 'GET', `${C}/kalender?bulan=2026-11`)
     const h24 = kal.body?.hari?.find((h) => h.tanggal === '2026-11-24')
     check('kalender: 30 hari, 24 Nov memuat cuti Disetujui', kal.status === 200 && kal.body.hari.length === 30 && h24?.items.some((x) => x.id === ck.id), short(kal))
-    check('kalender: tanpa NRP', !kal.text.includes(PREFIX))
+    check('kalender: tanpa NRP', !kal.text.includes(NOMOR))
     const kalJan = (await call(kabag, 'GET', `${C}/kalender?bulan=${tahun}-01`)).body
     check('kalender: Diajukan tidak tampil, Disetujui tampil', !JSON.stringify(kalJan).includes(c2.body.item.id) && JSON.stringify(kalJan).includes(c1.body.item.id))
     check('kalender: bulan tidak sah / param asing → 400', (await call(kabag, 'GET', `${C}/kalender?bulan=2026-13`)).status === 400 && (await call(kabag, 'GET', `${C}/kalender?bulan=2026-11&x=1`)).status === 400)
@@ -232,7 +235,7 @@ async function main() {
     const pH = await personel()
     await disetujui(C, (await cuti(op, pH.id, 'BESAR', tambah(hari, -1), tambah(hari, 1), { jumlahHari: 3 })).body.item)
     check('dashboard cutiHariIni +1', (await call(kabag, 'GET', DASH)).body.totals.cutiHariIni === d0 + 1)
-    const lst = await call(kabag, 'GET', `${C}?q=${encodeURIComponent(PREFIX)}&bulan=${tahun}-01&size=50`)
+    const lst = await call(kabag, 'GET', `${C}?q=${NOMOR}&bulan=${tahun}-01&size=50`)
     check('daftar: filter bulan + q', lst.status === 200 && lst.body.items.every((x) => x.tanggalMulai <= `${tahun}-01-31`), short(lst))
     check('daftar: status/jenis/bulan/size tidak sah → 400', (await call(kabag, 'GET', `${C}?status=X`)).status === 400 && (await call(kabag, 'GET', `${C}?jenis=X`)).status === 400 && (await call(kabag, 'GET', `${C}?bulan=26-1`)).status === 400 && (await call(kabag, 'GET', `${C}?size=7`)).status === 400)
 
@@ -303,12 +306,12 @@ async function main() {
     void up8
 
     log('\n8. Audit tanpa PII (K19) & aditif R5H27 (K20/K41)')
-    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
     const cids = (await sql.query('SELECT id::text FROM sdl_sumda_cuti WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
     const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.cuti' AND subject_id = ANY($1::text[])", [cids])).rows
     const keys = new Set(ev.map((e) => e.event_key.replace('subbagsumda.cuti.', '')))
     check('event cuti tercatat', ['create', 'update', 'proses', 'setujui', 'batalkan', 'selesai', 'lampiran.add', 'lampiran.download'].every((k) => keys.has(k)), [...keys].join(','))
-    check('metadata tanpa NRP/nama/catatan/tanggal/nama berkas', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('Uji ') && !e.m.includes('.pdf') && !e.m.includes(`${tahun}-`) && !e.m.includes('diubah')))
+    check('metadata tanpa NRP/nama/catatan/tanggal/nama berkas', ev.every((e) => !e.m.includes(NOMOR) && !e.m.includes('Uji ') && !e.m.includes('.pdf') && !e.m.includes(`${tahun}-`) && !e.m.includes('diubah')))
     const det = (await call(kabag, 'GET', `${PER}/${pA.id}`)).body.item
     check('GET /personel/:id memuat cutiTahunIni (jatah + items)', det.cutiTahunIni?.jatah === 12 && det.cutiTahunIni.terpakai === 5 && det.cutiTahunIni.items.length >= 3, JSON.stringify({ ...det.cutiTahunIni, items: det.cutiTahunIni?.items?.length }))
     const pr = await call(ka, 'PATCH', `${PER}/${pA.id}`, { nrp: pA.nrp, nama: pA.nama, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', version: det.version })
@@ -380,7 +383,7 @@ async function bagianKesejahteraan({ op, staf, ka, kabag, personel, aksi, disetu
   log('\n11. PATCH, lewat target, lampiran, aditif R5H27')
   const pL = await personel()
   const lt = (await baru(op, pL.id, 'KARTU_IDENTITAS', { targetSelesai: '2020-01-01' })).body.item
-  const lst = await call(kabag, 'GET', `${KS}?lewatTarget=1&q=${encodeURIComponent(PREFIX)}&size=50`)
+  const lst = await call(kabag, 'GET', `${KS}?lewatTarget=1&q=${NOMOR}&size=50`)
   check('filter lewatTarget memuat layanan lewat target', lst.status === 200 && lst.body.items.some((x) => x.id === lt.id && x.lewatTarget), short(lst))
   check('lewatTarget=2 → 400', (await call(kabag, 'GET', `${KS}?lewatTarget=2`)).status === 400)
   const pt = await call(op, 'PATCH', `${KS}/${lt.id}`, { nomorReferensi: 'KTA-1', targetSelesai: '2030-01-01', catatan: 'diubah', version: lt.version })
@@ -395,12 +398,12 @@ async function bagianKesejahteraan({ op, staf, ka, kabag, personel, aksi, disetu
   check('dashboard layananMenunggu +1', (await call(kabag, 'GET', DASH)).body.totals.layananMenunggu === d0 + 1)
   const det = (await call(kabag, 'GET', `${PER}/${pM.id}`)).body.item
   check('GET /personel/:id memuat riwayatKesejahteraan', det.riwayatKesejahteraan?.length === 2 && det.riwayatKesejahteraan.every((x) => ['MPP', 'ASABRI'].includes(x.jenis)), JSON.stringify(det.riwayatKesejahteraan))
-  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
   const kids = (await sql.query('SELECT id::text FROM sdl_sumda_kesejahteraan WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
   const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.kesejahteraan' AND subject_id = ANY($1::text[])", [kids])).rows
   const keys = new Set(ev.map((e) => e.event_key.replace('subbagsumda.kesejahteraan.', '')))
   check('event kesejahteraan tercatat', ['create', 'update', 'proses', 'setujui', 'selesai', 'lampiran.add', 'lampiran.download'].every((k) => keys.has(k)), [...keys].join(','))
-  check('metadata tanpa NRP/nama/catatan/nomor', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('Uji ') && !e.m.includes('KTA-1') && !e.m.includes('diubah')))
+  check('metadata tanpa NRP/nama/catatan/nomor', ev.every((e) => !e.m.includes(NOMOR) && !e.m.includes('Uji ') && !e.m.includes('KTA-1') && !e.m.includes('diubah')))
   void hari
 }
 

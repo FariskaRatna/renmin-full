@@ -4,6 +4,10 @@ import { createApp } from '../../src/app.js'
 import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
+import { awalanUji, nrpUji } from '../nomor-uji.js'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
+const N = (label) => nrpUji(awalanUji('99'), label)
+
 
 /**
  * R5H29 — Subbagsumda Diklat & Kompetensi (migrasi 070). EXPRESS SAJA: `x4_`, setelah x3.
@@ -55,7 +59,7 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   const sa = await env.loginSuperadmin()
   const item = (r) => JSON.parse(r.text).item
 
-  const per = item(await ka.call('POST', PER, { nrp: 'SEC-D-001', nama: 'Personel Uji Diklat', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
+  const per = item(await ka.call('POST', PER, { nrp: N('SEC-D-001'), nama: 'Personel Uji Diklat', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isiK = (extra = {}) => ({ nama: 'Pelatihan Uji Keamanan', jenis: 'Pelatihan', penyelenggara: '', lokasi: '', nomorSurat: '', tanggalMulai: '2026-11-01', tanggalSelesai: '', catatan: '', ...extra })
   const isiKo = (extra = {}) => ({ personelId: per.id, nama: 'Sertifikat Uji', kategori: 'Kursus', nomor: '', penerbit: '', tanggalTerbit: '', berlakuSampai: '', catatan: '', ...extra })
 
@@ -125,7 +129,7 @@ export async function verifyR5H29SumdaDiklat({ env }) {
     const r = await op.upload(`${D}/${k.id}/lampiran`, { filename: 'x.pdf', data })
     status(r, 400, label); contains(r, 'invalid_file_type', `${label} kode`)
   }
-  const per2 = item(await ka.call('POST', PER, { nrp: 'SEC-D-002', nama: 'Personel Uji Arsip', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
+  const per2 = item(await ka.call('POST', PER, { nrp: N('SEC-D-002'), nama: 'Personel Uji Arsip', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   let k3 = item(await op.call('POST', D, isiK({ nama: 'Pelatihan Rantai', tanggalSelesai: '2026-11-05' }), true))
   k3 = item(await op.call('POST', `${D}/${k3.id}/peserta`, { personelIds: [per2.id], version: k3.version }, true))
   k3 = item(await op.call('POST', `${D}/${k3.id}/status`, { status: 'Berjalan', catatan: '', version: k3.version }, true))

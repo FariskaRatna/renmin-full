@@ -54,6 +54,12 @@ const MODUL: Record<string, { label: string; diproses: string; tahun: boolean }>
   'ukp-rekap': { label: 'Rekap UKP (4 tahun)', diproses: '', tahun: false },
   animo: { label: 'Animo SIP bintara', diproses: '', tahun: false },
   'animo-rekap': { label: 'Rekap animo (8 tahun)', diproses: '', tahun: false },
+  // R5H39: register KGB selesai (tahun SK gaji, atau TMT) dan jadwal KGB dari Master (tanpa saringan tahun).
+  kgb: { label: 'Register KGB selesai', diproses: '', tahun: true },
+  'kgb-jadwal': { label: 'Jadwal KGB', diproses: '', tahun: false },
+  // R5H40: register penerimaan (tahun Kep) dan calon per 1 Juli tahun terpilih (bawaan tahun berjalan).
+  satyalancana: { label: 'Register Satyalancana', diproses: '', tahun: true },
+  'satyalancana-calon': { label: 'Calon Satyalancana', diproses: '', tahun: true },
 }
 /** R5H33 K14/K41: modul yang menunya disembunyikan tidak tampil di register maupun unduhan (data tetap ada). */
 const DISEMBUNYIKAN = ['kesejahteraan', 'kinerja']

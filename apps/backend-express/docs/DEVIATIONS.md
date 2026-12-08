@@ -84,7 +84,41 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C14 | **R5H33** Master Personel versi notulen + impor Excel (Express saja) | **075** | status personel `Aktif`/`Tidak aktif` (satu arah); kunci API Sumda `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `mpp`→`tidakAktif`; endpoint impor/opsi baru | **Kode di branch R5H33 2026-12-02** · lihat `docs/R5H33-SUMDA-PERSONEL-IMPOR-EXCEL.md` |
 | C15 | **R5H36** Pengadaan barang/jasa (Express saja) | **076** | prefix baru `/subbagsumda/pengadaan` (14 rute); permission `subbagsumda.pengadaan.read/.manage`; tabel berkas ke-21 | **Kode di branch R5H36 2026-12-04** · lihat `docs/R5H36-SUMDA-PENGADAAN.md` § Hasil implementasi |
 | C16 | **R5H34** Animo SIP (impor ganti utuh) + Prediksi & Rekap UKP (Express saja) | **077** | prefix baru `/subbagsumda/animo`, `/subbagsumda/ukp` (7 rute); 4 modul ekspor; kunci aditif capabilities/dashboard; tanpa permission baru | **Kode di branch R5H34 2026-12-04** · lihat `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` § Hasil implementasi |
+| C17 | **R5H37** NRP dan NIP dipisah di Master Personel (Express saja) | **078** | objek personel Sumda + `nip`; `nrp` = `''` untuk personel ber-NIP; CSV `NRP/NIP` → `NRP;NIP` (10 modul); galat impor dan `duplicate_nip` baru; tanpa permission baru | **Kode di branch R5H37 2026-12-06** · lihat `docs/R5H37-SUMDA-NRP-NIP.md` |
 | C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080, 082** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
+| C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
+| C20 | **R5H40** Satyalancana: calon, register penerimaan, rekap (Express saja) | **083** | prefix baru `/subbagsumda/satyalancana`; permission `subbagsumda.sl.read/.manage`; modul ekspor `satyalancana`, `satyalancana-calon` (16 → 18); kunci aditif dashboard `totals.slCalon` | **Kode di branch R5H40 2026-12-07** · lihat `docs/R5H40-SUMDA-SATYALANCANA.md` |
+
+### C20 — R5H40: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Rincian T4–T15 di `docs/R5H40-SUMDA-SATYALANCANA.md` § Rencana Implementasi 0. Yang mengubah kontrak atau kebiasaan:
+- **T10** `laporan/capabilities.modul` bertambah dua kunci (`satyalancana`, `satyalancana-calon`; 16 → 18) dan `hakModul`
+  mengenal `subbagsumda.sl.read`. Hitungan 16 di verify r5h32, r5h34, dan r5h39 diubah menjadi 18.
+- **T9/R2** Tanggal memenuhi syarat dihitung di SQL (`dasar + make_interval(years => N)`; 29 Feb → 28 Feb), bukan dengan
+  `tambahTahun` JS yang bisa menghasilkan tanggal yang tidak ada.
+- **T12/R6** Kolom `Keterangan` register ikut CSV: pengecualian sadar atas R5H32 K41, mengikuti preseden R5H39 R7 (≤ 200
+  karakter sebaris, dinetralkan).
+- **R1** Personel ber-`jenis` NULL: Polri bila tidak ber-NIP (fallback sama dengan KGB).
+- **R9/T13** Kolom `sl_N` Master tetap bisa dikosongkan lewat formulir/impor; Calon tetap tersaring oleh register aktif dan
+  Rekap menampilkan selisihnya (`registerTanpaMaster`).
+- Nomor: migrasi **083**, skenario **x19**, entri ini **C20**.
+
+### C19 — R5H39: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Rincian T5–T22 di `docs/R5H39-SUMDA-KGB.md` § Rencana Implementasi 0. Yang mengubah kontrak atau kebiasaan:
+- **T5** Tidak ada `/subbagsumda/capabilities` bersama → `GET /kgb/capabilities` sendiri; `laporan/capabilities.modul`
+  bertambah dua kunci (`kgb`, `kgb-jadwal`) dan `hakModul` Laporan mengenal `subbagsumda.kgb.read` (T6).
+- **T7/R7** Kolom `Keterangan` register (kode pendek `NKRI 4`) ikut CSV — **pengecualian sadar** atas aturan R5H32 K41
+  "tanpa teks bebas di CSV"; dibatasi 100 karakter sebaris dan dinetralkan seperti sel lain.
+- **T8/R11** Nomor bersama R5H38: migrasi **081** (079 dicadangkan R5H15, 080 = R5H38), skenario keamanan **x18**
+  (x17 = R5H38), entri ini **C19** (C18 = R5H38). MANIFEST disusun ulang saat 079/080 masuk (runner tidak menuntut nomor
+  tanpa celah, T21).
+- **T17** Jenis `KGB` dipakai sebagai jenis "generik" di verify r5h28 dan skenario x3: setelah K4 keduanya memakai jenis
+  terbuka, dan pengajuan KGB lama untuk uji transisi dibuat lewat SQL.
+- **T20/R2** Status Jadwal kelima `tercatat`: KGB sudah ada di register tetapi Master belum dimajukan — tanpa ini baris itu
+  terhitung "Terlewat" palsu.
+- **R6** Impor Master Personel (R5H33) ikut menormalkan `kgb` (`8 TAHUN` → `8`, varian `SUDAH MAKSIMAL` → kanonik); nilai
+  lain → galat baris baru `kgb_tidak_sah`, kecuali sama dengan nilai yang tersimpan.
 
 ### C18 — R5H38: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
 
@@ -135,6 +169,21 @@ C17 dibiarkan untuk R5H37 (branch lain); periksa saat merge.
   bersama `multipart.js`; sejak K15 Binfung memakai pembaca sendiri (`bacaBerkas`), bukan `bacaPdf` Sumda.
 - **x17 mode s3** memakai bucket sendiri `sdl-sec-r5h38`; uji "tanpa GET objek" dengan klien penghitung (pola x12) tidak
   diulang — penyaringan SQL sebelum objek dibuktikan lewat 404/403 sebelum `bukaPdfDari`, dan x12 menjaga polanya.
+
+### C17 — R5H37: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+- **T1** Rancangan menyebut "POST image lama melanggar CHECK" setelah 078. Keliru: POST lama mengisi `nrp` dan membiarkan
+  `nip` NULL, jadi CHECK terpenuhi. Risiko nyata image R5H34 di atas skema 078: PNS tampil `nrp: null`, PATCH PNS 400,
+  dan **impor lama menduplikasi personel PNS secara senyap** (pencarian hanya lewat `nrp`). Strategi: maju-perbaiki,
+  dengan `BALIK_078` (`src/migrations/balik-078.js`) sebagai jalan darurat yang diuji.
+- **T2** Trap `rollback()` di `scripts/deploy.sh` memasang image `:prev` tanpa mengembalikan DB. Untuk migrasi yang tidak
+  kompatibel mundur, ini menghasilkan keadaan T1. Perbaikan generik `deploy.sh` = backlog; R5H37 memakai runbook.
+- **T3** Penjaga memecah klausa `ALTER TABLE` per koma → CHECK "tepat satu nomor" ditulis `(nrp IS NULL) <> (nip IS NULL)`,
+  bukan `num_nonnulls(nrp, nip) = 1`. Ketiga pernyataan yang mengubah tabel lama lewat `R5H37_NOMOR_STATEMENTS`.
+- **T4** NIP 18 digit di sel **angka** Excel sudah kehilangan presisi sebelum dibaca (batas 15 digit). Sel angka lebih dari
+  15 digit menjadi galat baris dengan petunjuk "format sel sebagai teks", bukan dibulatkan diam-diam.
+- **T5** `ISIAN_WAJIB` impor mewajibkan kolom yang dipetakan ke `nrp`; berkas yang hanya punya kolom `NIP` butuh aturan
+  baru: wajib salah satu dari `NRP`, `NIP`, `NRP/NIP`.
 
 ### C16 — R5H34: temuan dan keanehan rumus yang dipertahankan (aturan kontrak no. 3)
 

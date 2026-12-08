@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { AlasanDialog, ApiError, CariPersonel, LampiranPdf, Shade, StatusPengajuan, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari } from './SumdaBersama'
+import { AlasanDialog, ApiError, CariPersonel, LampiranPdf, Shade, StatusPengajuan, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari, labelNomor } from './SumdaBersama'
 import { showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -20,7 +20,7 @@ type Kinerja = {
   id: string; tahun: number; periode: string; statusRingkas: Ringkas; dibatasi: boolean
   kategori: string | null; catatan: string | null; penilai: string | null; tanggalPenilaian: string | null; status: Status | null; version: number | null
   lewatTenggat: boolean | null; createdBy: string | null; createdByName: string | null; updatedBy: string | null; decidedByName: string | null
-  personel: { id: string; nrp: string; nama: string; pangkatLabel: string; status: string; terarsip: boolean }
+  personel: { id: string; nrp: string; nip?: string; nama: string; pangkatLabel: string; status: string; terarsip: boolean }
 }
 type TL = { id: string; bentuk: string; uraian: string; tenggat: string; status: string; hasil: string; lewatTenggat: boolean; updatedByName: string }
 type Detail = { item: Kinerja; tindakLanjut: TL[] | null; lampiran: LampiranItem[] | null; riwayat: { dari: string | null; ke: string; catatan: string; oleh: string; pada: string }[] | null }
@@ -95,7 +95,7 @@ export default function SumdaKinerjaR5H31({ initialID, userId }: { initialID?: s
     <p className="sdl-sumda__notice">Versi untuk paparan. Hasil penilaian hanya dapat dibaca pencatat, Kasubbagsumda, dan Kabagrenmin; pengguna lain hanya melihat apakah personel sudah dinilai.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari personel</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama atau NRP personel…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama, NRP, atau NIP personel…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Tahun</span><select value={tahun} onChange={e => setTahun(e.target.value)}><option value="">Semua tahun</option>{[thn + 1, thn, thn - 1, thn - 2].map(y => <option key={y}>{y}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Periode</span><select value={periode} onChange={e => setPeriode(e.target.value)}><option value="">Semua periode</option>{Object.entries(PERIODE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
@@ -112,7 +112,7 @@ export default function SumdaKinerjaR5H31({ initialID, userId }: { initialID?: s
           {data === null ? <tr><td colSpan={4} className="sdl-sumda__muted">Memuat…</td></tr>
             : data.items.length === 0 ? <tr><td colSpan={4} className="sdl-sumda__empty"><strong>Belum ada penilaian yang cocok.</strong></td></tr>
               : data.items.map(x => <tr key={x.id} className="sdl-sumda__click" onClick={() => setOpenId(x.id)}>
-                <td><div className="sdl-sumda__who"><strong>{x.personel.nama}</strong><span className="sdl-sumda__mono">{x.personel.nrp}</span></div>{x.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
+                <td><div className="sdl-sumda__who"><strong>{x.personel.nama}</strong><span className="sdl-sumda__mono">{labelNomor(x.personel)}</span></div>{x.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
                 <td className="sdl-sumda__mono">{periodeTeks(x)}</td>
                 <td>{x.dibatasi ? <span className="sdl-sumda__muted">Dibatasi</span> : <><Kategori k={x.kategori} />{x.lewatTenggat && <small className="sdl-sumda__sub"><span className="sdl-sumda__flag">Lewat tenggat</span></small>}</>}</td>
                 <td>{x.dibatasi ? <span className="sdl-r5h31__ringkas">{RINGKAS[x.statusRingkas]}</span> : <StatusPengajuan status={x.status ?? ''} />}</td>
@@ -150,8 +150,8 @@ function FormKinerja({ item, onClose, onSaved }: { item: Kinerja | null; onClose
       <header><span className="sdl-progar__eyebrow">KINERJA &amp; PEMBINAAN</span><h2>{item ? 'Ubah penilaian' : 'Catat penilaian kinerja'}</h2></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label className="sdl-sumda__wide"><span>Personel<b aria-hidden="true"> *</b></span>
-          {item ? <input value={`${item.personel.nama} · ${item.personel.nrp}`} disabled /> : personel
-            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{personel.nrp}</span></span><button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button></div>
+          {item ? <input value={`${item.personel.nama} · ${labelNomor(item.personel)}`} disabled /> : personel
+            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(personel)}</span></span><button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button></div>
             : <CariPersonel statusAktif onPilih={setPersonel} />}</label>
         <label><span>Tahun<b aria-hidden="true"> *</b></span><input type="number" min={2000} max={2100} value={v.tahun} onChange={set('tahun')} /></label>
         <label><span>Periode<b aria-hidden="true"> *</b></span><select value={v.periode} onChange={set('periode')}>{Object.entries(PERIODE).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>

@@ -37,7 +37,7 @@ export async function bacaPerwira(db, f = {}) {
   const where = [PERWIRA_AKTIF, 'p.pangkat = ANY($1)']
   if (f.bagian) { args.push(f.bagian); where.push(`p.unit_kerja=$${args.length}`) }
   return (await db.query(
-    `SELECT p.id::text, p.nrp, p.nama, p.pangkat, coalesce(rm.short_name, p.pangkat) AS pangkat_label, p.unit_kerja,
+    `SELECT p.id::text, p.nrp, p.nip, p.nama, p.pangkat, coalesce(rm.short_name, p.pangkat) AS pangkat_label, p.unit_kerja,
             p.dikbang_akhir, p.dikum, p.tmt_mds::text AS tmt_mds, p.tmt_pangkat_perwira::text AS tmt_perwira,
             p.tmt_pangkat_terakhir::text AS tmt_terakhir
        FROM sdl_sumda_personel p LEFT JOIN sdl_polri_rank_master rm ON rm.code=p.pangkat
@@ -50,7 +50,7 @@ export async function prediksiDaftar(db, f = {}) {
   return rows.map((r) => {
     const h = prediksiUkp({ pangkat: r.pangkat, dikbangAkhir: r.dikbang_akhir, dikum: r.dikum, tmtMds: r.tmt_mds ?? '',
       tmtPangkatPerwira: r.tmt_perwira ?? '', tmtPangkatTerakhir: r.tmt_terakhir ?? '' })
-    return { id: r.id, nrp: r.nrp, nama: r.nama, pangkat: r.pangkat, pangkatLabel: r.pangkat_label, bagian: r.unit_kerja,
+    return { id: r.id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.nama, pangkat: r.pangkat, pangkatLabel: r.pangkat_label, bagian: r.unit_kerja,
       dikbangAkhir: r.dikbang_akhir, dikum: r.dikum, ...h }
   })
 }

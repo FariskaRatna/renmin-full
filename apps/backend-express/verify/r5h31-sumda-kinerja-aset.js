@@ -20,6 +20,7 @@ import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
 import { lewatTenggatSql, pembinaanLewatTenggatSql } from '../src/modules/subbagsumda/kinerja.js'
 import { hariDari } from '../src/modules/subbagsumda/umum.js'
+import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -32,6 +33,8 @@ const A = '/api/v1/subbagsumda/aset'
 const PER = '/api/v1/subbagsumda/personel'
 const DASH = '/api/v1/subbagsumda/dashboard'
 const PREFIX = 'UJI-R5H31-'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (verify/sumda-nomor-uji.js); PREFIX tetap untuk data non-personel.
+const NOMOR = awalanUji('31')
 const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
 
 async function actorFor(username) {
@@ -53,7 +56,7 @@ const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 180)}`
 const tambah = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10)
 
 async function bersihkan() {
-  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
   const kids = (await sql.query('SELECT id::text FROM sdl_sumda_kinerja WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
   const aids = (await sql.query(`SELECT id::text FROM sdl_sumda_aset WHERE kode_bmn LIKE '${PREFIX}%' OR penanggung_jawab_id = ANY($1::uuid[])`, [pids])).rows.map((r) => r.id)
   await sql.query('DELETE FROM sdl_sumda_kinerja_lampiran WHERE kinerja_id = ANY($1::uuid[])', [kids])
@@ -81,7 +84,7 @@ async function main() {
   let urut = 0
   const personel = async (extra = {}) => {
     const s = String(++urut).padStart(2, '0')
-    const r = await call(ka, 'POST', PER, { nrp: `${PREFIX}${s}`, nama: `Uji Kinerja ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
+    const r = await call(ka, 'POST', PER, { nrp: nrpUji(NOMOR, `${s}`), nama: `Uji Kinerja ${s}`, jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra })
     if (r.status !== 201) throw new Error(`buat personel ${s}: ${short(r)}`)
     return r.body.item
   }
@@ -117,9 +120,9 @@ async function main() {
     check('staf: kategori/catatan/penilai/status/versi null, ringkas BELUM_DINILAI, dibatasi',
       dSt.item.kategori === null && dSt.item.catatan === null && dSt.item.penilai === null && dSt.item.status === null && dSt.item.version === null && dSt.item.statusRingkas === 'BELUM_DINILAI' && dSt.item.dibatasi === true, JSON.stringify(dSt.item))
     check('staf: tindak lanjut/lampiran/riwayat null', dSt.tindakLanjut === null && dSt.lampiran === null && dSt.riwayat === null)
-    const lst = await call(staf, 'GET', `${K}?q=${encodeURIComponent(PREFIX)}&size=50`)
+    const lst = await call(staf, 'GET', `${K}?q=${NOMOR}&size=50`)
     check('staf: daftar tanpa teks catatan/kategori', lst.status === 200 && !lst.text.includes('Rahasia kinerja uji') && !lst.text.includes('PERLU_PEMBINAAN'), short(lst))
-    const ada = async (a, qs) => (await call(a, 'GET', `${K}?q=${encodeURIComponent(PREFIX)}&size=50&${qs}`)).body.items.some((x) => x.id === k1.id)
+    const ada = async (a, qs) => (await call(a, 'GET', `${K}?q=${NOMOR}&size=50&${qs}`)).body.items.some((x) => x.id === k1.id)
     check('staf: filter kategori=PERLU_PEMBINAAN tidak mengembalikan baris op', !(await ada(staf, 'kategori=PERLU_PEMBINAAN')))
     check('staf: filter lewatTenggat=1 tidak mengembalikan baris op', !(await ada(staf, 'lewatTenggat=1')))
     check('staf: filter status=Draft cocok lewat status ringkas', await ada(staf, 'status=Draft'))
@@ -218,7 +221,7 @@ async function main() {
     check('staf unggah ke milik op → 403', (await unggah(staf, `${K}/${k1.id}/lampiran`)).status === 403)
 
     log('\n7. Audit tanpa kategori & aditif R5H27 (K16/K26/K48)')
-    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE nrp LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+    const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(NOMOR)}`)).rows.map((r) => r.id)
     const kids = (await sql.query('SELECT id::text FROM sdl_sumda_kinerja WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
     const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.kinerja' AND subject_id = ANY($1::text[])", [kids])).rows
     const keys = new Set(ev.map((e) => e.event_key.replace('subbagsumda.kinerja.', '')))

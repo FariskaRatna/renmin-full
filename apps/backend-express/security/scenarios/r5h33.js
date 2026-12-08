@@ -1,6 +1,10 @@
 import { buildXlsx } from '../../src/http/xlsx.js'
 import { contains, equal, status } from '../assert.js'
 import { wb, zip } from '../xlsx-uji.js'
+import { awalanUji, nrpUji } from '../nomor-uji.js'
+// R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
+const N = (label) => nrpUji(awalanUji('99'), label)
+
 
 /**
  * R5H33 — Master Personel versi notulen + impor Excel (migrasi 075). EXPRESS SAJA: `x13_`, setelah x12.
@@ -48,7 +52,7 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   const sa = await env.loginSuperadmin()
   const json = (r) => JSON.parse(r.text)
   const pratinjau = (s, data, csrf = true) => s.upload(`${IMPOR}?mode=pratinjau`, { filename: 'data.xlsx', data, csrf })
-  const sah = berkas([['Personel Impor Satu', 'BRIPDA', 'SEC-IMP-001', '', '', 'ISLAM', 'MENIKAH']])
+  const sah = berkas([['Personel Impor Satu', 'BRIPDA', N('SEC-IMP-001'), '', '', 'ISLAM', 'MENIKAH']])
 
   // ---- 1. Guard ----
   status(await anon.call('GET', `${IMPOR}/contoh`), 401, 'anonim GET contoh')
@@ -124,13 +128,13 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   contains(await pratinjau(penuh, zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji &#x110000; Kode') }])), 'bukan_xlsx', 'titik kode di luar Unicode → 400')
   contains(await pratinjau(penuh, zip([...wb('../../../etc/passwd'), { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji Traversal') }])), 'bukan_xlsx', 'relasi sheet keluar folder → 400')
   // NRP ganda tidak disimpan; formula disimpan sebagai teks (rumus tidak dievaluasi).
-  const ganda = berkas([['Personel Ganda Satu', 'BRIPDA', 'SEC-IMP-002', '', '', '', ''], ['Personel Ganda Dua', 'BRIPDA', 'sec-imp-002', '', '', '', ''],
-    ['=HYPERLINK("http://contoh.invalid","klik")', 'BRIPDA', 'SEC-IMP-003', '', '', '', '']])
+  const ganda = berkas([['Personel Ganda Satu', 'BRIPDA', N('SEC-IMP-002'), '', '', '', ''], ['Personel Ganda Dua', 'BRIPDA', ` ${N('SEC-IMP-002')} `, '', '', '', ''],
+    ['=HYPERLINK("http://contoh.invalid","klik")', 'BRIPDA', N('SEC-IMP-003'), '', '', '', '']])
   const pg = json(await pratinjau(penuh, ganda))
-  equal(pg.galat.filter((g) => g.kode === 'nrp_ganda').length, 2, 'NRP ganda (beda huruf) → kedua baris galat')
+  equal(pg.galat.filter((g) => g.kode === 'nrp_ganda').length, 2, 'NRP ganda (beda spasi tepi) → kedua baris galat')
   status(await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pg.sidik}&harap=${pg.harap}`, { filename: 'data.xlsx', data: ganda }), 200, 'simpan baris sah saja')
-  equal((await env.pool.query("SELECT count(*)::int AS n FROM sdl_sumda_personel WHERE lower(nrp)='sec-imp-002'")).rows[0].n, 0, 'NRP ganda tidak tersimpan')
-  const f = (await env.pool.query("SELECT nama FROM sdl_sumda_personel WHERE nrp='SEC-IMP-003'")).rows[0]
+  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_personel WHERE btrim(nrp)=$1', [N('SEC-IMP-002')])).rows[0].n, 0, 'NRP ganda tidak tersimpan')
+  const f = (await env.pool.query('SELECT nama FROM sdl_sumda_personel WHERE nrp=$1', [N('SEC-IMP-003')])).rows[0]
   equal(f?.nama, '=HYPERLINK("http://contoh.invalid","klik")', 'formula tersimpan sebagai teks')
   const csv = await penuh.call('GET', '/api/v1/subbagsumda/laporan/ekspor/personel')
   status(csv, 200, 'ekspor personel')

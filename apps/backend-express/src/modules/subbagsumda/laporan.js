@@ -33,6 +33,8 @@ const P = {
   inventaris: 'subbagsumda.inventaris.read',
   arsip: 'subbagsumda.arsip.read',
   restricted: 'subbagsumda.arsip.restricted',
+  kgb: 'subbagsumda.kgb.read', // R5H39
+  sl: 'subbagsumda.sl.read', // R5H40
 }
 const MAKS_UNIT = 15 // K38
 const FINAL = "('Selesai','Ditolak','Dibatalkan')"
@@ -167,8 +169,8 @@ export function createSumdaLaporanRouter({ pool }) {
   const { can, need } = permit(pool)
 
   router.get('/capabilities', handle(async (req, res) => {
-    const [read, exp, inventaris, arsip] = await Promise.all([P.read, P.export, P.inventaris, P.arsip].map((k) => can(req.actor, k)))
-    const hakModul = { 'subbagsumda.personel.read': read, 'subbagsumda.inventaris.read': inventaris, 'subbagsumda.arsip.read': arsip }
+    const [read, exp, inventaris, arsip, kgb, sl] = await Promise.all([P.read, P.export, P.inventaris, P.arsip, P.kgb, P.sl].map((k) => can(req.actor, k)))
+    const hakModul = { 'subbagsumda.personel.read': read, 'subbagsumda.inventaris.read': inventaris, 'subbagsumda.arsip.read': arsip, 'subbagsumda.kgb.read': kgb, 'subbagsumda.sl.read': sl }
     respond(res, 200, {
       canRead: read, canExport: exp,
       modul: Object.fromEntries(Object.entries(MODUL_EKSPOR).map(([m, d]) => [m, exp && hakModul[d.hak] === true])),

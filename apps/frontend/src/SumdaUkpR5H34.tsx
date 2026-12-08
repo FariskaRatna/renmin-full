@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { ApiError, Shade, TidakTersedia, makeApi, tgl, unduhCsv as unduhCsvSumda } from './SumdaBersama'
+import { ApiError, Shade, TidakTersedia, makeApi, tgl, unduhCsv as unduhCsvSumda, labelNomor } from './SumdaBersama'
 import { showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -15,7 +15,7 @@ import './SumdaR5H34.css'
 
 type Keterangan = 'ok' | 'tidak_bisa' | 'data_kurang'
 type Prediksi = {
-  id: string; nrp: string; nama: string; pangkat: string; pangkatLabel: string; pangkatTujuan: string | null; bagian: string
+  id: string; nrp: string; nip?: string; nama: string; pangkat: string; pangkatLabel: string; pangkatTujuan: string | null; bagian: string
   dikbangAkhir: string; dikum: string; cabang: string | null; dasarMdp: string | null; mdp: string | null; mddp: string | null
   tmtBerikutnya: string | null; tahunBerikutnya: number | null; keterangan: Keterangan; kurang: string[]
 }
@@ -115,7 +115,7 @@ function PrediksiView({ onLost, ekspor }: { onLost: () => void; ekspor: boolean 
           {data === null ? <tr><td colSpan={7} className="sdl-sumda__muted">Memuat…</td></tr>
             : data.items.length === 0 ? <tr><td colSpan={7} className="sdl-sumda__empty"><strong>Tidak ada perwira yang cocok.</strong></td></tr>
               : data.items.map(p => <tr key={p.id}>
-                <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nrp}{p.bagian ? ` · ${p.bagian}` : ''}</span></div></td>
+                <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{labelNomor(p)}{p.bagian ? ` · ${p.bagian}` : ''}</span></div></td>
                 <td>{p.pangkatLabel}{p.pangkatTujuan && <small className="sdl-sumda__muted"> → {p.pangkatTujuan}</small>}</td>
                 <td>{p.dikbangAkhir || '—'}<small className="sdl-sumda__muted">{p.dikum ? ` · ${p.dikum}` : ''}{p.cabang && CABANG[p.cabang] ? ` · aturan ${CABANG[p.cabang]}` : ''}</small></td>
                 <td className="is-num sdl-sumda__mono">{p.mdp ? tgl(p.mdp) : '—'}</td>

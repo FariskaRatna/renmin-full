@@ -9,7 +9,7 @@ status, pengunggah, keputusan, pratinjau PDF tiap versi), disusun di layar dari
 `penggantiDari` pada daftar yang sudah ada. Centang "Tampilkan versi lama"
 dihapus. Sisa rancangan di bawah (PDF tidak ditimpa, Perbaiki setelah ditolak,
 satu baris per rantai selama revisi diproses, definisi `digantikan` per rantai)
-tetap butuh backend + migrasi 076 (digeser dari 071 oleh R5H30, dari 072 oleh R5H31, dari 073 oleh R5H32, lalu dari 074 oleh R6C dan R5H33). Lanjutan R5H13 (Dokumen Perencanaan) dan menyentuh
+tetap butuh backend + migrasi 079 (digeser dari 071 oleh R5H30, dari 072 oleh R5H31, dari 073 oleh R5H32, dari 074 oleh R6C dan R5H33, lalu oleh R5H36/R5H34/R5H37). Lanjutan R5H13 (Dokumen Perencanaan) dan menyentuh
 R5H14 (pagu berdasar DIPA sah).
 
 ## Kebutuhan (kata pemilik)
@@ -103,7 +103,7 @@ bagian R5H15.
 
 ## Migrasi
 
-`078_riwayat_versi_dokumen.sql` (baru; **051 tidak disentuh**; nomor bergeser 2026-12-04: 076 = R5H36 Pengadaan, 077 = R5H34). Daftarkan di
+`079_riwayat_versi_dokumen.sql` (baru; **051 tidak disentuh**; nomor bergeser 2026-12-04: 076 = R5H36 Pengadaan, 077 = R5H34; 2026-12-06: 078 = R5H37 NRP/NIP). Daftarkan di
 **kedua** manifes — `apps/backend/internal/migrations/migrate_test.go` dan
 `apps/backend-express/src/migrations/index.js` — dalam commit yang sama dengan
 file SQL-nya (pelajaran insiden 050, 2026-11-13).

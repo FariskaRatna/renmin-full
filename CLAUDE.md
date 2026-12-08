@@ -17,7 +17,7 @@ sungguhan, bukan sekadar test merah.
 | Direktori | Stack | Peran |
 |---|---|---|
 | `apps/backend/` | Go 1.27 + chi + pgx | **Pensiun sejak R6A (2026-11-30).** Tidak dibangun, dijalankan, atau di-deploy; versi terakhir: tag `pre-pensiun-go`. Lihat `apps/backend/PENSIUN.md` |
-| `apps/backend-express/` | Node/Express (JavaScript, ESM) | **Produksi, satu-satunya backend.** 142/142 endpoint Go diporting (harness 382/382, 2026-11-01) + seluruh fitur baru R5H11–R5H36. Caddy meneruskan seluruh `/api/*` ke sini; worker email juga di sini |
+| `apps/backend-express/` | Node/Express (JavaScript, ESM) | **Produksi, satu-satunya backend.** 142/142 endpoint Go diporting (harness 382/382, 2026-11-01) + seluruh fitur baru R5H11–R5H40. Caddy meneruskan seluruh `/api/*` ke sini; worker email juga di sini |
 | `apps/frontend/` | React 19 + Vite 8 + Tailwind 4 | Dipakai keduanya, tidak disentuh |
 
 Migrasi Go → Express **selesai** (peralihan produksi + R6A, 2026-11-30). Aturan kerja setelahnya ada
@@ -113,7 +113,7 @@ lewat browser, password harus diganti dulu di layar pertama.
 cd apps/backend-express && npm test
 
 # Paritas kripto/JSON/email + verify script per fitur
-npm run verify   # saat ini gagal: masih memanggil Go yang sudah pensiun, menunggu rilis perbaikan (2026-12-05)
+npm run verify   # lulus per 2026-12-07 (exit 0; paritas email 16/16)
 docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --entrypoint node harness verify/<fitur>.js
 ```
 
@@ -121,9 +121,9 @@ docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --ent
 dan laporannya jatuh ke `0.sekerips/reports/`:
 
 ```bash
-bash scripts/security-test-express.sh   # 36/36 per 2026-12-05: 21 skenario 1:1 dengan suite Go
-                                        #   lama + x1–x15 khusus Express (x8–x12 = R6C, RustFS sekali pakai;
-                                        #   x13 R5H33, x14 R5H34, x15 R5H36)
+bash scripts/security-test-express.sh   # 40/40 per 2026-12-07: 21 skenario 1:1 dengan suite Go
+                                        #   lama + x1–x19 khusus Express (x8–x12 = R6C, RustFS sekali pakai;
+                                        #   x13 R5H33, x14 R5H34, x15 R5H36, x16 R5H37, x17 R5H38, x18 R5H39, x19 R5H40)
 ```
 
 Port Express-nya satu-lawan-satu dengan nama skenario yang identik. Skenario
@@ -178,7 +178,7 @@ identik, satu diproses Go dan satu Express, lalu keadaan akhirnya dibandingkan
 baris per baris — seed 171/171 baris cocok, reset 7/7 cocok, dan hash yang
 ditulis Express diterima `auth.VerifyPassword` Go.
 
-77 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
+82 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
 `compose.express.yaml` (padanan `//go:embed`), sehingga `--migrate` berguna di
 dalam container, bukan hanya dari checkout source. Skema tetap satu sumber.
 
@@ -199,8 +199,12 @@ masih lewat Vite (R6B menggantinya dengan build statis). Proxy Vite hanya untuk 
 
 ### Database
 
-132 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
-**77 file SQL** di `db/migrations/` (`001_core.sql` … `077_*.sql`), dipindah dari folder Go saat R6A.
+141 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
+**82 file SQL** di `db/migrations/` (`001_core.sql` … `083_*.sql`; 079 dicadangkan R5H15, 080/082 milik R5H38, 081 R5H39, 083 R5H40), dipindah dari folder Go saat R6A.
+
+Pengecualian "skema satu sumber": SQL di `apps/backend-express/src/migrations/safety.js` (mis. `R5H37_NOMOR_SQL`)
+hanya untuk penjaga migrasi dan verify — dijaga test agar persis sama dengan berkas aslinya; `balik-*.js` hanya jalan
+darurat manual lewat psql, tidak pernah dipanggil runner. Jangan tiru pola ini untuk SQL skema biasa.
 
 Runner (`apps/backend-express/src/migrations/index.js`) menerapkan secara transaksional, memegang advisory
 lock, mencatat SHA-256 per file di `sdl_schema_migrations`, dan **menolak kalau
@@ -348,7 +352,7 @@ dua kunci di atas, dan **hilang = berkas itu tidak terbaca selamanya** (sama sep
 
 ## Peta dokumen
 
-`docs/` berisi ~60 dokumen per-rilis (`R2*`–`R5F*`) yang mencatat keputusan desain
+`docs/` berisi ~90 dokumen per-rilis (`R2*`–`R6C*`, termasuk `R5H*`) yang mencatat keputusan desain
 tiap fitur. Berguna saat perlu tahu *kenapa* sesuatu dibuat begitu.
 
 Yang paling sering dibutuhkan:

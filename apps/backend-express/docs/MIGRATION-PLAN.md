@@ -7,13 +7,13 @@
 
 ## LANJUT DARI SINI
 
-> **Pembaruan 2026-11-22, daftar domain diperbarui 2026-12-05.** Tabel di bawah adalah keadaan paritas per
+> **Pembaruan 2026-11-22, daftar domain diperbarui 2026-12-06.** Tabel di bawah adalah keadaan paritas per
 > 2026-11-01 dan tetap benar untuk 142 endpoint asli. Sejak itu Express juga
 > memuat **domain baru yang tidak punya padanan Go** (Subbagren PROGAR/DALGAR:
 > R5H11 Program/Pagu, R5H12 Realisasi, R5H13 Dokumen & Kinerja, R5H14 Pagu←DIPA,
 > R5H16 Tahap Pekerjaan, R5H17–R5H18 anggaran & DALGAR, R5H19–R5H20 laporan/revisi
 > tersambung & impor myinterest, lampiran dokumen, R5H21 persuratan antar-unit, R5H22 sumber surat tahap, R5H23 tindak lanjut arahan,
-> R5H24 dashboard LRA, R5H25 Master Data tahap pekerjaan, R5H27 Subbagsumda Master Personel & Monitoring Pensiun, R5H28 Karier & Mutasi, R5H29 Diklat & Kompetensi, R5H30 Cuti & Perizinan + Kesejahteraan, R5H31 Kinerja & Inventaris/BMN, R5H32 Persuratan & Arsip + Laporan & Analitik, R6C object storage, R5H33 Master Personel versi notulen + impor Excel, R5H35 ruang kerja Subbagsumda, R5H36 Pengadaan barang/jasa, R5H34 Animo SIP + Prediksi/Rekap UKP, R5H38 Perkasatfung Binfung; migrasi 049–082, 081 = R5H39). Harness golden-file tidak
+> R5H24 dashboard LRA, R5H25 Master Data tahap pekerjaan, R5H27 Subbagsumda Master Personel & Monitoring Pensiun, R5H28 Karier & Mutasi, R5H29 Diklat & Kompetensi, R5H30 Cuti & Perizinan + Kesejahteraan, R5H31 Kinerja & Inventaris/BMN, R5H32 Persuratan & Arsip + Laporan & Analitik, R6C object storage, R5H33 Master Personel versi notulen + impor Excel, R5H35 ruang kerja Subbagsumda, R5H36 Pengadaan barang/jasa, R5H34 Animo SIP + Prediksi/Rekap UKP, R5H38 Perkasatfung Binfung, R5H37 NRP dan NIP dipisah, R5H39 KGB (jadwal, register, rekap, impor RAKAP), R5H40 Satyalancana (calon, register penerimaan, rekap); migrasi 049–083 — 079 dicadangkan R5H15). Harness golden-file tidak
 > mencakupnya; yang menjaganya `verify/r5h1*-flow.js`. Posisi terbaru ada di
 > `docs/CATATAN-SESI-*.md` paling akhir, bukan di sini.
 

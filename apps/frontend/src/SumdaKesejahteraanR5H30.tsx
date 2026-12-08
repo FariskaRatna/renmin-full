@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { AlasanDialog, ApiError, CariPersonel, LampiranPdf, Shade, StatusPengajuan, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari } from './SumdaBersama'
+import { AlasanDialog, ApiError, CariPersonel, LampiranPdf, Shade, StatusPengajuan, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari, labelNomor } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -20,7 +20,7 @@ type Layanan = {
   id: string; jenis: string; nomorReferensi: string; targetSelesai: string; lewatTarget: boolean; status: Status; catatan: string
   diterapkan: { fields?: { status?: { lama: string; baru: string } } } | null; statusUsulan: string | null; version: number
   createdBy: string; createdByName: string; updatedBy: string; decidedByName: string | null
-  personel: { id: string; nrp: string; nama: string; status: string; tanggalPensiun: string; version: number; terarsip: boolean }
+  personel: { id: string; nrp: string; nip?: string; nama: string; status: string; tanggalPensiun: string; version: number; terarsip: boolean }
 }
 type Detail = { item: Layanan; lampiran: LampiranItem[]; riwayat: { dari: string | null; ke: string; catatan: string; oleh: string; pada: string }[] }
 type Caps = { canRead: boolean; canManage: boolean; canApprove: boolean }
@@ -104,7 +104,7 @@ export default function SumdaKesejahteraanR5H30({ initialID, userId }: { initial
     <p className="sdl-sumda__notice">Versi untuk paparan: jenis layanan dan alur persetujuan masih bisa berubah setelah dibahas bersama pengguna.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari layanan</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama/NRP personel atau nomor referensi…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama/NRP/NIP personel atau nomor referensi…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua layanan</option>{Object.entries(JENIS_LAYANAN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
       <label className="sdl-layanan__cek"><input type="checkbox" checked={lewat} onChange={e => setLewat(e.target.checked)} /> Lewat target</label>
@@ -119,7 +119,7 @@ export default function SumdaKesejahteraanR5H30({ initialID, userId }: { initial
           {data === null ? <tr><td colSpan={4} className="sdl-sumda__muted">Memuat…</td></tr>
             : data.items.length === 0 ? <tr><td colSpan={4} className="sdl-sumda__empty"><strong>Belum ada layanan yang cocok.</strong></td></tr>
               : data.items.map(x => <tr key={x.id} className="sdl-sumda__click" onClick={() => setOpenId(x.id)}>
-                <td><div className="sdl-sumda__who"><strong>{x.personel.nama}</strong><span className="sdl-sumda__mono">{x.personel.nrp}</span></div>{x.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
+                <td><div className="sdl-sumda__who"><strong>{x.personel.nama}</strong><span className="sdl-sumda__mono">{labelNomor(x.personel)}</span></div>{x.personel.terarsip && <span className="sdl-sumda__flag">Personel terarsip</span>}</td>
                 <td>{JENIS_LAYANAN[x.jenis] ?? x.jenis}{x.nomorReferensi && <small className="sdl-sumda__sub sdl-sumda__mono">{x.nomorReferensi}</small>}</td>
                 <td className="is-num"><span className="sdl-sumda__mono">{x.targetSelesai ? tgl(x.targetSelesai) : '—'}</span>{x.lewatTarget && <small className="sdl-sumda__sub"><span className="sdl-sumda__flag">Lewat target</span></small>}</td>
                 <td><StatusPengajuan status={x.status} /></td>
@@ -156,8 +156,8 @@ function FormLayanan({ item, onClose, onSaved }: { item: Layanan | null; onClose
       <header><span className="sdl-progar__eyebrow">KESEJAHTERAAN</span><h2>{item ? 'Ubah layanan' : 'Catat layanan kesejahteraan'}</h2></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label className="sdl-sumda__wide"><span>Personel<b aria-hidden="true"> *</b></span>
-          {item ? <input value={`${item.personel.nama} · ${item.personel.nrp}`} disabled /> : personel
-            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{personel.nrp}</span></span><button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button></div>
+          {item ? <input value={`${item.personel.nama} · ${labelNomor(item.personel)}`} disabled /> : personel
+            ? <div className="sdl-karier__picked"><span><strong>{personel.nama}</strong> <span className="sdl-sumda__mono">{labelNomor(personel)}</span></span><button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button></div>
             : <CariPersonel statusAktif onPilih={p => { setPersonel(p); if (!v.targetSelesai && p.tanggalPensiun && v.jenis === 'PERSIAPAN_PENSIUN') setV(s => ({ ...s, targetSelesai: p.tanggalPensiun! })) }} />}</label>
         <label><span>Jenis layanan<b aria-hidden="true"> *</b></span><select value={v.jenis} disabled={Boolean(item)} onChange={set('jenis')}>{Object.entries(JENIS_LAYANAN).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label><span>No. referensi</span><input value={v.nomorReferensi} maxLength={100} onChange={set('nomorReferensi')} /></label>
@@ -192,7 +192,7 @@ function DetailLayanan({ id, caps, bolehUbahPersonel, userId, onClose, onChanged
   const st = x.diterapkan?.fields?.status
   return <Shade onClose={onClose} label={`Layanan ${x.personel.nama}`} busy={busy}>
     <header><span className="sdl-progar__eyebrow">KESEJAHTERAAN</span><h2>{JENIS_LAYANAN[x.jenis] ?? x.jenis}</h2>
-      <p><StatusPengajuan status={x.status} /> {x.personel.nama} · <span className="sdl-sumda__mono">{x.personel.nrp}</span></p></header>
+      <p><StatusPengajuan status={x.status} /> {x.personel.nama} · <span className="sdl-sumda__mono">{labelNomor(x.personel)}</span></p></header>
     {x.personel.terarsip && <p className="sdl-sumda__notice is-warn">Personel sudah diarsipkan; layanan ini hanya bisa dibatalkan.</p>}
     {x.status === 'Diproses' && caps?.canApprove && pemutusSendiri && <p className="sdl-sumda__notice">Anda pencatat atau pengubah terakhir layanan ini, jadi keputusan harus diambil pemutus lain.</p>}
     <dl className="sdl-sumda__detail">

@@ -55,7 +55,7 @@ export function tahapAsetSql(a = 'a', hari = HARI_INI) {
 export const PEMELIHARAAN_14_SQL = `SELECT count(*)::int AS n FROM sdl_sumda_aset a WHERE ${tahapAsetSql()} IS NOT NULL`
 
 const KOLOM = `a.id::text,a.kode_bmn,a.nama,a.kategori,a.merek_tipe,a.tahun_perolehan,a.jumlah,a.satuan,a.lokasi,a.kondisi,
-  a.penanggung_jawab_id::text,a.penanggung_jawab_teks,pj.nama AS pj_nama,pj.nrp AS pj_nrp,pj.deleted_at IS NOT NULL AS pj_terarsip,
+  a.penanggung_jawab_id::text,a.penanggung_jawab_teks,pj.nama AS pj_nama,pj.nrp AS pj_nrp,pj.nip AS pj_nip,pj.deleted_at IS NOT NULL AS pj_terarsip,
   a.jadwal_pemeliharaan::text AS jadwal,${sisaAsetSql()} AS sisa_hari,${tahapAsetSql()} AS tahap,a.status,a.status_sebelum,
   a.usulan_alasan,uu.display_name AS usulan_name,a.usulan_by::text,a.usulan_at,du.display_name AS decided_name,a.decided_at,a.catatan,
   a.source_registry_id IS NOT NULL AS salinan,a.version,a.created_at,a.updated_at,a.updated_by::text`
@@ -69,8 +69,8 @@ function mapAset(r) {
     id: r.id, kodeBmn: r.kode_bmn, nama: r.nama, kategori: r.kategori, merekTipe: r.merek_tipe, tahunPerolehan: r.tahun_perolehan ?? null,
     jumlah: r.jumlah, satuan: r.satuan, lokasi: r.lokasi, kondisi: r.kondisi,
     penanggungJawab: r.penanggung_jawab_id
-      ? { id: r.penanggung_jawab_id, nama: r.pj_nama, nrp: r.pj_nrp, terarsip: r.pj_terarsip, teks: '' }
-      : { id: null, nama: null, nrp: null, terarsip: false, teks: r.penanggung_jawab_teks },
+      ? { id: r.penanggung_jawab_id, nama: r.pj_nama, nrp: r.pj_nrp ?? '', nip: r.pj_nip ?? '', terarsip: r.pj_terarsip, teks: '' }
+      : { id: null, nama: null, nrp: null, nip: null, terarsip: false, teks: r.penanggung_jawab_teks },
     jadwalPemeliharaan: r.jadwal ?? '', sisaHari: r.sisa_hari ?? null, tahap: r.tahap ?? null,
     status: r.status, statusSebelum: r.status_sebelum ?? null,
     usulan: r.usulan_at ? { alasan: r.usulan_alasan, oleh: r.usulan_by, olehNama: r.usulan_name ?? '', pada: r.usulan_at } : null,
