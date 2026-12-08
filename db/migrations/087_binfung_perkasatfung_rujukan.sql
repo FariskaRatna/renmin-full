@@ -24,7 +24,7 @@ CREATE TABLE sdl_binfung_perkasatfung_rujukan (
  created_by UUID NOT NULL REFERENCES sdl_users(id) ON DELETE RESTRICT,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  CONSTRAINT sdl_binfung_perkasatfung_rujukan_urutan_uq UNIQUE (perkasatfung_id, urutan),
- CONSTRAINT sdl_binfung_perkasatfung_rujukan_sumber_check CHECK (
+ CONSTRAINT sdl_binfung_perkasatfung_rujukan_bentuk_check CHECK (
    (sumber = 'teks' AND teks IS NOT NULL AND perpol_id IS NULL AND dokumen_hukum_id IS NULL
       AND judul_salin IS NULL AND tentang_salin IS NULL)
    OR (sumber = 'perpol' AND teks IS NULL AND perpol_id IS NOT NULL AND dokumen_hukum_id IS NULL

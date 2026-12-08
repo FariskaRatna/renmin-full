@@ -310,7 +310,7 @@ test('R5H44 087: hanya tabel rujukan Perkasatfung + pemecahan data lama, tanpa C
   }
   assert.ok(!stmts.some((s) => s.includes('CASCADE')))
   assert.ok(!stmts.some((s) => s.includes('SDL_PERMISSIONS')))
-  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERKASATFUNG_RUJUKAN_SUMBER_CHECK')))
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERKASATFUNG_RUJUKAN_BENTUK_CHECK')))
   assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERKASATFUNG_RUJUKAN_URUTAN_UQ UNIQUE (PERKASATFUNG_ID, URUTAN)')))
   assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PERKASATFUNG_RUJUKAN_PERPOL_UQ')))
   assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PERKASATFUNG_RUJUKAN_DOKUMEN_HUKUM_UQ')))

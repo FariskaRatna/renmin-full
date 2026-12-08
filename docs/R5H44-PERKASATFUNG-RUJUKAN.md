@@ -207,7 +207,7 @@ memecah ulang dokumen yang diubah selama rollback (R14).
 `db/migrations/087_binfung_perkasatfung_rujukan.sql`, aditif (CREATE TABLE/INDEX + satu `INSERT … SELECT`), tanpa ALTER,
 tanpa permission, tanpa kata "UPDATE ":
 
-- Tabel `sdl_binfung_perkasatfung_rujukan` (kolom sesuai § Migrasi 087 di atas), CHECK `…_sumber_check` per sumber
+- Tabel `sdl_binfung_perkasatfung_rujukan` (kolom sesuai § Migrasi 087 di atas), CHECK `…_bentuk_check` per sumber
   (tepat satu dari teks/perpol_id/dokumen_hukum_id; salinan wajib untuk arsip, kosong untuk teks), UNIQUE
   `(perkasatfung_id, urutan)`, indeks unik parsial per sumber (J11), indeks `perpol_id`/`dokumen_hukum_id`.
 - Data lama (J7): `regexp_split_to_table(rujukan, E'\r\n|\r|\n') WITH ORDINALITY`, buang baris kosong, `row_number`,
