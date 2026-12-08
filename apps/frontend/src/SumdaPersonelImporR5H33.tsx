@@ -67,6 +67,7 @@ const LABEL_KOLOM: Record<string, string> = {
   agama: 'Agama', dikpolPertama: 'Dikpol pertama', dikbangAkhir: 'Dikbang akhir', dikum: 'Dikum', kgb: 'KGB', tandaKehormatan: 'Tanda kehormatan',
   sl8: 'SL 8', sl16: 'SL 16', sl24: 'SL 24', sl25: 'SL 25', sl32: 'SL 32', statusPernikahan: 'Status pernikahan', tanggalLahir: 'Tanggal lahir',
   tmtPangkatTerakhir: 'TMT pangkat terakhir', tmtMds: 'TMT MDS', tmtPangkatPerwira: 'TMT pangkat perwira', tmtKgb: 'TMT KGB',
+  dikumStatus: 'Status dikum', dikumAkreditasi: 'Akreditasi', dikjur: 'Dikjur', // R5H42
 }
 const angka = (n: number) => n.toLocaleString('id-ID')
 const MAKS = 5 * 1024 * 1024
