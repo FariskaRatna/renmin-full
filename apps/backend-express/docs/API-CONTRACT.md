@@ -2331,6 +2331,9 @@ terbuka lagi, validasi `kgb` Master kembali teks bebas. Selama rollback, layar K
 
 ## R5H38 — Subbagbinfung: Perkasatfung / Peraturan Satuan Fungsi (2026-12-06, EXPRESS SAJA)
 
+> **R5H45:** rute ini dipakai juga oleh `/subbagbinfung/perkap` dan `/subbagbinfung/sop` (hierarki lain, permission sendiri);
+> Perkasatfung kini hanya `hierarki=perkadensus` — lihat § R5H45.
+
 Migrasi `080_binfung_perkasatfung.sql` (tabel `sdl_binfung_perkasatfung`, `…_tahap`, `…_lampiran`, `…_lampiran_versi`,
 `…_riwayat`; permission `subbagbinfung.perkasatfung.read`/`.manage`/`.sahkan`); rancangan `docs/R5H38-BINFUNG-PERKASATFUNG.md`;
 uji `verify/r5h38-binfung-perkasatfung.js` dan skenario keamanan `x17`. Menggantikan menu SOP Binfung di layar; registry
@@ -2441,6 +2444,8 @@ frontend baru menampilkan "Modul Perpol tidak tersedia"; objek `bf-pp/` tidak di
 
 ## R5H44 — Subbagbinfung: Rujukan Perkasatfung multi-entri (2026-12-08, EXPRESS SAJA)
 
+> **R5H45:** sumber ketiga `perkap` (Perkap Sah, hak `subbagbinfung.perkap.read`) — lihat § R5H45.
+
 Migrasi `087_binfung_perkasatfung_rujukan.sql`: tabel `sdl_binfung_perkasatfung_rujukan` (butir berurutan 1–30; sumber
 `teks` / `perpol` / `dokumen_hukum`; tautan id + salinan `judul`/`tentang` saat dipilih) dan pemecahan teks rujukan lama per
 baris. Tanpa permission baru. Rancangan `docs/R5H44-PERKASATFUNG-RUJUKAN.md` (J1–J13, R1–R17). Uji
@@ -2474,6 +2479,36 @@ dipotong 3999 karakter + `…` bila lebih (R1, R11) — hanya untuk image lama s
 baru). **Rollback:** image Express **dan** frontend sebelum R5H44 bersama-sama; skema 087 tetap. Image lama membaca kolom teks
 (terkini); DELETE Konsep yang punya butir → 400 selama rollback (FK RESTRICT, R6); butir menjadi basi bila image lama
 menyimpan rujukan — pecah ulang manual (R14).
+
+## R5H45 — Subbagbinfung: menu Perkap dan SOP (2026-12-08, EXPRESS SAJA)
+
+Rancangan `docs/R5H45-BINFUNG-PERKAP-SOP.md` (L1–L12, R1–R18); deviasi **C25**; migrasi **088**; skenario **x24**.
+
+Dua prefix baru dengan bentuk **persis** `/api/v1/subbagbinfung/perkasatfung/*` (§ R5H38 + § R5H44; 18 rute: `capabilities`,
+daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima rute lampiran, `rujukan/cari`, PUT rujukan):
+
+| Prefix | Hierarki | Permission | Audit `subject_type` | Teks riwayat buat |
+|---|---|---|---|---|
+| `/subbagbinfung/perkap` | `perkap` ("Perkap") | `subbagbinfung.perkap.read/manage/sahkan` | `subbagbinfung.perkap` | "Perkap dibuat" |
+| `/subbagbinfung/perkasatfung` | `perkadensus` ("Perkadensus") | `subbagbinfung.perkasatfung.*` (tetap) | `subbagbinfung.perkasatfung` (tetap) | "Perkasatfung dibuat (Perkadensus)" (tetap) |
+| `/subbagbinfung/sop` | `sop` ("SOP") | `subbagbinfung.sop.read` (sudah ada sejak 003, R1) + `sop.manage/sahkan` | `subbagbinfung.sop` | "SOP dibuat" |
+
+- **Pemisahan menu (L5):** setiap query menyaring `hierarki` milik prefix di SQL. Id dokumen jenis lain lewat prefix mana pun
+  (detail, riwayat, mutasi, tahapan, lampiran, daftar versi, unduh, PUT rujukan) → **404 `not_found`** tanpa jejak. Hak satu
+  menu tidak membuka menu lain. `/perkasatfung/*` bentuknya tetap; daftar, `total`, dan detailnya kini hanya `perkadensus`.
+- `GET /capabilities`: `opsi.hierarki` berisi satu entri milik menu itu; `canSahkan` = permission `…sahkan` menu itu.
+- Body tetap strict; kunci `hierarki` → 400. Kode galat sama untuk ketiga menu (`perkasatfung_sah`, `nomor_sudah_dipakai`,
+  `nomor_tahun_wajib`, `tahapan_wajib`, `pernah_ada_tahapan`, …; R4). Nomor + tahun unik **per hierarki** (L9).
+- **Perkap Sah sebagai sumber rujukan (L7), di ketiga menu:** `GET …/rujukan/cari` menambah butir
+  `{sumber:'perkap', sumberLabel:'Perkap', id, judul:'Perkap No. <nomor> Tahun <tahun>', tentang}` — hanya Perkap berstatus
+  `sah` dan hanya bila pengisi memegang `subbagbinfung.perkap.read` atau `.manage` (diputus di SQL). `POST /` dan
+  `PUT /:id/rujukan` menerima `{sumber:'perkap', id}`; Perkap tidak ada / bukan Sah / jenis lain / tanpa hak / dokumen itu
+  sendiri → 400 `rujukan_tidak_ditemukan`; ganda → 400 `rujukan_ganda`. Detail: butir `sumber:'perkap'`, `sumberLabel:'Perkap'`,
+  `tautan:{id}` hanya bagi pembaca berhak Perkap; `berubah`/`sumberDihapus` selalu `false` (Perkap Sah tidak bisa diubah atau
+  dihapus). Audit `metadata.sumber` menambah kunci `perkap` (R12). SOP dan Perkadensus tidak menjadi sumber rujukan.
+- **Rollback** ke image Express sebelumnya: `/perkap/*` dan `/sop/*` → 404; image tanpa filter hierarki menampilkan Perkap/SOP
+  di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
+- Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 

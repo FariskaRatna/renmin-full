@@ -92,6 +92,21 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C22 | **R5H42** UKP lanjutan: pedoman menggantikan rumus Excel, UKP bintara, syarat eselon, daftar periksa berkas (Express saja; C21 = R5H41 Binfung) | **085** | nilai `/ukp` dan `/ukp/rekap` berubah, enum `cabang` `dikum_s2` → `s2_non_dinas`; rute baru `/ukp/bintara*`, `/ukp/berkas*`; lima isian Master (eselon dibaca dari `nivelering`); modul ekspor `ukp-bintara`, `ukp-berkas` (18 → 20); kunci aditif `totals.ukpBerkasBelumLengkap`; tanpa permission baru | **Kode di branch R5H42** · lihat `docs/R5H42-SUMDA-UKP-LANJUTAN.md` |
 | C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
+| C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
+
+### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
+
+Rincian R1–R18 di `docs/R5H45-BINFUNG-PERKAP-SOP.md` § Rencana Implementasi 9.
+- **R1** `subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql` ("Lihat SOP dan regulasi") dan sudah diberikan seed ke
+  empat role BagRenmin; dipakai ulang sebagai hak baca menu SOP baru. `sop.create/.update/.approve` lama (registry, Engine B,
+  tidak memakai `permission_key`) dibiarkan dan **tidak** membuka menu baru (R11, diuji x24).
+- **L8/R6** Perkap merujuk dirinya tidak tercapai lewat API (hanya Perkap Sah yang bisa dirujuk, dan Sah terkunci 409 lebih
+  dulu); dijaga CHECK `…_perkap_diri_check` + predikat SQL, diuji langsung di DB.
+- **R2** Image R5H44 tidak mengenal sumber `perkap` (detail 500). Deploy R5H44 dan R5H45 bersama.
+- **R3** Image sebelum R5H45 tidak menyaring `hierarki`: selama rollback Perkap/SOP tampil di Perkasatfung.
+- Impor melingkar `perkasatfung.js` ↔ `perkasatfung-rujukan.js`: konfigurasi menu dipindah ke modul daun
+  `perkasatfung-menu.js`.
+- Nomor: migrasi **088**, skenario **x24**, entri ini **C25**.
 
 ### C24 — R5H44: temuan sebelum kode (aturan kontrak no. 3)
 
