@@ -1,17 +1,17 @@
 -- R5H42 (2026-12-08): Subbagsumda UKP lanjutan — pedoman sebagai acuan, UKP bintara, syarat eselon, daftar periksa berkas.
 -- Dokumen: docs/R5H42-SUMDA-UKP-LANJUTAN.md. EXPRESS SAJA (backend Go pensiun sejak R6A).
--- (1) Enam kolom Master Personel (K2–K4): ADD COLUMN dengan bawaan konstan (tanpa penulisan ulang tabel, PG >= 11).
+-- (1) Lima kolom Master Personel (K2, K4): ADD COLUMN dengan bawaan konstan (tanpa penulisan ulang tabel, PG >= 11).
 --     Penjaga safety.js memecah klausa ALTER per koma, jadi CHECK kolom baru memakai regex tanpa koma.
 -- (2) Dua tabel daftar periksa berkas UKP per calon per periode (K5). Tanpa unggah berkas, tanpa permission baru:
 --     baca = subbagsumda.personel.read, isi = subbagsumda.personel.update (R5H34 K4).
--- Daftar eselon (K8, 2026-12-08) mengikuti Perkap 9/2016 Sisbinkar: I.A, I.B, II.A, II.B.1–3, III.A.1–2, III.B.1–2, IV.A, IV.B.
+-- Eselon (K3/K8) TIDAK diberi kolom baru: dibaca dari kolom `nivelering` yang sudah ada (075, R5H33), dinormalkan di
+--     aplikasi ke daftar Perkap 9/2016 (keputusan pemilik 2026-12-08, dokumen rilis M3).
 -- Penjaga safety.js menolak substring "UPDATE ": FK tanpa klausa ON-UPDATE.
 -- Nomor 085: 079 dicadangkan R5H15, 080/082 = R5H38, 081 = R5H39, 083 = R5H40, 084 dipesan R5H41 Dokumen Hukum Binfung.
 
 ALTER TABLE sdl_sumda_personel
   ADD COLUMN dikum_status VARCHAR(9) NOT NULL DEFAULT '' CHECK (dikum_status ~ '^(|Dinas|Non Dinas)$'),
   ADD COLUMN dikum_akreditasi VARCHAR(1) NOT NULL DEFAULT '' CHECK (dikum_akreditasi ~ '^(|A|B|C)$'),
-  ADD COLUMN eselon VARCHAR(8) NOT NULL DEFAULT '' CHECK (eselon ~ '^(|I\.A|I\.B|II\.A|II\.B\.[123]|III\.A\.[12]|III\.B\.[12]|IV\.A|IV\.B)$'),
   ADD COLUMN dikjur VARCHAR(100) NOT NULL DEFAULT '',
   ADD COLUMN percepatan_dikjur_dipakai BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN percepatan_ijazah_dipakai BOOLEAN NOT NULL DEFAULT FALSE;

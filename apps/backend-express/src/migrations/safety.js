@@ -139,7 +139,7 @@ export const REVIEWED_ALTERS = {
   'sql/075_sumda_personel_notulen.sql': ['SDL_SUMDA_PERSONEL'],
   // R5H38 K15/K18: jenis lampiran dan tipe berkas (ADD COLUMN ber-DEFAULT, CHECK regex tanpa koma).
   'sql/082_binfung_perkasatfung_jenis_lampiran.sql': ['SDL_BINFUNG_PERKASATFUNG_LAMPIRAN', 'SDL_BINFUNG_PERKASATFUNG_LAMPIRAN_VERSI'],
-  // R5H42 K2–K4: enam kolom Master (ADD COLUMN ber-DEFAULT konstan, CHECK regex tanpa koma).
+  // R5H42 K2/K4: lima kolom Master (ADD COLUMN ber-DEFAULT konstan, CHECK regex tanpa koma).
   'sql/085_sumda_ukp_lanjutan.sql': ['SDL_SUMDA_PERSONEL'],
 }
 

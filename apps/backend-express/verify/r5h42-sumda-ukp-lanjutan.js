@@ -10,7 +10,7 @@
  * daftar berkas.
  */
 import {
-  ESELON, PANGKAT_BINTARA, daftarBerkas, golonganUkp, jenjangDikum, periodeBerikut, periodeSah, prediksiBintara, prediksiUkp,
+  ESELON, PANGKAT_BINTARA, daftarBerkas, golonganUkp, jenjangDikum, normEselon, periodeBerikut, periodeSah, prediksiBintara, prediksiUkp,
   syaratEselon, tambahTahunExcel,
 } from '../src/modules/subbagsumda/ukp-aturan.js'
 
@@ -23,7 +23,7 @@ const check = (label, ok, detail = '') => { if (!ok) fail++; log(`${ok ? '  OK  
 function bagian0() {
   log('\n0a. Perwira: setiap sel tabel pedoman')
   const PERW = '2000-03-10'; const AKHIR = '2020-03-10'
-  const U = (x) => prediksiUkp({ dikbangAkhir: '', dikum: '', dikumStatus: '', dikumAkreditasi: '', eselon: '', tmtMds: '',
+  const U = (x) => prediksiUkp({ dikbangAkhir: '', dikum: '', dikumStatus: '', dikumAkreditasi: '', nivelering: '', tmtMds: '',
     tmtPangkatPerwira: PERW, tmtPangkatTerakhir: AKHIR, ...x })
   // [label, masukan, cabang, MDP tahun | null (tidak_bisa), MDDP tahun, kurangPendidikan]
   const kasus = [
@@ -103,14 +103,21 @@ function bagian0() {
   for (const [e, m, want] of [['II.B.3', 'II.B.3', 'memenuhi'], ['II.B.1', 'II.B.3', 'memenuhi'], ['I.A', 'II.B.3', 'memenuhi'],
     ['III.A.1', 'II.B.3', 'belum'], ['III.A.2', 'III.A.2', 'memenuhi'], ['III.B.1', 'III.A.2', 'belum'],
     ['III.B.1', 'III.B', 'memenuhi'], ['III.B.2', 'III.B', 'memenuhi'], ['IV.A', 'III.B', 'belum'], ['IV.A', 'IV.B', 'memenuhi'],
-    ['IV.B', 'IV.B', 'memenuhi'], ['', 'IV.B', 'kosong'], ['V.A', 'IV.B', 'belum']]) {
+    ['IV.B', 'IV.B', 'memenuhi'], ['', 'IV.B', 'kosong'], ['  ', 'IV.B', 'kosong'], ['V.A', 'IV.B', 'tidak_dikenal'],
+    ['IIIB2', 'III.B', 'memenuhi'], ['IIB3', 'II.B.3', 'memenuhi'], ['IVA', 'III.B', 'belum'], ['Kasubbag', 'IV.B', 'tidak_dikenal'],
+    ['III.B', 'III.B', 'memenuhi'], ['III.A.3', 'III.A.2', 'tidak_dikenal']]) {
     check(`syaratEselon(${e || '∅'}, ${m}) = ${want}`, syaratEselon(e, m) === want, syaratEselon(e, m))
   }
-  const es = [U({ pangkat: 'AKP', eselon: 'IV.A' }), U({ pangkat: 'AKP', eselon: 'III.B.2' }), U({ pangkat: 'AKP' })]
-  check('UKP AKP: minimal III.B; eselon tidak menggeser tanggal', es.every((h) => h.eselonMinimal === 'III.B' && h.tmtBerikutnya === es[2].tmtBerikutnya) &&
-    es.map((h) => h.syaratEselon).join() === 'belum,memenuhi,kosong')
+  for (const [t, want] of [['IIIB2', 'III.B.2'], ['III.B.2', 'III.B.2'], ['iii b 2', 'III.B.2'], ['III-B-2', 'III.B.2'], ['IVA', 'IV.A'],
+    ['IV.B', 'IV.B'], ['IA', 'I.A'], ['IIA', 'II.A'], ['IIIB', 'III.B'], ['IIB', 'II.B'], ['IIIA3', null], ['VA', null], ['IIA1', null],
+    ['', null], ['Kasubbag', null], ['III/a', 'III.A']]) {
+    check(`normEselon(${t || '∅'}) = ${want}`, normEselon(t) === want, String(normEselon(t)))
+  }
+  const es = [U({ pangkat: 'AKP', nivelering: 'IVA' }), U({ pangkat: 'AKP', nivelering: 'IIIB2' }), U({ pangkat: 'AKP' }), U({ pangkat: 'AKP', nivelering: 'Kanit' })]
+  check('UKP AKP: minimal III.B; Nivelering tidak menggeser tanggal', es.every((h) => h.eselonMinimal === 'III.B' && h.tmtBerikutnya === es[2].tmtBerikutnya) &&
+    es.map((h) => h.syaratEselon).join() === 'belum,memenuhi,kosong,tidak_dikenal' && es[1].eselon === 'III.B.2' && es[3].eselon === null)
   check('UKP IPDA → IPTU minimal IV.B (M2); AKBP → KOMBES II.B.3; tidak_bisa tetap membawa syarat eselon',
-    U({ pangkat: 'IPDA' }).eselonMinimal === 'IV.B' && U({ pangkat: 'AKBP', dikbangAkhir: 'PTIK', eselon: 'II.B.3' }).syaratEselon === 'memenuhi')
+    U({ pangkat: 'IPDA' }).eselonMinimal === 'IV.B' && U({ pangkat: 'AKBP', dikbangAkhir: 'PTIK', nivelering: 'IIB3' }).syaratEselon === 'memenuhi')
 
   log('\n0d. Bintara (K4, K6)')
   const B = (x) => prediksiBintara({ tmtPangkatTerakhir: '2020-03-10', dikum: '', dikumAkreditasi: '', dikjur: '', ...x })

@@ -53,7 +53,7 @@ Temuan data dan kode:
 
 | # | Temuan | Dampak |
 |---|---|---|
-| T1 | Master Personel tidak punya kolom **eselon**, status **Dinas/Non Dinas**, **akreditasi**, **Dikjur**, atau penanda percepatan | Kolom baru di Master (K2–K4) |
+| T1 | Master Personel tidak punya kolom status **Dinas/Non Dinas**, **akreditasi**, **Dikjur**, atau penanda percepatan. **Koreksi M3:** eselon sudah ada sebagai kolom `nivelering` (R5H33) | Kolom baru di Master (K2, K4) |
 | T2 | Di Master lokal, `dikbang_akhir` berisi 38× `SESPIMTI` dan 1× `LEMHANNAS`, yang berada di atas Sespimmen tetapi tidak dikenal kode | AKBP pemilik SESPIMTI sekarang dinilai "tidak bisa naik", KOMPOL kena 27/10 (K1) |
 | T3 | Kode pangkat bintara di rank master: `BRIPDA`, `BRIPTU`, `BRIGPOL` (= Brigadir), `BRIPKA`, `AIPDA`, `AIPTU` | Transisi bintara memakai kode ini |
 | T4 | `ukp.js` memilih perwira dengan `jenis IS DISTINCT FROM 'PNS'`, tanpa fallback NIP seperti R5H39/R5H40 (R1) | Disamakan di `/rencana` |
@@ -71,14 +71,14 @@ Temuan data dan kode:
 | K1c | MDDP IPDA | Dihitung biasa dari TMT pangkat terakhir. Keanehan hari (K14c) dibuang | Pemilik |
 | K1d | Selisih dibanding Excel | Tanggal prediksi sebagian perwira bergeser. Daftar perubahannya dicatat di DEVIATIONS C22 dan ditampilkan di catatan halaman UKP | Pemilik |
 | K2 | Dinas/Non Dinas dan akreditasi | Kolom Master baru: **status pendidikan umum** (`Dinas` / `Non Dinas` / kosong) dan **akreditasi** (`A` = Unggul/A, `B` = Baik Sekali/B, `C` = Baik/C, kosong). Diisi lewat formulir dan impor Excel. **Selama kosong, S2/S3 diperlakukan sebagai Non Dikbang** (cabang paling lambat) dan diberi tanda "data kurang" | Pemilik |
-| K3 | Syarat eselon | Kolom Master baru **eselon jabatan**. Prediksi menampilkan pemeriksaan ✓ memenuhi / ✗ belum / – belum diisi terhadap eselon minimal pangkat tujuan. **Tidak menggeser tanggal** | Pemilik |
+| K3 | Syarat eselon | ~~Kolom Master baru~~ Dibaca dari kolom Master **Nivelering** yang sudah ada (M3). Prediksi menampilkan pemeriksaan ✓ memenuhi / ✗ belum / – belum diisi terhadap eselon minimal pangkat tujuan. **Tidak menggeser tanggal** | Pemilik |
 | K4 | UKP bintara | Tanggal reguler = TMT pangkat terakhir + MDDP, lalu periode berikutnya (K1b). Kolom Master baru: **Dikjur** (nama Dikjur ≥ 1 bulan; kosong = belum) dan dua penanda: **percepatan Dikjur sudah dipakai**, **percepatan ijazah sudah dipakai**. Prediksi menampilkan **tanggal reguler** dan **tanggal dengan percepatan** bila berhak (maksimal 1,5 tahun, kumulatif). Rekap bintara = jumlah UKP per tahun per transisi, tanpa RILL/DSP | Pemilik |
 | K5 | Daftar periksa berkas | Satu checklist **per calon per periode UKP**: 12 item perwira (butir beladiri hanya PAMA: IPDA/IPTU/AKP) atau 11 item bintara. Status per item `Ada` / `Belum` / `Tidak perlu`, plus catatan ≤ 200 karakter. **Tanpa unggah berkas** (SIPP tetap sumbernya). Melihat butuh `personel.read`, mengisi butuh `personel.update`. **Tidak ada permission baru** (melanjutkan R5H34 K4) | Pemilik |
 | K6 | Penerima percepatan "ijazah" | S1, S2, atau S3 (dari `dikum`) dengan akreditasi `A` atau `B`. **Satu** percepatan ijazah per golongan bintara, walau punya beberapa ijazah | Usulan |
 | K7 | Periode calon berkas | Calon periode P = personel yang tanggal prediksinya (reguler atau dengan percepatan) jatuh pada P. Operator juga bisa membuka checklist personel lain secara manual (mis. yang tertunda dari periode sebelumnya) | Usulan |
-| K8 | Daftar eselon yang sah | Isian pilihan, bukan teks bebas, mengikuti **Perkap 9/2016 Sisbinkar**: I.A, I.B, II.A, II.B.1, II.B.2, II.B.3, III.A.1, III.A.2, III.B.1, III.B.2, IV.A, IV.B. "Memenuhi" = eselon jabatan **setara atau lebih tinggi** dari minimal; minimal pedoman "III.B" terpenuhi oleh III.B.2 ke atas. Minimal IPDA → IPTU = **IV.B** (pedoman), walau Perpol 11/2018 Pasal 16 (1) h menulis IV.A | Pemilik, 2026-12-08 |
+| K8 | Daftar eselon yang sah | Nivelering tetap teks bebas; dinormalkan (`IIIB2` → `III.B.2`) ke daftar **Perkap 9/2016 Sisbinkar**: I.A, I.B, II.A, II.B.1, II.B.2, II.B.3, III.A.1, III.A.2, III.B.1, III.B.2, IV.A, IV.B. "Memenuhi" = eselon jabatan **setara atau lebih tinggi** dari minimal; minimal pedoman "III.B" terpenuhi oleh III.B.2 ke atas. Minimal IPDA → IPTU = **IV.B** (pedoman), walau Perpol 11/2018 Pasal 16 (1) h menulis IV.A | Pemilik, 2026-12-08 |
 | K9 | Ekspor dan dashboard | Modul ekspor baru `ukp-bintara` dan `ukp-berkas` (hak `personel.read` + `laporan.export`). Kartu dashboard "Berkas UKP periode berikutnya belum lengkap" | Usulan |
-| K10 | Impor Excel Master | Kolom opsional baru: `STATUS DIKUM`, `AKREDITASI`, `ESELON`, `DIKJUR`. Nilai yang tidak dikenal menjadi galat baris. Dua penanda percepatan **tidak** diimpor; diisi lewat formulir | Usulan |
+| K10 | Impor Excel Master | Kolom opsional baru: `STATUS DIKUM`, `AKREDITASI`, `DIKJUR` (eselon lewat `NIVELERING` yang sudah ada, M3). Nilai yang tidak dikenal menjadi galat baris. Dua penanda percepatan **tidak** diimpor; diisi lewat formulir | Usulan |
 | K11 | Hubungan dengan Karier `UKP` (R5H28) | Tidak ditautkan di rilis ini. Layar checklist cukup menampilkan tautan ke pengajuan Karier UKP personel yang sama bila ada | Usulan |
 | K12 | Riwayat dan audit | Audit `subbagsumda.ukp.berkas` `{periode, golongan, kode[] yang berubah, version}`, **tanpa catatan**. Perubahan kolom Master baru memakai event `personel.update` yang sudah ada (nama field saja) | Usulan |
 
@@ -129,7 +129,6 @@ Endpoint lama tidak dihapus. Perubahan **nilai** `/ukp` dan `/ukp/rekap` (K1) di
 - `ALTER TABLE sdl_sumda_personel ADD COLUMN …` dengan bawaan konstan dan CHECK (tanpa penulisan ulang tabel):
   - `dikum_status` (`''`/`Dinas`/`Non Dinas`);
   - `dikum_akreditasi` (`''`/`A`/`B`/`C`);
-  - `eselon` (`''` atau daftar K8);
   - `dikjur VARCHAR(100)`;
   - `percepatan_dikjur_dipakai BOOLEAN`;
   - `percepatan_ijazah_dipakai BOOLEAN`.
@@ -412,13 +411,12 @@ Tidak ada migrasi balik. Frontend dikembalikan bersama image.
 ALTER TABLE sdl_sumda_personel
   ADD COLUMN dikum_status VARCHAR(9) NOT NULL DEFAULT '' CHECK (dikum_status ~ '^(|Dinas|Non Dinas)$'),
   ADD COLUMN dikum_akreditasi VARCHAR(1) NOT NULL DEFAULT '' CHECK (dikum_akreditasi ~ '^(|A|B|C)$'),
-  ADD COLUMN eselon VARCHAR(8) NOT NULL DEFAULT '' CHECK (eselon ~ '^(|I\.A|I\.B|II\.A|II\.B\.[123]|III\.A\.[12]|III\.B\.[12]|IV\.A|IV\.B)$'),
   ADD COLUMN dikjur VARCHAR(100) NOT NULL DEFAULT '',
   ADD COLUMN percepatan_dikjur_dipakai BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN percepatan_ijazah_dipakai BOOLEAN NOT NULL DEFAULT FALSE;
 ```
 
-Default konstan, jadi tabel tidak ditulis ulang (PG ≥ 11). Regex eselon mengikuti K8 (Perkap 9/2016, diputuskan sebelum commit).
+Default konstan, jadi tabel tidak ditulis ulang (PG ≥ 11). Tanpa kolom eselon (M3).
 
 **Tabel `sdl_sumda_ukp_berkas`:**
 
@@ -668,6 +666,7 @@ Pemindahan `WHERE periode` ke `.filter()` di JS tidak bisa ditangkap uji, jadi d
 | # | Tanggal | Hal | Sebab | Keputusan |
 |---|---|---|---|---|
 | M1 | 2026-12-08 | Daftar eselon K8: III.A.3, III.B polos, V.A, V.B dibuang; III.B.1 dan III.B.2 ditambah | Perkap 9/2016 Sisbinkar (Pasal penempatan jabatan) hanya mengenal I.A, I.B, II.A, II.B.1–3, III.A.1–2, III.B.1–2, IV.A, IV.B. Perkap 4/2017 lampiran 2: V.a hanya padanan di luar struktur Polri; Ipda dan Iptu sama-sama IV.b | Pemilik: ikuti Perkap 9/2016 |
+| M3 | 2026-12-08 | **Tanpa kolom `eselon` baru**: syarat eselon membaca kolom Master `nivelering` yang sudah ada (R5H33, teks bebas), dinormalkan `normEselon()` (`IIIB2`/`III B 2`/`III-B-2` → `III.B.2`). `syaratEselon` mendapat nilai `tidak_dikenal`. `/ukp` mengembalikan `eselon` = hasil normalisasi (null bila tidak dikenal). Isian Master baru tinggal lima; impor tanpa kolom `ESELON`. Semua sebutan "kolom eselon" di § Rencana Implementasi digantikan baris ini | T1 keliru: Excel DATA UKP kolom F "NIVELERING" berisi persis eselon (IIB3, IIIA1/2, IIIB1/2, IVA, IVB), dan kolom itu sudah diimpor ke Master. Kolom baru = data ganda | Pemilik: pakai Nivelering. Baris `eselon` dihapus dari 085 yang **belum diterapkan di mana pun dan belum di-push**, dengan izin pemilik melewati penjaga migrasi sekali |
 | M2 | 2026-12-08 | Minimal eselon IPDA → IPTU | Pedoman menulis IV.B; Perpol 11/2018 Pasal 16 ayat (1) huruf h menulis IV.A (jabatan AKP) | Pemilik: IV.B mengikuti pedoman (K1); halaman UKP memberi catatan |
 
 ### 9. Keputusan pemilik (disetujui sesuai rekomendasi, 2026-12-08)

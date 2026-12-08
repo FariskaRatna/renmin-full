@@ -24,7 +24,10 @@ export const PANGKAT_PAMA = Object.freeze(['IPDA', 'IPTU', 'AKP'])
 export const STATUS_DIKUM = Object.freeze(['Dinas', 'Non Dinas'])
 /** A = Unggul/A, B = Baik Sekali/B, C = Baik/C (K2). */
 export const AKREDITASI = Object.freeze(['A', 'B', 'C'])
-/** K8 (pemilik 2026-12-08): Perkap 9/2016 Sisbinkar, urut dari tertinggi. Sama dengan CHECK migrasi 085. */
+/**
+ * K8 (pemilik 2026-12-08): Perkap 9/2016 Sisbinkar, urut dari tertinggi. M3: tanpa kolom baru — dibaca dari kolom Master
+ * `nivelering` (teks bebas, R5H33) lewat normEselon().
+ */
 export const ESELON = Object.freeze(['I.A', 'I.B', 'II.A', 'II.B.1', 'II.B.2', 'II.B.3', 'III.A.1', 'III.A.2', 'III.B.1', 'III.B.2', 'IV.A', 'IV.B'])
 /**
  * Eselon minimal per pangkat TUJUAN (kolom "Jabatan Struk/Fung" pedoman). "III.B" = III.B.1 atau III.B.2.
@@ -153,12 +156,29 @@ export function peringkatEselon(e) {
   return r
 }
 
-/** K3: 'memenuhi' | 'belum' | 'kosong' (eselon belum diisi); null bila tidak ada syarat. Tidak menggeser tanggal. */
-export function syaratEselon(eselon, minimal) {
+/**
+ * M3: Nivelering teks bebas → kode ESELON ('IIIB2', 'III.B.2', 'III B 2', 'iii-b-2' → 'III.B.2'). Bentuk tanpa sub-angka
+ * yang menjadi awalan daftar ('III.B', 'II.B') ikut sah. null bila kosong atau tidak dikenali.
+ */
+export function normEselon(teks) {
+  const t = String(teks ?? '').toUpperCase().replace(/[\s.\-/]+/g, '')
+  const m = /^(IV|V|I{1,3})([AB])([1-9])?$/.exec(t)
+  if (!m) return null
+  const kode = [m[1], m[2], m[3]].filter(Boolean).join('.')
+  return ESELON.includes(kode) || (!m[3] && ESELON.some((x) => x.startsWith(`${kode}.`))) ? kode : null
+}
+
+/**
+ * K3: dari Nivelering → 'memenuhi' | 'belum' | 'kosong' (belum diisi) | 'tidak_dikenal' (teks bukan eselon);
+ * null bila tidak ada syarat. Tidak menggeser tanggal.
+ */
+export function syaratEselon(nivelering, minimal) {
   if (!minimal) return null
-  if (!eselon) return 'kosong'
-  const a = peringkatEselon(eselon); const b = peringkatEselon(minimal)
-  return a !== null && b !== null && a <= b ? 'memenuhi' : 'belum'
+  if (String(nivelering ?? '').trim() === '') return 'kosong'
+  const e = normEselon(nivelering)
+  if (!e) return 'tidak_dikenal'
+  const a = peringkatEselon(e); const b = peringkatEselon(minimal)
+  return a <= b ? 'memenuhi' : 'belum'
 }
 
 // --- Prediksi perwira ---------------------------------------------------------------------------------------------
@@ -186,9 +206,9 @@ function kurangPendidikanDari(pangkat, aturan, p) {
 /**
  * Prediksi satu perwira. Masukan tanggal ISO 'YYYY-MM-DD' atau kosong.
  * → { cabang, dasarMdp, mdp, mddp, tmtBerikutnya, tahunBerikutnya, pangkatTujuan, keterangan, kurang[],
- *     kurangPendidikan[], eselonMinimal, syaratEselon }
+ *     kurangPendidikan[], eselon (hasil normEselon), eselonMinimal, syaratEselon }
  */
-export function prediksiUkp({ pangkat, dikbangAkhir, dikum, dikumStatus = '', dikumAkreditasi = '', eselon = '',
+export function prediksiUkp({ pangkat, dikbangAkhir, dikum, dikumStatus = '', dikumAkreditasi = '', nivelering = '',
   tmtMds, tmtPangkatPerwira, tmtPangkatTerakhir }) {
   const pangkatTujuan = TRANSISI.find(([a]) => a === pangkat)?.[1] ?? null
   const pendidikan = { dikbangAkhir, dikum, dikumStatus, dikumAkreditasi }
@@ -196,7 +216,7 @@ export function prediksiUkp({ pangkat, dikbangAkhir, dikum, dikumStatus = '', di
   const eselonMinimal = ESELON_MINIMAL[pangkatTujuan] ?? null
   const kosong = { cabang: aturan?.cabang ?? null, dasarMdp: null, mdp: null, mddp: null, tmtBerikutnya: null,
     tahunBerikutnya: null, pangkatTujuan, kurang: [], kurangPendidikan: kurangPendidikanDari(pangkat, aturan, pendidikan),
-    eselonMinimal, syaratEselon: syaratEselon(eselon, eselonMinimal) }
+    eselon: normEselon(nivelering), eselonMinimal, syaratEselon: syaratEselon(nivelering, eselonMinimal) }
   if (!aturan || aturan.tidakBisa) return { ...kosong, keterangan: 'tidak_bisa' }
 
   const mds = urai(tmtMds) ? tmtMds : ''
