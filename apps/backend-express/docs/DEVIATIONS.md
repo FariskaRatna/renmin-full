@@ -117,6 +117,17 @@ Excel yang dulu sengaja dipertahankan (R5H34 K2 "persis Excel", K14a–c, K16) k
   (`ukp-bintara`, `ukp-berkas`); hitungan di verify r5h32, r5h34, r5h39, r5h40 diubah.
 - **K1d** Angka `/ukp`, `/ukp/rekap`, dan `totals.ukpTahunDepan` berubah saat deploy tanpa perubahan data. Rollback ke image
   sebelum R5H42 mengembalikan angka Excel.
+- **R23** Cakupan Polri: personel ber-`jenis` NULL dianggap PNS bila ber-NIP (`POLRI_SQL`, sama dengan R5H40 R1). Dulu
+  `jenis IS DISTINCT FROM 'PNS'` memasukkannya sebagai Polri. Angka RILL/UKP di `/ukp/rekap` bisa turun untuk data impor lama
+  yang `jenis`-nya kosong (review S3).
+- **Review S2 (pilihan a, 2026-12-08)** Checklist berkas yang sudah dibuka untuk suatu periode tetap tampil (daftar, CSV,
+  dashboard) **dan** tetap boleh diubah lewat PUT walau personelnya kemudian bukan calon lagi, selama belum terarsip.
+  `bukan_calon_ukp` hanya untuk personel yang bukan calon dan belum punya checklist periode itu.
+- **Review S1** PUT berkas: butir tanpa kunci `catatan` mempertahankan catatan lama (pola R12), bukan mengosongkannya.
+- **Risiko diterima (review S5)** Pemegang `personel.update` tanpa `personel.read` bisa membedakan 404 / `bukan_calon_ukp` /
+  `invalid_input` pada PUT berkas, sehingga dapat menebak keberadaan, status calon, atau golongan personel dari UUID-nya.
+  Diterima karena UUID tidak bisa ditebak, akun U-tanpa-R tidak ada di grant bawaan, dan pola galat ini sama dengan
+  PATCH Master R5H27 yang juga hanya butuh U. Ditinjau ulang bila kelak ada visibilitas per baris.
 - Nomor: migrasi **085** (084 dipesan R5H41), skenario **x21**, entri ini **C22** (C21 disisihkan untuk R5H41).
 
 ### C20 — R5H40: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
