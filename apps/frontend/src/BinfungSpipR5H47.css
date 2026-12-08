@@ -1,0 +1,52 @@
+/* R5H47: SPIP Binfung. Tabel uraian → butir di kiri, panel kegiatan di kanan (satu kolom di layar sempit).
+   Emas hanya untuk butir terpilih dan tab aktif; kode uraian, nomor butir, tahun, dan jumlah memakai angka tabular. */
+.sdl-spip__tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:12px}
+.sdl-spip__tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;font:inherit;font-size:13px;font-weight:650;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.sdl-spip__tabs button:hover{color:var(--ink)}
+.sdl-spip__tabs button.is-aktif{color:var(--ink);border-bottom-color:var(--gold,#c9a227)}
+.sdl-spip__tabs button:focus-visible{outline:2px solid var(--gold,#c9a227);outline-offset:2px}
+
+.sdl-spip__pemilih{gap:16px;align-items:end;flex-wrap:wrap}
+.sdl-spip__pemilih label{display:grid;gap:4px;font-size:12px;font-weight:650;color:var(--muted)}
+.sdl-spip__pemilih select{min-height:36px}
+.sdl-spip__org select{min-width:260px;max-width:100%}
+
+.sdl-spip__grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+.sdl-spip__grid:not(.is-pilih){grid-template-columns:minmax(0,1fr)}
+.sdl-spip__kosong{padding:16px 18px;margin:0}
+
+.sdl-spip__tabel{font-variant-numeric:tabular-nums}
+.sdl-spip__tabel tr.sdl-spip__uraian th{background:var(--subtle);text-align:left;font-size:13px;font-weight:700;color:var(--ink);padding-top:10px;padding-bottom:10px;overflow-wrap:anywhere}
+.sdl-spip__kode{font-variant-numeric:tabular-nums;font-weight:750;color:var(--ink);margin-right:6px;white-space:nowrap}
+.sdl-spip__butir{padding-left:18px!important}
+.sdl-spip__pilihbutir{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:6px;align-items:start;width:100%;text-align:left;background:none;border:0;padding:2px 0;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
+.sdl-spip__pilihbutir.is-statis{cursor:default}
+button.sdl-spip__pilihbutir:hover>span:last-child{text-decoration:underline}
+.sdl-spip__pilihbutir:focus-visible{outline:2px solid var(--gold,#c9a227);outline-offset:2px}
+.sdl-spip__nomor{font-variant-numeric:tabular-nums;font-weight:700;color:var(--muted);text-align:right}
+.sdl-spip__tabel tr.is-pilih td{background:#fbf6e8}
+.sdl-spip__tabel tr.is-pilih td:first-child{box-shadow:inset 3px 0 0 var(--gold,#c9a227)}
+.sdl-spip__nonaktif{display:inline-block;margin-left:6px;font-size:10.5px;font-weight:700;padding:0 6px;border-radius:6px;border:1px solid var(--border);color:var(--muted)}
+
+.sdl-spip__panel{padding:0;min-width:0}
+.sdl-spip__panelkepala{display:grid;gap:4px;padding:14px 18px 12px;border-bottom:1px solid var(--border)}
+.sdl-spip__panelkepala h2{margin:0;font-size:16px}
+.sdl-spip__panelkepala p{margin:0;font-size:13px;color:var(--ink)}
+.sdl-spip__panelkepala .sdl-r5h38__alat{margin-top:6px}
+.sdl-spip__kembali{display:none}
+.sdl-spip__kegiatan td{vertical-align:top}
+.sdl-spip__kegiatan tr.is-ditarik td{background:var(--subtle)}
+.sdl-spip__klas{font-size:12px;font-weight:650;color:var(--ink);white-space:nowrap}
+.sdl-spip__bukaan td{background:var(--subtle);padding:8px 18px 10px!important}
+.sdl-spip__berkas li.is-ditarik{color:var(--muted);text-decoration:line-through}
+.sdl-spip__catatan{margin:0 0 12px;max-width:80ch}
+
+@media (max-width:900px){
+  .sdl-spip__grid,.sdl-spip__grid.is-pilih{grid-template-columns:minmax(0,1fr)}
+  .sdl-spip__grid.is-pilih .sdl-spip__pohon{display:none}
+  .sdl-spip__kembali{display:inline-flex;justify-self:start}
+  .sdl-spip__tutup{display:none}
+  .sdl-spip__org select{min-width:0;width:100%}
+  .sdl-spip__pemilih .sdl-spip__org{flex:1 1 100%}
+}
+@media (prefers-reduced-motion:no-preference){.sdl-spip__tabs button{transition:color .15s,border-color .15s}}

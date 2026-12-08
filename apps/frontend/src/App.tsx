@@ -47,6 +47,7 @@ import SumdaPengadaanR5H36, { type ViewPengadaan } from './SumdaPengadaanR5H36'
 import BinfungR5C from './BinfungR5C'
 import BinfungPerkasatfungR5H38, { MENU_PERKAP, MENU_PERKASATFUNG, MENU_SOP, type MenuDokumen } from './BinfungPerkasatfungR5H38'
 import BinfungPeraturan, { MENU_DOKUMEN_HUKUM, MENU_PERPOL } from './BinfungPeraturan'
+import BinfungSpipR5H47 from './BinfungSpipR5H47'
 import UrminR5D from './UrminR5D'
 import SmartUnitDashboard from './SmartUnitDashboard'
 import UrminCommandDashboard from './UrminCommandDashboard'
@@ -202,7 +203,7 @@ const units: Unit[] = [
     {id:'arsip',title:'Persuratan & Arsip',icon:'archive',description:'Register arsip dokumen Subbagsumda (SK, nota dinas, surat eksternal, berita acara): lokasi simpan, retensi, dan tautan Surat Masuk/Keluar.',columns:['Dokumen','Jenis','Tanggal','Lokasi','Retensi','Status']},
     {id:'laporan',title:'Laporan & Analitik',icon:'chart',description:'Ringkasan dan grafik lintas modul Subbagsumda, ringkasan register, cetak, dan unduh data CSV.',columns:['Modul','Jumlah','Diproses']}
   ]},
-  {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Dokumen Hukum, Perpol, Perkap, Perkasatfung (Perkadensus), SOP, RB & SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
+  {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Dokumen Hukum, Perpol, Perkap, Perkasatfung (Perkadensus), SOP, SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
     // Pemilik 2026-12-08 (R5H45): urutan Dokumen Hukum → Perpol → Perkap → Perkasatfung → SOP → RB & SPIP → ABK, ikon berbeda
     // per menu. Menu PID, Program Pembinaan Fungsi, dan Pembinaan & Evaluasi Organisasi dihapus (tidak dipakai); data registry-nya
     // tetap di database. Perkap/Perkasatfung/SOP satu halaman dan satu tabel, dipisah hierarki; registry lama kind=sop tetap tersembunyi.
@@ -211,7 +212,8 @@ const units: Unit[] = [
     {id:'perkap',title:'Perkap',icon:'fileCheck',description:'Peraturan Kapolri: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'perkasatfung',title:'Perkasatfung',icon:'book',description:'Peraturan Satuan Fungsi lingkup Densus (Perkadensus): identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'sop',title:'SOP',icon:'clipboard',description:'Standar Operasional Prosedur: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
-    {id:'rb',title:'Reformasi Birokrasi & SPIP',icon:'target',description:'Rencana aksi, eviden, SPIP, PMPRB dan LKE.',columns:['Area','Periode','Target','Capaian','Status']},
+    // R5H47 S1: menu RB & SPIP diganti SPIP (data dukung per tahun dan organisasi). Registry kind=rb tetap di database.
+    {id:'spip',title:'SPIP',icon:'target',description:'Data dukung SPIP per tahun dan organisasi: uraian, butir, kegiatan, dan berkas berversi.',columns:['Uraian','Butir','Kegiatan','Berkas']},
     {id:'abk',title:'Analisis Beban Kerja (ABK)',icon:'layers',description:'Volume kerja dan analisis kebutuhan organisasi.',columns:['Unit','Periode','Volume','Kebutuhan','Status']}
   ]}
 ]
@@ -440,6 +442,11 @@ function App() {
       : next.view==='workspace' && next.unit==='urmin' && next.menu==='__tasks'
       ? {...next,menu:'disposisi',tab:'mine'} : next
     // R5H45 L10: pengalihan alamat lama /subbagbinfung/sop → Perkasatfung (R5H38 D5) dicabut; 'sop' kini menu SOP.
+    // R5H47 S1/D5: alamat lama /subbagbinfung/rb dialihkan ke SPIP ('__rb' = slug yang tak lagi dikenal, RouteR5H26.ts).
+    if (destination.view==='workspace' && destination.unit==='binfung' && (destination.menu==='rb'||destination.menu==='__rb')) {
+      navigate({view:'workspace',unit:'binfung',menu:'spip'})
+      return
+    }
     // Menu Disposisi disembunyikan untuk Kabagrenmin, tapi deep-link lama
     // (dashboard, notifikasi) masih menunjuk ke sana. Tanpa pengalihan ini ia
     // mendarat di layar yang tidak ada jalan kembalinya lewat sidebar.
@@ -688,7 +695,8 @@ function App() {
           : unit.id==='binfung'&&MENU_DOKUMEN_BERTAHAP[chosenModule?.id??''] ? (()=>{const m=MENU_DOKUMEN_BERTAHAP[chosenModule!.id]!
             // key memuat id menu: pindah Perkap ↔ Perkasatfung ↔ SOP selalu memasang ulang halaman (state & capabilities per menu).
             return <BinfungPerkasatfungR5H38 menu={m} key={`${m.id}:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:m.id,recordID:o?.recordID,tab:o?.tab})} onBukaArsip={(sumber,id)=>navigate({view:'workspace',unit:'binfung',menu:sumber==='perpol'?'perpol':sumber==='perkap'?'perkap':'dokumen-hukum',recordID:id})}/>})()
-          : unit.id==='binfung'&&['rb','abk'].includes(chosenModule?.id||'') ? <BinfungR5C key={chosenModule?.id} kind={chosenModule!.id as 'rb'|'abk'} openFiles={recordID=>navigate({view:'workspace',unit:'binfung',menu:'__unitwork',recordID})}/>
+          : unit.id==='binfung'&&chosenModule?.id==='spip' ? <BinfungSpipR5H47 tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'spip',tab:o?.tab,recordID:o?.recordID})}/>
+          : unit.id==='binfung'&&chosenModule?.id==='abk' ? <BinfungR5C key={chosenModule?.id} kind="abk" openFiles={recordID=>navigate({view:'workspace',unit:'binfung',menu:'__unitwork',recordID})}/>
           : workMenu==='__distribution-inbox' ? <InboxSaya me={{id:account.id,isKabagrenmin}} initialID={effectiveScreen.recordID} onOpen={t=>t.view==='surat-keluar'?navigate({view:'workspace',unit:'urmin',menu:'surat-keluar',recordID:t.recordID}):t.view==='persetujuan-surat'?navigate({view:'workspace',unit:'urmin',menu:'__persetujuan-surat',recordID:t.recordID}):navigate({view:t.view,recordID:t.recordID})}/>
           : unit.id==='urmin'&&workMenu==='__persetujuan-surat' ? <PersetujuanSuratR5H21 key={effectiveScreen.recordID??'list'} userId={account.id} initialID={effectiveScreen.recordID}/>
           : unit.id==='urmin'&&workMenu==='surat-masuk'&&activeTab==='antar-unit' ? <PersuratanR5H21 key="urmin-antar" unit="urmin" mode="masuk" userId={account.id}/>
