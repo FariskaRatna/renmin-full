@@ -250,6 +250,27 @@ test('R5H38 082: hanya ADD COLUMN jenis/tipe dan pelebaran batas ukuran, tanpa m
   assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_binfung_perkasatfung_lampiran DROP COLUMN jenis;'), '')
 })
 
+test('R5H41 084: hanya CREATE TABLE/INDEX dokumen hukum dan seed permission, tanpa CASCADE dan tanpa Perkasatfung', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/084_binfung_dokumen_hukum.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(CREATE TABLE SDL_BINFUNG_DOKUMEN_HUKUM|CREATE (UNIQUE )?INDEX SDL_BINFUNG_DOKUMEN_HUKUM|INSERT INTO SDL_PERMISSIONS|INSERT INTO SDL_ROLE_PERMISSIONS)/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(BINFUNG_DOKUMEN_HUKUM[A-Z_]*|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_DOKUMEN_HUKUM_LAMPIRAN_VERSI_PAYLOAD_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_DOKUMEN_HUKUM_LAMPIRAN_VERSI_STORAGE_KEY_UQ')))
+  // K6: tidak ada hapus fisik, jadi tidak ada CASCADE sama sekali (riwayat juga RESTRICT, beda dari 080).
+  assert.ok(!stmts.some((s) => s.includes('CASCADE')))
+  assert.notEqual(migrationSafetyIssue(nama,
+    'CREATE TABLE sdl_binfung_dokumen_hukum_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_binfung_perkasatfung ADD COLUMN x TEXT;'), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))
