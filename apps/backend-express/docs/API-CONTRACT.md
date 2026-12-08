@@ -2351,11 +2351,31 @@ grant → golden harness 127/128 direkam ulang oleh pemilik. Path baru tidak mas
 berkas di MANIFEST image). Data tetap; path baru jatuh ke 404 teks yang dibaca frontend baru sebagai "Modul Dokumen Hukum tidak
 tersedia"; objek `bf-dh/` tidak dikenal pembersih lama sehingga tidak disentuh. `pg_dump -Fc` sebelum `--migrate`.
 
+## R5H43 — Subbagbinfung: Perpol (2026-12-08, EXPRESS SAJA)
+
+Migrasi `086_binfung_perpol.sql`: tabel `sdl_binfung_perpol`, `…_lampiran`, `…_lampiran_versi`, `…_riwayat` berbentuk
+**identik** dengan 084; permission `subbagbinfung.perpol.read` dan `subbagbinfung.perpol.manage`, grant persis seperti
+R5H41 (Operator/Staf/Kasubbag Binfung keduanya, Kabagrenmin `read`). Rancangan `docs/R5H43-BINFUNG-PERPOL.md` (P1–P6).
+Uji: `verify/r5h43-binfung-perpol.js`, skenario keamanan `x22`, `test/binfung-peraturan-hak.test.js`. DEVIATIONS C23.
+
+Prefix **`/api/v1/subbagbinfung/perpol`**. Dua belas rute, hak, validasi, bentuk respons, batas, dan kode galat **sama persis
+dengan § R5H41** (satu cetakan kode `subbagbinfung/peraturan.js`), dengan perbedaan berikut:
+- Hak memakai permission Perpol sendiri: permission Dokumen Hukum **tidak** membuka Perpol dan sebaliknya (x22).
+- Tabel terpisah: id dokumen Dokumen Hukum lewat jalur Perpol (dan sebaliknya) → 404.
+- Riwayat: ringkasan `Perpol ditambahkan` / `Perpol dihapus` (Dokumen Hukum tetap `Dokumen hukum …`).
+- Audit: `subbagbinfung.perpol.{create,update,hapus,lampiran.add,versi.add,lampiran.hapus,berkas.download}`, whitelist
+  metadata sama. Mode s3: objek `bf-pp/` (tabel berkas ke-24).
+
+Endpoint lama tidak berubah kodenya; Dokumen Hukum kini dilayani cetakan yang sama tanpa beda perilaku (verify r5h41 dan
+x20 tetap hijau). Data `GET /admin/permissions` dan `GET /admin/roles` bertambah 2 permission + grant → golden 127/128
+direkam ulang pemilik (bersama R5H41). **Rollback:** sama dengan R5H41; skema 086 aditif, path `/perpol` jatuh ke 404 dan
+frontend baru menampilkan "Modul Perpol tidak tersedia"; objek `bf-pp/` tidak disentuh pembersih lama.
+
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`)
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:

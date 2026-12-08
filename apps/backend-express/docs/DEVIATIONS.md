@@ -89,6 +89,18 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
 | C20 | **R5H40** Satyalancana: calon, register penerimaan, rekap (Express saja) | **083** | prefix baru `/subbagsumda/satyalancana`; permission `subbagsumda.sl.read/.manage`; modul ekspor `satyalancana`, `satyalancana-calon` (16 → 18); kunci aditif dashboard `totals.slCalon` | **Kode di branch R5H40 2026-12-07** · lihat `docs/R5H40-SUMDA-SATYALANCANA.md` |
 | C21 | **R5H41** Dokumen Hukum Binfung (Express saja) | **084** | prefix baru `/subbagbinfung/dokumen-hukum` (12 rute); permission `subbagbinfung.dokumen_hukum.read/.manage`; kode galat `sudah_dihapus`; tabel berkas ke-23 (`bf-dh`); `BODY_LIMITS.BINFUNG_DOKUMEN` 128 KB | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` |
+| C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
+
+### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
+
+- **P5** Dokumen Hukum dan Perpol dilayani SATU cetakan (`peraturan.js`, `peraturan-lampiran.js`) yang menerima jenis
+  (tabel, permission, subjek audit, label). Nama tabel hanya dari `jenisPeraturan()` (kunci divalidasi `^[a-z_]+$`), tidak
+  pernah dari masukan. `dokumen-hukum.js` dan `perpol.js` tinggal pengaturan. Verify dan x20 dijalankan ulang lewat cetakan.
+- Verify (`r5h41-*.js`, env `SDL_VERIFY_PERATURAN`) dan skenario keamanan (`ujiPeraturan`) juga diparameterkan; x22 =
+  semua uji x20 untuk Perpol + pemisahan hak antarmenu.
+- Frontend: `BinfungDokumenHukumR5H41.tsx` → `BinfungPeraturan.tsx` dengan prop `menu` (Dokumen Hukum / Perpol).
+- Nomor: migrasi **086** (085 = R5H42), skenario **x22** (x21 = R5H42), entri ini **C23** (C22 = R5H42). Di branch ini
+  MANIFEST `…084, 086`; runner tidak menuntut nomor berurutan (R5H41 T1).
 
 ### C21 — R5H41: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
 
