@@ -91,7 +91,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C21 | **R5H41** Dokumen Hukum Binfung (Express saja) | **084** | prefix baru `/subbagbinfung/dokumen-hukum` (12 rute); permission `subbagbinfung.dokumen_hukum.read/.manage`; kode galat `sudah_dihapus`; tabel berkas ke-23 (`bf-dh`); `BODY_LIMITS.BINFUNG_DOKUMEN` 128 KB | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` |
 | C22 | **R5H42** UKP lanjutan: pedoman menggantikan rumus Excel, UKP bintara, syarat eselon, daftar periksa berkas (Express saja; C21 = R5H41 Binfung) | **085** | nilai `/ukp` dan `/ukp/rekap` berubah, enum `cabang` `dikum_s2` → `s2_non_dinas`; rute baru `/ukp/bintara*`, `/ukp/berkas*`; lima isian Master (eselon dibaca dari `nivelering`); modul ekspor `ukp-bintara`, `ukp-berkas` (18 → 20); kunci aditif `totals.ukpBerkasBelumLengkap`; tanpa permission baru | **Kode di branch R5H42** · lihat `docs/R5H42-SUMDA-UKP-LANJUTAN.md` |
 | C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
-| C26 | **R5H46** Kendaraan Dinas, ruang kerja Logistik Subbagsumda (Express saja; C24–C25 dipakai branch R5H44/R5H45) | **089** | prefix baru `/subbagsumda/kendaraan` (17 rute); permission `subbagsumda.kendaraan.read/.manage/.approve`; tabel berkas ke-25 (`sd-kd`); modul ekspor `kendaraan` (20 → 21); kunci aditif `kendaraan` di `/laporan/ringkasan` + `modul.kendaraan` di `/laporan/capabilities` | **Kode di branch R5H46** · lihat `docs/R5H46-SUMDA-KENDARAAN.md` |
+| C26 | **R5H46** Kendaraan Dinas, ruang kerja Logistik Subbagsumda (Express saja; C24–C25 dipakai branch R5H44/R5H45) | **089** | prefix baru `/subbagsumda/kendaraan` (17 rute); permission `subbagsumda.kendaraan.read/.manage/.approve`; tabel berkas ke-25 (`sd-kd`); modul ekspor `kendaraan` (20 → 21); kunci aditif `kendaraan` di `/laporan/ringkasan` + `modul.kendaraan` di `/laporan/capabilities` | **Kode di branch R5H46** (suite keamanan 44/44) · lihat `docs/R5H46-SUMDA-KENDARAAN.md` |
 
 ### C26 — R5H46: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
 
@@ -116,6 +116,24 @@ Yang mengubah rancangan `/fitur` atau kebiasaan modul lain:
 - **Terbuka (tidak diputuskan):** arti kolom RANJEN (sementara kolom `bbm`, label "Jenis BBM"); pajak/STNK plat dinas
   (kolom opsional, kosong tanpa tanda).
 - Nomor: migrasi **089** (087 = R5H44, 088 = R5H45, belum di-merge), skenario **x25**, entri ini **C26**.
+
+**Saat implementasi (2026-12-08):**
+
+- 089 versi pertama memuat dua indeks bernama sama (`…_pemegang_idx`, `…_servis_idx` pada tabel induk dan tabel anak) dan
+  gagal diterapkan di Postgres ephemeral suite keamanan. Karena 089 belum di-push dan belum diterapkan di DB mana pun, commit
+  lokalnya dibatalkan dan namanya diperbaiki (`…_pemegang_personel_idx`, `…_jadwal_servis_idx`), dengan persetujuan pemilik.
+  Penjaga migrasi 089 kini juga menolak nama indeks ganda.
+- Helper dipisah ke `kendaraan-nilai.js` (konstanta, normalisasi, validasi, rumus tahap) supaya `kendaraan.js`,
+  `kendaraan-impor.js`, `laporan.js`, dan `ekspor.js` tidak saling mengimpor melingkar.
+- Unduhan `/rekap?format=xlsx` memuat sheet `Rekap`, `Daftar R4`, `Daftar R2` (bukan satu sheet "Daftar"); round-trip
+  impor memakai `sheet=Daftar R4` dengan golongan yang sama.
+- Kode galat baru selain rencana: `bukan_entri_terakhir` (R5), `jenis_kosong`, `teks_tidak_sah`,
+  `bbm_ganda`, `kode_nup_tidak_lengkap`, `kode_nup_tidak_sah` (galat baris impor).
+- **Uji mutasi §7.3** (2026-12-08, suite keamanan, tiap mutasi dibatalkan dengan `git checkout`): (1) syarat
+  `pernahMengubahSql` di `setujui_hapus` dibuang → **hanya x25** merah ("pengunggah sejak usulan tidak boleh memutus");
+  (2) `need(P.manage)` sebelum `bacaPdf` serah terima dibuang → **hanya x25** merah ("baca saja serah terima" 201);
+  (3) `AND kendaraan_id=$2` di unduh lampiran dibuang → **hanya x25** merah (id silang 200). Empat mutasi lain (verify C,
+  G, H, L) menunggu `/verifikasi` karena verify butuh DB dev pada 089.
 
 ### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
 

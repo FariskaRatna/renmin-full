@@ -1,8 +1,10 @@
 # R5H46 — Subbagsumda: Kendaraan Dinas (ruang kerja Logistik)
 
-Status: **`/fitur` + `/rencana` selesai; menunggu persetujuan R1–R20.** K1–K4 diputuskan pemilik 2026-12-08; usulan
-K5–K23 disetujui pemilik 2026-12-08 ("oke kerjakan /rencana"). Rencana Implementasi (§ bawah) menunggu persetujuan R1–R20.
-Terbuka: arti RANJEN dan pajak/STNK plat dinas. Belum ada kode.
+Status: **`/implementasi` selesai (2026-12-08), menunggu `/verifikasi`.** K1–K4 diputuskan pemilik 2026-12-08; K5–K23
+disetujui ("oke kerjakan /rencana"); R1–R20 disetujui sesuai rekomendasi ("oke setuju sesuai rekomendasi"). Branch
+`feat/r5h46-sumda-kendaraan`, belum di-push. Suite keamanan Express **44/44** (x25 baru); uji mutasi x25 3/3 merah sesuai
+harapan. Verify `r5h46-sumda-kendaraan.js` ditulis, belum dijalankan (butuh DB dev pada 089 — izin pemilik).
+Terbuka: arti RANJEN dan pajak/STNK plat dinas (lihat § Menyimpang dari rencana).
 
 Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
 - migrasi **089** (079 dicadangkan R5H15; **087 = R5H44 rujukan Perkasatfung, 088 = R5H45 Perkap + SOP**, keduanya belum
@@ -812,3 +814,15 @@ Berkas `security/scenarios/r5h46.js`, didaftarkan di `security/index.js` setelah
 - (b) Indeks ekspresi `regexp_replace` dan normalisasi JS bisa berbeda untuk spasi Unicode. Mitigasinya: R14 menyimpan nilai sudah ternormal.
 - (c) Lima verify lama perlu diubah hitungannya. Kalau terlewat, hasilnya merah, bukan bocor.
 - (d) Golden 127/128 merah sampai pemilik merekam ulang.
+
+## Menyimpang dari rencana
+
+Dicatat saat `/implementasi` (2026-12-08); rinciannya di DEVIATIONS C26 "Saat implementasi".
+
+| # | Rencana | Yang dibuat | Alasan |
+|---|---|---|---|
+| M1 | Migrasi 089 di-commit sekali | Commit 089 pertama dibatalkan (`reset --soft`, belum di-push/diterapkan), dua nama indeks ganda diperbaiki, lalu di-commit ulang | 089 gagal diterapkan (`relation … already exists`). **Disetujui pemilik** 2026-12-08. Penjaga migrasi kini menolak nama indeks ganda |
+| M2 | Logika di `kendaraan.js` + `kendaraan-impor.js` | Tambahan `kendaraan-nilai.js` (konstanta, normalisasi, validasi, rumus tahap) | Menghindari impor melingkar dengan `laporan.js`/`ekspor.js` |
+| M3 | R11: sheet `Daftar` | Sheet `Daftar R4` dan `Daftar R2` (plus `Rekap`) | Impor berlaku per golongan; satu sheet per golongan bisa diimpor ulang apa adanya |
+| M4 | Kode galat menurut rencana | Tambahan `bukan_entri_terakhir` (R5), dan galat baris impor `jenis_kosong`, `teks_tidak_sah`, `bbm_ganda`, `kode_nup_tidak_lengkap`, `kode_nup_tidak_sah` | Pesan yang lebih tepat; tidak mengubah perilaku yang disetujui |
+| M5 | Uji mutasi §7.3 tujuh baris | Tiga mutasi x25 dijalankan (semua hanya x25 merah); empat mutasi verify (C, G, H, L) dipindah ke `/verifikasi` | Verify butuh DB dev pada 089 |
