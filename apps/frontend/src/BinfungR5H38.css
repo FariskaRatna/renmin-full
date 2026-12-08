@@ -135,3 +135,19 @@
 .sdl-r5h38__revberkas .sdl-r5h38__daftarversi{max-height:none}
 .sdl-r5h38__revkepala{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:4px;font-size:12.5px}
 .sdl-r5h38__revbagian .sdl-r5h38__riwayat{max-height:32dvh;overflow:auto}
+
+/* R5H41: Dokumen Hukum — tabel daftar dan riwayat materi pokok yang dilipat (memakai kelas R5H38b di atas). */
+.sdl-r5h41__tabel td{vertical-align:top}
+.sdl-r5h41__tabel td:first-child{min-width:240px;box-shadow:inset 3px 0 0 #ca9250}
+.sdl-r5h41__tabel.data-table td:first-child,.sdl-r5h41__tabel.data-table th:first-child{padding-left:18px}
+.sdl-r5h41__tabel tr.is-ditarik td{background:var(--subtle)}
+.sdl-r5h41__tabel tr.is-ditarik td:first-child{box-shadow:inset 3px 0 0 var(--border)}
+.sdl-r5h41__tabel tr.is-ditarik .sdl-r5h41__judul{color:var(--muted);text-decoration:line-through}
+.sdl-r5h41__judul{font-size:13.5px;font-weight:700;color:var(--ink);text-align:left;overflow-wrap:anywhere}
+.sdl-r5h41__tentang{min-width:220px;font-size:12.5px;color:var(--ink);overflow-wrap:anywhere}
+.sdl-r5h41__berkas li{padding:4px 0}
+.sdl-r5h38__lipat summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--ink)}
+.sdl-r5h38__lipat summary:focus-visible{outline:2px solid #c9a227;outline-offset:2px;border-radius:4px}
+.sdl-r5h38__lipat[open]{display:grid;gap:6px}
+.sdl-r5h38__lipatisi{display:grid;gap:2px;max-height:24dvh;overflow:auto;white-space:pre-line;overflow-wrap:anywhere}
+.sdl-r5h38__lipatisi>b{font-size:11px;font-weight:700;color:var(--muted)}

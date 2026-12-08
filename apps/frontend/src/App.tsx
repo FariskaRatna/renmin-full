@@ -46,6 +46,7 @@ import { SumdaLogistikR5H35 } from './SumdaRuangR5H35'
 import SumdaPengadaanR5H36, { type ViewPengadaan } from './SumdaPengadaanR5H36'
 import BinfungR5C from './BinfungR5C'
 import BinfungPerkasatfungR5H38 from './BinfungPerkasatfungR5H38'
+import BinfungDokumenHukumR5H41 from './BinfungDokumenHukumR5H41'
 import UrminR5D from './UrminR5D'
 import SmartUnitDashboard from './SmartUnitDashboard'
 import UrminCommandDashboard from './UrminCommandDashboard'
@@ -201,6 +202,8 @@ const units: Unit[] = [
   {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Perkasatfung (Perkadensus), PID, RB, SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
     // R5H38 K1/K2: menu 'sop' diganti Perkasatfung; data & endpoint registry kind=sop tetap utuh, alamat lama dialihkan di navigate().
     {id:'perkasatfung',title:'Perkasatfung',icon:'book',description:'Peraturan Satuan Fungsi lingkup Densus (Perkadensus): identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
+    // R5H41: Dokumen Hukum (judul, tentang, materi pokok, berkas berversi), tepat di bawah Perkasatfung (K1).
+    {id:'dokumen-hukum',title:'Dokumen Hukum',icon:'file',description:'Peraturan dan dokumen hukum: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
     {id:'pid',title:'Informasi & Dokumentasi (PID)',icon:'folder',description:'Pengelolaan informasi dan dokumentasi.',columns:['Register','Kategori','Akses','Tanggal','Status']},
     {id:'rb',title:'Reformasi Birokrasi & SPIP',icon:'shield',description:'Rencana aksi, eviden, SPIP, PMPRB dan LKE.',columns:['Area','Periode','Target','Capaian','Status']},
     {id:'abk',title:'Analisis Beban Kerja (ABK)',icon:'layers',description:'Volume kerja dan analisis kebutuhan organisasi.',columns:['Unit','Periode','Volume','Kebutuhan','Status']},
@@ -678,6 +681,7 @@ function App() {
           : unit.id==='sumda'&&['paket','dokumen','rekap'].includes(chosenModule?.id||'') ? <SumdaPengadaanR5H36 key={`ada:${chosenModule!.id}:${effectiveScreen.recordID??''}`} view={chosenModule!.id as ViewPengadaan} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={(view,o)=>navigate({view:'workspace',unit:'sumda',menu:view==='dashboard'?undefined:view,recordID:o?.recordID,tab:o?.tab,sub:'pengadaan'})}/>
           : unit.id==='sumda'&&chosenModule?.id==='laporan' ? <SumdaLaporanR5H32 key={`laporan:${sumdaRuang}`} ruang={sumdaRuang==='logistik'?'logistik':'sdm'}/>
           : unit.id==='urmin'&&['surat-keluar','agenda','arsip'].includes(chosenModule?.id||'') ? <UrminR5D key={chosenModule?.id} initialID={effectiveScreen.recordID} initialCreate={effectiveScreen.create} kind={({'surat-keluar':'surat_keluar',agenda:'agenda',arsip:'arsip'} as Record<string,'surat_keluar'|'agenda'|'arsip'>)[chosenModule!.id]} openFiles={recordID=>navigate({view:'workspace',unit:'urmin',menu:'__unitwork',recordID})} isKabagrenmin={isKabagrenmin}/>
+          : unit.id==='binfung'&&chosenModule?.id==='dokumen-hukum' ? <BinfungDokumenHukumR5H41 key={`dh:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'dokumen-hukum',recordID:o?.recordID})}/>
           : unit.id==='binfung'&&chosenModule?.id==='perkasatfung' ? <BinfungPerkasatfungR5H38 key={`ps:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'perkasatfung',recordID:o?.recordID,tab:o?.tab})}/>
           : unit.id==='binfung'&&['pid','rb','abk','pembinaan','evaluasi'].includes(chosenModule?.id||'') ? <BinfungR5C key={chosenModule?.id} kind={chosenModule!.id as 'pid'|'rb'|'abk'|'pembinaan'|'evaluasi'} openFiles={recordID=>navigate({view:'workspace',unit:'binfung',menu:'__unitwork',recordID})}/>
           : workMenu==='__distribution-inbox' ? <InboxSaya me={{id:account.id,isKabagrenmin}} initialID={effectiveScreen.recordID} onOpen={t=>t.view==='surat-keluar'?navigate({view:'workspace',unit:'urmin',menu:'surat-keluar',recordID:t.recordID}):t.view==='persetujuan-surat'?navigate({view:'workspace',unit:'urmin',menu:'__persetujuan-surat',recordID:t.recordID}):navigate({view:t.view,recordID:t.recordID})}/>

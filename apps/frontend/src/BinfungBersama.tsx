@@ -55,14 +55,19 @@ export function nilai(k: string, v: unknown) {
 
 /** Ringkasan riwayat ditulis server ("… ditarik …"); di tampilan istilahnya "dihapus" (permintaan pemilik 2026-12-07). */
 export const istilah = (t: string) => t.replace(/\bditarik\b/g, 'dihapus').replace(/\bDitarik\b/g, 'Dihapus')
-export function DaftarPeristiwa({ items, labelField }: { items: Peristiwa[]; labelField: Record<string, string> }) {
+/** `lipat`: kunci yang nilai lama → barunya dilipat (teks panjang, mis. materi pokok R5H41 R6). */
+export function DaftarPeristiwa({ items, labelField, lipat = [] }: { items: Peristiwa[]; labelField: Record<string, string>; lipat?: string[] }) {
   return <ol className="sdl-r5h38__riwayat">{items.map((h, i) => {
     const det = Object.entries(h.detail ?? {})
     return <li key={`${h.pada}-${i}`}>
       <span className="sdl-sumda__mono">{waktu(h.pada)}</span>
       <div><strong>{istilah(h.ringkasan)}</strong>
         {det.length > 0 && <dl>{det.map(([k, x]) => <div key={k}><dt>{labelField[k] ?? k}</dt>
-          <dd>{k === 'alasan' ? nilai(k, x.baru) : <><span className="sdl-r5h38__lama">{nilai(k, x.lama)}</span><span aria-label="menjadi"> → </span><span>{nilai(k, x.baru)}</span></>}</dd></div>)}</dl>}
+          <dd>{k === 'alasan' ? nilai(k, x.baru) : lipat.includes(k)
+            ? <details className="sdl-r5h38__lipat"><summary>Lihat perubahan</summary>
+              <span className="sdl-r5h38__lipatisi"><b>Sebelumnya</b><span className="sdl-r5h38__lama">{nilai(k, x.lama)}</span></span>
+              <span className="sdl-r5h38__lipatisi"><b>Menjadi</b><span>{nilai(k, x.baru)}</span></span></details>
+            : <><span className="sdl-r5h38__lama">{nilai(k, x.lama)}</span><span aria-label="menjadi"> → </span><span>{nilai(k, x.baru)}</span></>}</dd></div>)}</dl>}
       </div>
       <span className="sdl-sumda__muted">{h.oleh || '—'}</span>
     </li>
