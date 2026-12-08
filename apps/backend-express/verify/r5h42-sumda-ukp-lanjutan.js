@@ -7,7 +7,8 @@
  * Bagian 0 (aturan murni) juga bisa dijalankan tanpa database: `R5H42_MURNI=1 node verify/r5h42-sumda-ukp-lanjutan.js`.
  *
  * Yang dijaga: 0 aturan pedoman perwira (setiap sel tabel § 1.1), periode 1 Jan/1 Jul, eselon, bintara + percepatan,
- * daftar berkas.
+ * daftar berkas · 1 GET /ukp · 2 GET /ukp/bintara(/rekap) · 3 kolom Master (formulir, impor, opsi).
+ * MENULIS KE DATABASE (personel NRP/NIP berawalan 992742 dan berkas/audit miliknya; dihapus di awal dan di akhir).
  */
 import pg from 'pg'
 
@@ -19,7 +20,7 @@ import {
   ESELON, PANGKAT_BINTARA, daftarBerkas, golonganUkp, jenjangDikum, normEselon, periodeBerikut, periodeSah, prediksiBintara, prediksiUkp,
   syaratEselon, tambahTahunExcel,
 } from '../src/modules/subbagsumda/ukp-aturan.js'
-import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
+import { awalanUji, nipUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 let fail = 0
 const log = (...p) => console.log(...p)
@@ -297,6 +298,111 @@ async function bagian3(op) {
   check('impor: ESELON + NIVELERING sekaligus → 400 kolom_ganda', (await kirimImpor(op, 'mode=pratinjau', fg)).body?.error === 'kolom_ganda')
 }
 
+const BAGIAN = 'R5H42 Bagian Uji'
+const PRIBADI = ['tanggalLahir', 'agama', 'statusPernikahan', 'tanggal_lahir', 'agama', 'status_pernikahan']
+
+async function semuaHalaman(a, path) {
+  const out = []
+  for (let page = 1; page < 200; page++) {
+    const r = await call(a, 'GET', `${path}${path.includes('?') ? '&' : '?'}size=100&page=${page}`)
+    if (r.status !== 200) throw new Error(short(r))
+    out.push(...r.body.items)
+    if (out.length >= r.body.total) return { items: out, body: r.body }
+  }
+  throw new Error('halaman terlalu banyak')
+}
+
+async function bagian12(op, staf) {
+  log('\n1. GET /ukp (nilai pedoman, field aditif, R8, R23)')
+  const X = {}
+  X.sespim = await personel('P SESPIM', op, { pangkat: 'KOMPOL', bagian: BAGIAN, perwira: '2005-02-10', terakhir: '2021-08-15', dikbang: 'SESPIMTI', nivelering: 'IIIA2' })
+  X.s2nd = await personel('P S2ND', op, { pangkat: 'KOMPOL', bagian: BAGIAN, perwira: '2004-01-02', terakhir: '2019-01-02', dikum: 'S2', dikumStatus: 'Non Dinas', akreditasi: 'B', nivelering: 'IIIB1' })
+  X.s2 = await personel('P S2', op, { pangkat: 'AKP', bagian: BAGIAN, perwira: '2014-07-02', terakhir: '2022-07-02', dikum: 'S2 MANAJEMEN', nivelering: 'Kasubbag' })
+  X.akbp = await personel('P AKBP', op, { pangkat: 'AKBP', bagian: BAGIAN, perwira: '2000-01-01', terakhir: '2020-01-01', dikbang: 'PTIK' })
+  X.ipda = await personel('P IPDA', op, { pangkat: 'IPDA', bagian: BAGIAN, perwira: '2022-03-01', terakhir: '2024-05-31', mds: '2023-02-10', nivelering: 'IVB' })
+  X.kurang = await personel('P KURANG', op, { pangkat: 'IPTU', bagian: BAGIAN })
+  X.jnrp = await personel('P JNRP', op, { pangkat: 'IPTU', bagian: BAGIAN, jenis: null, registry: true, perwira: '2019-01-01', terakhir: '2023-01-01' })
+  X.jnip = await personel('P JNIP', op, { pangkat: 'IPTU', bagian: BAGIAN, jenis: null, nrp: null, nip: nipUji(AWALAN, 'P JNIP'), registry: true, perwira: '2019-01-01', terakhir: '2023-01-01' })
+  X.ta = await personel('P TA', op, { pangkat: 'IPTU', bagian: BAGIAN, status: 'Tidak aktif', perwira: '2019-01-01', terakhir: '2023-01-01' })
+  const r = await call(staf, 'GET', `${UKP}?bagian=${encodeURIComponent(BAGIAN)}&size=100`)
+  check('GET /ukp?bagian → 200', r.status === 200, short(r))
+  const it = r.body?.items ?? []
+  const cari = (l) => it.find((x) => x.nama === `Uji UKP ${l}`)
+  const harap = {
+    'P SESPIM': { pangkat: 'KOMPOL', dikbangAkhir: 'SESPIMTI', dikum: '', nivelering: 'IIIA2', tmtPangkatPerwira: '2005-02-10', tmtPangkatTerakhir: '2021-08-15' },
+    'P S2ND': { pangkat: 'KOMPOL', dikbangAkhir: '', dikum: 'S2', dikumStatus: 'Non Dinas', dikumAkreditasi: 'B', nivelering: 'IIIB1', tmtPangkatPerwira: '2004-01-02', tmtPangkatTerakhir: '2019-01-02' },
+    'P S2': { pangkat: 'AKP', dikbangAkhir: '', dikum: 'S2 MANAJEMEN', nivelering: 'Kasubbag', tmtPangkatPerwira: '2014-07-02', tmtPangkatTerakhir: '2022-07-02' },
+    'P AKBP': { pangkat: 'AKBP', dikbangAkhir: 'PTIK', dikum: '', tmtPangkatPerwira: '2000-01-01', tmtPangkatTerakhir: '2020-01-01' },
+    'P IPDA': { pangkat: 'IPDA', dikbangAkhir: '', dikum: '', nivelering: 'IVB', tmtMds: '2023-02-10', tmtPangkatPerwira: '2022-03-01', tmtPangkatTerakhir: '2024-05-31' },
+    'P KURANG': { pangkat: 'IPTU', dikbangAkhir: '', dikum: '' },
+    'P JNRP': { pangkat: 'IPTU', dikbangAkhir: '', dikum: '', tmtPangkatPerwira: '2019-01-01', tmtPangkatTerakhir: '2023-01-01' },
+  }
+  const KUNCI = ['cabang', 'dasarMdp', 'mdp', 'mddp', 'tmtBerikutnya', 'tahunBerikutnya', 'pangkatTujuan', 'keterangan', 'kurang',
+    'kurangPendidikan', 'eselon', 'eselonMinimal', 'syaratEselon']
+  for (const [l, x] of Object.entries(harap)) {
+    const h = prediksiUkp({ tmtMds: '', tmtPangkatPerwira: '', tmtPangkatTerakhir: '', dikumStatus: '', dikumAkreditasi: '', nivelering: '', ...x })
+    const a = cari(l)
+    const beda = KUNCI.filter((k) => JSON.stringify(a?.[k]) !== JSON.stringify(h[k]))
+    check(`/ukp ${l} = fungsi murni`, a && beda.length === 0, a ? `beda: ${beda.map((k) => `${k} ${JSON.stringify(a[k])}≠${JSON.stringify(h[k])}`).join('; ')}` : 'tidak ada')
+  }
+  check('/ukp field aditif dikumStatus/dikumAkreditasi/nivelering', cari('P S2ND')?.dikumStatus === 'Non Dinas' && cari('P S2ND').dikumAkreditasi === 'B' &&
+    cari('P S2ND').nivelering === 'IIIB1' && cari('P S2ND').cabang === 's2_non_dinas', JSON.stringify(cari('P S2ND')))
+  check('/ukp S2 tanpa status → lain + kurangPendidikan, kurang[] kosong; Nivelering teks → tidak_dikenal', cari('P S2')?.cabang === 'lain' &&
+    cari('P S2').kurangPendidikan.join() === 'dikumStatus' && cari('P S2').kurang.length === 0 && cari('P S2').syaratEselon === 'tidak_dikenal')
+  check('/ukp SESPIMTI KOMPOL → sespim (K1a), eselon III.A.2 memenuhi', cari('P SESPIM')?.cabang === 'sespim' && cari('P SESPIM').syaratEselon === 'memenuhi' &&
+    cari('P SESPIM').eselon === 'III.A.2')
+  check('/ukp R23: jenis kosong ber-NIP bukan perwira; jenis kosong ber-NRP ikut; Tidak aktif tidak ikut', !cari('P JNIP') && !!cari('P JNRP') && !cari('P TA'))
+  check('/ukp ringkasan.pendidikanKurang', r.body?.ringkasan?.pendidikanKurang === it.filter((x) => x.kurangPendidikan.length).length && r.body.ringkasan.pendidikanKurang >= 1)
+  check('/ukp tanpa data pribadi', it.every((x) => PRIBADI.every((k) => !Object.hasOwn(x, k))))
+  check('/ukp?cabang asing → 400', (await call(staf, 'GET', `${UKP}?cabang=sespim`)).status === 400)
+  const rk = await call(staf, 'GET', `${UKP}/rekap`)
+  check('/ukp/rekap → 200, aturan[] pedoman (p1…, tanpa a/b/c/f)', rk.status === 200 && rk.body.aturan.some((a) => a.kode === 'p1') &&
+    !rk.body.aturan.some((a) => ['a', 'b', 'c', 'f'].includes(a.kode)), short(rk))
+
+  log('\n2. GET /ukp/bintara dan /ukp/bintara/rekap (K4, K6)')
+  const B = {}
+  B.reg = await personel('B REG', op, { pangkat: 'BRIGPOL', bagian: BAGIAN, terakhir: '2020-03-10' })
+  B.dik = await personel('B DIK', op, { pangkat: 'BRIGPOL', bagian: BAGIAN, terakhir: '2020-03-10', dikjur: 'DIKJUR RESKRIM' })
+  B.dua = await personel('B DUA', op, { pangkat: 'BRIPKA', bagian: BAGIAN, terakhir: '2020-03-10', dikjur: 'DIKJUR LANTAS', dikum: 'S1', akreditasi: 'A' })
+  B.pakai = await personel('B PAKAI', op, { pangkat: 'BRIPDA', bagian: BAGIAN, terakhir: '2020-03-10', dikjur: 'X', pDikjur: true, dikum: 'S1', akreditasi: 'B', pIjazah: true })
+  B.kosong = await personel('B KOSONG', op, { pangkat: 'AIPDA', bagian: BAGIAN })
+  B.aiptu = await personel('B AIPTU', op, { pangkat: 'AIPTU', bagian: BAGIAN, terakhir: '2020-03-10' })
+  B.pns = await personel('B PNS', op, { pangkat: 'BRIPDA', bagian: BAGIAN, jenis: null, nrp: null, nip: nipUji(AWALAN, 'B PNS'), registry: true, terakhir: '2020-03-10' })
+  const b = await call(staf, 'GET', `${UKP}/bintara?bagian=${encodeURIComponent(BAGIAN)}&size=100`)
+  check('GET /ukp/bintara → 200', b.status === 200, short(b))
+  const bi = b.body?.items ?? []
+  const cb = (l) => bi.find((x) => x.nama === `Uji UKP ${l}`)
+  for (const [l, x] of [['B REG', { pangkat: 'BRIGPOL' }], ['B DIK', { pangkat: 'BRIGPOL', dikjur: 'DIKJUR RESKRIM' }],
+    ['B DUA', { pangkat: 'BRIPKA', dikjur: 'DIKJUR LANTAS', dikum: 'S1', dikumAkreditasi: 'A' }],
+    ['B PAKAI', { pangkat: 'BRIPDA', dikjur: 'X', percepatanDikjurDipakai: true, dikum: 'S1', dikumAkreditasi: 'B', percepatanIjazahDipakai: true }],
+    ['B KOSONG', { pangkat: 'AIPDA', tmtPangkatTerakhir: '' }]]) {
+    const h = prediksiBintara({ tmtPangkatTerakhir: '2020-03-10', ...x })
+    const a = cb(l)
+    const k = ['pangkatTujuan', 'mddp', 'tmtReguler', 'percepatan', 'tmtPercepatan', 'keterangan', 'kurang']
+    const beda = k.filter((kk) => JSON.stringify(a?.[kk]) !== JSON.stringify(h[kk]))
+    check(`/ukp/bintara ${l} = fungsi murni`, a && beda.length === 0, a ? `beda ${beda.join()}` : 'tidak ada')
+  }
+  check('/ukp/bintara: AIPTU dan PNS (R23) tidak ikut', !cb('B AIPTU') && !cb('B PNS'))
+  check('/ukp/bintara ringkasan berhakPercepatan = 2', b.body?.ringkasan?.berhakPercepatan === 2 && b.body.ringkasan.dataKurang === 1, JSON.stringify(b.body?.ringkasan))
+  check('/ukp/bintara tanpa data pribadi', bi.every((x) => PRIBADI.every((kk) => !Object.hasOwn(x, kk))))
+  const t25 = await call(staf, 'GET', `${UKP}/bintara?bagian=${encodeURIComponent(BAGIAN)}&tahun=2025&size=100`)
+  check('/ukp/bintara?tahun=2025 → percepatan 2025 ikut (B DUA), reguler 2026 saja tidak (B REG)',
+    t25.body?.items?.some((x) => x.nama === 'Uji UKP B DUA') && !t25.body.items.some((x) => x.nama === 'Uji UKP B REG'), short(t25))
+  for (const [q, label] of [['pangkat=AIPTU', 'pangkat AIPTU'], ['pangkat=AKP', 'pangkat perwira'], ['keterangan=tidak_bisa', 'keterangan tidak_bisa'],
+    ['x=1', 'kunci asing'], ['size=7', 'size 7'], ['__proto__=1', '__proto__']]) {
+    check(`/ukp/bintara ${label} → 400`, (await call(staf, 'GET', `${UKP}/bintara?${q}`)).status === 400)
+  }
+  const th = Number(b.body?.tahunIni) + 1
+  const rb = await call(staf, 'GET', `${UKP}/bintara/rekap?dari=${th - 1}`)
+  const semua = (await semuaHalaman(staf, `${UKP}/bintara`)).items
+  const okRekap = rb.status === 200 && rb.body.baris.length === 5 && rb.body.baris.every((row) => row.perTahun.every((p) =>
+    p.reguler === semua.filter((x) => x.pangkat === row.asal && x.keterangan === 'ok' && x.tahunReguler === p.tahun).length &&
+    p.percepatan === semua.filter((x) => x.pangkat === row.asal && x.keterangan === 'ok' && x.tahunPercepatan === p.tahun).length))
+  check('/ukp/bintara/rekap = agregasi daftar (5 transisi × 4 tahun)', okRekap && rb.body.catatan.dataKurang === semua.filter((x) => x.keterangan === 'data_kurang').length, short(rb))
+  check('/ukp/bintara/rekap?dari salah / kunci asing → 400', (await call(staf, 'GET', `${UKP}/bintara/rekap?dari=1900`)).status === 400 &&
+    (await call(staf, 'GET', `${UKP}/bintara/rekap?x=1`)).status === 400)
+}
+
 async function main() {
   bagian0()
   if (process.env.R5H42_MURNI === '1') return
@@ -309,9 +415,10 @@ async function main() {
     const nama = ['op-subbagsumda', 'staf-subbagsumda', 'kasubbagsumda', 'kabagrenmin']
     const mcp = (await sql.query('SELECT username FROM sdl_users WHERE username = ANY($1) AND must_change_password', [nama])).rows
     if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}; ganti password dulu.`)
-    const [op] = await Promise.all(nama.map(actorFor))
+    const [op, staf] = await Promise.all(nama.map(actorFor))
     await bersihkan()
     try {
+      await bagian12(op, staf)
       await bagian3(op)
     } finally {
       await bersihkan()

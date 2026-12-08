@@ -40,7 +40,7 @@ export const TAHUN_INI_SQL = `extract(year FROM ${HARI_INI})::int`
 export const handle = makeHandle({ sdl_sumda_satyalancana_aktif_uq: 'duplicate_sl' })
 
 /** R1: Polri = jenis 'Polri', atau jenis kosong tanpa NIP (fallback sama dengan KGB). */
-const POLRI_SQL = (a) => `coalesce(${a}.jenis, CASE WHEN nullif(btrim(${a}.nip),'') IS NOT NULL THEN 'PNS' ELSE 'Polri' END)='Polri'`
+export const POLRI_SQL = (a) => `coalesce(${a}.jenis, CASE WHEN nullif(btrim(${a}.nip),'') IS NOT NULL THEN 'PNS' ELSE 'Polri' END)='Polri'`
 /** K2: dasar hitung = TMT MDS bila terisi, selain itu TMT pangkat pertama (kolom lama tmt_dinas). */
 const DASAR_SQL = (a) => `coalesce(${a}.tmt_mds, ${a}.tmt_dinas)`
 const SL_JENIS_SQL = (a, j) => `CASE ${j} WHEN 8 THEN ${a}.sl_8 WHEN 16 THEN ${a}.sl_16 WHEN 24 THEN ${a}.sl_24 ELSE ${a}.sl_32 END`

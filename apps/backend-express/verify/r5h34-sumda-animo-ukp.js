@@ -318,8 +318,9 @@ async function main() {
     const d2 = await put(staf, [{ pangkat: 'IPTU', jumlah: 12, version: 1 }])
     check('PUT DSP ubah → version 2', d2.status === 200 && d2.body.dsp.find((x) => x.pangkat === 'IPTU')?.version === 2, short(d2))
     const rk = await call(ka, 'GET', `${UKP}/rekap`)
-    check('rekap: dari = tahun berjalan + 1, 4 tahun, 5 transisi, aturan a–g', rk.status === 200 && rk.body.dari === dari && rk.body.tahun.length === 4
-      && rk.body.baris.length === 5 && rk.body.aturan.length === 7, short(rk))
+    // R5H42 (C22): catatan a/b/c/f dibuang, catatan pedoman p1–p6 ditambah; d/e/g tetap.
+    check('rekap: dari = tahun berjalan + 1, 4 tahun, 5 transisi, aturan p1–p6 + d/e/g', rk.status === 200 && rk.body.dari === dari && rk.body.tahun.length === 4
+      && rk.body.baris.length === 5 && rk.body.aturan.map((x) => x.kode).join() === 'p1,p2,p3,p4,p5,p6,d,e,g', short(rk))
     const rillRef = Object.fromEntries((await sql.query(`SELECT pangkat, count(*)::int AS n FROM sdl_sumda_personel
       WHERE deleted_at IS NULL AND status='Aktif' AND jenis IS DISTINCT FROM 'PNS' GROUP BY pangkat`)).rows.map((r) => [r.pangkat, r.n]))
     check('RILL = hitungan SQL acuan', rk.body.baris.every((b) => b.rill === (rillRef[b.tujuan] ?? 0)), JSON.stringify(rk.body.baris.map((b) => [b.tujuan, b.rill])))
