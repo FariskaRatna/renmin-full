@@ -31,11 +31,8 @@ const sources:Record<UnitKey,Source[]> = {
     {id:'perkap',title:'Perkap',route:'perkap',endpoint:'/api/v1/subbagbinfung/perkap?size=100'},
     {id:'perkasatfung',title:'Perkasatfung',route:'perkasatfung',endpoint:'/api/v1/subbagbinfung/perkasatfung?size=100'},
     {id:'sop',title:'SOP',route:'sop',endpoint:'/api/v1/subbagbinfung/sop?size=100'},
-    {id:'pid',title:'Informasi & Dokumentasi',route:'pid',endpoint:'/api/v1/subbagbinfung/registry/?kind=pid'},
     {id:'rb',title:'RB & SPIP',route:'rb',endpoint:'/api/v1/subbagbinfung/registry/?kind=rb'},
     {id:'abk',title:'Analisis Beban Kerja',route:'abk',endpoint:'/api/v1/subbagbinfung/registry/?kind=abk'},
-    {id:'pembinaan',title:'Program Pembinaan',route:'pembinaan',endpoint:'/api/v1/subbagbinfung/registry/?kind=pembinaan'},
-    {id:'evaluasi',title:'Evaluasi Organisasi',route:'evaluasi',endpoint:'/api/v1/subbagbinfung/registry/?kind=evaluasi'},
     {id:'berkas',title:'Berkas & Tugas',route:'__unitwork',endpoint:'/api/v1/unit-work/subbagbinfung/records'}
   ]
 }

@@ -334,3 +334,14 @@ Berkas berubah: n:127 `/admin/permissions` dan n:128 `/admin/roles` (6 permissio
 disposisi (bergantung waktu: tenggat fixture kini lewat); n:048 workflow registry (golden lama masih berisi respons galat basi).
 134 berkas kasus mutasi lama dipertahankan. Sesudahnya DB dev dipulihkan dari cadangan dan container kembali ke image R5H42.
 
+## Penyesuaian menu atas permintaan pemilik (2026-12-08, sesudah demo browser)
+
+Pemilik menyetujui UI R5H45 dan meminta menu Subbagbinfung dirapikan (frontend saja, tanpa perubahan backend/data):
+- Urutan: **Dokumen Hukum → Perpol → Perkap → Perkasatfung → SOP → RB & SPIP → ABK** (L1 semula: Perkap di atas Perkasatfung,
+  Dokumen Hukum dan Perpol di bawah SOP).
+- Ikon berbeda per menu: Dokumen Hukum `archive`, Perpol `shield`, Perkap `fileCheck`, Perkasatfung `book`, SOP `clipboard`,
+  RB & SPIP `target`, ABK `layers`.
+- Menu **PID**, **Program Pembinaan Fungsi**, dan **Pembinaan & Evaluasi Organisasi** dihapus dari sidebar dan dashboard Binfung
+  ("tidak dipakai"). Data registry `kind=pid/pembinaan/evaluasi` dan endpoint-nya **tidak** dihapus; alamat lama jatuh ke dashboard
+  unit. RB & SPIP dan ABK dipertahankan.
+

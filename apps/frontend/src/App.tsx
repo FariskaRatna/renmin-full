@@ -202,20 +202,17 @@ const units: Unit[] = [
     {id:'arsip',title:'Persuratan & Arsip',icon:'archive',description:'Register arsip dokumen Subbagsumda (SK, nota dinas, surat eksternal, berita acara): lokasi simpan, retensi, dan tautan Surat Masuk/Keluar.',columns:['Dokumen','Jenis','Tanggal','Lokasi','Retensi','Status']},
     {id:'laporan',title:'Laporan & Analitik',icon:'chart',description:'Ringkasan dan grafik lintas modul Subbagsumda, ringkasan register, cetak, dan unduh data CSV.',columns:['Modul','Jumlah','Diproses']}
   ]},
-  {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Perkap, Perkasatfung (Perkadensus), SOP, PID, RB, SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
-    // R5H45: Perkap (di atas) dan SOP (di bawah) memakai halaman dan tabel Perkasatfung, dipisah hierarki. Registry lama
-    // kind=sop (R5H38 K2) tetap tersembunyi dan utuh; alamat /subbagbinfung/sop kini membuka menu SOP baru (L10).
-    {id:'perkap',title:'Perkap',icon:'book',description:'Peraturan Kapolri: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
+  {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Dokumen Hukum, Perpol, Perkap, Perkasatfung (Perkadensus), SOP, RB & SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
+    // Pemilik 2026-12-08 (R5H45): urutan Dokumen Hukum → Perpol → Perkap → Perkasatfung → SOP → RB & SPIP → ABK, ikon berbeda
+    // per menu. Menu PID, Program Pembinaan Fungsi, dan Pembinaan & Evaluasi Organisasi dihapus (tidak dipakai); data registry-nya
+    // tetap di database. Perkap/Perkasatfung/SOP satu halaman dan satu tabel, dipisah hierarki; registry lama kind=sop tetap tersembunyi.
+    {id:'dokumen-hukum',title:'Dokumen Hukum',icon:'archive',description:'Peraturan dan dokumen hukum: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
+    {id:'perpol',title:'Perpol',icon:'shield',description:'Peraturan Kepolisian: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
+    {id:'perkap',title:'Perkap',icon:'fileCheck',description:'Peraturan Kapolri: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'perkasatfung',title:'Perkasatfung',icon:'book',description:'Peraturan Satuan Fungsi lingkup Densus (Perkadensus): identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
-    {id:'sop',title:'SOP',icon:'book',description:'Standar Operasional Prosedur: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
-    // R5H41: Dokumen Hukum (judul, tentang, materi pokok, berkas berversi), tepat di bawah Perkasatfung (K1).
-    {id:'dokumen-hukum',title:'Dokumen Hukum',icon:'file',description:'Peraturan dan dokumen hukum: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
-    {id:'perpol',title:'Perpol',icon:'file',description:'Peraturan Kepolisian: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
-    {id:'pid',title:'Informasi & Dokumentasi (PID)',icon:'folder',description:'Pengelolaan informasi dan dokumentasi.',columns:['Register','Kategori','Akses','Tanggal','Status']},
-    {id:'rb',title:'Reformasi Birokrasi & SPIP',icon:'shield',description:'Rencana aksi, eviden, SPIP, PMPRB dan LKE.',columns:['Area','Periode','Target','Capaian','Status']},
-    {id:'abk',title:'Analisis Beban Kerja (ABK)',icon:'layers',description:'Volume kerja dan analisis kebutuhan organisasi.',columns:['Unit','Periode','Volume','Kebutuhan','Status']},
-    {id:'pembinaan',title:'Program Pembinaan Fungsi',icon:'users',description:'Kegiatan pembinaan, sasaran, waktu, peserta dan hasil.',columns:['Kode','Kegiatan','Tanggal','PIC','Hasil']},
-    {id:'evaluasi',title:'Pembinaan & Evaluasi Organisasi',icon:'target',description:'Monitoring pembinaan fungsi dan rekomendasi.',columns:['Evaluasi','Tanggal','Tenggat','PIC','Status']}
+    {id:'sop',title:'SOP',icon:'clipboard',description:'Standar Operasional Prosedur: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
+    {id:'rb',title:'Reformasi Birokrasi & SPIP',icon:'target',description:'Rencana aksi, eviden, SPIP, PMPRB dan LKE.',columns:['Area','Periode','Target','Capaian','Status']},
+    {id:'abk',title:'Analisis Beban Kerja (ABK)',icon:'layers',description:'Volume kerja dan analisis kebutuhan organisasi.',columns:['Unit','Periode','Volume','Kebutuhan','Status']}
   ]}
 ]
 
@@ -691,7 +688,7 @@ function App() {
           : unit.id==='binfung'&&MENU_DOKUMEN_BERTAHAP[chosenModule?.id??''] ? (()=>{const m=MENU_DOKUMEN_BERTAHAP[chosenModule!.id]!
             // key memuat id menu: pindah Perkap ↔ Perkasatfung ↔ SOP selalu memasang ulang halaman (state & capabilities per menu).
             return <BinfungPerkasatfungR5H38 menu={m} key={`${m.id}:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:m.id,recordID:o?.recordID,tab:o?.tab})} onBukaArsip={(sumber,id)=>navigate({view:'workspace',unit:'binfung',menu:sumber==='perpol'?'perpol':sumber==='perkap'?'perkap':'dokumen-hukum',recordID:id})}/>})()
-          : unit.id==='binfung'&&['pid','rb','abk','pembinaan','evaluasi'].includes(chosenModule?.id||'') ? <BinfungR5C key={chosenModule?.id} kind={chosenModule!.id as 'pid'|'rb'|'abk'|'pembinaan'|'evaluasi'} openFiles={recordID=>navigate({view:'workspace',unit:'binfung',menu:'__unitwork',recordID})}/>
+          : unit.id==='binfung'&&['rb','abk'].includes(chosenModule?.id||'') ? <BinfungR5C key={chosenModule?.id} kind={chosenModule!.id as 'rb'|'abk'} openFiles={recordID=>navigate({view:'workspace',unit:'binfung',menu:'__unitwork',recordID})}/>
           : workMenu==='__distribution-inbox' ? <InboxSaya me={{id:account.id,isKabagrenmin}} initialID={effectiveScreen.recordID} onOpen={t=>t.view==='surat-keluar'?navigate({view:'workspace',unit:'urmin',menu:'surat-keluar',recordID:t.recordID}):t.view==='persetujuan-surat'?navigate({view:'workspace',unit:'urmin',menu:'__persetujuan-surat',recordID:t.recordID}):navigate({view:t.view,recordID:t.recordID})}/>
           : unit.id==='urmin'&&workMenu==='__persetujuan-surat' ? <PersetujuanSuratR5H21 key={effectiveScreen.recordID??'list'} userId={account.id} initialID={effectiveScreen.recordID}/>
           : unit.id==='urmin'&&workMenu==='surat-masuk'&&activeTab==='antar-unit' ? <PersuratanR5H21 key="urmin-antar" unit="urmin" mode="masuk" userId={account.id}/>
