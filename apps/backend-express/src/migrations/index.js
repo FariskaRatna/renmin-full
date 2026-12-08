@@ -129,9 +129,13 @@ export const MANIFEST = [
   'sql/082_binfung_perkasatfung_jenis_lampiran.sql',
   // R5H40: Satyalancana Subbagsumda (register penerimaan).
   'sql/083_sumda_satyalancana.sql',
-  // 084 dipesan R5H41 (Dokumen Hukum Binfung); runner hanya menuntut kesamaan dengan MANIFEST.
+  // R5H41: Dokumen Hukum Subbagbinfung.
+  'sql/084_binfung_dokumen_hukum.sql',
   // R5H42: UKP lanjutan (kolom Master status dikum/akreditasi/Dikjur/penanda percepatan + daftar periksa berkas).
+  // Bisa diterapkan setelah 086 di database yang lebih dulu menerima R5H43: runner menerapkan per berkas yang belum tercatat.
   'sql/085_sumda_ukp_lanjutan.sql',
+  // R5H43: Perpol Subbagbinfung.
+  'sql/086_binfung_perpol.sql',
 ]
 
 /**

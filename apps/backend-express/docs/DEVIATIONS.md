@@ -88,7 +88,20 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080, 082** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
 | C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
 | C20 | **R5H40** Satyalancana: calon, register penerimaan, rekap (Express saja) | **083** | prefix baru `/subbagsumda/satyalancana`; permission `subbagsumda.sl.read/.manage`; modul ekspor `satyalancana`, `satyalancana-calon` (16 → 18); kunci aditif dashboard `totals.slCalon` | **Kode di branch R5H40 2026-12-07** · lihat `docs/R5H40-SUMDA-SATYALANCANA.md` |
+| C21 | **R5H41** Dokumen Hukum Binfung (Express saja) | **084** | prefix baru `/subbagbinfung/dokumen-hukum` (12 rute); permission `subbagbinfung.dokumen_hukum.read/.manage`; kode galat `sudah_dihapus`; tabel berkas ke-23 (`bf-dh`); `BODY_LIMITS.BINFUNG_DOKUMEN` 128 KB | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` |
 | C22 | **R5H42** UKP lanjutan: pedoman menggantikan rumus Excel, UKP bintara, syarat eselon, daftar periksa berkas (Express saja; C21 = R5H41 Binfung) | **085** | nilai `/ukp` dan `/ukp/rekap` berubah, enum `cabang` `dikum_s2` → `s2_non_dinas`; rute baru `/ukp/bintara*`, `/ukp/berkas*`; lima isian Master (eselon dibaca dari `nivelering`); modul ekspor `ukp-bintara`, `ukp-berkas` (18 → 20); kunci aditif `totals.ukpBerkasBelumLengkap`; tanpa permission baru | **Kode di branch R5H42** · lihat `docs/R5H42-SUMDA-UKP-LANJUTAN.md` |
+| C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
+
+### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
+
+- **P5** Dokumen Hukum dan Perpol dilayani SATU cetakan (`peraturan.js`, `peraturan-lampiran.js`) yang menerima jenis
+  (tabel, permission, subjek audit, label). Nama tabel hanya dari `jenisPeraturan()` (kunci divalidasi `^[a-z_]+$`), tidak
+  pernah dari masukan. `dokumen-hukum.js` dan `perpol.js` tinggal pengaturan. Verify dan x20 dijalankan ulang lewat cetakan.
+- Verify (`r5h41-*.js`, env `SDL_VERIFY_PERATURAN`) dan skenario keamanan (`ujiPeraturan`) juga diparameterkan; x22 =
+  semua uji x20 untuk Perpol + pemisahan hak antarmenu.
+- Frontend: `BinfungDokumenHukumR5H41.tsx` → `BinfungPeraturan.tsx` dengan prop `menu` (Dokumen Hukum / Perpol).
+- Nomor: migrasi **086** (085 = R5H42), skenario **x22** (x21 = R5H42), entri ini **C23** (C22 = R5H42). Di branch ini
+  MANIFEST `…084, 086`; runner tidak menuntut nomor berurutan (R5H41 T1).
 
 ### C22 — R5H42: pedoman menggantikan rumus Excel UKP (dicatat sebelum kode, aturan kontrak no. 3)
 
@@ -128,7 +141,20 @@ Excel yang dulu sengaja dipertahankan (R5H34 K2 "persis Excel", K14a–c, K16) k
   `invalid_input` pada PUT berkas, sehingga dapat menebak keberadaan, status calon, atau golongan personel dari UUID-nya.
   Diterima karena UUID tidak bisa ditebak, akun U-tanpa-R tidak ada di grant bawaan, dan pola galat ini sama dengan
   PATCH Master R5H27 yang juga hanya butuh U. Ditinjau ulang bila kelak ada visibilitas per baris.
-- Nomor: migrasi **085** (084 dipesan R5H41), skenario **x21**, entri ini **C22** (C21 disisihkan untuk R5H41).
+- Nomor: migrasi **085** (084 = R5H41, 086 = R5H43), skenario **x21** (x20 = R5H41, x22 = R5H43), entri ini **C22**.
+
+### C21 — R5H41: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
+
+Rincian T1–T16 di `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` § Rencana Implementasi 8. Yang mengubah kontrak atau kebiasaan:
+- **R9/T4** Hak baca Dokumen Hukum diulang di WHERE setiap query baca (`permitPredikat` dengan `ANY($n::text[])` = read atau
+  manage), tidak seperti Perkasatfung yang memeriksa hak lewat query terpisah. Perkasatfung disamakan di rilis terpisah.
+- **R1/T2** Pemeriksa isi berkas `tipeDariIsi` Perkasatfung dipindah murni ke `berkas-aman.js` sebagai `tipeBerkasDariIsi`
+  (satu sumber); rute dan SQL Perkasatfung tidak berubah.
+- **T9** Riwayat 084 memakai FK RESTRICT (080 memakai CASCADE karena hapus fisik Konsep); di sini tidak ada hapus fisik.
+- **T3/R7** `BODY_LIMITS.SUMDA` (32 KB) terlalu kecil untuk materi pokok 20.000 karakter UTF-8; konstanta baru 128 KB.
+- Pemasangan rute berkas memakai injeksi dependensi (`pasangRuteLampiranDokumenHukum(router, {...})`; sejak R5H43 bernama `pasangRuteLampiranPeraturan` di `peraturan-lampiran.js`, lihat C23), bukan impor melingkar
+  seperti `perkasatfung-lampiran.js`. Tanpa beda perilaku.
+- Nomor: migrasi **084**, skenario **x20**, entri ini **C21** (C20 = R5H40, R5H42 memakai 085/x21/C22).
 
 ### C20 — R5H40: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
 

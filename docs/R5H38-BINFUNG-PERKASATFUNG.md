@@ -568,3 +568,61 @@ verify r5h38 belum diulang sesudah perbaikan ini (stack dev milik sesi Sumda, ti
 2. Penyusunan Naskah tetap tanpa jenis (K19).
 3. Batas 10 MB dan 50/100 lampiran per tahapan (K20).
 4. Migrasi 082 di branch yang sama (`feat/r5h38-binfung-sop`), deploy bersama 080.
+
+## Tambahan 2026-12-07: tabel tahapan, lampiran langsung di form (R5H38b) — frontend saja
+
+### Kata pemilik
+
+> "untuk menu yang ada di perkasatfung itu bisakah kalau lampirannya langsung aja, jadi ga terpisah kayak sekarang,
+> terus misal mau ganti dokumen tinggal edit aja gitu, ada opsi editnya di tabelnya"
+
+Pemilik memilih opsi "Tabel + form gabung" dari dua usulan (opsi lain: linimasa tetap, hanya form digabung).
+
+### Perubahan
+
+- Linimasa tahapan diganti **tabel**: Tanggal · Tahapan (jenis, nama, catatan, pencatat) · Lampiran (berkas langsung di
+  baris: jenis, nama — klik untuk pratinjau PDF/unduh —, tombol `vN` ke riwayat versi, tipe, ukuran) · Aksi (**Edit**,
+  **Tarik**). Rapat Pembahasan menampilkan "Belum ada: …" sebagai pengganti chip kelengkapan K16.
+- **Tambah tahapan** dan **Edit** memakai satu form: data tahapan + bagian Lampiran. Di sana pengguna menambah berkas
+  (boleh beberapa sekaligus; untuk Rapat jenis ditebak dari nama berkas dan bisa diubah), **Ganti…** berkas yang ada
+  (jadi versi baru, catatan revisi opsional), atau **Tarik** (alasan opsional). Semua perubahan ditampung dulu dan
+  baru dikirim saat Simpan. Daftar periksa jenis K16 ikut berubah sesuai isian.
+- Tombol "Unggah lampiran", "Ganti berkas", dan "Tarik" per lampiran di linimasa serta dialog terpisahnya dihapus.
+- **Koreksi pemilik (2026-12-07):** "yang pertama simpan dulu baru nanti pas buat tambah tahapan itu sekalian lampiran
+  … fieldnya kasih masing-masing langsung aja, foto dokumentasi, sprin gitu". Jadi:
+  - form **Buat Perkasatfung** hanya data dokumen (bagian "tahapan pertama" yang sempat dibuat dihapus lagi);
+  - bagian Lampiran di form Tambah/Edit tahapan berupa **satu kolom per jenis**: Rapat Pembahasan → Sprin, Undangan,
+    Materi, Absen, Foto dokumentasi, Notulen, Rujukan (format yang diterima tertulis di bawah nama kolom); Penyusunan
+    Naskah → satu kolom "Berkas naskah". Tiap kolom punya tombol "Pilih berkas…" sendiri (boleh beberapa berkas) dan
+    menampilkan berkas yang sudah ada di jenis itu dengan Ganti…/Tarik. Dropdown jenis, tebakan jenis dari nama berkas,
+    dan chip kelengkapan di form dihapus. Lampiran lama berjenis `umum` di tahapan Rapat tampil di kolom "Lainnya".
+- **Riwayat revisi + istilah "Hapus" (pemilik, 2026-12-07):** "tambahkan riwayat revisi … disamping edit, tarik … nama
+  tarik ganti hapus aja, aneh soalnya bahasanya". Kolom aksi tabel kini Edit · **Riwayat revisi** · Hapus (Riwayat revisi
+  tampil untuk semua pembaca, juga di baris yang dihapus). Dialognya memuat semua versi tiap berkas (pratinjau/unduh) dan
+  catatan perubahan tahapan itu (riwayat dokumen disaring `tahapId` di klien, maks. 20 × 100 peristiwa — tanpa endpoint
+  baru). Kata "Tarik/ditarik" di tampilan menjadi "Hapus/dihapus", termasuk ringkasan riwayat dari server (diganti saat
+  ditampilkan). **Perilakunya tetap soft:** endpoint tetap `/tarik`, data dan berkas tidak dimusnahkan dan tetap bisa
+  dilihat lewat "Tampilkan yang dihapus". Hapus *dokumen* Perkasatfung (hanya Konsep tanpa tahapan) tetap hapus sungguhan.
+- **Perapian (pemilik, 2026-12-07):** perapian besar (identitas satu baris, info tabel dipangkas) sempat dibuat lalu
+  dibatalkan pemilik: "balikin ke sebelumnya … informasi sebenernya bagus aja, coba kalimat-kalimat tambahan tuh yang ga
+  perlu". Yang tersisa: kolom aksi tabel berjudul **Aksi**; kalimat keterangan dihapus (di atas daftar, "Tombol Sahkan
+  aktif setelah …", dan paragraf aturan di bawah tabel tahapan). Batas lampiran tetap terlihat di form saat batas tercapai.
+
+### Tidak berubah
+
+API, migrasi, otorisasi, batas (10 MB, 10 aktif / 30 total, 20 versi), versi lama tetap tersimpan, tarik tetap soft.
+Form memanggil endpoint yang sama dengan urutan: PATCH/POST tahapan → tarik lampiran → versi baru → lampiran baru
+(tarik dulu agar slot aktif bisa dipakai berkas baru).
+
+### Catatan risiko
+
+Simpan **tidak atomik**: tahapan tersimpan lebih dulu, lalu berkas satu per satu. Berkas yang gagal (mis. format
+ditolak server) dilaporkan per nama lewat pesan "Tahapan tersimpan, tetapi N perubahan berkas gagal — … Ulangi lewat
+Edit."; yang sudah berhasil tetap tersimpan. Validasi format/ukuran/jenis di sisi klien mengurangi kemungkinan ini.
+
+### Verifikasi
+
+`npm run build` frontend lulus. Pratinjau container sementara (port 5175, dihapus sesudahnya) dengan sesi
+kasubbagbinfung: tabel 1440/390, form Edit, tebak jenis, daftar periksa, jalur gagal-sebagian (403 karena origin
+pratinjau tidak di allowlist — menguji pesan gagal, bukan hasil simpan). **Uji simpan sukses di browser** (5174/HTTPS)
+menunggu frontend dev dibangun ulang dari branch ini.

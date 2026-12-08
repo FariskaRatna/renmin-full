@@ -115,4 +115,6 @@ export const BODY_LIMITS = Object.freeze({
   SUMDA_LAMPIRAN: 5 * 1024 * 1024 + 65536,
   // R5H33: satu berkas impor Master Personel .xlsx (<= 5 MB, K7) + bingkai multipart.
   SUMDA_IMPOR: 5 * 1024 * 1024 + 65536,
+  // R5H41: Dokumen Hukum — materi pokok <= 20.000 karakter (UTF-8 hingga ±80 KB) + judul/tentang (R7).
+  BINFUNG_DOKUMEN: 131072,
 })

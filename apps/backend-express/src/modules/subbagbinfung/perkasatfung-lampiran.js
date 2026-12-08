@@ -1,15 +1,12 @@
 import { createHash } from 'node:crypto'
 
-import { PDFDocument } from 'pdf-lib'
-
 import { sealEvidence } from '../../crypto/evidence.js'
 import { withTransaction } from '../../db.js'
-import { detectFileType, readSingleFile } from '../../http/multipart.js'
+import { readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
-import { zipNames } from '../subbagren/myinterest-xlsx.js'
 import { respond } from '../subbagren/shared.js'
 import { bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from '../subbagsumda/lampiran.js'
-import { officeAman, pdfAmanDimuat } from './berkas-aman.js'
+import { tipeBerkasDariIsi } from './berkas-aman.js'
 import { HttpError, body, idParam, teks } from './umum.js'
 // Impor melingkar yang disengaja: binding di bawah hanya dipakai DI DALAM handler (saat request), tidak saat modul
 // dievaluasi, jadi aman di ESM.
@@ -40,31 +37,6 @@ import {
 
 const TABEL_VERSI = 'sdl_binfung_perkasatfung_lampiran_versi'
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|jpe?g|png|docx|xlsx|pptx)$/iu
-const INTI_OFFICE = { docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' }
-
-/** Tipe dari isi berkas, atau '' bila isi tidak cocok dengan ekstensinya. */
-async function tipeDariIsi(blob, ext) {
-  const tipe = ext === 'jpeg' ? 'jpg' : ext
-  if (tipe === 'pdf') {
-    const tail = blob.subarray(Math.max(0, blob.length - 2048))
-    if (detectFileType(blob) !== 'application/pdf' || blob.subarray(0, 5).toString('latin1') !== '%PDF-' || !tail.includes('%%EOF')) return ''
-    // Review K15–K20 S1: ObjStm/XRef yang mengembang tanpa batas ditolak SEBELUM pdf-lib (berkas-aman.js).
-    if (!pdfAmanDimuat(blob)) return ''
-    // Pola review R5H29 S2: PDF terenkripsi atau tanpa halaman terbaca ditolak.
-    try {
-      const doc = await PDFDocument.load(blob, { ignoreEncryption: true, updateMetadata: false })
-      if (doc.isEncrypted || doc.getPageCount() < 1) return ''
-    } catch { return '' }
-    return 'pdf'
-  }
-  if (tipe === 'jpg') return detectFileType(blob) === 'image/jpeg' ? 'jpg' : ''
-  if (tipe === 'png') return detectFileType(blob) === 'image/png' ? 'png' : ''
-  // ZIP utuh, [Content_Types].xml + berkas inti, lalu review K15–K20 S2: tanpa konten aktif/tautan eksternal.
-  const names = zipNames(blob)
-  const ok = Boolean(names) && names.has('[Content_Types].xml') && names.has(INTI_OFFICE[tipe]) && officeAman(blob)
-  return ok ? tipe : ''
-}
-
 /** Satu berkas (≤ 10 MB) dari multipart `file`, diperiksa isinya dan disegel. Kunci tidak sah -> 503 (fail-closed). */
 async function bacaBerkas(req, evidenceKey) {
   // MAKS_BERKAS dibaca saat request (impor melingkar: tidak boleh dipakai di tingkat modul).
@@ -75,7 +47,7 @@ async function bacaBerkas(req, evidenceKey) {
   const filename = up.file.filename.trim()
   const m = NAMA_BERKAS.exec(filename)
   if (!m || blob.length === 0) throw new HttpError(400, 'invalid_file_type')
-  const tipe = await tipeDariIsi(blob, m[1].toLowerCase())
+  const tipe = await tipeBerkasDariIsi(blob, m[1].toLowerCase())
   if (!tipe) throw new HttpError(400, 'invalid_file_type')
   let sealed
   try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
