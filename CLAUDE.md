@@ -121,10 +121,10 @@ docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --ent
 dan laporannya jatuh ke `0.sekerips/reports/`:
 
 ```bash
-bash scripts/security-test-express.sh   # 43/43 per 2026-12-08: 21 skenario 1:1 dengan suite Go
-                                        #   lama + x1–x22 khusus Express (x8–x12 = R6C, RustFS sekali pakai;
+bash scripts/security-test-express.sh   # 44/44 per 2026-12-08: 21 skenario 1:1 dengan suite Go
+                                        #   lama + x1–x23 khusus Express (x8–x12 = R6C, RustFS sekali pakai;
                                         #   x13 R5H33, x14 R5H34, x15 R5H36, x16 R5H37, x17 R5H38, x18 R5H39, x19 R5H40,
-                                        #   x20 R5H41, x21 R5H42, x22 R5H43)
+                                        #   x20 R5H41, x21 R5H42, x22 R5H43, x23 R5H44)
 ```
 
 Port Express-nya satu-lawan-satu dengan nama skenario yang identik. Skenario
@@ -179,7 +179,7 @@ identik, satu diproses Go dan satu Express, lalu keadaan akhirnya dibandingkan
 baris per baris — seed 171/171 baris cocok, reset 7/7 cocok, dan hash yang
 ditulis Express diterima `auth.VerifyPassword` Go.
 
-85 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
+86 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
 `compose.express.yaml` (padanan `//go:embed`), sehingga `--migrate` berguna di
 dalam container, bukan hanya dari checkout source. Skema tetap satu sumber.
 
@@ -200,8 +200,8 @@ masih lewat Vite (R6B menggantinya dengan build statis). Proxy Vite hanya untuk 
 
 ### Database
 
-151 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
-**85 file SQL** di `db/migrations/` (`001_core.sql` … `086_*.sql`; 079 dicadangkan R5H15, 080/082 milik R5H38, 081 R5H39, 083 R5H40, 084 R5H41, 085 R5H42, 086 R5H43), dipindah dari folder Go saat R6A.
+152 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
+**86 file SQL** di `db/migrations/` (`001_core.sql` … `087_*.sql`; 079 dicadangkan R5H15, 080/082 milik R5H38, 081 R5H39, 083 R5H40, 084 R5H41, 085 R5H42, 086 R5H43, 087 R5H44), dipindah dari folder Go saat R6A.
 
 Pengecualian "skema satu sumber": SQL di `apps/backend-express/src/migrations/safety.js` (mis. `R5H37_NOMOR_SQL`)
 hanya untuk penjaga migrasi dan verify — dijaga test agar persis sama dengan berkas aslinya; `balik-*.js` hanya jalan
