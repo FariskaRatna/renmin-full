@@ -76,12 +76,13 @@ export const tahunBerjalan = (now = Date.now()) => new Date(now + 7 * 3600e3).ge
 
 /* -------------------------------------------------------------------------------- validasi */
 
-function tahunDari(v, { wajib = true } = {}) {
+/** Tahun: di body JSON wajib angka; di query wajib teks 4 digit (`dariQuery`). */
+function tahunDari(v, { wajib = true, dariQuery = false } = {}) {
   if (v === undefined || v === null || v === '') {
     if (wajib) throw new HttpError(400, 'invalid_input')
     return null
   }
-  const n = typeof v === 'number' ? v : (typeof v === 'string' && /^\d{4}$/.test(v) ? Number(v) : NaN)
+  const n = dariQuery ? (typeof v === 'string' && /^\d{4}$/.test(v) ? Number(v) : NaN) : v
   if (!Number.isSafeInteger(n) || n < TAHUN_MIN || n > TAHUN_MAX) throw new HttpError(400, 'invalid_input')
   return n
 }
@@ -281,7 +282,7 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     await needRead(req, { master: true })
     cekQuery(req.query, ['nonaktif', 'tahun'])
     const semua = bendera(req.query, 'nonaktif')
-    const tahun = tahunDari(req.query.tahun, { wajib: false })
+    const tahun = tahunDari(req.query.tahun, { wajib: false, dariQuery: true })
     const args = argHakMaster(req.actor)
     let jumlah = ''
     if (tahun !== null) {
@@ -535,7 +536,7 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
   router.get('/ringkasan', handle(async (req, res) => {
     await needRead(req)
     cekQuery(req.query, ['tahun', 'organisasi'])
-    const tahun = tahunDari(req.query.tahun)
+    const tahun = tahunDari(req.query.tahun, { dariQuery: true })
     const organisasiId = uuidQuery(req.query.organisasi)
     if (!organisasiId) throw new HttpError(400, 'invalid_input')
     const args = [...argHak(req.actor), tahun, organisasiId]
@@ -577,7 +578,7 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     await needRead(req)
     cekQuery(req.query, ['tahun', 'organisasi', 'butir', 'q', 'ditarik', 'page', 'size'])
     const { page, size } = halaman(req.query)
-    const tahun = tahunDari(req.query.tahun)
+    const tahun = tahunDari(req.query.tahun, { dariQuery: true })
     const organisasiId = uuidQuery(req.query.organisasi)
     const butirId = uuidQuery(req.query.butir)
     const q = teks(req.query.q ?? '', 0, 100)

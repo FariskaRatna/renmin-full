@@ -44,6 +44,7 @@ import { verifyR5H41BinfungDokumenHukum, verifyR5H43BinfungPerpol } from './scen
 import { verifyR5H42SumdaUkpLanjutan } from './scenarios/r5h42.js'
 import { verifyR5H44PerkasatfungRujukan } from './scenarios/r5h44.js'
 import { verifyR5H45BinfungPerkapSop } from './scenarios/r5h45.js'
+import { verifyR5H47BinfungSpip } from './scenarios/r5h47.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -117,6 +118,8 @@ const SCENARIOS = [
   ['x23_r5h44_binfung_perkasatfung_rujukan_guard', verifyR5H44PerkasatfungRujukan],
   // R5H45: menu Perkap dan SOP (satu tabel, dipisah hierarki; hak per menu; Perkap Sah sebagai sumber rujukan).
   ['x24_r5h45_binfung_perkap_sop_guard', verifyR5H45BinfungPerkapSop],
+  // R5H47: SPIP Binfung (master organisasi/uraian/butir, kegiatan, berkas berversi). x25 milik R5H46 Kendaraan (branch lain).
+  ['x26_r5h47_binfung_spip_guard', verifyR5H47BinfungSpip],
 ]
 
 function line(text = '') {
