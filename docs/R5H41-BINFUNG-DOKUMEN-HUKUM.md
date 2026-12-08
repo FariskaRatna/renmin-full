@@ -1,6 +1,6 @@
 # R5H41 — Subbagbinfung: Dokumen Hukum
 
-Status: **/review selesai 2026-12-08: tanpa temuan wajib; D4–D6 diperbaiki; menunggu persetujuan UI pemilik dan push/PR** (lihat [Hasil review](#hasil-review-2026-12-08)) (lihat [Hasil verifikasi](#hasil-verifikasi-2026-12-08)). K1–K10
+Status: **siap PR 2026-12-08: /review tanpa temuan wajib, D4–D6 diperbaiki, UI disetujui pemilik (dicoba langsung di Edge, termasuk membuka versi lama lewat Riwayat revisi); menunggu push/PR pemilik; D1–D3 menunggu keputusan** (lihat [Hasil review](#hasil-review-2026-12-08)) (lihat [Hasil verifikasi](#hasil-verifikasi-2026-12-08)). K1–K10
 disetujui 2026-12-07; §10 R1–R11 disetujui pemilik 2026-12-08 ("oke lakukan /imple"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h41-binfung-dokumen-hukum`, bercabang dari `feat/r5h38b-perkasatfung-tabel` (R11) **sesudah main (R5H39 KGB, R5H40
 Satyalancana) digabung ke sana**; tag `pre-r5h41` di titik cabang. Migrasi **084** (083 = R5H40, 079 dicadangkan R5H15).
