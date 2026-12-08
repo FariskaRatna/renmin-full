@@ -286,7 +286,9 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   status(await kelola.call('POST', P, { tentang: 'Rujukan string', rujukan: 'UU No. 2' }, true), 400, 'rujukan bentuk lama (string)')
   status(await kelola.call('POST', P, { tentang: 'Pembalik arah ‮' }, true), 400, 'karakter format tak terlihat')
   status(await kelola.call('POST', P, { tentang: 'Tahun salah', tahun: 1999 }, true), 400, 'tahun di luar rentang')
-  status(await kelola.call('POST', P, { tentang: 'Body besar', rujukan: [{ teks: 'x'.repeat(140000) }] }, true), 400, 'body JSON > 128 KB (R5H44 R7)')
+  // Review R5H44 D2: tiap butir sah (≤ 500 karakter), hanya ukuran body yang melanggar → harus invalid_body, bukan invalid_input.
+  const besar = await kelola.call('POST', P, { tentang: 'Body besar', rujukan: Array.from({ length: 300 }, () => ({ teks: 'x'.repeat(500) })) }, true)
+  status(besar, 400, 'body JSON > 128 KB (R5H44 R7)'); contains(besar, 'invalid_body', 'body JSON > 128 KB kode invalid_body')
   status(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'naskah', nama: 'Body besar', tanggal: '2026-03-01', catatan: 'x'.repeat(33000) }, true), 400, 'body tahapan > 32 KB')
   status(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'lain', nama: 'Jenis lain', tanggal: '2026-03-01' }, true), 400, 'jenis tahapan lain')
   status(await kelola.call('PATCH', `${P}/${bDok.id}/tahapan/${tB.id}`, { jenis: 'rapat', version: 1 }, true), 400, 'jenis tahapan tidak bisa diubah')

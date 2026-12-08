@@ -5,7 +5,7 @@
  *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h44-perkasatfung-rujukan.js
  *
  * Data lama 087 konsisten · hak & capabilities · cari lintas sumber (per kata, label, terhapus tidak ikut) · buat dengan
- * daftar campuran · PUT (urutkan, tambah/hapus, tanpa perubahan) · riwayat per butir · salinan tetap + "berubah" + pilih
+ * daftar campuran · PUT (urutkan, tambah/hapus, tanpa perubahan) · riwayat satu baris per simpan · salinan tetap + "berubah" + pilih
  * ulang · sumber dihapus · butir lama panjang dipertahankan (R2) · batas, ganda, IDOR butir · version/Sah · bentuk lama
  * ditolak · kolom teks lama (J12) · hapus Konsep dengan butir · audit tanpa teks bebas.
  *
@@ -111,8 +111,13 @@ async function main() {
   c = await cari(op, `${PREFIX} disiplin`)
   check('kata dari "tentang" ikut dicari', c.body.items.length === 1 && c.body.items[0].id === dh2.id)
   check('kunci hasil: sumber,sumberLabel,id,judul,tentang', Object.keys(c.body.items[0]).sort().join(',') === 'id,judul,sumber,sumberLabel,tentang')
-  c = await cari(op, '50%_\\')
-  check('karakter LIKE di-escape (tidak mencocokkan semua)', c.status === 200 && c.body.items.every((x) => (`${x.judul} ${x.tentang}`).includes('50%_\\')))
+  // Review R5H44 D3: dua sumber pembanding; tanpa escape, "50%_\" juga mencocokkan "50xyz" (dan hasil kosong tidak lulus).
+  const esc1 = (await call(op, 'POST', B_DH, { judul: `${PREFIX}50%_\\ Pasal`, tentang: 'Uji escape' })).body.item
+  const esc2 = (await call(op, 'POST', B_DH, { judul: `${PREFIX}50xyz Pasal`, tentang: 'Uji escape' })).body.item
+  c = await cari(op, `${PREFIX}50%_\\`)
+  check('karakter LIKE di-escape: tepat satu hasil', c.status === 200 && c.body.items.length === 1 && c.body.items[0].id === esc1?.id,
+    JSON.stringify(c.body.items?.map((x) => x.judul)))
+  for (const e of [esc1, esc2]) await call(op, 'POST', `${B_DH}/${e.id}/hapus`, { alasan: 'uji R5H44', version: e.version })
   for (const [lbl, qs] of [['q 1 karakter', 'q=a'], ['q 101 karakter', `q=${'a'.repeat(101)}`], ['tanpa q', ''], ['kunci asing', 'q=uu&x=1'], ['q ganda', 'q=uu&q=pp']]) {
     check(`cari ${lbl} → 400`, (await call(op, 'GET', `${B}/rujukan/cari?${qs}`)).status === 400)
   }
@@ -138,8 +143,9 @@ async function main() {
   check('kolom lama J12 terisi satu butir per baris', await kolomLama(d.id) ===
     `${pp.judul} tentang ${pp.tentang}\nPerkap No. 14 Tahun 2018 tentang Kode Etik\n${dh.judul} tentang ${dh.tentang}`)
   let h = await riwayat(d.id)
-  check('riwayat: dibuat + 3 "Rujukan ditambahkan"', h.length === 4 && h.filter((x) => x.ringkasan.startsWith('Rujukan ditambahkan: ')).length === 3 &&
-    h.some((x) => x.ringkasan === `Rujukan ditambahkan: ${pp.judul}`), h.map((x) => x.ringkasan).join(' | '))
+  check('riwayat: dibuat + satu "Rujukan ditambahkan" berisi 3 butir (review D4)', h.length === 2 &&
+    h[0].ringkasan === `Rujukan ditambahkan: ${pp.judul}; Perkap No. 14 Tahun 2018 tentang Kode Etik; ${dh.judul}` &&
+    h[0].detail?.rujukan?.lama === null && Boolean(h[0].detail?.rujukan?.baru?.startsWith(`1. ${pp.judul}`)), h.map((x) => x.ringkasan).join(' | '))
   const daftar = (await call(op, 'GET', `${B}?q=${encodeURIComponent(PREFIX)}`)).body.items.find((x) => x.id === d.id)
   check('daftar: jumlahRujukan, tanpa kunci rujukan', daftar.jumlahRujukan === 3 && !('rujukan' in daftar))
   const dKabag = await detail(kabag, d.id)
@@ -147,7 +153,7 @@ async function main() {
 
   log('\n5. Simpan (PUT): tanpa perubahan, urutkan, tambah/hapus')
   let r = await simpan(op, d, d.rujukan.map((b) => ({ butir: b.id })))
-  check('tanpa perubahan → 200, version tetap, tanpa riwayat', r.status === 200 && r.body.item.version === d.version && (await riwayat(d.id)).length === 4, short(r))
+  check('tanpa perubahan → 200, version tetap, tanpa riwayat', r.status === 200 && r.body.item.version === d.version && (await riwayat(d.id)).length === 2, short(r))
   r = await simpan(op, d, [{ butir: b3.id }, { butir: b1.id }, { butir: b2.id }])
   check('urutkan → 200, version +1', r.status === 200 && r.body.item.version === d.version + 1, short(r))
   d = r.body.item
@@ -159,10 +165,9 @@ async function main() {
   check('staf: hapus satu + tambah teks → 200', r.status === 200, short(r))
   d = r.body.item
   h = await riwayat(d.id)
-  const terbaru = h.slice(0, 2).map((x) => x.ringkasan).sort()
-  check('riwayat: "Rujukan dihapus" + "Rujukan ditambahkan"', JSON.stringify(terbaru) ===
-    JSON.stringify(['Rujukan dihapus: Perkap No. 14 Tahun 2018 tentang Kode Etik', 'Rujukan ditambahkan: UUD 1945 Pasal 30']), JSON.stringify(terbaru))
-  check('detail lama/baru hanya di satu baris per simpan', h.slice(0, 2).filter((x) => x.detail?.rujukan).length === 1)
+  check('riwayat: satu baris "dihapus · ditambahkan" (review D4)', h.length === 4 &&
+    h[0].ringkasan === 'Rujukan dihapus: Perkap No. 14 Tahun 2018 tentang Kode Etik · ditambahkan: UUD 1945 Pasal 30', h[0].ringkasan)
+  check('detail lama/baru di baris itu', Boolean(h[0].detail?.rujukan?.lama && h[0].detail?.rujukan?.baru))
   check('kolom lama mengikuti daftar terbaru', (await kolomLama(d.id)).split('\n')[1] === 'UUD 1945 Pasal 30')
 
   log('\n6. Salinan tetap, "berubah", pilih ulang')
@@ -177,7 +182,7 @@ async function main() {
   check('salinan diperbarui, berubah = false, urutan tetap', bp.judul === pp.judul && bp.berubah === false && d.rujukan[2].sumber === 'perpol')
   h = await riwayat(d.id)
   check('riwayat pilih ulang: dihapus (judul lama) + ditambahkan (judul baru)',
-    h.slice(0, 2).map((x) => x.ringkasan).sort().join(' | ') === `Rujukan dihapus: ${PREFIX}Perpol No. 3 Tahun 2024 | Rujukan ditambahkan: ${pp.judul}`)
+    h[0].ringkasan === `Rujukan dihapus: ${PREFIX}Perpol No. 3 Tahun 2024 · ditambahkan: ${pp.judul}`, h[0].ringkasan)
 
   log('\n7. Sumber dihapus')
   const hapus = await call(op, 'POST', `${B_DH}/${dh.id}/hapus`, { alasan: 'uji R5H44', version: dh.version })

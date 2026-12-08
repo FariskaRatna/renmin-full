@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import test from 'node:test'
 
 import {
-  MAKS_RUJUKAN, MAKS_TEKS_RUJUKAN, bacaDaftarRujukan, diffRujukan, metaAudit, teksLama,
+  MAKS_RUJUKAN, MAKS_TEKS_RUJUKAN, bacaDaftarRujukan, diffRujukan, metaAudit, ringkasanRujukan, teksLama,
 } from '../src/modules/subbagbinfung/perkasatfung-rujukan.js'
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -81,4 +81,18 @@ test('R5H44 kolom lama: satu butir per baris, arsip "<judul> tentang <tentang>",
 
 test('R5H44 audit: hanya hitungan, tanpa teks', () => {
   assert.deepEqual(metaAudit([t1, t2, t3]), { jumlah: 3, sumber: { teks: 2, perpol: 1, dokumen_hukum: 0 } })
+})
+
+test('R5H44 review D4: satu ringkasan riwayat per simpan, ≤ 300 karakter', () => {
+  const d = (dihapus, ditambah, urutan = false) => ({ dihapus, ditambah, urutan })
+  assert.equal(ringkasanRujukan(d([], [t1])), 'Rujukan ditambahkan: UU No. 2 Tahun 2002')
+  assert.equal(ringkasanRujukan(d([t2], [])), 'Rujukan dihapus: Perpol No. 3 Tahun 2024')
+  assert.equal(ringkasanRujukan(d([], [], true)), 'Urutan rujukan diubah')
+  assert.equal(ringkasanRujukan(d([t3], [t1, t2], true)),
+    'Rujukan dihapus: Perkap No. 14 · ditambahkan: UU No. 2 Tahun 2002; Perpol No. 3 Tahun 2024 · urutan diubah')
+  const banyak = Array.from({ length: 30 }, (_, i) => ({ sumber: 'teks', teks: `${'😀'.repeat(20)} ${i}` }))
+  const s = ringkasanRujukan(d([], banyak))
+  assert.equal([...s].length, 300)
+  assert.ok(s.endsWith('…'))
+  assert.ok([...s].every((ch) => ch.length === 2 || !/[\uD800-\uDFFF]/.test(ch)), 'tidak memotong pasangan surrogate')
 })

@@ -179,17 +179,25 @@ export async function tulisDaftar(c, perkasatfungId, daftar, actor) {
   }
 }
 
-/** J9/R10/R12: satu baris riwayat per butir; teks bernomor lama/baru hanya di baris pertama. */
+const MAKS_RINGKASAN = 300
+
+/**
+ * J9/R10/R12, review R5H44 D4: SATU baris riwayat per simpan (bukan per butir), agar satu simpan tidak menulis sampai
+ * 61 baris. Ringkasan menyebut butir yang dihapus/ditambahkan (dipotong ≤ 300 karakter); daftar bernomor lama/baru
+ * lengkap selalu ada di `detail`. Satu perubahan tetap berbunyi "Rujukan ditambahkan: X" / "Rujukan dihapus: X".
+ */
+export function ringkasanRujukan(d) {
+  const bagian = []
+  if (d.dihapus.length) bagian.push(`dihapus: ${d.dihapus.map((b) => labelButir(b)).join('; ')}`)
+  if (d.ditambah.length) bagian.push(`ditambahkan: ${d.ditambah.map((b) => labelButir(b)).join('; ')}`)
+  const s = bagian.length === 0 ? 'Urutan rujukan diubah' : `Rujukan ${bagian.join(' · ')}${d.urutan ? ' · urutan diubah' : ''}`
+  const t = [...s]
+  return t.length <= MAKS_RINGKASAN ? s : `${t.slice(0, MAKS_RINGKASAN - 1).join('')}…`
+}
+
 export async function catatRiwayatRujukan(c, perkasatfungId, lama, baru, d, actor) {
-  const baris = [
-    ...d.dihapus.map((b) => `Rujukan dihapus: ${labelButir(b)}`),
-    ...d.ditambah.map((b) => `Rujukan ditambahkan: ${labelButir(b)}`),
-  ]
-  if (d.urutan) baris.push('Urutan rujukan diubah')
-  for (const [i, ringkasan] of baris.entries()) {
-    await riwayat(c, perkasatfungId, 'ubah', ringkasan, actor,
-      { detail: i === 0 ? { rujukan: { lama: bernomor(lama) || null, baru: bernomor(baru) || null } } : {} })
-  }
+  await riwayat(c, perkasatfungId, 'ubah', ringkasanRujukan(d), actor,
+    { detail: { rujukan: { lama: bernomor(lama) || null, baru: bernomor(baru) || null } } })
 }
 
 /** Audit tanpa teks bebas: hanya hitungan (R13 kontrak). */

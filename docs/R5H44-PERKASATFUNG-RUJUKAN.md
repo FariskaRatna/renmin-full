@@ -32,10 +32,10 @@ Ini menggantikan R5H38 K4a (rujukan = satu teks bebas, tidak tertaut).
 | J3 | Istilah | "dari arsip" / "diketik sendiri". Nama menu (Perpol, Dokumen Hukum) hanya keterangan, bukan pilihan | Pemilik |
 | J4 | Salinan + tautan | Saat dipilih, server **menyalin judul dan tentang** sumber ke butir rujukan, dan menyimpan tautan (id) ke sumbernya. Detail Perkasatfung selalu menampilkan salinan itu | Pemilik |
 | J5 | Sumber berubah | Bila judul/tentang di arsip kini berbeda dari salinan → keterangan kecil **"judul di arsip sudah berubah"**; selama belum Sah pengisi bisa memilih ulang. Bila sumber dihapus → **"sumber sudah dihapus"**. Kedua keterangan dan tautan "buka" hanya untuk pembaca yang punya hak baca menu sumber | Pemilik (2) |
-| J6 | Pembaca tanpa hak sumber | Melihat salinan judul (sama seperti teks yang diketik), **tanpa** tautan, tanpa id sumber, tanpa keterangan berubah/dihapus | Usulan |
+| J6 | Pembaca tanpa hak sumber | Melihat salinan judul (sama seperti teks yang diketik), **tanpa** tautan, tanpa id sumber, tanpa keterangan berubah/dihapus. Salinan tetap terlihat oleh semua pembaca Perkasatfung, termasuk setelah sumbernya dihapus, dan tidak bisa dihapus dari Riwayat | Pemilik (2026-12-08, setelah /review D1) |
 | J7 | Data lama | Teks rujukan yang sudah ada **dipecah per baris** (baris kosong dibuang, spasi tepi dirapikan) menjadi butir "diketik sendiri". Baris ke-30 dan seterusnya digabung ke butir ke-30 (dipisah baris baru) sehingga tidak ada yang hilang. Butir lama boleh > 500 karakter (asal ≤ 4000) dan tetap tersimpan; batas 500 berlaku untuk isian baru | Pemilik (pecah per baris) + usulan (sisa baris) |
 | J8 | Terkunci | Daftar rujukan tidak bisa diubah saat status **Sah** (409), sama dengan identitas | Pemilik |
-| J9 | Riwayat | Satu baris riwayat per perubahan butir: **"Rujukan ditambahkan: <judul/teks>"**, **"Rujukan dihapus: <…>"**, dan **"Urutan rujukan diubah"** bila hanya urutan yang berubah. Ringkasan dipotong ≤ 300 karakter; `detail` memuat daftar lama dan baru | Pemilik (1) |
+| J9 | Riwayat | **Satu baris riwayat per simpan** (diubah dari "satu baris per butir" setelah /review D4, agar satu simpan tidak menulis sampai 61 baris): **"Rujukan dihapus: A · ditambahkan: B; C · urutan diubah"**; satu perubahan tetap **"Rujukan ditambahkan: <judul/teks>"** / **"Rujukan dihapus: <…>"**; hanya urutan → **"Urutan rujukan diubah"**. Ringkasan dipotong ≤ 300 karakter; `detail` memuat daftar lama dan baru lengkap | Pemilik (1); bentuk satu baris: pemilik 2026-12-08 |
 | J10 | Siapa | Mengubah rujukan dan mencari arsip: pemegang `subbagbinfung.perkasatfung.manage` (Op/Staf/Kasubbagbinfung). Kabagrenmin baca saja. Hasil cari dan butir yang boleh dipilih **dibatasi hak baca menu sumber** milik pengisi | Usulan (mengikuti R5H38 dan R5H41/43) |
 | J11 | Ganda | Sumber arsip yang sama tidak boleh muncul dua kali di satu daftar (400 `rujukan_ganda`). Teks ketik tidak dicek ganda | Usulan |
 | J12 | Kolom lama | Kolom `rujukan` (TEXT) **tidak dihapus**. Setiap simpan menulis ulang kolom itu sebagai teks satu butir per baris, supaya image lama yang di-rollback tetap menampilkan rujukan terkini | Usulan |
@@ -56,7 +56,7 @@ Formulir Buat/Ubah identitas (Konsep / Proses)
         │ Simpan (satu permintaan, seluruh daftar)
         ▼
   Server: cek hak + status ≠ Sah + version → salin judul/tentang dari sumber yang boleh dibaca
-          → ganti daftar → tulis ulang kolom teks lama → riwayat per butir → version+1
+          → ganti daftar → tulis ulang kolom teks lama → riwayat satu baris per simpan → version+1
         │
         ▼
   Detail: daftar bernomor; "buka ↗" + keterangan berubah/dihapus hanya bila pembaca punya hak baca sumber
@@ -132,7 +132,7 @@ PERMIT_SQL Binfung (`permitPredikat`, `umum.js`; bukan Engine A maupun B, lihat 
 - **`npm test`**: test 087 (aditif, tanpa CASCADE, CHECK per sumber, pemecahan data lama termasuk > 30 baris dan baris
   kosong) + test unit validasi body PUT.
 - **Verify** `verify/r5h44-perkasatfung-rujukan.js`: cari lintas sumber; PUT tambah/hapus/urutkan; tanpa perubahan →
-  tanpa riwayat; riwayat per butir; salinan tetap saat sumber diubah dan `berubah=true`; sumber dihapus →
+  tanpa riwayat; riwayat satu baris per simpan; salinan tetap saat sumber diubah dan `berubah=true`; sumber dihapus →
   `sumberDihapus=true`; batas 30/500; ganda; Sah → 409; kolom teks lama ikut tertulis; POST dengan array; PATCH
   menolak `rujukan`. Verify r5h38 (139) diperbarui untuk bentuk baru dan tetap hijau.
 - **Keamanan x23**:
@@ -199,7 +199,7 @@ permission baru, jadi golden 127/128 juga tetap.
 
 ### 3. Rollback
 
-Rollback ke Go tidak mungkin dan tidak relevan. Rollback = image Express **dan** frontend sebelum R5H44 (`main` 2a3f695);
+Rollback ke Go tidak mungkin dan tidak relevan. Rollback = image Express **dan** frontend produksi terakhir sebelum R5H44 (sesudah merge R5H42: `main` 21cc9c3 atau image yang sedang jalan saat deploy; review D6);
 frontend baru di atas backend lama (atau sebaliknya) rusak. Skema 087 tetap (`verify()` hanya memeriksa MANIFEST image
 itu). Di image lama: baca memakai kolom teks J12 (terkini); PATCH/POST lama hanya menulis kolom teks sehingga tabel butir
 basi; DELETE Konsep yang punya butir gagal FK RESTRICT → 400 (tidak ada data hilang). Maju lagi: runbook psql manual
@@ -242,7 +242,7 @@ milik masing-masing sumber.
 
 Urutan kunci PUT: `kunciDok` (FOR UPDATE Perkasatfung; Sah/version → 409) → sumber `FOR SHARE` urut id → baca daftar
 lama → diff (tanpa perubahan: selesai tanpa menulis) → hapus + tulis ulang butir (butir yang dipertahankan memakai id/
-pembuat/waktu aslinya) → UPDATE Perkasatfung (kolom teks J12, version+1) → riwayat per butir → audit. Tanpa risiko deadlock:
+pembuat/waktu aslinya) → UPDATE Perkasatfung (kolom teks J12, version+1) → riwayat satu baris per simpan → audit. Tanpa risiko deadlock:
 modul Perpol/Dokumen Hukum tidak pernah mengunci Perkasatfung. POST: salin sumber → INSERT dokumen → INSERT butir.
 DELETE Konsep: hapus butir dulu (FK RESTRICT).
 
@@ -305,7 +305,7 @@ dokumen ini. `CLAUDE.md` (jumlah migrasi, x23) menunggu izin pemilik.
 | R9 | "uu 2 2002" tidak cocok sebagai frasa utuh | Cari per kata (≤ 8 kata, semua harus cocok) di judul + tentang |
 | R10 | Riwayat 30 butir × daftar lengkap bisa besar | `detail` = teks bernomor lama/baru (bentuk riwayat lama) |
 | R11 | Format butir arsip di kolom teks | `<judul> tentang <tentang>`, satu baris per butir |
-| R12 | Riwayat saat Buat | "Perkasatfung dibuat" + satu "Rujukan ditambahkan" per butir |
+| R12 | Riwayat saat Buat | "Perkasatfung dibuat" + satu baris "Rujukan ditambahkan: A; B; …" (review D4) |
 | R13 | Pembaca tanpa hak sumber tetap melihat asal "dari arsip · Perpol" | Diterima (hanya label, tanpa id/tautan) |
 | R14 | Maju lagi setelah rollback | Runbook psql pemecahan ulang per dokumen, manual |
 | R15 | `FOR SHARE` sumber membuat PATCH Perpol menunggu sebentar | Diterima; urutan kunci dicatat di komentar |
@@ -335,7 +335,7 @@ Commit di `feat/r5h44-perkasatfung-rujukan` (belum di-push): `595af53` dokumen +
   di-push; berkas diperbaiki dalam commit terpisah (`672dd36`). Begitu 087 diterapkan di DB dev, berkas ini beku.
 - **Batas body** 128 KB hanya untuk POST `/` dan PUT `/:id/rujukan`; PATCH identitas dan rute tahapan tetap 32 KB (tidak
   membawa rujukan). x17 menambah uji "body tahapan > 32 KB".
-- **Riwayat saat Buat:** baris "Rujukan ditambahkan" per butir tanpa `detail` (daftar lengkap terlihat di detail).
+- **Riwayat saat Buat:** satu baris "Rujukan ditambahkan: A; B; …" dengan `detail.rujukan` (`lama` = null). Catatan lama "tanpa `detail`" tidak sesuai kode (review C1); kini diselaraskan.
 - **Formulir:** butir yang judul arsipnya berubah punya tautan "pakai judul terbaru" (pilih ulang J5 tanpa mencari lagi);
   salinan baru diambil server saat disimpan. Bila PATCH identitas berhasil tetapi PUT rujukan gagal, formulir tetap terbuka
   dengan pesan "Identitas sudah tersimpan, tetapi rujukan belum" dan Simpan memakai version terbaru (R8a).

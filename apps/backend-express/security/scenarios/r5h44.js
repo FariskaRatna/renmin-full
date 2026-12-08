@@ -12,6 +12,10 @@ import { contains, equal, status, truthy } from '../assert.js'
  * · pembaca tanpa hak sumber tidak menerima id/tautan/berubah/dihapus sumber, tetapi tetap bisa menyimpan ulang daftar
  * lewat `{butir}` (R2) · sumber tidak ada / terhapus / tabel lain = satu kode · IDOR butir lintas dokumen · Sah mengunci
  * tanpa jejak · pemecahan data lama 087 (baris kosong, CRLF, CR, spasi tepi, > 30 baris) di transaksi yang di-ROLLBACK.
+ * Review R5H44 (D2–D5): batas 31 butir / multi-baris / kunci asing / version basi tanpa jejak, 30 × 500 multibyte diterima
+ * (> 32 KB) dengan satu baris riwayat · must_change_password di rute baru · hak Perpol hilang lewat grant terpisah
+ * (kedaluwarsa, role nonaktif, unit lain) sementara hak Perkasatfung tetap · sumber terhapus bagi pemegang hak · escape
+ * ILIKE · balapan simpan vs hapus sumber · hapus Konsep membawa butir, dokumen bertahapan menolak dan butir tetap.
  */
 const PREFIX = 'R5H44 '
 const PALSU = '00000000-0000-4000-8000-000000000000'
@@ -195,4 +199,101 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
     c.release()
   }
   equal(await hitung(env), sebelumSah, '087: uji pemecahan tidak meninggalkan jejak')
+
+  // ---- 10. Batas dan bentuk (review R5H44 D5), tanpa jejak; lalu batas body > 32 KB terbukti diterima ----
+  b = await detail(penuh, b.id)
+  const sebelumBatas = await hitung(env)
+  for (const [label, rujukan, extra, kode] of [
+    ['31 butir', Array.from({ length: 31 }, (_, i) => ({ teks: `Butir ${i + 1}` })), {}, 'invalid_input'],
+    ['teks multi-baris', [{ teks: 'Baris satu\nBaris dua' }], {}, 'invalid_input'],
+    ['kunci asing di butir', [{ teks: 'x', x: 1 }], {}, 'invalid_input'],
+    ['version basi', [{ teks: 'Basi' }], { version: b.version + 5 }, 'version_conflict'],
+  ]) {
+    const r = await simpan(penuh, b, rujukan, extra)
+    status(r, kode === 'version_conflict' ? 409 : 400, `PUT ${label}`); contains(r, kode, `PUT ${label} kode`)
+  }
+  const postButir = await penuh.call('POST', B, { tentang: `${PREFIX}Butir di POST`, rujukan: [{ butir: b.rujukan[0].id }] }, true)
+  status(postButir, 400, '{butir} di POST ditolak')
+  equal(await hitung(env), sebelumBatas, 'batas/bentuk/version basi tanpa jejak')
+  const riwayatB = async () => (await env.pool.query('SELECT count(*)::int AS n FROM sdl_binfung_perkasatfung_riwayat WHERE perkasatfung_id=$1', [b.id])).rows[0].n
+  const rwSebelum = await riwayatB()
+  const penuh30 = await simpan(penuh, b, Array.from({ length: 30 }, (_, i) => ({ teks: `${i}`.padEnd(500, '中') })))
+  status(penuh30, 200, '30 butir × 500 karakter multibyte (~45 KB > 32 KB) diterima')
+  equal(await riwayatB(), rwSebelum + 1, 'satu simpan = satu baris riwayat (review D4)')
+  b = item(penuh30)
+
+  // ---- 11. must_change_password pada rute baru ----
+  const idPenuh = (await env.pool.query("SELECT id FROM sdl_users WHERE username='penuh_r5h44'")).rows[0].id
+  await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [idPenuh])
+  try {
+    status(await cari(penuh, PREFIX), 403, 'must_change_password: cari')
+    status(await simpan(penuh, b, [{ teks: 'Tidak boleh' }]), 403, 'must_change_password: PUT')
+  } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [idPenuh]) }
+
+  // ---- 12. Hak sumber hilang, hak Perkasatfung tetap (grant terpisah) ----
+  await env.createRole('br_r5h44_pp', 'br_r5h44_pp'); await env.grantPermissions('br_r5h44_pp', [PPS[0]])
+  await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
+  const pisahU = await env.createUser('pisah_r5h44')
+  await env.attachUnit(pisahU.id, 'subbagbinfung')
+  await env.grant(pisahU.id, 'br_r5h44_kelola', 'subbagbinfung', 'unit', { reason: 'Isolated R5H44 grant only' })
+  await env.grant(pisahU.id, 'br_r5h44_pp', 'subbagbinfung', 'unit', { reason: 'Isolated R5H44 grant only' })
+  const pisah = await env.newSession('pisah_r5h44')
+  b = item(await simpan(penuh, b, [{ sumber: 'perpol', id: pp.id }, { teks: 'Butir teks' }]))
+  equal(asal(await cari(pisah, PREFIX)).join(), 'perpol', 'grant Perpol terpisah aktif: cari Perpol')
+  truthy(json(await pisah.call('GET', `${B}/${b.id}`)).item.rujukan[0].tautan?.id === pp.id, 'grant Perpol terpisah aktif: tautan ada')
+  const Q = 'WHERE user_id=$1 AND role_key=$2'
+  for (const [label, cabut, pulih] of [
+    ['grant kedaluwarsa', `UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' ${Q}`, `UPDATE sdl_access_grants SET expires_at=NULL ${Q}`],
+    ['role nonaktif', "UPDATE sdl_roles SET is_active=FALSE WHERE role_key=$2 AND $1::uuid IS NOT NULL", "UPDATE sdl_roles SET is_active=TRUE WHERE role_key=$2 AND $1::uuid IS NOT NULL"],
+    ['grant di unit lain', `UPDATE sdl_access_grants SET unit_key='subbagsumda' ${Q}`, `UPDATE sdl_access_grants SET unit_key='subbagbinfung' ${Q}`],
+  ]) {
+    await env.pool.query(cabut, [pisahU.id, 'br_r5h44_pp'])
+    try {
+      const sebelum = await hitung(env)
+      equal(asal(await cari(pisah, PREFIX)).join(), '', `${label}: cari tanpa Perpol`)
+      const r = await simpan(pisah, b, [{ sumber: 'perpol', id: pp.id }])
+      status(r, 400, `${label}: pilih Perpol`); contains(r, 'rujukan_tidak_ditemukan', `${label}: pilih Perpol kode`)
+      const d = await pisah.call('GET', `${B}/${b.id}`)
+      status(d, 200, `${label}: detail Perkasatfung tetap terbaca`)
+      truthy(!('tautan' in json(d).item.rujukan[0]) && !d.text.includes(pp.id), `${label}: tanpa tautan dan id Perpol`)
+      equal(await hitung(env), sebelum, `${label}: tanpa jejak`)
+    } finally { await env.pool.query(pulih, [pisahU.id, 'br_r5h44_pp']) }
+  }
+
+  // ---- 13. Sumber di-soft-delete: pemegang hak melihat sumberDihapus, tanpa tautan/id ----
+  const dh3 = item(await penuh.call('POST', DH, { judul: `${PREFIX}Peraturan Uji Dihapus`, tentang: 'Uji' }, true))
+  const c3 = item(await penuh.call('POST', B, { tentang: `${PREFIX}Perkasatfung C`, rujukan: [{ sumber: 'dokumen_hukum', id: dh3.id }] }, true))
+  status(await penuh.call('POST', `${DH}/${dh3.id}/hapus`, { alasan: 'uji', version: dh3.version }, true), 200, 'hapus sumber yang dirujuk')
+  const rC3 = await penuh.call('GET', `${B}/${c3.id}`)
+  const bC3 = json(rC3).item.rujukan[0]
+  truthy(bC3.sumberDihapus === true && !('tautan' in bC3) && bC3.judul === dh3.judul, 'sumber terhapus: sumberDihapus, salinan judul, tanpa tautan')
+  truthy(!rC3.text.includes(dh3.id), 'sumber terhapus: id tidak ada di respons')
+
+  // ---- 14. Escape ILIKE (review D3): tanpa escape, "50%_\" juga mencocokkan "50xyz" ----
+  const e1 = item(await penuh.call('POST', DH, { judul: `${PREFIX}Pasal 50%_\\ uji`, tentang: 'Escape' }, true))
+  item(await penuh.call('POST', DH, { judul: `${PREFIX}Pasal 50xyz uji`, tentang: 'Escape' }, true))
+  const esc = json(await cari(penuh, `${PREFIX}50%_\\`)).items
+  equal(esc.map((x) => x.id).join(), e1.id, 'karakter LIKE di-escape: tepat satu hasil')
+
+  // ---- 15. Balapan simpan rujukan vs hapus sumber: tanpa 500/deadlock ----
+  const dh4 = item(await penuh.call('POST', DH, { judul: `${PREFIX}Peraturan Balapan`, tentang: 'Uji' }, true))
+  const e = item(await penuh.call('POST', B, { tentang: `${PREFIX}Perkasatfung E` }, true))
+  const [rPut, rHapus] = await Promise.all([
+    simpan(penuh, e, [{ sumber: 'dokumen_hukum', id: dh4.id }]),
+    penuh.call('POST', `${DH}/${dh4.id}/hapus`, { alasan: 'uji balapan', version: dh4.version }, true),
+  ])
+  status(rHapus, 200, 'balapan: hapus sumber 200')
+  truthy(rPut.status === 200 || (rPut.status === 400 && rPut.text.includes('rujukan_tidak_ditemukan')), `balapan: PUT 200 atau 400 rujukan_tidak_ditemukan (HTTP ${rPut.status})`)
+
+  // ---- 16. Hapus Konsep membawa butirnya; dokumen bertahapan menolak dan butir tetap ----
+  const nButir = async (id) => (await env.pool.query('SELECT count(*)::int AS n FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id=$1', [id])).rows[0].n
+  const f = item(await penuh.call('POST', B, { tentang: `${PREFIX}Konsep dihapus`, rujukan: [{ teks: 'Hapus saya' }] }, true))
+  status(await penuh.call('DELETE', `${B}/${f.id}?version=${f.version}`, null, true), 200, 'hapus Konsep berujukan')
+  equal(await nButir(f.id), 0, 'butir Konsep ikut terhapus')
+  let g = item(await penuh.call('POST', B, { tentang: `${PREFIX}Dalam proses`, rujukan: [{ teks: 'Tetap ada' }] }, true))
+  status(await penuh.call('POST', `${B}/${g.id}/tahapan`, { jenis: 'naskah', nama: 'Naskah', tanggal: '2026-03-01' }, true), 201, 'tahapan G')
+  g = await detail(penuh, g.id)
+  const hG = await penuh.call('DELETE', `${B}/${g.id}?version=${g.version}`, null, true)
+  status(hG, 409, 'hapus dokumen bertahapan ditolak')
+  equal(await nButir(g.id), 1, 'butir dokumen yang ditolak dihapus tetap ada')
 }
