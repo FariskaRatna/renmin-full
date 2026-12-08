@@ -1,7 +1,7 @@
 # R5H45 — Subbagbinfung: menu Perkap dan SOP
 
-Status: **/implementasi selesai 2026-12-08** (R1–R18 disetujui pemilik). Menunggu /verifikasi di stack dev (migrasi 088 ke DB dev
-butuh izin pemilik), /review, dan persetujuan UI. Belum di-push. Worktree `D88/sdl-binfung`, branch
+Status: **/verifikasi lulus 2026-12-08** (R1–R18 disetujui; migrasi 088 diterapkan ke DB dev dengan izin pemilik). Menunggu
+/review dan persetujuan UI. Belum di-push. Worktree `D88/sdl-binfung`, branch
 `feat/r5h45-binfung-perkap-sop`, dibuat dari `feat/r5h44-perkasatfung-rujukan` 4ac79df (butuh tabel rujukan 087).
 Migrasi **088**, skenario keamanan **x24**, DEVIATIONS **C25**.
 
@@ -286,7 +286,20 @@ Hasil uji di mesin pengembang (tanpa stack dev):
 - Uji mutasi: tanpa filter `hierarki` di `versi`/`unduh` lampiran → test unit merah (6 gagal); tanpa filter di `ambilDok` → x24 merah.
 - `npm run build` frontend lulus.
 
-Belum dijalankan (butuh izin pemilik untuk migrasi 088 di DB dev): verify r5h45 dan pengulangan verify r5h38/r5h41/r5h43/r5h44,
+### /verifikasi (2026-12-08, stack dev, image branch ini; sesudahnya container dipulihkan ke image R5H42)
+
+| Gerbang | Hasil |
+|---|---|
+| Migrasi 088 di DB dev | diterapkan (1 berkas, 86 dilewati) |
+| md5 tabel Perkasatfung sebelum/sesudah 088 | identik (dokumen, tahapan, lampiran, versi, riwayat; rujukan identik di luar kolom baru `perkap_id` yang null) |
+| verify r5h45 | 81/81 (dua salah skrip uji diperbaiki di ec3d350: `jenis` pada unggah versi, nama tahapan 1 huruf) |
+| verify r5h38 / r5h41 / r5h43 / r5h44 | 140 / 121 / 121 / 72, semua lulus |
+| `npm test` / `npm run verify` | 121/121 / lulus (paritas email 16/16) |
+| Suite keamanan Express | 45/45 |
+| Build frontend | lulus |
+| Harness golden | tidak dijalankan (`seed-docs` menghapus data latihan; n:127/128 memang berubah, rekam ulang oleh pemilik) |
+
+Sebelum /verifikasi (catatan /implementasi): verify r5h45 dan pengulangan verify r5h38/r5h41/r5h43/r5h44,
 md5 tabel Perkasatfung sebelum/sesudah 088, browser 1440/390. Golden n:127/128 direkam ulang oleh pemilik (R17).
 
 ### Menyimpang dari rencana
