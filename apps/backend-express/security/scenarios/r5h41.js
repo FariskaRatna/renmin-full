@@ -22,8 +22,11 @@ import { zip } from '../xlsx-uji.js'
  * jejak · nama berkas berbahaya · dokumen dihapus mengunci semua jalur mutasi tanpa jejak · kunci evidence kosong
  * fail-closed · mode s3: kunci objek bf-dh, tanpa kebocoran, tanpa GET objek untuk yang tak berhak, versi berkas yang
  * dihapus selamat dari pembersih objek yatim · pencabutan grant/role/password.
+ *
+ * R5H43 — Perpol memakai cetakan yang sama (peraturan.js), jadi seluruh skenario di atas dijalankan ulang untuk Perpol
+ * sebagai `x22_` (ujiPeraturan), ditambah PEMISAHAN HAK: permission Dokumen Hukum tidak membuka Perpol dan sebaliknya,
+ * dan id dokumen satu menu tidak terbaca lewat jalur menu lain (tabel terpisah).
  */
-const P = '/api/v1/subbagbinfung/dokumen-hukum'
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))
 const pdf = (tag) => Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
@@ -45,8 +48,6 @@ function pdfBom() {
 }
 /** PDF yang sekaligus ZIP (polyglot): awalan %PDF tanpa struktur halaman, ekor arsip ZIP berisi HTML. */
 const polyglot = () => Buffer.concat([raw('%PDF-1.4\n%%EOF\n'), zip([{ name: 'index.html', text: '<script>alert(1)</script>' }])])
-const TABEL = ['sdl_binfung_dokumen_hukum', 'sdl_binfung_dokumen_hukum_lampiran', 'sdl_binfung_dokumen_hukum_lampiran_versi',
-  'sdl_binfung_dokumen_hukum_riwayat']
 
 async function appLain(env, configLain) {
   const server = createServer(createApp({
@@ -58,44 +59,46 @@ async function appLain(env, configLain) {
   return { base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) }
 }
 
-async function hitung(env) {
+async function hitung(env, { T, kunci }) {
   const out = {}
-  for (const t of TABEL) out[t] = (await env.pool.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n
-  out.audit = (await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type='subbagbinfung.dokumen_hukum'")).rows[0].n
-  out.dok = (await env.pool.query('SELECT coalesce(sum(version),0)::int AS n FROM sdl_binfung_dokumen_hukum')).rows[0].n
+  for (const t of [T, `${T}_lampiran`, `${T}_lampiran_versi`, `${T}_riwayat`]) out[t] = (await env.pool.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n
+  out.audit = (await env.pool.query('SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type=$1', [`subbagbinfung.${kunci}`])).rows[0].n
+  out.dok = (await env.pool.query(`SELECT coalesce(sum(version),0)::int AS n FROM ${T}`)).rows[0].n
   return JSON.stringify(out)
 }
 
-export async function verifyR5H41BinfungDokumenHukum({ env }) {
-  const R = 'subbagbinfung.dokumen_hukum.read'
-  const M = 'subbagbinfung.dokumen_hukum.manage'
-  const roles = { br_r5h41_kelola: [M], br_r5h41_baca: [R], br_r5h41_penuh: [R, M] }
+async function ujiPeraturan(env, menu) {
+  const { kode, P, T, kunci, prefix } = menu
+  const suf = kode.toLowerCase()
+  const R = `subbagbinfung.${kunci}.read`
+  const M = `subbagbinfung.${kunci}.manage`
+  const roles = { [`br_${suf}_kelola`]: [M], [`br_${suf}_baca`]: [R], [`br_${suf}_penuh`]: [R, M] }
   for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
   await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
   const users = {}
-  for (const [name, role] of [['kelola_r5h41', 'br_r5h41_kelola'], ['baca_r5h41', 'br_r5h41_baca']]) {
+  for (const [name, role] of [[`kelola_${suf}`, `br_${suf}_kelola`], [`baca_${suf}`, `br_${suf}_baca`]]) {
     users[name] = await env.createUser(name)
     await env.attachUnit(users[name].id, 'subbagbinfung')
-    await env.grant(users[name].id, role, 'subbagbinfung', 'unit', { reason: 'Isolated R5H41 grant only' })
+    await env.grant(users[name].id, role, 'subbagbinfung', 'unit', { reason: `Isolated ${kode} grant only` })
   }
   // Pemegang semua permission, tetapi grant-nya di unit lain.
-  const luar = await env.createUser('luar_r5h41')
+  const luar = await env.createUser(`luar_${suf}`)
   await env.attachUnit(luar.id, 'subbagsumda')
-  await env.grant(luar.id, 'br_r5h41_penuh', 'subbagsumda', 'unit', { reason: 'Isolated R5H41 grant only' })
+  await env.grant(luar.id, `br_${suf}_penuh`, 'subbagsumda', 'unit', { reason: `Isolated ${kode} grant only` })
   // Grant berskop subbagbinfung tetapi bukan anggota unit itu.
-  const tanpaUnit = await env.createUser('tanpaunit_r5h41')
+  const tanpaUnit = await env.createUser(`tanpaunit_${suf}`)
   await env.attachUnit(tanpaUnit.id, 'subbagsumda')
-  await env.grant(tanpaUnit.id, 'br_r5h41_penuh', 'subbagbinfung', 'unit', { reason: 'Isolated R5H41 grant only' })
+  await env.grant(tanpaUnit.id, `br_${suf}_penuh`, 'subbagbinfung', 'unit', { reason: `Isolated ${kode} grant only` })
   // Anggota Binfung pemegang permission Perkasatfung saja (permission modul lain tidak memberi hak di sini).
-  const lain = await env.createUser('lain_r5h41')
-  await env.createRole('br_r5h41_perkasatfung', 'br_r5h41_perkasatfung')
-  await env.grantPermissions('br_r5h41_perkasatfung', ['subbagbinfung.perkasatfung.read', 'subbagbinfung.perkasatfung.manage'])
+  const lain = await env.createUser(`lain_${suf}`)
+  await env.createRole(`br_${suf}_perkasatfung`, `br_${suf}_perkasatfung`)
+  await env.grantPermissions(`br_${suf}_perkasatfung`, ['subbagbinfung.perkasatfung.read', 'subbagbinfung.perkasatfung.manage'])
   await env.attachUnit(lain.id, 'subbagbinfung')
-  await env.grant(lain.id, 'br_r5h41_perkasatfung', 'subbagbinfung', 'unit', { reason: 'Isolated R5H41 grant only' })
+  await env.grant(lain.id, `br_${suf}_perkasatfung`, 'subbagbinfung', 'unit', { reason: `Isolated ${kode} grant only` })
 
   const anon = await env.newBrowser()
   const [kelola, baca, sLuar, sTanpaUnit, sLain] = await Promise.all(
-    ['kelola_r5h41', 'baca_r5h41', 'luar_r5h41', 'tanpaunit_r5h41', 'lain_r5h41'].map((u) => env.newSession(u)))
+    [`kelola_${suf}`, `baca_${suf}`, `luar_${suf}`, `tanpaunit_${suf}`, `lain_${suf}`].map((u) => env.newSession(u)))
   const sa = await env.loginSuperadmin()
   const json = (r) => { try { return JSON.parse(r.text) } catch { throw new Error(`bukan JSON: HTTP ${r.status} ${r.text.slice(0, 160)}`) } }
   const item = (r) => { const j = json(r); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
@@ -118,7 +121,7 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   const jalankan = (s, [m, path, b]) => (m === 'UPLOAD' ? s.upload(path, { filename: 'x.pdf', data: pdf('x') }) : s.call(m, path, b ?? null, m !== 'GET'))
 
   // ---- 1. Guard ----
-  const sebelumGuard = await hitung(env)
+  const sebelumGuard = await hitung(env, menu)
   for (const path of [`${P}/capabilities`, P, `${P}/${a0.id}`, `${P}/${a0.id}/riwayat`, `${P}/${a0.id}/lampiran/${lA.id}/versi/1/berkas`]) {
     status(await anon.call('GET', path), 401, `anonim GET ${path.slice(P.length) || '/'}`)
   }
@@ -137,7 +140,7 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
     contains(await s.call('GET', `${P}/capabilities`), kosong, `${label}: capabilities kosong`)
     for (const e of semua(a0.id, lA.id)) status(await jalankan(s, e), 403, `${label}: ${e[0]} ${e[1].slice(P.length) || '/'}`)
   }
-  equal(await hitung(env), sebelumGuard, 'penolakan guard tanpa jejak')
+  equal(await hitung(env, menu), sebelumGuard, 'penolakan guard tanpa jejak')
 
   // ---- 2. Matriks read/manage ----
   contains(await baca.call('GET', `${P}/capabilities`), '"canRead":true,"canManage":false', 'capabilities baca')
@@ -156,7 +159,7 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   const LA = `${P}/${a0.id}/lampiran`
   status(await kelola.upload(LA, { filename: 'a.pdf', data: pdf('a'), csrf: false }), 403, 'unggah tanpa CSRF')
   status(await kelola.upload(LA, { filename: 'a.pdf', data: Buffer.alloc(11 << 20, 0x41) }), 413, 'kelola unggah > 10 MB → 413')
-  const sebelumTipe = await hitung(env)
+  const sebelumTipe = await hitung(env, menu)
   for (const [label, o] of [
     ['bukan PDF', { filename: 'a.pdf', data: raw('bukan pdf sama sekali') }],
     ['PDF tanpa halaman', { filename: 'a.pdf', data: raw('%PDF-1.4\n<script>alert(1)</script>\n%%EOF\n') }],
@@ -182,10 +185,10 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   }
   status(await kelola.upload(LA, { filename: 'a.pdf', data: pdf('a'), fields: { asing: 'x' } }), 400, 'field multipart asing')
   status(await kelola.upload(LA, { filename: 'a.pdf', data: pdf('a'), fields: { jenis: 'notulen' } }), 400, 'field jenis (milik Perkasatfung) ditolak')
-  equal(await hitung(env), sebelumTipe, 'penolakan tipe/nama tanpa jejak')
+  equal(await hitung(env, menu), sebelumTipe, 'penolakan tipe/nama tanpa jejak')
   // Path di nama berkas dibuang pengurai multipart (busboy preservePath=false).
   const jalur = json(await kelola.upload(LA, { filename: '../../etc/a.pdf', data: pdf('jalur') }))
-  equal((await env.pool.query('SELECT filename FROM sdl_binfung_dokumen_hukum_lampiran_versi WHERE lampiran_id=$1', [jalur.id])).rows[0].filename, 'a.pdf', 'path di nama berkas dibuang')
+  equal((await env.pool.query(`SELECT filename FROM ${T}_lampiran_versi WHERE lampiran_id=$1`, [jalur.id])).rows[0].filename, 'a.pdf', 'path di nama berkas dibuang')
   equal(json(await kelola.upload(LA, { filename: 'Naskah.docx', data: paket(CT, 'word/document.xml',
     rels(`<Relationship Id="r1" Type="${REL}/hyperlink" Target="https://polri.go.id" TargetMode="External"/>`)) })).tipe, 'docx', 'DOCX dengan hyperlink diterima')
   status(await kelola.upload(`${LA}/${lA.id}/versi`, { filename: 'UU 2 2002.pdf', data: pdf('a-v2'), fields: { catatan: 'Revisi' } }), 201, 'ganti berkas → v2')
@@ -193,11 +196,11 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   truthy((await baca.call('GET', `${LA}/${lA.id}/versi/terbaru/berkas`)).body.equals(pdf('a-v2')), 'terbaru = v2')
   // Batas: 30 berkas total (termasuk dihapus) dan 20 versi, diputus sebelum body (11 MB → 409, bukan 413).
   const cDok = item(await kelola.call('POST', P, { judul: 'Dokumen batas', tentang: 'Uji batas' }, true))
-  await env.pool.query(`INSERT INTO sdl_binfung_dokumen_hukum_lampiran(dokumen_id,created_by,dihapus_at,dihapus_by)
-    SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,30)`, [cDok.id, users.kelola_r5h41.id])
+  await env.pool.query(`INSERT INTO ${T}_lampiran(dokumen_id,created_by,dihapus_at,dihapus_by)
+    SELECT $1::uuid,$2::uuid,now(),$2::uuid FROM generate_series(1,30)`, [cDok.id, users[`kelola_${suf}`].id])
   contains(await kelola.upload(`${P}/${cDok.id}/lampiran`, { filename: 'c.pdf', data: Buffer.alloc(11 << 20, 0x41) }), 'batas_lampiran', 'batas total sebelum body dibaca')
-  await env.pool.query(`INSERT INTO sdl_binfung_dokumen_hukum_lampiran_versi(lampiran_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
-    SELECT lampiran_id,g,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by FROM sdl_binfung_dokumen_hukum_lampiran_versi, generate_series(2,20) g
+  await env.pool.query(`INSERT INTO ${T}_lampiran_versi(lampiran_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
+    SELECT lampiran_id,g,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by FROM ${T}_lampiran_versi, generate_series(2,20) g
      WHERE lampiran_id=$1::uuid AND versi=1`, [lB.id])
   contains(await kelola.upload(`${P}/${bDok.id}/lampiran/${lB.id}/versi`, { filename: 'b.pdf', data: Buffer.alloc(11 << 20, 0x41) }), 'batas_versi', 'batas versi sebelum body dibaca')
   for (const path of [
@@ -206,10 +209,10 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
     `${LA}/${lA.id}/versi/0/berkas`, `${LA}/${lA.id}/versi/21/berkas`, `${LA}/${lA.id}/versi/1e0/berkas`, `${LA}/${lA.id}/versi/01/berkas`,
     `${P}/${PALSU}`, `${P}/${PALSU}/lampiran/${lA.id}/versi`, `${P}/bukan-uuid`,
   ]) status(await baca.call('GET', path), 404, `IDOR/versi tak sah ${path.slice(P.length)}`)
-  const sebelumIdor = await hitung(env)
+  const sebelumIdor = await hitung(env, menu)
   status(await kelola.upload(`${P}/${bDok.id}/lampiran/${lA.id}/versi`, { filename: 'x.pdf', data: pdf('x') }), 404, 'versi ke berkas dokumen lain (IDOR)')
   status(await kelola.call('POST', `${P}/${bDok.id}/lampiran/${lA.id}/hapus`, {}, true), 404, 'hapus berkas lewat dokumen lain (IDOR)')
-  equal(await hitung(env), sebelumIdor, 'IDOR tanpa jejak')
+  equal(await hitung(env, menu), sebelumIdor, 'IDOR tanpa jejak')
   const unduh = await baca.call('GET', `${LA}/${lA.id}/versi/1/berkas`)
   equal(unduh.headers.get('content-type'), 'application/octet-stream', 'unduhan octet-stream')
   equal(unduh.headers.get('content-security-policy'), 'sandbox', 'unduhan CSP sandbox')
@@ -222,7 +225,7 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   status(await kelola.call('POST', `${P}/${bDok.id}/hapus`, { alasan: 'Uji', version: dB.version }, true), 200, 'hapus dokumen')
   dB = (await dok(bDok.id)).item
   equal(dB.dihapus, true, 'dokumen dihapus (soft)')
-  const sebelumHapus = await hitung(env)
+  const sebelumHapus = await hitung(env, menu)
   for (const [label, r] of [
     ['ubah', await kelola.call('PATCH', `${P}/${bDok.id}`, { judul: 'Ubah setelah hapus', version: dB.version }, true)],
     ['hapus ulang', await kelola.call('POST', `${P}/${bDok.id}/hapus`, { version: dB.version }, true)],
@@ -230,11 +233,11 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
     ['berkas baru 11 MB (sebelum body)', await kelola.upload(`${P}/${bDok.id}/lampiran`, { filename: 'c.pdf', data: Buffer.alloc(11 << 20, 0x41) })],
     ['hapus berkas', await kelola.call('POST', `${P}/${bDok.id}/lampiran/${lB.id}/hapus`, {}, true)],
   ]) { status(r, 409, `dokumen dihapus: ${label}`); contains(r, 'sudah_dihapus', `dokumen dihapus: ${label} kode`) }
-  equal(await hitung(env), sebelumHapus, 'mutasi atas dokumen dihapus tanpa jejak')
+  equal(await hitung(env, menu), sebelumHapus, 'mutasi atas dokumen dihapus tanpa jejak')
   status(await baca.call('GET', `${P}/${bDok.id}/lampiran/${lB.id}/versi/1/berkas`), 200, 'berkas dokumen dihapus tetap terunduh')
 
   // ---- 5. CSRF / Origin / bentuk ----
-  const sebelumBentuk = await hitung(env)
+  const sebelumBentuk = await hitung(env, menu)
   status(await kelola.call('POST', P, { judul: 'Tanpa CSRF', tentang: 'Uji' }, false), 403, 'buat tanpa CSRF')
   status(await kelola.call('POST', P, { judul: 'Origin asing', tentang: 'Uji' }, true, { origin: 'https://evil.example' }), 403, 'buat Origin asing')
   status(await kelola.call('PATCH', `${P}/${a0.id}`, { judul: 'Tanpa CSRF', version: 1 }, false), 403, 'ubah tanpa CSRF')
@@ -251,7 +254,7 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   for (const path of [`${P}/capabilities`, `${LA}/${lA.id}/versi`, `${LA}/${lA.id}/versi/1/berkas`, `${LA}/${lA.id}/versi/terbaru/berkas`]) {
     status(await kelola.call('GET', `${path}?x=1`), 400, `query asing ${path.slice(P.length)}`)
   }
-  equal(await hitung(env), sebelumBentuk, 'percobaan yang ditolak tanpa jejak')
+  equal(await hitung(env, menu), sebelumBentuk, 'percobaan yang ditolak tanpa jejak')
   equal(Object.getOwnPropertyNames(Object.prototype).filter((x) => !PROTO_ASLI.has(x)).join(','), '', 'prototipe Object tidak tercemar')
   for (const path of [P, `${P}/${a0.id}`, `${P}/${a0.id}/riwayat`, `${P}/capabilities`, `${LA}/${lA.id}/versi`]) {
     equal((await baca.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path.slice(P.length) || '/'}`)
@@ -262,29 +265,29 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
-    await b.login('kelola_r5h41', 200)
+    await b.login(`kelola_${suf}`, 200)
     const r = await b.upload(LA, { filename: 'k.pdf', data: pdf('k') })
     status(r, 503, 'unggah tanpa kunci evidence'); contains(r, 'evidence_encryption_unavailable', 'kode enkripsi tidak tersedia')
     status(await b.call('GET', `${LA}/${lA.id}/versi/1/berkas`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 7. Mode s3: bf-dh, tanpa bocor, berkas yang dihapus selamat dari pembersih ----
-  const s3 = s3Cfg({ bucket: 'sdl-sec-r5h41' })
+  // ---- 7. Mode s3: prefix objek menu (bf-dh/bf-pp), tanpa bocor, berkas yang dihapus selamat dari pembersih ----
+  const s3 = s3Cfg({ bucket: `sdl-sec-${suf}` })
   await buatBucket(s3)
   const appS = await appS3(env, s3, randomBytes(32))
   try {
-    const kS = await sesiDi(appS.base, 'kelola_r5h41')
-    const bS = await sesiDi(appS.base, 'baca_r5h41')
+    const kS = await sesiDi(appS.base, `kelola_${suf}`)
+    const bS = await sesiDi(appS.base, `baca_${suf}`)
     const dS = json(await kS.call('POST', P, { judul: 'Dokumen hukum mode s3', tentang: 'Uji s3' }, true)).item
     const lS = json(await kS.upload(`${P}/${dS.id}/lampiran`, { filename: 's3.pdf', data: pdf('s3-v1') }))
     status(await kS.upload(`${P}/${dS.id}/lampiran/${lS.id}/versi`, { filename: 's3.docx', data: DOCX }), 201, 's3: versi 2 (DOCX)')
     const kunci = (await env.pool.query(
-      'SELECT storage_key, body IS NULL AS tanpa_body FROM sdl_binfung_dokumen_hukum_lampiran_versi WHERE lampiran_id=$1 ORDER BY versi', [lS.id])).rows
+      `SELECT storage_key, body IS NULL AS tanpa_body FROM ${T}_lampiran_versi WHERE lampiran_id=$1 ORDER BY versi`, [lS.id])).rows
     equal(kunci.length, 2, 's3: dua versi')
-    for (const k of kunci) truthy(/^bf-dh\/[0-9a-f-]{36}$/.test(k.storage_key ?? '') && k.tanpa_body, `s3: kunci objek bf-dh tanpa body (${k.storage_key})`)
+    for (const k of kunci) truthy(new RegExp(`^${prefix}/[0-9a-f-]{36}$`).test(k.storage_key ?? '') && k.tanpa_body, `s3: kunci objek ${prefix} tanpa body (${k.storage_key})`)
     for (const path of [`${P}/${dS.id}`, `${P}/${dS.id}/riwayat`, `${P}/${dS.id}/lampiran/${lS.id}/versi`, P]) {
       const t = (await bS.call('GET', path)).text
-      truthy(!t.includes('bf-dh/') && !t.includes(s3.bucket) && !t.includes(new URL(s3.endpoint).host), `s3: tanpa bocor ${path.slice(P.length) || '/'}`)
+      truthy(!t.includes(`${prefix}/`) && !t.includes(s3.bucket) && !t.includes(new URL(s3.endpoint).host), `s3: tanpa bocor ${path.slice(P.length) || '/'}`)
     }
     status(await kS.call('POST', `${P}/${dS.id}/lampiran/${lS.id}/hapus`, { alasan: 'Uji pembersih' }, true), 200, 's3: hapus berkas')
     const vS = json(await kS.call('GET', `${P}/${dS.id}?dihapus=1`)).item.version
@@ -293,22 +296,63 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
     truthy((await bS.call('GET', `${P}/${dS.id}/lampiran/${lS.id}/versi/1/berkas`)).body.equals(pdf('s3-v1')), 's3: v1 berkas dihapus selamat dari pembersih')
     truthy((await bS.call('GET', `${P}/${dS.id}/lampiran/${lS.id}/versi/2/berkas`)).body.equals(DOCX), 's3: v2 selamat dari pembersih')
     // Tak berhak → 403 di hak, dan rantai salah → 404 dari query: keduanya tanpa GET objek (baris tidak pernah keluar).
-    const sLuarS = await sesiDi(appS.base, 'luar_r5h41')
+    const sLuarS = await sesiDi(appS.base, `luar_${suf}`)
     status(await sLuarS.call('GET', `${P}/${dS.id}/lampiran/${lS.id}/versi/1/berkas`), 403, 's3: grant unit lain unduh')
     status(await bS.call('GET', `${P}/${a0.id}/lampiran/${lS.id}/versi/1/berkas`), 404, 's3: rantai salah unduh')
   } finally { await appS.close() }
 
   // ---- 8. Pencabutan ----
-  const id = users.kelola_r5h41.id
+  const id = users[`kelola_${suf}`].id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await kelola.call('GET', P), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }
-  await env.pool.query("UPDATE sdl_roles SET is_active=FALSE WHERE role_key='br_r5h41_kelola'")
-  try { status(await kelola.call('GET', P), 403, 'role nonaktif') } finally { await env.pool.query("UPDATE sdl_roles SET is_active=TRUE WHERE role_key='br_r5h41_kelola'") }
+  await env.pool.query('UPDATE sdl_roles SET is_active=FALSE WHERE role_key=$1', [`br_${suf}_kelola`])
+  try { status(await kelola.call('GET', P), 403, 'role nonaktif') } finally { await env.pool.query('UPDATE sdl_roles SET is_active=TRUE WHERE role_key=$1', [`br_${suf}_kelola`]) }
   await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [id])
   try { status(await kelola.call('GET', P), 403, 'must_change_password') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [id]) }
   status(await kelola.call('GET', P), 200, 'akun pulih')
-  await env.revokeGrants(id, 'br_r5h41_kelola')
+  await env.revokeGrants(id, `br_${suf}_kelola`)
   status(await kelola.call('GET', P), 403, 'grant dicabut')
   status(await kelola.upload(LA, { filename: 'z.pdf', data: pdf('z') }), 403, 'grant dicabut: unggah')
   status(await kelola.call('GET', `${LA}/${lA.id}/versi/1/berkas`), 403, 'grant dicabut: unduh')
+}
+
+const DOKUMEN_HUKUM = { kode: 'R5H41', P: '/api/v1/subbagbinfung/dokumen-hukum', T: 'sdl_binfung_dokumen_hukum', kunci: 'dokumen_hukum', prefix: 'bf-dh' }
+const PERPOL = { kode: 'R5H43', P: '/api/v1/subbagbinfung/perpol', T: 'sdl_binfung_perpol', kunci: 'perpol', prefix: 'bf-pp' }
+
+export async function verifyR5H41BinfungDokumenHukum({ env }) {
+  await ujiPeraturan(env, DOKUMEN_HUKUM)
+}
+
+export async function verifyR5H43BinfungPerpol({ env }) {
+  await ujiPeraturan(env, PERPOL)
+
+  // ---- 9. Pemisahan hak Dokumen Hukum ↔ Perpol (R5H43 P2) ----
+  const pasang = [
+    ['dhsaja_r5h43', 'br_r5h43_dhsaja', DOKUMEN_HUKUM],
+    ['ppsaja_r5h43', 'br_r5h43_ppsaja', PERPOL],
+  ]
+  for (const [user, role, m] of pasang) {
+    await env.createRole(role, role)
+    await env.grantPermissions(role, [`subbagbinfung.${m.kunci}.read`, `subbagbinfung.${m.kunci}.manage`])
+    const u = await env.createUser(user)
+    await env.attachUnit(u.id, 'subbagbinfung')
+    await env.grant(u.id, role, 'subbagbinfung', 'unit', { reason: 'Isolated R5H43 grant only' })
+  }
+  const [dh, pp] = await Promise.all(['dhsaja_r5h43', 'ppsaja_r5h43'].map((u) => env.newSession(u)))
+  const item = (r) => JSON.parse(r.text).item
+  const dDh = item(await dh.call('POST', DOKUMEN_HUKUM.P, { judul: 'Undang-Undang Nomor 2 Tahun 2002', tentang: 'Pemisahan hak' }, true))
+  const dPp = item(await pp.call('POST', PERPOL.P, { judul: 'Peraturan Kepolisian Nomor 7 Tahun 2022', tentang: 'Pemisahan hak' }, true))
+  for (const [sesi, nama, milik, bukan, idBukan] of [[dh, 'hak Dokumen Hukum', DOKUMEN_HUKUM, PERPOL, dPp.id], [pp, 'hak Perpol', PERPOL, DOKUMEN_HUKUM, dDh.id]]) {
+    status(await sesi.call('GET', milik.P), 200, `${nama}: daftar menunya sendiri`)
+    contains(await sesi.call('GET', `${bukan.P}/capabilities`), '"canRead":false,"canManage":false', `${nama}: capabilities menu lain kosong`)
+    status(await sesi.call('GET', bukan.P), 403, `${nama}: daftar menu lain`)
+    status(await sesi.call('GET', `${bukan.P}/${idBukan}`), 403, `${nama}: detail menu lain`)
+    status(await sesi.call('POST', bukan.P, { judul: 'Menyusup ke menu lain', tentang: 'Uji' }, true), 403, `${nama}: tambah di menu lain`)
+    status(await sesi.upload(`${bukan.P}/${idBukan}/lampiran`, { filename: 'x.pdf', data: pdf('x') }), 403, `${nama}: unggah di menu lain`)
+  }
+  // Tabel terpisah: id Perpol lewat jalur Dokumen Hukum (dan sebaliknya) tidak ditemukan, walau pemanggil berhak di jalur itu.
+  status(await dh.call('GET', `${DOKUMEN_HUKUM.P}/${dPp.id}`), 404, 'id Perpol lewat jalur Dokumen Hukum')
+  status(await pp.call('GET', `${PERPOL.P}/${dDh.id}`), 404, 'id Dokumen Hukum lewat jalur Perpol')
+  equal((await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type='subbagbinfung.perpol' AND subject_id=$1", [dDh.id])).rows[0].n, 0,
+    'audit Perpol tidak memuat dokumen Dokumen Hukum')
 }

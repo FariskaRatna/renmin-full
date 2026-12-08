@@ -9,6 +9,9 @@
  * hapus berkas/dokumen (soft, tetap terunduh, mutasi 409) · IDOR · balapan hapus ‖ unggah versi · audit daftar putih ·
  * regresi Perkasatfung sesudah pemindahan tipeBerkasDariIsi.
  *
+ * R5H43: kode yang sama menguji menu Perpol lewat verify/r5h43-binfung-perpol.js (SDL_VERIFY_PERATURAN=perpol): cetakan
+ * peraturan.js dipakai dua menu, jadi pemeriksaannya juga satu.
+ *
  * MENULIS KE DATABASE (dokumen berjudul berawalan UJI-R5H41-, dihapus di awal dan di akhir beserta berkas, versi,
  * riwayat, dan auditnya). Hanya untuk database pengembangan.
  */
@@ -26,8 +29,15 @@ const sql = new pg.Pool({ connectionString: config.databaseUrl, max: 2, options:
 let fail = 0
 const log = (...p) => console.log(...p)
 const check = (label, ok, detail = '') => { if (!ok) fail++; log(`${ok ? '  OK    ' : '  GAGAL '} ${label}${detail ? ` — ${detail}` : ''}`) }
-const B = '/api/v1/subbagbinfung/dokumen-hukum'
-const PREFIX = 'UJI-R5H41-'
+const MENU = {
+  dokumen_hukum: { kode: 'R5H41', B: '/api/v1/subbagbinfung/dokumen-hukum', T: 'sdl_binfung_dokumen_hukum' },
+  perpol: { kode: 'R5H43', B: '/api/v1/subbagbinfung/perpol', T: 'sdl_binfung_perpol' },
+}
+const JENIS = process.env.SDL_VERIFY_PERATURAN ?? 'dokumen_hukum'
+if (!Object.hasOwn(MENU, JENIS)) throw new Error(`SDL_VERIFY_PERATURAN tidak dikenal: ${JENIS}`)
+const { kode: KODE, B, T } = MENU[JENIS]
+const SUBJ = `subbagbinfung.${JENIS}`
+const PREFIX = `UJI-${KODE}-`
 const pdf = (tag) => Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
   `3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\n% ${tag}\ntrailer <</Root 1 0 R>>\n%%EOF\n`, 'latin1')
 
@@ -78,14 +88,14 @@ const unggah = (a, path, bytes, { filename = 'peraturan.pdf', catatan, lain } = 
 const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 180)}`
 
 async function bersihkan() {
-  const ids = (await sql.query(`SELECT id::text FROM sdl_binfung_dokumen_hukum WHERE judul LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
-  const lamp = 'SELECT id FROM sdl_binfung_dokumen_hukum_lampiran WHERE dokumen_id = ANY($1::uuid[])'
+  const ids = (await sql.query(`SELECT id::text FROM ${T} WHERE judul LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const lamp = `SELECT id FROM ${T}_lampiran WHERE dokumen_id = ANY($1::uuid[])`
   // FK RESTRICT (084): riwayat → versi → lampiran → dokumen.
-  await sql.query('DELETE FROM sdl_binfung_dokumen_hukum_riwayat WHERE dokumen_id = ANY($1::uuid[])', [ids])
-  await sql.query(`DELETE FROM sdl_binfung_dokumen_hukum_lampiran_versi WHERE lampiran_id IN (${lamp})`, [ids])
-  await sql.query('DELETE FROM sdl_binfung_dokumen_hukum_lampiran WHERE dokumen_id = ANY($1::uuid[])', [ids])
-  await sql.query('DELETE FROM sdl_binfung_dokumen_hukum WHERE id = ANY($1::uuid[])', [ids])
-  await sql.query("DELETE FROM sdl_audit_events WHERE subject_type='subbagbinfung.dokumen_hukum' AND subject_id = ANY($1::text[])", [ids])
+  await sql.query(`DELETE FROM ${T}_riwayat WHERE dokumen_id = ANY($1::uuid[])`, [ids])
+  await sql.query(`DELETE FROM ${T}_lampiran_versi WHERE lampiran_id IN (${lamp})`, [ids])
+  await sql.query(`DELETE FROM ${T}_lampiran WHERE dokumen_id = ANY($1::uuid[])`, [ids])
+  await sql.query(`DELETE FROM ${T} WHERE id = ANY($1::uuid[])`, [ids])
+  await sql.query(`DELETE FROM sdl_audit_events WHERE subject_type='${SUBJ}' AND subject_id = ANY($1::text[])`, [ids])
   // Regresi Perkasatfung (bagian 10).
   const ps = (await sql.query(`SELECT id::text FROM sdl_binfung_perkasatfung WHERE tentang LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
   const tahap = 'SELECT id FROM sdl_binfung_perkasatfung_tahap WHERE perkasatfung_id = ANY($1::uuid[])'
@@ -110,7 +120,7 @@ async function main() {
 
   const buat = (a, o = {}) => call(a, 'POST', B, { judul: `${PREFIX}Undang-Undang Nomor 2 Tahun 2002`, tentang: 'Kepolisian Negara Republik Indonesia', ...o })
   const detail = async (id, q = '') => (await call(kabag, 'GET', `${B}/${id}${q}`)).body
-  const auditN = async (id) => (await sql.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type='subbagbinfung.dokumen_hukum' AND subject_id=$1", [id])).rows[0].n
+  const auditN = async (id) => (await sql.query(`SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type='${SUBJ}' AND subject_id=$1`, [id])).rows[0].n
 
   log('\n1. Hak & capabilities')
   const cap = async (a) => (await call(a, 'GET', `${B}/capabilities`)).body
@@ -221,11 +231,11 @@ async function main() {
   check('berkas aktif ke-11 (11 MB) → 409 batas_lampiran sebelum body', besar.status === 409 && besar.body?.error === 'batas_lampiran', short(besar))
   // Batas total 30 (termasuk dihapus): dokumen terpisah.
   const dT = (await buat(op, { judul: `${PREFIX}Batas total` })).body.item
-  await sql.query(`INSERT INTO sdl_binfung_dokumen_hukum_lampiran(dokumen_id,created_by,dihapus_at,dihapus_by)
+  await sql.query(`INSERT INTO ${T}_lampiran(dokumen_id,created_by,dihapus_at,dihapus_by)
     SELECT $1::uuid,$2,now(),$2 FROM generate_series(1,30)`, [dT.id, op.id])
   check('berkas ke-31 (termasuk dihapus) → 409 batas_lampiran', (await unggah(op, `${B}/${dT.id}/lampiran`, pdf('x'))).body?.error === 'batas_lampiran')
   // Batas versi 20.
-  await sql.query(`INSERT INTO sdl_binfung_dokumen_hukum_lampiran_versi(lampiran_id,versi,filename,tipe,size_bytes,sha256,body,uploaded_by)
+  await sql.query(`INSERT INTO ${T}_lampiran_versi(lampiran_id,versi,filename,tipe,size_bytes,sha256,body,uploaded_by)
     SELECT $1::uuid, g, 'isi.pdf', 'pdf', 1, repeat('0',64), decode('53444c3100','hex'), $2 FROM generate_series(5,20) g`, [lId, op.id])
   const v21 = await unggah(op, `${LP}/${lId}/versi`, Buffer.alloc(11 * 1024 * 1024, 0x41))
   check('versi ke-21 (11 MB) → 409 batas_versi sebelum body', v21.body?.error === 'batas_versi', short(v21))
@@ -256,10 +266,10 @@ async function main() {
   check('R8: detail dokumen dihapus → 200 dihapus:true', (await detail(d2.id)).item.dihapus === true)
   check('berkas dokumen dihapus tetap terunduh', (await call(kabag, 'GET', `${B}/${d2.id}/lampiran/${l2.id}/versi/1/berkas`)).bytes.equals(pdf('d2')))
   const snap = async () => JSON.stringify((await sql.query(`SELECT
-    (SELECT row_to_json(d) FROM sdl_binfung_dokumen_hukum d WHERE id=$1) AS d,
-    (SELECT json_agg(l ORDER BY l.id) FROM sdl_binfung_dokumen_hukum_lampiran l WHERE dokumen_id=$1) AS l,
-    (SELECT count(*) FROM sdl_binfung_dokumen_hukum_lampiran_versi v JOIN sdl_binfung_dokumen_hukum_lampiran l ON l.id=v.lampiran_id WHERE l.dokumen_id=$1) AS v,
-    (SELECT count(*) FROM sdl_binfung_dokumen_hukum_riwayat WHERE dokumen_id=$1) AS r`, [d2.id])).rows[0])
+    (SELECT row_to_json(d) FROM ${T} d WHERE id=$1) AS d,
+    (SELECT json_agg(l ORDER BY l.id) FROM ${T}_lampiran l WHERE dokumen_id=$1) AS l,
+    (SELECT count(*) FROM ${T}_lampiran_versi v JOIN ${T}_lampiran l ON l.id=v.lampiran_id WHERE l.dokumen_id=$1) AS v,
+    (SELECT count(*) FROM ${T}_riwayat WHERE dokumen_id=$1) AS r`, [d2.id])).rows[0])
   const s0 = await snap()
   const v2b = (await detail(d2.id)).item.version
   for (const [lbl, r] of [
@@ -297,17 +307,17 @@ async function main() {
       unggah(op, `${B}/${d.id}/lampiran`, pdf(`r${i}c`)),
     ])
   }
-  const inv = (await sql.query(`SELECT count(*)::int AS n FROM sdl_binfung_dokumen_hukum d
+  const inv = (await sql.query(`SELECT count(*)::int AS n FROM ${T} d
      WHERE d.dihapus_at IS NOT NULL AND d.judul LIKE '${PREFIX}Balapan%' AND EXISTS(
-       SELECT 1 FROM sdl_binfung_dokumen_hukum_lampiran_versi v JOIN sdl_binfung_dokumen_hukum_lampiran l ON l.id=v.lampiran_id
+       SELECT 1 FROM ${T}_lampiran_versi v JOIN ${T}_lampiran l ON l.id=v.lampiran_id
         WHERE l.dokumen_id=d.id AND v.uploaded_at > d.dihapus_at)`)).rows[0].n
   check('tidak ada versi berkas sesudah dokumen dihapus (invarian SQL)', inv === 0, `${inv}`)
 
   log('\n9. Audit')
-  const meta = (await sql.query(`SELECT event_key, metadata FROM sdl_audit_events WHERE subject_type='subbagbinfung.dokumen_hukum' AND subject_id=$1`, [d1.id])).rows
+  const meta = (await sql.query(`SELECT event_key, metadata FROM sdl_audit_events WHERE subject_type='${SUBJ}' AND subject_id=$1`, [d1.id])).rows
   check('audit: hanya kunci daftar putih', meta.every((r) => Object.keys(r.metadata).every((k) => ['versi', 'version', 'tipe'].includes(k))))
-  check('audit: tanpa teks bebas', !/UJI-R5H41|Kepolisian|Salinan resmi|Salah unggah|Pasal/.test(JSON.stringify(meta)))
-  check('audit: unduhan tercatat', meta.some((r) => r.event_key === 'subbagbinfung.dokumen_hukum.berkas.download'))
+  check('audit: tanpa teks bebas', !new RegExp(`${PREFIX}|Kepolisian|Salinan resmi|Salah unggah|Pasal`).test(JSON.stringify(meta)))
+  check('audit: unduhan tercatat', meta.some((r) => r.event_key === `${SUBJ}.berkas.download`))
   const a0 = await auditN(d1.id)
   await call(op, 'PATCH', `${B}/${d1.id}`, { judul: `${PREFIX}x`, version: 1 })
   await unggah(op, LP, JPG, { filename: 'x.jpg' })
@@ -324,7 +334,7 @@ async function main() {
   check('Perkasatfung: PDF palsu → 400', (await unggah(op, PL, Buffer.from('bukan pdf'), { filename: 'x.pdf' })).status === 400)
 
   await bersihkan()
-  log(fail ? `\nGAGAL: ${fail} pemeriksaan.` : '\nLULUS: semua pemeriksaan R5H41.')
+  log(fail ? `\nGAGAL: ${fail} pemeriksaan.` : `\nLULUS: semua pemeriksaan ${KODE}.`)
 }
 
 main().catch(async (e) => { console.error(e); fail++ }).finally(async () => {
