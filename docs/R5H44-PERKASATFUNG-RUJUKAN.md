@@ -1,11 +1,13 @@
 # R5H44 — Subbagbinfung: Rujukan Perkasatfung multi-entri
 
-Status: **/verifikasi lulus 2026-12-08** (pemilik menyetujui semua usulan R1–R17). `npm test` 58/58, `npm run verify` lulus
-(paritas email 16/16), build frontend lulus, suite keamanan **43/43** (x17 disesuaikan, x23 baru). Di stack dev (izin pemilik):
-migrasi 087 diterapkan (1 Perkasatfung lama → 2 butir), verify r5h44 72 · r5h38 140 · r5h41 121 · r5h43 121, 0 gagal; uji
-browser oleh pemilik, nama opsi diganti jadi "+ Tambahkan "…" · diketik sendiri"; container dikembalikan ke image R5H42.
-**Belum:** harness golden (tugas pemilik), /review. Lihat [Hasil implementasi](#hasil-implementasi-2026-12-08). Worktree `D88/sdl-binfung`, branch `feat/r5h44-perkasatfung-rujukan` dari `main` 2a3f695 (R5H41 + R5H43 sudah
-masuk lewat PR #17). Migrasi **087** (085 = R5H42 di branch lain, 086 = R5H43), skenario keamanan **x23** (x21 = R5H42,
+Status: **/review selesai, siap PR 2026-12-08** (pemilik menyetujui semua usulan R1–R17). /review: tanpa temuan wajib pada
+kode; W1 (branch tertinggal) diselesaikan dengan merge `origin/main` 21cc9c3 (R5H42); D1–D6 + C1 diperbaiki (J6 dan riwayat
+satu baris per simpan disahkan pemilik). Setelah merge: `npm test` 60/60, `npm run verify` lulus, build frontend lulus, suite
+keamanan **44/44** (x21 R5H42, x23 diperluas); verify r5h44 · r5h38 · r5h41 · r5h43 di stack dev lulus semua (0 gagal). Uji
+browser oleh pemilik, nama opsi "+ Tambahkan "…" · diketik sendiri". Migrasi 087 sudah ada di DB dev; container dev
+dikembalikan ke image R5H42. **Belum:** harness golden (tugas pemilik), angka CLAUDE.md (izin pemilik). Lihat
+[Hasil implementasi](#hasil-implementasi-2026-12-08). Worktree `D88/sdl-binfung`, branch `feat/r5h44-perkasatfung-rujukan`
+dari `main` 2a3f695, lalu digabung dengan `origin/main` 21cc9c3. Migrasi **087** (085 = R5H42, 086 = R5H43), skenario keamanan **x23** (x21 = R5H42,
 x22 = R5H43), DEVIATIONS **C24** (C22 = R5H42, C23 = R5H43).
 
 ## Kebutuhan (kata pemilik)
