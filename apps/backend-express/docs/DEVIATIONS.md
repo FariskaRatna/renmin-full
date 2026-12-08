@@ -89,6 +89,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
 | C20 | **R5H40** Satyalancana: calon, register penerimaan, rekap (Express saja) | **083** | prefix baru `/subbagsumda/satyalancana`; permission `subbagsumda.sl.read/.manage`; modul ekspor `satyalancana`, `satyalancana-calon` (16 → 18); kunci aditif dashboard `totals.slCalon` | **Kode di branch R5H40 2026-12-07** · lihat `docs/R5H40-SUMDA-SATYALANCANA.md` |
 | C21 | **R5H41** Dokumen Hukum Binfung (Express saja) | **084** | prefix baru `/subbagbinfung/dokumen-hukum` (12 rute); permission `subbagbinfung.dokumen_hukum.read/.manage`; kode galat `sudah_dihapus`; tabel berkas ke-23 (`bf-dh`); `BODY_LIMITS.BINFUNG_DOKUMEN` 128 KB | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` |
+| C22 | **R5H42** UKP lanjutan: pedoman menggantikan rumus Excel, UKP bintara, syarat eselon, daftar periksa berkas (Express saja; C21 = R5H41 Binfung) | **085** | nilai `/ukp` dan `/ukp/rekap` berubah, enum `cabang` `dikum_s2` → `s2_non_dinas`; rute baru `/ukp/bintara*`, `/ukp/berkas*`; lima isian Master (eselon dibaca dari `nivelering`); modul ekspor `ukp-bintara`, `ukp-berkas` (18 → 20); kunci aditif `totals.ukpBerkasBelumLengkap`; tanpa permission baru | **Kode di branch R5H42** · lihat `docs/R5H42-SUMDA-UKP-LANJUTAN.md` |
 | C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
 
 ### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
@@ -101,6 +102,46 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 - Frontend: `BinfungDokumenHukumR5H41.tsx` → `BinfungPeraturan.tsx` dengan prop `menu` (Dokumen Hukum / Perpol).
 - Nomor: migrasi **086** (085 = R5H42), skenario **x22** (x21 = R5H42), entri ini **C23** (C22 = R5H42). Di branch ini
   MANIFEST `…084, 086`; runner tidak menuntut nomor berurutan (R5H41 T1).
+
+### C22 — R5H42: pedoman menggantikan rumus Excel UKP (dicatat sebelum kode, aturan kontrak no. 3)
+
+Rincian T1–T27 dan R1–R24 di `docs/R5H42-SUMDA-UKP-LANJUTAN.md`. Entri ini **mencabut sebagian C16**: keanehan rumus
+Excel yang dulu sengaja dipertahankan (R5H34 K2 "persis Excel", K14a–c, K16) kini dibuang karena pemilik memutuskan
+"Pedoman Cek UKP" (Perkap 3/2016, Perpol 11/2018 Pasal 16) menjadi acuan (K1, 2026-12-07). Yang mengubah kontrak atau kebiasaan:
+
+- **K1b / T11** `tmtBerikutnya` = periode UKP (1 Jan / 1 Jul) **pada atau setelah** `max(MDP, MDDP)`, dibandingkan dengan
+  tanggal utuh. `pilihTmt`/`bulatkanTmt` dihapus. Pergeseran terhadap R5H34: syarat terpenuhi 2 Jan–akhir Feb → 1 Jul
+  (dulu 1 Jan), 2 Jul–31 Agu → 1 Jan tahun berikutnya (dulu 1 Jul). Tanggal lain sama.
+- **K1a / R4 / R5** Satu daftar setara Sespimmen untuk AKBP dan KOMPOL (SESKO TNI/AD/AL/AU, PKN TK II, DIKLATPIM TK.II,
+  SESPIMTI, LEMHANNAS, SUB SPESIALIS, dan S3 Dinas). Menghapus K14a.
+- **K1c** MDDP IPDA ber-MDS dihitung biasa dari TMT pangkat terakhir. Menghapus K14c.
+- **K2 / R1–R3 / R7** Cabang S2/S3 kini memeriksa status Dinas/Non Dinas dan akreditasi (kolom Master baru). Selama
+  kosong, S2/S3 jatuh ke cabang Non Dikbang. Dikum `S3` tanpa status tidak lagi otomatis `s2_s3`.
+- **R10** Enum `cabang` di `GET /ukp`: `dikum_s2` **dihapus**, diganti `s2_non_dinas` (KOMPOL → AKBP 24/9, AKP → KOMPOL
+  15/7). `s2_s3` kini berarti "S2 Dinas / S3". Satu-satunya konsumen adalah frontend R5H34, dirilis bersama.
+- **R8** `kurang[]` tetap berarti "tanggal tidak bisa dihitung". Kekurangan data pendidikan masuk field baru
+  `kurangPendidikan[]` (menyimpang dari tabel endpoint `/fitur`).
+- **T5 / T25 / T26** `verify/r5h34-sumda-animo-ukp.js` § 0 (9 kasus) diubah ke hasil pedoman. Bagian UKP
+  `verify/r5h34-pembanding-excel.js` menjadi pembanding ber-sebab: gagal hanya bila ada selisih tanpa sebab yang dikenal.
+  Bagian Animo tetap ketat.
+- **R12 / T17** PATCH Master tetap badan penuh, tetapi **kunci baru R5H42 yang absen berarti nilai lama dipertahankan**
+  (pengecualian sadar, supaya frontend lama yang ter-cache tidak menghapus isian baru).
+- **T21 / R17** `laporan.js` mendapat tipe filter `periode` (`YYYY-01-01`/`YYYY-07-01`). Modul ekspor 18 → 20
+  (`ukp-bintara`, `ukp-berkas`); hitungan di verify r5h32, r5h34, r5h39, r5h40 diubah.
+- **K1d** Angka `/ukp`, `/ukp/rekap`, dan `totals.ukpTahunDepan` berubah saat deploy tanpa perubahan data. Rollback ke image
+  sebelum R5H42 mengembalikan angka Excel.
+- **R23** Cakupan Polri: personel ber-`jenis` NULL dianggap PNS bila ber-NIP (`POLRI_SQL`, sama dengan R5H40 R1). Dulu
+  `jenis IS DISTINCT FROM 'PNS'` memasukkannya sebagai Polri. Angka RILL/UKP di `/ukp/rekap` bisa turun untuk data impor lama
+  yang `jenis`-nya kosong (review S3).
+- **Review S2 (pilihan a, 2026-12-08)** Checklist berkas yang sudah dibuka untuk suatu periode tetap tampil (daftar, CSV,
+  dashboard) **dan** tetap boleh diubah lewat PUT walau personelnya kemudian bukan calon lagi, selama belum terarsip.
+  `bukan_calon_ukp` hanya untuk personel yang bukan calon dan belum punya checklist periode itu.
+- **Review S1** PUT berkas: butir tanpa kunci `catatan` mempertahankan catatan lama (pola R12), bukan mengosongkannya.
+- **Risiko diterima (review S5)** Pemegang `personel.update` tanpa `personel.read` bisa membedakan 404 / `bukan_calon_ukp` /
+  `invalid_input` pada PUT berkas, sehingga dapat menebak keberadaan, status calon, atau golongan personel dari UUID-nya.
+  Diterima karena UUID tidak bisa ditebak, akun U-tanpa-R tidak ada di grant bawaan, dan pola galat ini sama dengan
+  PATCH Master R5H27 yang juga hanya butuh U. Ditinjau ulang bila kelak ada visibilitas per baris.
+- Nomor: migrasi **085** (084 = R5H41, 086 = R5H43), skenario **x21** (x20 = R5H41, x22 = R5H43), entri ini **C22**.
 
 ### C21 — R5H41: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
 

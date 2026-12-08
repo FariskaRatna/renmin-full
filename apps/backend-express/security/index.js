@@ -41,6 +41,7 @@ import { verifyR5H38BinfungPerkasatfung } from './scenarios/r5h38.js'
 import { verifyR5H39SumdaKgb } from './scenarios/r5h39.js'
 import { verifyR5H40SumdaSatyalancana } from './scenarios/r5h40.js'
 import { verifyR5H41BinfungDokumenHukum, verifyR5H43BinfungPerpol } from './scenarios/r5h41.js'
+import { verifyR5H42SumdaUkpLanjutan } from './scenarios/r5h42.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -106,7 +107,9 @@ const SCENARIOS = [
   ['x19_r5h40_sumda_satyalancana_guard', verifyR5H40SumdaSatyalancana],
   // R5H41: Dokumen Hukum Binfung.
   ['x20_r5h41_binfung_dokumen_hukum_guard', verifyR5H41BinfungDokumenHukum],
-  // R5H43: Perpol Binfung (cetakan Dokumen Hukum + pemisahan hak). x21 dipesan R5H42 UKP (branch lain).
+  // R5H42: UKP bintara, daftar periksa berkas UKP, kolom Master pendidikan.
+  ['x21_r5h42_sumda_ukp_lanjutan_guard', verifyR5H42SumdaUkpLanjutan],
+  // R5H43: Perpol Binfung (cetakan Dokumen Hukum + pemisahan hak).
   ['x22_r5h43_binfung_perpol_guard', verifyR5H43BinfungPerpol],
 ]
 

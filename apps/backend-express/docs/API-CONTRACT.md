@@ -1654,6 +1654,8 @@ perlu dibalik.
 
 ## R5H27 — Subbagsumda: Master Personel & Monitoring Pensiun (2026-11-23, EXPRESS SAJA)
 
+**+R5H42:** lima isian pendidikan/percepatan opsional (PATCH: kunci absen = tetap), `totals.ukpBerkasBelumLengkap`. Lihat § R5H42.
+
 **Berubah R5H33:** status `Aktif`\|`Tidak aktif`; `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `catatan` dihapus, kolom kepegawaian baru, `totals.mpp`→`totals.tidakAktif`. Lihat § R5H33.
 
 Migrasi `068_sumda_personel_pensiun.sql` (`sdl_sumda_personel`, `sdl_sumda_pensiun_tinjau`,
@@ -1930,6 +1932,8 @@ selama rollback tidak tersalin ke `sdl_sumda_aset`** (input ulang manual setelah
 
 ## R5H32 — Subbagsumda: Persuratan & Arsip + Laporan & Analitik (2026-11-24, EXPRESS SAJA)
 
+**+R5H42:** modul ekspor `ukp-bintara`, `ukp-berkas` (20 modul), tipe filter `periode`, kolom tambahan di akhir CSV `ukp`/`personel`. Lihat § R5H42.
+
 **Berubah R5H33:** ringkasan `personel.mpp`→`tidakAktif`, `perUnit`→`perBagian`; header ekspor personel/pensiun/karier baru. Lihat § R5H33.
 
 Migrasi `073_sumda_arsip_laporan.sql` (`sdl_sumda_arsip` + `_riwayat`/`_lampiran`; `surat_id` **tanpa FK**; permission
@@ -1983,6 +1987,8 @@ dikembalikan, arsip tetap jalan (membaca tabel 064 langsung). Rollback sempit:
 /api/v1/subbagsumda/opsi-dropdown/*`.
 
 ## R5H33 — Subbagsumda: Master Personel versi notulen + impor Excel (2026-12-02, EXPRESS SAJA)
+
+**+R5H42:** kolom impor `STATUS DIKUM`, `AKREDITASI`, `DIKJUR` (`ESELON` = alias `NIVELERING`); `/personel/opsi` + `ukp`. Lihat § R5H42.
 
 Migrasi `075_sumda_personel_notulen.sql` (kolom K12 di `sdl_sumda_personel`, status menjadi `Aktif`\|`Tidak aktif`
 dengan konversi MPP→Aktif dan Pensiun/Nonaktif→Tidak aktif, set master `sumda-jabatan`/`sumda-bagian` di
@@ -2053,6 +2059,8 @@ Pratinjau dan 4xx tidak diaudit.
 satu arah: rollback penuh butuh restore `pg_dump` sebelum `--migrate`. Rinciannya di dokumen rilis § Rencana Implementasi 3.
 
 ## R5H34 — Subbagsumda: Animo SIP (impor terpisah) + Prediksi & Rekap UKP (2026-12-04, EXPRESS SAJA)
+
+**+R5H42 (nilai berubah):** aturan UKP mengikuti Pedoman Cek UKP, periode 1 Jan/1 Jul "pada atau setelah", enum `cabang` `dikum_s2` → `s2_non_dinas`, field aditif eselon/pendidikan. "Persis Excel" (K2) dicabut — DEVIATIONS C22. Lihat § R5H42.
 
 Migrasi `077_sumda_animo_ukp.sql` (tabel `sdl_sumda_animo`, `sdl_sumda_dsp`; **tanpa permission baru**); rancangan
 `docs/R5H34-SUMDA-ANIMO-SIP-UKP.md` (K1–K45); uji `verify/r5h34-sumda-animo-ukp.js`, pembanding Excel
@@ -2149,6 +2157,64 @@ Audit: perubahan personel memuat nama field `nip` di `fields` (tanpa nilai); mig
 **Rollback.** Image R5H34–R5H36 **tidak** aman di atas skema 078: PNS tampil `nrp: null`, PATCH PNS 400, dan impor lama
 menduplikasi personel PNS. Jalur baku = maju-perbaiki; jalan darurat = `BALIK_078` (`src/migrations/balik-078.js`)
 lewat psql sebelum pengguna masuk. Runbook di dokumen rilis § Rencana Implementasi 3.
+
+## R5H42 — Subbagsumda: UKP lanjutan (pedoman, UKP bintara, syarat eselon, daftar periksa berkas) (2026-12-08, EXPRESS SAJA)
+
+Migrasi `085_sumda_ukp_lanjutan.sql`:
+- lima kolom baru di `sdl_sumda_personel`: `dikum_status` (`''`\|`Dinas`\|`Non Dinas`), `dikum_akreditasi` (`''`\|`A`\|`B`\|`C`), `dikjur`
+  (≤ 100), `percepatan_dikjur_dipakai`, `percepatan_ijazah_dipakai` (boolean, bawaan `false`);
+- tabel `sdl_sumda_ukp_berkas` (satu checklist per personel per periode, `version`, snapshot `golongan`/`pangkat`) dan
+  `sdl_sumda_ukp_berkas_item` (kode `p01`–`p12` / `b01`–`b11`, status `ada`\|`belum`\|`tidak_perlu`, catatan ≤ 200);
+- **tanpa permission baru** dan **tanpa kolom eselon** (syarat eselon dibaca dari `nivelering`, M3).
+
+Rancangan `docs/R5H42-SUMDA-UKP-LANJUTAN.md` (K1–K12, R1–R24, M1–M4). Uji `verify/r5h42-sumda-ukp-lanjutan.js`, pembanding
+`verify/r5h34-pembanding-excel.js` (semua selisih harus punya sebab), skenario keamanan `x21`. DEVIATIONS **C22** (aturan
+"persis Excel" R5H34 K2 dicabut, dicatat sebelum kode).
+
+Guard operasional (**O**), pola PERMIT_SQL `umum.js`, Superadmin 403. `R`/`U` = `subbagsumda.personel.read`/`.update`,
+`E` = `subbagsumda.laporan.export`. Validasi strict. Baca berjalan dalam transaksi `REPEATABLE READ READ ONLY` dengan
+`statement_timeout` 5 s. Cakupan calon: Polri Aktif tidak terarsip (`POLRI_SQL` R5H40), perwira IPDA–AKBP, bintara BRIPDA–AIPDA.
+
+**Nilai `/ukp` dan `/ukp/rekap` berubah (bentuk tetap kecuali yang ditandai aditif):**
+- aturan MDP/MDDP mengikuti Pedoman Cek UKP (tabel per pangkat dan cabang pendidikan; rincian `docs/R5H42…` § 1.1);
+- `tmtBerikutnya` = periode 1 Januari / 1 Juli **pada atau setelah** max(MDP, MDDP) (dulu pembulatan Excel Jan–Feb/Mar–Agu/Sep–Des);
+- enum `cabang`: `dikum_s2` dihapus, `s2_non_dinas` ditambah (konsumen satu-satunya: frontend R5H34, dirilis bersama);
+- `aturan[]` rekap = kode `p1`–`p6`, `d`, `e`, `g`;
+- **cakupan (R23):** personel ber-`jenis` kosong tetapi ber-NIP kini dianggap PNS (`POLRI_SQL`, sama dengan R5H40 R1), jadi
+  keluar dari `/ukp`, `/ukp/rekap` (RILL dan UKP), dan ekspor `ukp`/`ukp-rekap`. Dulu hanya `jenis = 'PNS'` yang dikeluarkan.
+
+| Method | Path (prefix `/api/v1/subbagsumda/ukp`) | Hak | Catatan |
+|---|---|---|---|
+| GET | `/` | R | **Aditif:** per item `dikumStatus`, `dikumAkreditasi`, `nivelering`, `kurangPendidikan[]` (`dikumStatus`\|`dikumAkreditasi`; terpisah dari `kurang[]` yang tetap berarti "tanggal tidak bisa dihitung"), `eselon` (hasil `normEselon`, `null` bila tidak dikenal), `eselonMinimal`, `syaratEselon` (`memenuhi`\|`belum`\|`kosong`\|`tidak_dikenal`\|`null` bila tidak ada syarat). `ringkasan.pendidikanKurang`. Syarat eselon **tidak** menggeser tanggal |
+| GET | `/bintara` | R | Query `tahun`, `pangkat∈BRIPDA…AIPDA`, `bagian`, `keterangan∈ok\|data_kurang`, `page`, `size∈{5,10,50,100}` → `{items:[{id,nrp,nip,nama,pangkat,pangkatLabel,bagian,dikum,dikumAkreditasi,dikjur,pangkatTujuan,mddp,tmtReguler,percepatan:{dikjur,ijazah,bulan},tmtPercepatan,keterangan,kurang[],tahunReguler,tahunPercepatan}],total,page,size,ringkasan:{ok,dataKurang,berhakPercepatan},tahunIni}`. `tahun` cocok dengan tahun reguler **atau** tahun dengan percepatan. Percepatan: Dikjur terisi = 6 bulan, ijazah S1–S3 akreditasi A/B = 12 bulan, maks 18; yang ditandai "sudah dipakai" di Master tidak dihitung |
+| GET | `/bintara/rekap` | R | `?dari=` → `{dari,tahun[4],baris:[{transisi,asal,tujuan,asalLabel,tujuanLabel,perTahun:[{tahun,reguler,percepatan}]}],catatan:{dataKurang},aturan[b1–b3],tahunIni}`. Tanpa RILL/DSP |
+| GET | `/berkas` | R | Query `periode` (bawaan: periode berikutnya WIB; selainnya wajib `YYYY-01-01`/`YYYY-07-01`, 2000–2100), `golongan∈perwira\|bintara`, `kelengkapan∈lengkap\|belum`, `q` (nama/NRP/NIP, ≤ 100), `page`, `size` → `{periode,items:[{personel:{id,nrp,nip,nama,pangkat,pangkatLabel,bagian},golongan,sumber∈prediksi\|manual,tmtPrediksi,ringkas:{ada,belum,tidakPerlu,kosong,lengkap},berkasVersion}],ringkasan:{calon,lengkap,belum,terlewat},total,page,size}`. Calon = prediksi jatuh di periode itu + checklist yang sudah dibuka untuk periode itu (tetap tampil walau personelnya kemudian bukan calon lagi, selama belum terarsip; `sumber: manual`). `terlewat` = calon `ok` yang tanggal prediksinya sebelum periode (R20) |
+| GET | `/berkas/:personelId` | R | `?periode=` → `{item:{personel,periode,golongan,pangkat,items:[{kode,label,terkunci,status∈''\|ada\|belum\|tidak_perlu,catatan}],version,karierUkp:[{id,status}]}}`. `version 0` = belum ada. `p12` (beladiri) terkunci `tidak_perlu` untuk PAMEN. 400 `bukan_calon_ukp` bila bukan calon dan belum punya checklist; 404 bila tidak ada/terarsip/bukan UUID |
+| PUT | `/berkas/:personelId` | U (diperiksa **sebelum** body dibaca) | `?periode=` wajib. Body strict `{items:[{kode,status,catatan?}] (1–jumlah butir), version}`. `version 0` membuat checklist (`ON CONFLICT DO NOTHING` → 409 bila sudah ada), selainnya pembaruan bersyarat versi. Butir yang tidak dikirim tidak berubah; butir tanpa kunci `catatan` mempertahankan catatan lamanya (R12, review S1). Checklist yang sudah ada memakai snapshot pangkat (R16) dan tetap boleh diubah walau personelnya bukan calon lagi (naik ke KOMBES, Tidak aktif, PNS) selama belum terarsip (review S2). Galat: 400 `invalid_input` (kode di luar golongan, `p12` PAMEN ≠ `tidak_perlu`, kode ganda, status asing, catatan berkarakter kontrol/zero-width/bidi, > 200); 400 `bukan_calon_ukp` (bukan calon **dan** belum punya checklist periode itu); 404; 409 `version_conflict`; body melebihi batas SUMDA → 400 `invalid_body`. Hasil 200 `{item}`; pemanggil tanpa R hanya menerima `{version}` (R19) |
+
+**Endpoint lama yang berubah (aditif):**
+
+| Endpoint | Perubahan |
+|---|---|
+| POST, PATCH `/subbagsumda/personel[/:id]`; GET `/personel/:id` | Lima isian opsional `dikumStatus`, `dikumAkreditasi`, `dikjur`, `percepatanDikjurDipakai`, `percepatanIjazahDipakai` (boolean ketat). Pada PATCH, kunci yang **absen** mempertahankan nilai lama (R12), jadi formulir lama tidak mengosongkannya. Kunci `eselon` ditolak (tidak ada) |
+| POST `/subbagsumda/personel/impor` | Kolom opsional `STATUS DIKUM`/`STATUS PENDIDIKAN`, `AKREDITASI`/`AKREDITASI DIKUM` (`UNGGUL`→A, `BAIK SEKALI`→B, `BAIK`→C), `DIKJUR`; `ESELON` = alias `NIVELERING`. Nilai di luar daftar → `nilai_tidak_dikenal` |
+| GET `/subbagsumda/personel/opsi` | + `ukp:{statusDikum,akreditasi,eselon}` (eselon = daftar Perkap 9/2016, M1) |
+| GET `/subbagsumda/dashboard` | + `totals.ukpBerkasBelumLengkap` (= `ringkasan.belum` tab Berkas, periode bawaan). `ukpTahunDepan` dan angka ini dibaca sekali dalam transaksi `READ ONLY` bertimeout (R22) |
+| GET `/subbagsumda/laporan/capabilities`, `/laporan/ekspor/:modul` | `modul` kini **20** kunci. Tipe filter baru `periode` (R17). CSV `ukp` + 5 kolom di akhir: `Status dikum;Akreditasi;Nivelering;Syarat eselon;Kurang data pendidikan` (R18). CSV `personel` + 3 kolom di akhir: `Status dikum;Akreditasi;Dikjur` |
+
+Dua modul ekspor baru (hak R + E):
+- `ukp-bintara`: filter `tahun`, `pangkat`, `keterangan`; header `NRP;NIP;Nama;Pangkat;Bagian;Dikum;Akreditasi;Dikjur;Pangkat tujuan;MDDP;TMT reguler;Percepatan (bulan);TMT dengan percepatan;Keterangan`.
+- `ukp-berkas`: filter `periode` (kosong = periode berikutnya), `golongan`, `kelengkapan`; header `NRP;NIP;Nama;Pangkat;Bagian;Golongan;Periode;Sumber;TMT prediksi;Ada;Belum;Tidak perlu;Belum diisi;Kelengkapan`. **Tanpa catatan** (R5H32 K41).
+
+**Audit.** `subbagsumda.ukp.berkas` dengan metadata `{periode,golongan,kode[],version}` saja; catatan tidak pernah masuk audit,
+log, maupun badan galat (K12). Perubahan isian Master memakai `subbagsumda.personel.update {fields,version}` seperti biasa.
+
+**Rollback.** Image sebelum R5H42 aman di atas skema 085 (`verify()` hanya memeriksa MANIFEST image yang berjalan):
+- INSERT/PATCH/impor lama tidak menyentuh kolom baru; isinya tetap tersimpan;
+- `/ukp` kembali ke nilai Excel (beri tahu pengguna bahwa tanggal "berbalik");
+- `/ukp/bintara*`, `/ukp/berkas*` → 404, checklist tetap tersimpan; kartu dashboard tidak tampil.
+
+Tidak ada migrasi balik. Frontend dikembalikan bersama image.
 
 ## R5H40 — Subbagsumda: Satyalancana Pengabdian (calon, register penerimaan, rekap) (2026-12-07, EXPRESS SAJA)
 

@@ -35,6 +35,8 @@ type Kepegawaian = {
   tmtPangkatTerakhir: string; tmtMds: string; tmtPangkatPerwira: string; dikpolPertama: string; dikbangAkhir: string; dikum: string
   tmtKgb: string; kgb: string; tandaKehormatan: string; sl8: string; sl16: string; sl24: string; sl25: string; sl32: string
   statusPernikahan: string; tahunDikpol: number | null; lamaDinas: number | null; saranTanggalPensiun: string
+  // R5H42 K2/K4/K10: pendidikan untuk aturan UKP perwira dan percepatan bintara.
+  dikumStatus: string; dikumAkreditasi: string; dikjur: string; percepatanDikjurDipakai: boolean; percepatanIjazahDipakai: boolean
 }
 type Personel = {
   id: string; nrp: string; nip: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string
@@ -53,10 +55,11 @@ type Caps = { canRead: boolean; canCreate: boolean; canUpdate: boolean; canArchi
 export type OpsiPersonel = {
   jabatan: { code: string; name: string }[]; bagian: { code: string; name: string }[]
   filter: { nivelering: string[]; dikum: string[]; dikbang: string[]; agama: string[]; tanda: string[] }; usiaPensiun: number
+  ukp?: { statusDikum: string[]; akreditasi: string[]; eselon: string[] } // R5H42
 }
 type Aktivitas = { jenis: string; personelId: string | null; personelNama: string | null; oleh: string; pada: string; rincian: Record<string, unknown> }
 type Dashboard = {
-  totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null; ukpTahunDepan?: number; animoTahunDepan?: number; kgbJatuhTempo90?: number | null; kgbTerlewat?: number | null; slCalon?: number | null }
+  totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null; ukpTahunDepan?: number; ukpBerkasBelumLengkap?: number; animoTahunDepan?: number; kgbJatuhTempo90?: number | null; kgbTerlewat?: number | null; slCalon?: number | null }
   proyeksi: { bulan: string; jumlah: number }[]; alertTerdekat: Alert[]; terdekat: Personel[]; aktivitas: Aktivitas[]
 }
 type Rank = { code: string; shortName: string; fullName: string; group: string }
@@ -175,6 +178,9 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
       {/* R5H34 K23: dua kartu tahun depan, bertaut ke halamannya. */}
       {t.ukpTahunDepan !== undefined && <div><dt>UKP perwira tahun depan</dt><dd>{t.ukpTahunDepan}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('ukp', { tab: 'rekap' })}>Prediksi &amp; Rekap UKP</button></small></div>}
+      {/* R5H42 K9: angka = "belum lengkap" tab Berkas UKP untuk periode berikutnya. */}
+      {t.ukpBerkasBelumLengkap !== undefined && <div className={t.ukpBerkasBelumLengkap ? 'is-attention' : ''}><dt>Berkas UKP belum lengkap</dt><dd>{t.ukpBerkasBelumLengkap}</dd>
+        <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('ukp', { tab: 'berkas' })}>Berkas UKP</button> · periode berikutnya</small></div>}
       {t.animoTahunDepan !== undefined && <div><dt>Animo SIP tahun depan</dt><dd>{t.animoTahunDepan}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('animo', { tab: 'rekap' })}>Animo SIP</button> · kumulatif</small></div>}
       {/* R5H39: dua kartu KGB (rumus Jadwal KGB; null tanpa hak kgb.read → tidak tampil). */}
@@ -433,7 +439,11 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
     ['Tahun dikpol', full.tahunDikpol ? <span className="sdl-sumda__mono">{full.tahunDikpol}</span> : '—'],
     ['Lama dinas', full.lamaDinas !== null && full.lamaDinas !== undefined ? <span className="sdl-sumda__mono">{full.lamaDinas} tahun</span> : '—'],
     ['Dikpol pertama', isi(full.dikpolPertama)], ['Dikbang akhir', isi(full.dikbangAkhir)],
-    ['Dikum', isi(full.dikum)], ['TMT KGB', tglIsi(full.tmtKgb)],
+    ['Dikum', isi(full.dikum)],
+    ['Status dikum', isi(full.dikumStatus)], ['Akreditasi dikum', isi(full.dikumAkreditasi)],
+    ['Dikjur', isi(full.dikjur)],
+    ['Percepatan UKP dipakai', [full.percepatanDikjurDipakai && 'Dikjur', full.percepatanIjazahDipakai && 'Ijazah'].filter(Boolean).join(', ') || '—'],
+    ['TMT KGB', tglIsi(full.tmtKgb)],
     ['KGB (MKG)', isi(full.kgb)], ['Satyalancana', sl || '—'],
     ['Tanda kehormatan', isi(full.tandaKehormatan)],
   ] : []
@@ -502,13 +512,19 @@ const ISIAN_KOSONG = {
   nrp: '', nip: '', nama: '', jenis: 'Polri' as '' | 'Polri' | 'PNS', pangkat: '', jabatan: '', nivelering: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '', status: 'Aktif' as Status,
   tanggalLahir: '', tanda: '', agama: '', pangkatPertama: '', tmtPangkatTerakhir: '', tmtMds: '', tmtPangkatPerwira: '', dikpolPertama: '', dikbangAkhir: '',
   dikum: '', tmtKgb: '', kgb: '', tandaKehormatan: '', sl8: '', sl16: '', sl24: '', sl25: '', sl32: '', statusPernikahan: '',
+  dikumStatus: '', dikumAkreditasi: '', dikjur: '', percepatanDikjurDipakai: false, percepatanIjazahDipakai: false,
 }
 type Isian = typeof ISIAN_KOSONG
+type KunciTeks = { [K in keyof Isian]: Isian[K] extends string ? K : never }[keyof Isian]
+type KunciPenanda = 'percepatanDikjurDipakai' | 'percepatanIjazahDipakai'
+const STATUS_DIKUM = ['Dinas', 'Non Dinas']
+const AKREDITASI = ['A', 'B', 'C']
 function isianDari(p: Personel): Isian {
   const out = { ...ISIAN_KOSONG }
   for (const k of Object.keys(out) as (keyof Isian)[]) {
     const v = (p as Record<string, unknown>)[k]
-    if (typeof v === 'string') (out as Record<string, string>)[k] = v
+    if (typeof v === 'string' && typeof out[k] === 'string') (out as unknown as Record<string, string>)[k] = v
+    else if (typeof v === 'boolean' && typeof out[k] === 'boolean') (out as unknown as Record<string, boolean>)[k] = v // R5H42 T27
   }
   if (!out.jenis) out.jenis = 'Polri'
   return out
@@ -530,7 +546,7 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
     api<{ item: Personel }>(`/personel/${encodeURIComponent(item.id)}`).then(r => { setAsal(r.item); setV(isianDari(r.item)); setJenisNomor(r.item.nip ? 'NIP' : 'NRP') }).catch(e => setError((e as Error).message))
   }, [item, asal])
   const siap = !item || asal !== null
-  const set = (k: keyof Isian) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
+  const set = (k: KunciTeks) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
   const dipantau = v.status === 'Aktif'
   const opsiPangkat = v.jenis === 'PNS' ? GOLONGAN_PNS.map(g => ({ value: g, label: `Golongan ${g}` })) : ranks.map(r => ({ value: r.code, label: `${r.shortName} — ${r.fullName}` }))
   const lamaTetap = (k: 'pangkat' | 'pangkatPertama') => asal && asal[k] && !opsiPangkat.some(o => o.value === asal[k]) && v[k] === asal[k] && v.jenis === asal.jenis
@@ -570,10 +586,17 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
       {lamaTetap(k) && <option value={asal![k]}>{(k === 'pangkat' ? asal!.pangkatLabel : asal!.pangkatPertamaLabel) || asal![k]} (data lama)</option>}
       {opsiPangkat.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select></label>
-  const pilih = (k: keyof Isian, label: string, nilai: string[]) => <label><span>{label}</span>
+  const pilih = (k: KunciTeks, label: string, nilai: string[]) => <label><span>{label}</span>
     <select value={v[k]} onChange={set(k)}><option value="">— Kosong —</option>{nilai.map(n => <option key={n}>{n}</option>)}</select></label>
-  const tanggal = (k: keyof Isian, label: string) => <label><span>{label}</span><input type="date" min="1940-01-01" max="2100-12-31" value={v[k]} onChange={set(k)} /></label>
-  const teks = (k: keyof Isian, label: string, max: number) => <label><span>{label}</span><input value={v[k]} maxLength={max} onChange={set(k)} /></label>
+  const tanggal = (k: KunciTeks, label: string) => <label><span>{label}</span><input type="date" min="1940-01-01" max="2100-12-31" value={v[k]} onChange={set(k)} /></label>
+  const teks = (k: KunciTeks, label: string, max: number) => <label><span>{label}</span><input value={v[k]} maxLength={max} onChange={set(k)} /></label>
+  const penanda = (k: KunciPenanda, label: string) => <label className="sdl-sumda__check"><input type="checkbox" checked={v[k]}
+    onChange={e => setV(s => ({ ...s, [k]: e.target.checked }))} /> {label}</label>
+  // R5H42 M3: syarat eselon UKP dibaca dari Nivelering; saran = kode Perkap 9/2016 + nilai yang sudah ada.
+  const saranNivelering = [...new Set([...(opsi?.ukp?.eselon ?? []), ...(opsi?.filter.nivelering ?? [])])]
+  // Nilai lama di luar enum (mis. dari impor lama) tetap ditampilkan agar tidak terhapus diam-diam.
+  const pilihLama = (k: 'dikumStatus' | 'dikumAkreditasi', label: string, nilai: string[]) =>
+    pilih(k, label, asal?.[k] && !nilai.includes(asal[k]!) ? [asal[k]!, ...nilai] : nilai)
   // R5H39 K6: KGB = angka MKG 0–40 atau SUDAH MAKSIMAL (server menormalkan "8 TAHUN" → 8). Nilai lama berformat lain boleh dipertahankan.
   const kgbMaks = v.kgb.trim().toUpperCase().replace(/\s+/g, ' ') === 'SUDAH MAKSIMAL'
   const kgbSah = v.kgb.trim() === '' || kgbMaks || (/^\d{1,2}( ?(TAHUN|THN|TH))?$/i.test(v.kgb.trim()) && Number(v.kgb.trim().match(/^\d+/)![0]) <= 40)
@@ -604,7 +627,9 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             <select value={v.jenis} onChange={e => setV(s => ({ ...s, jenis: e.target.value as 'Polri' | 'PNS', pangkat: '', pangkatPertama: '' }))}><option>Polri</option><option>PNS</option></select></label>
           {pangkatSelect('pangkat', v.jenis === 'PNS' ? 'Golongan' : 'Pangkat')}
           <PilihMaster set="jabatan" label="Jabatan" nilai={v.jabatan} lama={asal?.jabatan ?? ''} opsi={opsi?.jabatan ?? []} bolehTambah={bolehTambahOpsi} onOpsiBerubah={onOpsiBerubah} onChange={n => setV(s => ({ ...s, jabatan: n }))} />
-          {teks('nivelering', 'Nivelering', 100)}
+          <label><span>Nivelering</span><input value={v.nivelering} maxLength={100} list="sumda-nivelering" onChange={set('nivelering')} />
+            <datalist id="sumda-nivelering">{saranNivelering.map(n => <option key={n} value={n} />)}</datalist>
+            <small>Eselon jabatan, mis. III.B.1 — dipakai cek syarat eselon UKP perwira.</small></label>
           <PilihMaster set="bagian" label="Bagian" nilai={v.bagian} lama={asal?.bagian ?? ''} opsi={opsi?.bagian ?? []} bolehTambah={bolehTambahOpsi} onOpsiBerubah={onOpsiBerubah} onChange={n => setV(s => ({ ...s, bagian: n }))} />
           <label><span>Status<b aria-hidden="true"> *</b></span>
             <select value={v.status} onChange={set('status')}>{STATUS.map(s => <option key={s}>{s}</option>)}</select>
@@ -627,6 +652,15 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             {teks('dikpolPertama', 'Dikpol pertama', 100)}
             {teks('dikbangAkhir', 'Dikbang akhir', 100)}
             {teks('dikum', 'Dikum', 60)}
+            {pilihLama('dikumStatus', 'Status dikum (S2/S3)', opsi?.ukp?.statusDikum ?? STATUS_DIKUM)}
+            {pilihLama('dikumAkreditasi', 'Akreditasi dikum', opsi?.ukp?.akreditasi ?? AKREDITASI)}
+            {teks('dikjur', 'Dikjur', 100)}
+            {v.jenis !== 'PNS' && <div className="sdl-sumda__wide sdl-sumda__penanda" role="group" aria-labelledby="sumda-cepat-h">
+              <span id="sumda-cepat-h" className="sdl-sumda__sl-judul">Percepatan UKP bintara sudah dipakai</span>
+              {penanda('percepatanDikjurDipakai', 'Percepatan Dikjur (6 bulan)')}
+              {penanda('percepatanIjazahDipakai', 'Percepatan ijazah (12 bulan)')}
+              <small>Centang bila percepatan sudah dipakai pada kenaikan pangkat sebelumnya; prediksi tidak lagi memakainya.</small>
+            </div>}
             {tanggal('tmtKgb', 'TMT KGB')}
             {kgbIsian}
             {pilih('tanda', 'Polwan / PNS wanita', TANDA)}
