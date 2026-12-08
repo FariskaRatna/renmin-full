@@ -162,6 +162,7 @@ export function createDokumenHukumRouter({ pool, config, files: store = createFi
   }
 
   router.get('/capabilities', handle(async (req, res) => {
+    cekQuery(req.query, [])
     const [read, manage] = await Promise.all([P.read, P.manage].map((k) => can(req.actor, k)))
     respond(res, 200, {
       canRead: read || manage, canManage: manage,
@@ -305,7 +306,7 @@ export function createDokumenHukumRouter({ pool, config, files: store = createFi
   pasangRuteLampiranDokumenHukum(router, {
     pool, store, evidenceKey, need, needRead, json,
     P, MAKS_BERKAS, MAKS_LAMPIRAN_AKTIF, MAKS_LAMPIRAN_TOTAL, MAKS_VERSI,
-    handle, kunciDok, segarkan, riwayat, audit, hakBaca, argHak,
+    handle, kunciDok, segarkan, riwayat, audit, hakBaca, argHak, cekQuery,
   })
 
   return router

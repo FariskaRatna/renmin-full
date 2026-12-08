@@ -1,6 +1,6 @@
 # R5H41 — Subbagbinfung: Dokumen Hukum
 
-Status: **/verifikasi selesai 2026-12-08: semua gerbang lulus, termasuk browser; menunggu /review dan persetujuan UI pemilik** (lihat [Hasil verifikasi](#hasil-verifikasi-2026-12-08)). K1–K10
+Status: **/review selesai 2026-12-08: tanpa temuan wajib; D4–D6 diperbaiki; menunggu persetujuan UI pemilik dan push/PR** (lihat [Hasil review](#hasil-review-2026-12-08)) (lihat [Hasil verifikasi](#hasil-verifikasi-2026-12-08)). K1–K10
 disetujui 2026-12-07; §10 R1–R11 disetujui pemilik 2026-12-08 ("oke lakukan /imple"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h41-binfung-dokumen-hukum`, bercabang dari `feat/r5h38b-perkasatfung-tabel` (R11) **sesudah main (R5H39 KGB, R5H40
 Satyalancana) digabung ke sana**; tag `pre-r5h41` di titik cabang. Migrasi **084** (083 = R5H40, 079 dicadangkan R5H15).
@@ -145,6 +145,11 @@ diputus **sebelum body dibaca** (pola S3 R5H38). Dicatat di `apps/backend-expres
 - Format berkas selain PDF dan Word (JPG/PNG/Excel/PowerPoint).
 
 ## Rencana Implementasi
+
+> **Keadaan sebenarnya (ditulis ulang saat review D6, 2026-12-08).** Rencana di bawah ditulis sebelum merge R5H39/R5H40
+> ke branch ini. Tag `pre-r5h41` sudah memuat merge itu, jadi angka "MANIFEST berakhir 082", "x17 (37 skenario)", dan
+> "target 38/38" sudah tidak berlaku: MANIFEST di branch ini `…081, 082, 083, 084`, x20 terdaftar sesudah x19, dan
+> suite keamanan **41/41**. Teks rencana dibiarkan sebagai catatan keputusan.
 
 Disusun 2026-12-07 (subagent `planner`). Branch `feat/r5h41-binfung-dokumen-hukum` dari `feat/r5h38b-perkasatfung-tabel`
 (main + UI R5H38b, belum di-push); tag `pre-r5h41` di titik cabang. Di cabang ini MANIFEST berakhir `082` dan suite
@@ -416,7 +421,7 @@ Commit di atas `pre-r5h41` (urutan §9): `docs(r5h41)` rencana → `feat(db)` 08
   `hakBaca` di WHERE unduh, cabut `praCek`, longgarkan tipe ke JPG) harus memerahkan x20.
 - `npm run build` frontend; browser Edge 1440/390: tambah dokumen + 2 berkas → Edit + Ganti… → Riwayat revisi → Hapus berkas/
   dokumen → "Tampilkan yang dihapus"; Kabag baca saja; **Perkasatfung dicek ulang** (komponen dipindah); persetujuan UI pemilik.
-- Pemilik: golden 127/128, angka CLAUDE.md (tabel 145, migrasi 84 berkas, suite 41/41), push/PR sesudah R5H38b.
+- Pemilik: golden 127/128, angka CLAUDE.md (tabel 141 → 145; migrasi 82 → 83 berkas, rentang sampai `084_*.sql`; suite 40/40 → 41/41, x1–x19 → x1–x20; "20 tabel berkas" → 23), push/PR sesudah R5H38b.
 
 ## Hasil verifikasi (2026-12-08)
 
@@ -437,4 +442,22 @@ Commit di atas `pre-r5h41` (urutan §9): `docs(r5h41)` rencana → `feat(db)` 08
 | Perkasatfung (komponen dipindah) | lulus | daftar, detail, Riwayat revisi tampil seperti sebelumnya |
 | Catatan tampilan | kecil, tidak menghalangi | kolom nilai lama → baru di "Catatan perubahan" sempit sehingga teks pecah per kata (komponen bersama `DaftarPeristiwa`); footer `position: fixed` menumpuk di screenshot halaman penuh, perilaku seluruh aplikasi |
 Data uji tertinggal di DB dev: `[UJI] Peraturan Kapolri Nomor 7 Tahun 2022` (dihapus) dan `[UJI] Undang-Undang Nomor 2 Tahun 2002` (aktif). Container frontend bersama sempat dibangun ulang oleh sesi lain (R5H42) di tengah uji; uji browser diulang setelah frontend R5H41 dipasang lagi. Sesudah verifikasi, api-express dan frontend dikembalikan ke image R5H42 milik sesi itu; image api R5H41 disimpan sebagai `sdl-r5h41-api`.
+
+## Hasil review (2026-12-08)
+
+`migration-guard` dan `security-reviewer`: **tidak ada temuan wajib**. 084 murni aditif, kontrak 12 endpoint cocok
+dengan router, C21 ada, hak disaring di SQL, berkas lintas dokumen menghasilkan 404, hak dicek sebelum body multipart,
+header unduh aman, tanpa sink XSS.
+
+| Saran | Keputusan |
+|---|---|
+| D1 test M1 hanya memeriksa teks predikat (mutasi `AND`→`OR` atau predikat dilemahkan lolos); daftar/detail belum dicakup | menunggu pemilik (zona authz); usul: uji semantik di x20 dengan aktor tak berhak → 0 baris |
+| D2 PDF berisi `/JavaScript`, `/Launch`, `/EmbeddedFile` diterima (sama dengan Perkasatfung) | menunggu pemilik (kebijakan bersama) |
+| D3 hapus berkas tanpa `version` dokumen (sesuai kontrak `{alasan?}`) | menunggu pemilik |
+| D4 `capabilities`, daftar versi, unduh tidak menolak query asing | **diperbaiki**: `cekQuery(req.query, [])` + 4 kasus x20 |
+| D5 "migrasi 84 berkas" | **diperbaiki**: 83 berkas |
+| D6 angka rencana usang | **diperbaiki**: catatan keadaan sebenarnya di awal Rencana Implementasi |
+
+Deploy: wajib centang **"Izinkan migrasi database"** (berkas SQL baru 084). Merge dengan R5H42: MANIFEST 083 → 084 → 085,
+x20 sebelum x21.
 

@@ -247,6 +247,10 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
   status(await kelola.call('POST', `${P}/${a0.id}/hapus`, { version: 'satu' }, true), 400, 'version bukan angka')
   for (const qs of ['size=7', 'page=0', 'dihapus=ya', 'x=1', 'q=a&q=b']) status(await kelola.call('GET', `${P}?${qs}`), 400, `query daftar ${qs}`)
   status(await kelola.call('GET', `${P}/${a0.id}?ditarik=1`), 400, 'query detail asing')
+  // Review D4: query asing juga ditolak di capabilities, daftar versi, dan unduh.
+  for (const path of [`${P}/capabilities`, `${LA}/${lA.id}/versi`, `${LA}/${lA.id}/versi/1/berkas`, `${LA}/${lA.id}/versi/terbaru/berkas`]) {
+    status(await kelola.call('GET', `${path}?x=1`), 400, `query asing ${path.slice(P.length)}`)
+  }
   equal(await hitung(env), sebelumBentuk, 'percobaan yang ditolak tanpa jejak')
   equal(Object.getOwnPropertyNames(Object.prototype).filter((x) => !PROTO_ASLI.has(x)).join(','), '', 'prototipe Object tidak tercemar')
   for (const path of [P, `${P}/${a0.id}`, `${P}/${a0.id}/riwayat`, `${P}/capabilities`, `${LA}/${lA.id}/versi`]) {

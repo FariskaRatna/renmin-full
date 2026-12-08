@@ -31,7 +31,7 @@ const TABEL_VERSI = 'sdl_binfung_dokumen_hukum_lampiran_versi'
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|docx)$/iu
 
 export function pasangRuteLampiranDokumenHukum(router, d) {
-  const { pool, store, evidenceKey, need, needRead, json, P, handle, kunciDok, segarkan, riwayat, audit, hakBaca, argHak } = d
+  const { pool, store, evidenceKey, need, needRead, json, P, handle, kunciDok, segarkan, riwayat, audit, hakBaca, argHak, cekQuery } = d
 
   /** Satu berkas (≤ 10 MB) dari multipart `file`, diperiksa isinya dan disegel. Kunci tidak sah -> 503 (fail-closed). */
   async function bacaBerkas(req) {
@@ -134,6 +134,7 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
 
   router.get('/:id/lampiran/:lampId/versi', handle(async (req, res) => {
     await needRead(req)
+    cekQuery(req.query, [])
     const id = idParam(req.params.id); const lampId = idParam(req.params.lampId)
     const r = await pool.query(
       `SELECT v.versi,v.filename,v.tipe,v.size_bytes,v.sha256,v.catatan,v.uploaded_at,u.display_name AS uploaded_name
@@ -153,6 +154,7 @@ export function pasangRuteLampiranDokumenHukum(router, d) {
   /** Unduh satu versi. Baris dicari lewat rantai + hak di WHERE SEBELUM object storage disentuh (tak ada baris = 404). */
   router.get('/:id/lampiran/:lampId/versi/:versi/berkas', handle(async (req, res) => {
     await needRead(req)
+    cekQuery(req.query, [])
     const id = idParam(req.params.id); const lampId = idParam(req.params.lampId)
     const raw = req.params.versi
     const terbaru = raw === 'terbaru'
