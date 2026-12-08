@@ -94,7 +94,21 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
 | C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
 
-### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
+### C27 — R5H47 SPIP: temuan dan penyimpangan (aturan kontrak no. 3)
+
+Rincian di `docs/R5H47-BINFUNG-SPIP.md` (S1–S12, D0–D8, § Menyimpang dari rencana).
+- **D0** Nomor: R5H46 Kendaraan (branch lain) sudah memakai R5H46, migrasi 089, C26, x25, dan tabel berkas ke-25. SPIP memakai
+  **R5H47 · 090 · C27 · x26**; 089 dibiarkan kosong di branch ini (runner hanya menuntut kesamaan dengan MANIFEST, preseden 079).
+  Saat keduanya bergabung: MANIFEST, `FILE_TABLES_SESUDAH_074`/`storage/tabel.js` (urutan diuji `deepEqual`), `security/index.js`,
+  dan `seed-bagrenmin.js` perlu digabung manual.
+- **Menu lama tidak dihapus dari API**: "RB & SPIP" hanya diganti di frontend; registry `kind=rb` dan pilihan `rb-status`
+  tetap (S1, D6). Alamat lama `/subbagbinfung/rb` dialihkan ke `/subbagbinfung/spip`.
+- **CASCADE** tidak ada di `FORBIDDEN` safety.js; larangannya ditegakkan test per berkas (test 090 menambahkannya).
+- **`makeHandle` memetakan FK 23503 ke 400**: hapus master yang terpakai diperiksa eksplisit di bawah kunci → 409 `master_terpakai`.
+- **Temuan x26 diperbaiki**: `tahun` berupa teks di body JSON semula diterima; kini hanya number (query tetap teks 4 digit).
+- Kode galat baru `batas_master` (batas jumlah organisasi/uraian/butir D2; rencana tidak menamainya).
+- Grant 8 baris (rencana menyebut 7): op/staf R+M, kasubbag R+M+K, kabag R.
+
 
 Rincian R1–R18 di `docs/R5H45-BINFUNG-PERKAP-SOP.md` § Rencana Implementasi 9.
 - **R1** `subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql` ("Lihat SOP dan regulasi") dan sudah diberikan seed ke

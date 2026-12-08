@@ -2510,11 +2510,54 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
+## R5H47 — Subbagbinfung: SPIP (data dukung per tahun, organisasi, uraian, butir) (2026-12-08, EXPRESS SAJA)
+
+Rancangan `docs/R5H47-BINFUNG-SPIP.md` (S1–S12, D0–D8); deviasi **C27**; migrasi **090**; skenario **x26**. Menggantikan menu
+"Reformasi Birokrasi & SPIP" di frontend; **endpoint lama tidak berubah** (`/subbagbinfung/registry` termasuk `kind=rb`,
+`opsi-dropdown rb-status`). Prefix baru `/api/v1/subbagbinfung/spip`, guard operasional **O**, body/query/multipart strict
+(kunci asing → 400), id URL bukan UUID → 404, id di body/filter query bukan UUID → 400, body JSON ≤ 32 KB, semua respons
+`no-store`. Hak: **R** = `subbagbinfung.spip.read` ∨ `.manage`; **M** = `.manage`; **K** = `.master`; **RK** = R ∨ K.
+Grant: op/staf R+M, kasubbag R+M+K, kabagrenmin R.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,canMaster,klasifikasi[7],jenisOrganisasi[3],tipe[6],maksUkuran,maksBerkas:20,maksBerkasTotal:60,maksVersi:20,maksKegiatan:200,tahunMin,tahunMax,tahunBerjalan}` |
+| GET | `/tahun` | R | `{items:[2026,…]}` tahun yang punya kegiatan aktif |
+| GET | `/organisasi?nonaktif=1&tahun=` | RK | `{items:[{id,nama,jenis,jenisLabel,urutan,aktif,version,jumlahKegiatan?}]}` |
+| POST · PATCH `/:id` · DELETE `/:id?version=` | `/organisasi` | K | `{nama(2–150),jenis,urutan?}`; 409 `nama_sudah_dipakai` / `version_conflict` / `master_terpakai` / `batas_master` |
+| GET | `/uraian?nonaktif=1` | RK | `{items:[{id,kode,judul,urutan,aktif,version,butir:[{id,nomor,teks,aktif,version}]}]}`; 1.2 sebelum 1.10 |
+| POST · PATCH `/:id` · DELETE `/:id?version=` | `/uraian` | K | `{kode(1–20),judul(3–500),urutan?}`; 409 `kode_sudah_dipakai`; DELETE hanya tanpa butir |
+| POST | `/uraian/:id/butir` | K | `{nomor(1–999),teks(3–1000)}`; 409 `nomor_sudah_dipakai` / `master_nonaktif` |
+| PATCH · DELETE `?version=` | `/butir/:id` | K | DELETE hanya tanpa kegiatan (termasuk yang ditarik) → selain itu 409 `master_terpakai` |
+| GET | `/ringkasan?tahun=&organisasi=` | R | pohon uraian → butir `{jumlahKegiatan,jumlahBerkas}` tanpa yang ditarik; master nonaktif ikut hanya bila punya kegiatan |
+| GET | `/kegiatan?tahun=&organisasi=&butir=&q=&ditarik=1&page=&size=` | R | `tahun` wajib; `{items,total,page,size}` |
+| POST | `/kegiatan` | M | `{tahun(number),organisasiId,butirId,nama(3–300),klasifikasi}` → 201; 400 master tidak ada; 409 `master_nonaktif` / `batas_kegiatan` |
+| GET | `/kegiatan/:id?ditarik=1` | R | `{item,berkas:[…versiTerbaru]}`; kegiatan ditarik tetap 200 |
+| PATCH | `/kegiatan/:id` | M | `{nama?,klasifikasi?,tahun?,organisasiId?,butirId?,version}` (pindah hanya ke master aktif, D3) |
+| POST | `/kegiatan/:id/tarik` | M | `{alasan?,version}`; mutasi berikutnya 409 `sudah_ditarik` |
+| GET | `/kegiatan/:id/riwayat?page=&size=` | R | peristiwa `buat,ubah,tarik,berkas_tambah,berkas_versi,berkas_tarik` |
+| POST | `/kegiatan/:id/berkas` | M | multipart `file` ≤ 10 MB (+`catatan`); pdf/jpg/png/docx/xlsx/pptx dari isi; 409 `batas_berkas` (20 aktif / 60 total) |
+| POST | `/kegiatan/:id/berkas/:bid/versi` | M | versi baru; 409 `batas_versi` (20) |
+| GET | `/kegiatan/:id/berkas/:bid/versi` | R | daftar versi |
+| GET | `/kegiatan/:id/berkas/:bid/versi/:n/berkas` | R | `:n` 1–20 / `terbaru`; attachment octet-stream + nosniff + CSP sandbox; audit `berkas.download` |
+| POST | `/kegiatan/:id/berkas/:bid/tarik` | M | `{alasan?}`; semua versi tetap tersimpan dan terunduh |
+
+- **Otorisasi**: PERMIT_SQL Binfung (bukan Engine A/B); hak baca diulang di WHERE setiap query baca termasuk unduh (versi ⋈
+  berkas ⋈ kegiatan + hak dalam satu query, 404 sebelum object storage dan audit). Tanpa scope per organisasi.
+- **Urutan**: hak sebelum body (403 mendahului 413); batas jumlah dicek sebelum body dan diulang di bawah kunci (409 mendahului 413).
+  `version` kegiatan naik di setiap mutasi termasuk berkas.
+- **Audit** `subbagbinfung.spip.{organisasi,uraian,butir}.{create,update,delete}`, `kegiatan.{create,update,tarik}`,
+  `berkas.add`, `versi.add`, `berkas.tarik`, `berkas.download`; metadata daftar putih `tahun,klasifikasi,jenis,aktif,versi,version,tipe`.
+- **Object storage**: objek `bf-sp/` (tabel berkas ke-25 di branch ini; ke-26 setelah R5H46 Kendaraan bergabung).
+- **Rollback** ke image Express sebelumnya: `/spip/*` → 404 (frontend baru: "Modul SPIP tidak tersedia"); tabel dan
+  permission SPIP tetap ada tanpa dipakai; objek `bf-sp/` tidak disentuh pembersih lama.
+- Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (3 permission, 8 grant) → rekam ulang.
+
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`)
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`; berikutnya R5H47: `sdl_binfung_spip_berkas_versi`, prefix `bf-sp/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:

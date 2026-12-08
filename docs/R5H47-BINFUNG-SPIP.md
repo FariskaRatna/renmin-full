@@ -1,8 +1,9 @@
-# R5H46 — Subbagbinfung: menu SPIP (data dukung per organisasi dan uraian)
+# R5H47 — Subbagbinfung: menu SPIP (data dukung per organisasi dan uraian)
 
-Status: **/rencana selesai 2026-12-08, menunggu persetujuan pemilik** (termasuk D0: nomor bentrok dengan R5H46 Kendaraan). Belum ada kode. Worktree `D88/sdl-binfung`, branch
-`feat/r5h46-binfung-spip`, dibuat dari `feat/r5h45-binfung-perkap-sop` 31ee086 (menu Binfung di `App.tsx` baru diubah di sana).
-Perkiraan: migrasi **089**, skenario keamanan **x25**, DEVIATIONS **C26**.
+Status: **/implementasi selesai 2026-12-08, menunggu /verifikasi** (perlu "Izinkan migrasi" di DB dev). Worktree `D88/sdl-binfung`,
+branch `feat/r5h47-binfung-spip` (semula `feat/r5h46-binfung-spip`, diganti nama setelah D0), dibuat dari
+`feat/r5h45-binfung-perkap-sop` 31ee086. Nomor final (D0, disetujui pemilik 2026-12-08): **R5H47 · migrasi 090 · skenario x26 ·
+DEVIATIONS C27**; 089/x25/C26 milik R5H46 Kendaraan.
 
 ## Kebutuhan (kata pemilik)
 
@@ -50,7 +51,7 @@ Express saja (Go pensiun sejak R6A). `infra/Caddyfile` meneruskan seluruh `/api/
 
 ## Endpoint baru / berubah
 
-Prefix baru `/api/v1/subbagbinfung/spip` (dirinci di /rencana dan dicatat di `apps/backend-express/docs/API-CONTRACT.md` § R5H46):
+Prefix baru `/api/v1/subbagbinfung/spip` (dirinci di /rencana dan dicatat di `apps/backend-express/docs/API-CONTRACT.md` § R5H47):
 
 | Kelompok | Rute (perkiraan) | Hak |
 |---|---|---|
@@ -62,9 +63,9 @@ Prefix baru `/api/v1/subbagbinfung/spip` (dirinci di /rencana dan dicatat di `ap
 
 Endpoint lama tidak berubah. `GET /subbagbinfung/registry?kind=rb` tetap ada (hanya tidak dipakai menu); harness n:38–42 tidak terdampak.
 
-## Migrasi 089 (perkiraan)
+## Migrasi 090 (perkiraan)
 
-`db/migrations/089_binfung_spip.sql`, berkas baru + baris MANIFEST:
+`db/migrations/090_binfung_spip.sql`, berkas baru + baris MANIFEST:
 - Tabel baru: `sdl_binfung_spip_organisasi`, `sdl_binfung_spip_uraian`, `sdl_binfung_spip_butir`, `sdl_binfung_spip_kegiatan`,
   `sdl_binfung_spip_berkas`, `sdl_binfung_spip_berkas_versi`, `sdl_binfung_spip_riwayat` (± 7 tabel; angka CLAUDE.md berubah).
 - CHECK: jenis organisasi `bag|dit|profos`, klasifikasi daftar tetap, tahun 2000–2100; unik: nama organisasi, kode uraian,
@@ -83,14 +84,14 @@ Bukan engine A atau B: Binfung memakai `PERMIT_SQL`/`permitPredikat` (`subbagbin
 
 ## Rencana uji
 
-- **Verify** `verify/r5h46-binfung-spip.js` (prefix `UJI-R5H46-`): master (tambah/ubah/nonaktif organisasi, uraian, butir; unik;
+- **Verify** `verify/r5h47-binfung-spip.js` (prefix `UJI-R5H47-`): master (tambah/ubah/nonaktif organisasi, uraian, butir; unik;
   master terpakai tidak bisa dihapus); alur tahun → organisasi → butir → kegiatan + 3 berkas → ganti versi (versi lama
   byte-identik) → tarik berkas/kegiatan; ringkasan per butir; pemisahan per tahun dan organisasi; riwayat; audit tanpa teks bebas;
   Kabag baca saja; Operator mengubah master → 403.
-- **Skenario keamanan x25**: guard (anonim, Superadmin, unit lain, tanpa keanggotaan unit, baca saja, must_change_password,
+- **Skenario keamanan x26**: guard (anonim, Superadmin, unit lain, tanpa keanggotaan unit, baca saja, must_change_password,
   CSRF/Origin) tanpa jejak; manage tanpa master → 403 di master; IDOR berkas/versi lintas kegiatan → 404; berkas berbahaya ditolak;
   body strict; pencabutan grant.
-- **Penjaga migrasi** (`npm test`): manifes 089, CREATE TABLE baru, tanpa CASCADE.
+- **Penjaga migrasi** (`npm test`): manifes 090, CREATE TABLE baru, tanpa CASCADE.
 - **Harness golden**: n:127/128 (`/admin/permissions`, `/admin/roles`) berubah lagi → rekam ulang.
 - **Browser**: menu SPIP menggantikan RB & SPIP; alur unggah; tab master; 1440/390; persetujuan UI pemilik.
 
@@ -105,17 +106,17 @@ Bukan engine A atau B: Binfung memakai `PERMIT_SQL`/`permitPredikat` (`subbagbin
 
 ## Rencana Implementasi
 
-> **Prasyarat 0 — nomor bentrok.** Branch `feat/r5h46-sumda-kendaraan` (worktree `sdl-express`) sudah memakai
+> **Prasyarat 0 — nomor bentrok.** Branch `feat/r5h47-sumda-kendaraan` (worktree `sdl-express`) sudah memakai
 > R5H46, migrasi 089 (`089_sumda_kendaraan.sql`), DEVIATIONS C26, skenario x25, dan tabel berkas ke-25
 > (`sdl-express/apps/backend-express/src/migrations/index.js:140`, `security/index.js:115-116`, `docs/DEVIATIONS.md:94`).
 > Usulan: SPIP menjadi **R5H47 · 090 · C27 · x26 · tabel berkas ke-26**, diputuskan sebelum `--migrate` pertama
-> (ledger dicatat per nama berkas). Nomor di bawah masih ditulis 089/x25/C26; diganti mekanis setelah D0 diputuskan.
+> (ledger dicatat per nama berkas). **Diputuskan pemilik 2026-12-08: R5H47 · 090 · C27 · x26**; nomor di bawah sudah diganti.
 
 ### 1. Backend dan rollback
 
 - Hanya Express. `infra/Caddyfile` meneruskan seluruh `/api/*` ke `api-express`; Caddyfile tidak berubah.
-- Rollback = image Express sebelumnya (tag `pre-r5h46-spip`), bukan Go. `verify()` hanya memeriksa MANIFEST image itu
-  (`src/migrations/index.js:249-260`), jadi image lama menyala di atas DB 089. Tabel dan permission SPIP tetap ada tapi
+- Rollback = image Express sebelumnya (tag `pre-r5h47-spip`), bukan Go. `verify()` hanya memeriksa MANIFEST image itu
+  (`src/migrations/index.js:249-260`), jadi image lama menyala di atas DB 090. Tabel dan permission SPIP tetap ada tapi
   tidak dipakai; `/spip/*` → 404; menu kembali "Reformasi Birokrasi & SPIP" bila frontend ikut di-rollback, atau halaman
   SPIP menampilkan "Modul SPIP tidak tersedia" bila hanya backend. Objek `bf-sp/` tidak dikenal pembersih lama → tidak
   disentuh. Ambil `pg_dump -Fc` sebelum `--migrate`; migrasi murni aditif.
@@ -123,7 +124,7 @@ Bukan engine A atau B: Binfung memakai `PERMIT_SQL`/`permitPredikat` (`subbagbin
 ### 2. Kontrak API (prefix `/api/v1/subbagbinfung/spip`)
 
 Endpoint lama tidak berubah (registry `kind=rb`, `opsi-dropdown rb-status`). Hanya data `/admin/permissions` dan
-`/admin/roles` bertambah. Dicatat di `API-CONTRACT.md` § R5H46 setelah § R5H45. Guard operasional, validasi strict
+`/admin/roles` bertambah. Dicatat di `API-CONTRACT.md` § R5H47 setelah § R5H45. Guard operasional, validasi strict
 (kunci asing 400, id bukan UUID 404), body JSON ≤ 32 KB, `no-store`.
 Hak: **R** = read ∨ manage · **M** = manage · **K** = master · **RK** = read ∨ manage ∨ master.
 
@@ -156,7 +157,7 @@ Kode galat baru: `master_terpakai`, `master_nonaktif`, `nama_sudah_dipakai`, `ko
 `batas_kegiatan`. Audit `subbagbinfung.spip.*` dengan metadata daftar putih (`tahun, klasifikasi, jenis, aktif, versi,
 version, tipe`), tanpa nama/judul/teks/catatan/alasan. Object storage prefix `bf-sp/`.
 
-### 3. Migrasi 089 `db/migrations/089_binfung_spip.sql`
+### 3. Migrasi 090 `db/migrations/090_binfung_spip.sql`
 
 Pola 084: hanya CREATE TABLE, CREATE INDEX, INSERT permission. Tanpa ALTER, tanpa CASCADE, FK `ON DELETE RESTRICT`,
 tanpa `ON UPDATE` (penjaga menolak substring `UPDATE `), tanpa `;`/`--` di literal.
@@ -173,7 +174,7 @@ tanpa `ON UPDATE` (penjaga menolak substring `UPDATE `), tanpa `;`/`--` di liter
 
 Permission `subbagbinfung.spip.read/.manage/.master`; grant: op/staf read+manage · kasubbag read+manage+master ·
 kabagrenmin read. Master tidak diisi migrasi. Ikut berubah: MANIFEST; `FILE_TABLES_SESUDAH_074` di `safety.js` dan
-`src/storage/tabel.js` (`bf-sp`, urutan sama — dijaga `test/storage.test.js:39`); test 089 di `migrations.test.js`
+`src/storage/tabel.js` (`bf-sp`, urutan sama — dijaga `test/storage.test.js:39`); test 090 di `migrations.test.js`
 (pola pernyataan, tabel yang disebut, larangan CASCADE/registry/`UPDATE `, himpunan permission+grant persis, uji
 mutasi); `src/cli/seed-bagrenmin.js` (grant yang sama).
 
@@ -195,7 +196,7 @@ organisasi (organisasi = data, bukan akun).
   `simpanLampiran`, `bukaPdfDari`, `pasangHeaderUnduh`; 6 tipe mengikuti `perkasatfung-lampiran.js:43`; I/O object
   storage di luar transaksi.
 - `src/app.js` — mount `/subbagbinfung/spip` setelah perpol.
-- Frontend `BinfungSpipR5H46.tsx` + `.css`: pemilih Tahun + Organisasi (optgroup Bag/Dit/Profos) di atas; tab
+- Frontend `BinfungSpipR5H47.tsx` + `.css`: pemilih Tahun + Organisasi (optgroup Bag/Dit/Profos) di atas; tab
   **Data dukung** (tabel uraian → butir dengan jumlah, klik butir membuka panel kegiatan; dialog unggah: nama,
   klasifikasi, banyak berkas dengan status per berkas; ganti versi, hapus, ubah, riwayat) dan tab **Daftar uraian &
   organisasi** (hanya `canMaster`). Memakai ulang komponen `BinfungBersama.tsx`. Ikut DESIGN-BRIEF (tabel, angka tabular,
@@ -205,21 +206,21 @@ organisasi (organisasi = data, bukan akun).
 
 ### 6. Berkas
 
-Baru: migrasi 089, `spip.js`, `spip-berkas.js`, `test/binfung-spip-hak.test.js`, `verify/r5h46-binfung-spip.js`,
-`security/scenarios/r5h46.js`, `BinfungSpipR5H46.tsx/.css`. Diubah: `migrations/index.js`, `safety.js`,
+Baru: migrasi 090, `spip.js`, `spip-berkas.js`, `test/binfung-spip-hak.test.js`, `verify/r5h47-binfung-spip.js`,
+`security/scenarios/r5h47.js`, `BinfungSpipR5H47.tsx/.css`. Diubah: `migrations/index.js`, `safety.js`,
 `storage/tabel.js`, `app.js`, `seed-bagrenmin.js`, `migrations.test.js`, `security/index.js`, `App.tsx`,
 `SmartUnitDashboard.tsx`, `API-CONTRACT.md`, `DEVIATIONS.md`, `MIGRATION-PLAN.md`, dokumen ini, `CLAUDE.md` (menunggu
 pemilik). Tidak disentuh: Caddyfile, `unitwork/binfung.js`, `opsi-dropdown.js`, `BinfungR5C.tsx`, migrasi lama, golden.
 
 ### 7. Pengujian
 
-- `npm test`: test 089, `storage.test.js`, `binfung-spip-hak.test.js` (pool tiruan: WHERE memuat `hakBaca` dengan
+- `npm test`: test 090, `storage.test.js`, `binfung-spip-hak.test.js` (pool tiruan: WHERE memuat `hakBaca` dengan
   `[spip.read, spip.manage]` di semua rute baca termasuk unduh; master mengecek `spip.master` sebelum query data).
-- `verify/r5h46-binfung-spip.js` bagian A–M: capabilities per akun; master (ganda 409, Operator 403, urutan kode); alur
+- `verify/r5h47-binfung-spip.js` bagian A–M: capabilities per akun; master (ganda 409, Operator 403, urutan kode); alur
   lengkap 3 berkas + ganti versi (v1 byte-identik) + tarik; ringkasan per tahun/organisasi; master nonaktif; master
   terpakai; pindah kegiatan; batas; riwayat; audit daftar putih; Kabag baca saja; berkas makro/PDF terenkripsi 400;
   mode s3 (`bf-sp/…`).
-- Skenario x25 (role terisolasi `br_r5h46_*`, snapshot tabel + audit): guard tanpa jejak; manage↔master terpisah; IDOR
+- Skenario x26 (role terisolasi `br_r5h47_*`, snapshot tabel + audit): guard tanpa jejak; manage↔master terpisah; IDOR
   → 404 tanpa audit; berkas berbahaya; strict; 403/409 mendahului 413; pencabutan grant; CHECK DB di BEGIN…ROLLBACK.
 - Golden: hanya n:127/n:128 berubah (3 permission + 7 grant); n:38–42 tidak terdampak (`harness/registry.js:172`,
   `harness/db.js:117`). Rekam ulang = tugas pemilik.
@@ -227,7 +228,7 @@ pemilik). Tidak disentuh: Caddyfile, `unitwork/binfung.js`, `opsi-dropdown.js`, 
 
 ### 8. Urutan commit
 
-1. migrasi 089 + MANIFEST + safety + tabel.js + seed + test · 2. API master/ringkasan/kegiatan/riwayat ·
+1. migrasi 090 + MANIFEST + safety + tabel.js + seed + test · 2. API master/ringkasan/kegiatan/riwayat ·
 3. berkas berversi + test hak · 4. verify · 5. skenario keamanan · 6. frontend · 7. docs (CLAUDE.md setelah disetujui).
 
 ### 9. Risiko dan keputusan pemilik
@@ -244,8 +245,35 @@ pemilik). Tidak disentuh: Caddyfile, `unitwork/binfung.js`, `opsi-dropdown.js`, 
 | D7 | Ubah teks uraian/butir yang sudah dipakai | Boleh, dengan peringatan di UI; sejarah teks tidak disimpan |
 | D8 | Klasifikasi "Lainnya" tanpa keterangan | Cukup nama kegiatan |
 | R1 | Unggah multi-berkas tidak atomik | Status per berkas + unggah ulang dari detail |
-| R2 | Hak hilang di WHERE unduh | Dijaga unit test + x25 |
+| R2 | Hak hilang di WHERE unduh | Dijaga unit test + x26 |
 | R3 | Konflik merge dengan Kendaraan (MANIFEST, FILE_TABLES, security/index, seed, DEVIATIONS, CLAUDE.md) | Rebase setelah salah satu di-merge; uji ulang penuh |
 
-Temuan lain: CASCADE tidak ada di `FORBIDDEN` (`safety.js:132`) sehingga test 089 wajib melarangnya sendiri; sisa label
+Temuan lain: CASCADE tidak ada di `FORBIDDEN` (`safety.js:132`) sehingga test 090 wajib melarangnya sendiri; sisa label
 "RB & SPIP" juga ada di `MasterDataR5G12.tsx:138`, `unitwork/opsi-dropdown.js:31`, `PortalV3R5F21.tsx:108`.
+
+## Hasil implementasi (2026-12-08)
+
+| Commit | Isi |
+|---|---|
+| 4a166b0 | migrasi 090 (7 tabel, 3 permission, 8 grant), MANIFEST, `FILE_TABLES_SESUDAH_074` + `storage/tabel.js` (`bf-sp`), seed, test 090 + test seed |
+| 054bae8 | `spip.js` + `spip-berkas.js` (25 rute), mount di `app.js`, `test/binfung-spip-hak.test.js` (9 test; uji mutasi: `hakBaca` dibuang dari unduh → merah) |
+| ef21360 | `verify/r5h47-binfung-spip.js` bagian A–M |
+| 25af4d6 | skenario keamanan x26 + perbaikan temuan x26 (tahun teks di body) |
+| d6b812f | frontend `BinfungSpipR5H47.tsx/.css`, menu SPIP di `App.tsx`, pengalihan `/rb`, sumber dashboard |
+| (docs) | API-CONTRACT § R5H47, DEVIATIONS C27, MIGRATION-PLAN, R2D5 x26, dokumen ini |
+
+Gerbang yang sudah dijalankan: `npm test` 132/132 · suite keamanan **46/46** (x26 lulus) · `npm run build` frontend lulus.
+Belum: verify R5H47 + `npm run verify` di DB dev (butuh migrasi 090 + tukar container), golden (n:127/128 berubah), browser 1440/390.
+
+## Menyimpang dari rencana
+
+- **Nomor** (D0): R5H47 · 090 · x26 · C27; berkas `BinfungSpipR5H47.*`, `verify/r5h47-*`, `security/scenarios/r5h47.js`.
+- **Alamat**: `/subbagbinfung/spip/<tahun>?id=<organisasi>` (tab = tahun, recordID = organisasi; router hanya punya `tab` dan
+  `recordID`); tab master `/subbagbinfung/spip/master`. Akun yang hanya memegang `spip.master` langsung melihat tab master.
+- **Pengalihan `/rb`** dipasang di `navigate()` (alamat yang diketik juga lewat sana), menangkap `rb` dan `__rb`.
+- **Kode galat `batas_master`** untuk batas jumlah organisasi/uraian/butir (D2; rencana tidak menamai kodenya).
+- **Grant 8 baris**, bukan 7 (rencana salah hitung).
+- **`tahun` di body JSON wajib number**; query tetap teks 4 digit (temuan x26). Filter id di query bukan UUID → 400.
+- **Kode uraian** dibatasi huruf/angka/titik/strip/garis miring tanpa spasi; urut numerik hanya bila tiap bagian ≤ 6 digit.
+- **UI riwayat**: label "Hapus" dipakai untuk tarik (istilah pemilik 2026-12-07); server tetap `ditarik`.
+
