@@ -1,6 +1,7 @@
 # R5H45 — Subbagbinfung: menu Perkap dan SOP
 
-Status: **/rencana selesai 2026-12-08, menunggu persetujuan R1–R18.** Belum ada kode. Worktree `D88/sdl-binfung`, branch
+Status: **/implementasi selesai 2026-12-08** (R1–R18 disetujui pemilik). Menunggu /verifikasi di stack dev (migrasi 088 ke DB dev
+butuh izin pemilik), /review, dan persetujuan UI. Belum di-push. Worktree `D88/sdl-binfung`, branch
 `feat/r5h45-binfung-perkap-sop`, dibuat dari `feat/r5h44-perkasatfung-rujukan` 4ac79df (butuh tabel rujukan 087).
 Migrasi **088**, skenario keamanan **x24**, DEVIATIONS **C25**.
 
@@ -266,3 +267,34 @@ Tidak ada dashboard/ringkasan backend lain yang menghitung baris Perkasatfung (g
 | R16 | `hierarki` tanpa trigger kunci | Cukup (tidak ada kode yang menulisnya, body strict, test statis) |
 | R17 | Golden n:127/128 berubah | Rekam ulang oleh pemilik |
 | R18 | Angka CLAUDE.md | Diperbarui di commit 9 dengan izin pemilik |
+
+## Hasil implementasi (2026-12-08)
+
+| Commit | Isi |
+|---|---|
+| 978c0b7 | Kontrak § R5H45 + C25 |
+| 2860265 | Migrasi 088 + `safety.js` + MANIFEST + test + seed |
+| 3f35191 | Cetakan router per menu (`perkasatfung-menu.js`, `alatDokumen(M)`), filter `hierarki` di setiap query, Perkap Sah sebagai sumber rujukan, test pemisahan hierarki |
+| d446383 | Mount `/subbagbinfung/perkap` dan `/subbagbinfung/sop` |
+| 43f88c6 | `verify/r5h45-binfung-perkap-sop.js` |
+| c09b761 | Skenario keamanan x24 |
+| a11175a | Frontend: menu Perkap dan SOP, sumber rujukan Perkap, dashboard |
+
+Hasil uji di mesin pengembang (tanpa stack dev):
+- `npm test` 121/121.
+- Suite keamanan Express **45/45** (x17 dan x23 tetap hijau sesudah refactor; x24 baru).
+- Uji mutasi: tanpa filter `hierarki` di `versi`/`unduh` lampiran → test unit merah (6 gagal); tanpa filter di `ambilDok` → x24 merah.
+- `npm run build` frontend lulus.
+
+Belum dijalankan (butuh izin pemilik untuk migrasi 088 di DB dev): verify r5h45 dan pengulangan verify r5h38/r5h41/r5h43/r5h44,
+md5 tabel Perkasatfung sebelum/sesudah 088, browser 1440/390. Golden n:127/128 direkam ulang oleh pemilik (R17).
+
+### Menyimpang dari rencana
+
+- Langkah 3 dan 5 (§ 8) digabung dalam satu commit (3f35191): sumber rujukan Perkap ditulis bersama perumuman `SUMBER`,
+  karena test hak R5H44 memeriksa daftar sumber secara utuh. Isi tidak berubah.
+- x24: penghapusan Perkap yang dirujuk ditolak DB dengan kode **23001** (`restrict_violation`, karena `ON DELETE RESTRICT`),
+  bukan 23503. Constraint-nya tetap `…_rujukan_perkap_id_fkey`. Sumber asing di `…_rujukan` dilaporkan Postgres lewat
+  `sumber_check` atau `bentuk_check` (keduanya dilanggar); x24 menerima keduanya.
+- Frontend: tombol "buka ↗" pada butir Perkap membuka menu Perkap; `MENU_DOKUMEN_BERTAHAP` di `App.tsx` memetakan id menu.
+
