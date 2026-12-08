@@ -2,8 +2,8 @@
 
 Status: **rancangan `/fitur` + `/rencana` selesai; semua keputusan disetujui.** K1–K5 diputuskan pemilik 2026-12-07 ("oke lanjutkan, aku setuju").
 K6–K12 dan R1–R24 (§ Rencana Implementasi 9) disetujui sesuai rekomendasi tabel 2026-12-08 ("setujui saja sesuai tabel ya").
-K8: daftar eselon usulan dipakai, dan tetap dikonfirmasikan ke pengguna sebelum migrasi 085 di-commit. Siap `/implementasi`.
-K6–K12 adalah usulan dan menunggu `/rencana`. Belum ada kode.
+K8 diputuskan pemilik 2026-12-08 dari sumber resmi: daftar eselon mengikuti **Perkap 9/2016 Sisbinkar** (§ Menyimpang dari rencana).
+Sedang `/implementasi` di branch `feat/r5h42-sumda-ukp-lanjutan`.
 
 Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
 - migrasi **085** (079 dicadangkan R5H15, 080/082 = R5H38, 081 = R5H39, 083 = R5H40, **084 dipesan R5H41 Dokumen Hukum Binfung**);
@@ -76,7 +76,7 @@ Temuan data dan kode:
 | K5 | Daftar periksa berkas | Satu checklist **per calon per periode UKP**: 12 item perwira (butir beladiri hanya PAMA: IPDA/IPTU/AKP) atau 11 item bintara. Status per item `Ada` / `Belum` / `Tidak perlu`, plus catatan ≤ 200 karakter. **Tanpa unggah berkas** (SIPP tetap sumbernya). Melihat butuh `personel.read`, mengisi butuh `personel.update`. **Tidak ada permission baru** (melanjutkan R5H34 K4) | Pemilik |
 | K6 | Penerima percepatan "ijazah" | S1, S2, atau S3 (dari `dikum`) dengan akreditasi `A` atau `B`. **Satu** percepatan ijazah per golongan bintara, walau punya beberapa ijazah | Usulan |
 | K7 | Periode calon berkas | Calon periode P = personel yang tanggal prediksinya (reguler atau dengan percepatan) jatuh pada P. Operator juga bisa membuka checklist personel lain secara manual (mis. yang tertunda dari periode sebelumnya) | Usulan |
-| K8 | Daftar eselon yang sah | Isian pilihan, bukan teks bebas: I.A, I.B, II.A, II.B.1, II.B.2, II.B.3, III.A.1, III.A.2, III.A.3, III.B, IV.A, IV.B, V.A, V.B. "Memenuhi" = eselon jabatan **setara atau lebih tinggi** dari minimal. **Daftar persisnya dikonfirmasi pemilik/pengguna** | Usulan |
+| K8 | Daftar eselon yang sah | Isian pilihan, bukan teks bebas, mengikuti **Perkap 9/2016 Sisbinkar**: I.A, I.B, II.A, II.B.1, II.B.2, II.B.3, III.A.1, III.A.2, III.B.1, III.B.2, IV.A, IV.B. "Memenuhi" = eselon jabatan **setara atau lebih tinggi** dari minimal; minimal pedoman "III.B" terpenuhi oleh III.B.2 ke atas. Minimal IPDA → IPTU = **IV.B** (pedoman), walau Perpol 11/2018 Pasal 16 (1) h menulis IV.A | Pemilik, 2026-12-08 |
 | K9 | Ekspor dan dashboard | Modul ekspor baru `ukp-bintara` dan `ukp-berkas` (hak `personel.read` + `laporan.export`). Kartu dashboard "Berkas UKP periode berikutnya belum lengkap" | Usulan |
 | K10 | Impor Excel Master | Kolom opsional baru: `STATUS DIKUM`, `AKREDITASI`, `ESELON`, `DIKJUR`. Nilai yang tidak dikenal menjadi galat baris. Dua penanda percepatan **tidak** diimpor; diisi lewat formulir | Usulan |
 | K11 | Hubungan dengan Karier `UKP` (R5H28) | Tidak ditautkan di rilis ini. Layar checklist cukup menampilkan tautan ke pengajuan Karier UKP personel yang sama bila ada | Usulan |
@@ -412,13 +412,13 @@ Tidak ada migrasi balik. Frontend dikembalikan bersama image.
 ALTER TABLE sdl_sumda_personel
   ADD COLUMN dikum_status VARCHAR(9) NOT NULL DEFAULT '' CHECK (dikum_status ~ '^(|Dinas|Non Dinas)$'),
   ADD COLUMN dikum_akreditasi VARCHAR(1) NOT NULL DEFAULT '' CHECK (dikum_akreditasi ~ '^(|A|B|C)$'),
-  ADD COLUMN eselon VARCHAR(8) NOT NULL DEFAULT '' CHECK (eselon ~ '^(|I\.A|I\.B|II\.A|II\.B\.[123]|III\.A\.[123]|III\.B|IV\.A|IV\.B|V\.A|V\.B)$'),
+  ADD COLUMN eselon VARCHAR(8) NOT NULL DEFAULT '' CHECK (eselon ~ '^(|I\.A|I\.B|II\.A|II\.B\.[123]|III\.A\.[12]|III\.B\.[12]|IV\.A|IV\.B)$'),
   ADD COLUMN dikjur VARCHAR(100) NOT NULL DEFAULT '',
   ADD COLUMN percepatan_dikjur_dipakai BOOLEAN NOT NULL DEFAULT FALSE,
   ADD COLUMN percepatan_ijazah_dipakai BOOLEAN NOT NULL DEFAULT FALSE;
 ```
 
-Default konstan, jadi tabel tidak ditulis ulang (PG ≥ 11). Regex eselon mengikuti K8 dan diubah **sebelum** commit bila daftarnya berubah.
+Default konstan, jadi tabel tidak ditulis ulang (PG ≥ 11). Regex eselon mengikuti K8 (Perkap 9/2016, diputuskan sebelum commit).
 
 **Tabel `sdl_sumda_ukp_berkas`:**
 
@@ -662,6 +662,13 @@ Pemindahan `WHERE periode` ke `.filter()` di JS tidak bisa ditangkap uji, jadi d
 | 8 | Suite keamanan lengkap | 41/41 (atau 42/42) |
 | 9 | Frontend: kolom Master → tab Perwira/Bintara → **disetujui pemilik** → Rekap, Berkas, kartu, Laporan | `npm run build`; uji browser |
 | 10 | Dokumen → `/verifikasi` → `/review` | `/review` bersih; golden tidak berubah |
+
+### Menyimpang dari rencana
+
+| # | Tanggal | Hal | Sebab | Keputusan |
+|---|---|---|---|---|
+| M1 | 2026-12-08 | Daftar eselon K8: III.A.3, III.B polos, V.A, V.B dibuang; III.B.1 dan III.B.2 ditambah | Perkap 9/2016 Sisbinkar (Pasal penempatan jabatan) hanya mengenal I.A, I.B, II.A, II.B.1–3, III.A.1–2, III.B.1–2, IV.A, IV.B. Perkap 4/2017 lampiran 2: V.a hanya padanan di luar struktur Polri; Ipda dan Iptu sama-sama IV.b | Pemilik: ikuti Perkap 9/2016 |
+| M2 | 2026-12-08 | Minimal eselon IPDA → IPTU | Pedoman menulis IV.B; Perpol 11/2018 Pasal 16 ayat (1) huruf h menulis IV.A (jabatan AKP) | Pemilik: IV.B mengikuti pedoman (K1); halaman UKP memberi catatan |
 
 ### 9. Keputusan pemilik (disetujui sesuai rekomendasi, 2026-12-08)
 
