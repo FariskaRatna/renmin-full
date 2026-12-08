@@ -2401,7 +2401,7 @@ operasional; `M` = `subbagbinfung.perkasatfung.manage`, `R` = `.read` atau `.man
 | GET | `/` | R | **Berubah.** Item tidak lagi memuat `rujukan`; diganti `jumlahRujukan` |
 | GET | `/capabilities` | — | Tambahan `maksRujukan:30`, `maksTeksRujukan:500` |
 
-Batas body POST `/`, PATCH `/:id`, dan PUT `/:id/rujukan` naik ke `BODY_LIMITS.BINFUNG_DOKUMEN` (128 KB; sebelumnya 32 KB,
+Batas body POST `/` dan PUT `/:id/rujukan` naik ke `BODY_LIMITS.BINFUNG_DOKUMEN` (128 KB; sebelumnya 32 KB,
 R7). Kolom lama `rujukan` (TEXT) tetap diisi setiap simpan: satu butir per baris (`teks`, atau `<judul> tentang <tentang>`),
 dipotong 3999 karakter + `…` bila lebih (R1, R11) — hanya untuk image lama saat rollback. Kode galat baru:
 `rujukan_tidak_ditemukan`, `rujukan_ganda`. Golden harness tidak terdampak (tidak ada kasus Perkasatfung; tanpa permission

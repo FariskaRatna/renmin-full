@@ -62,6 +62,7 @@ async function bersihkan() {
   await sql.query(`DELETE FROM sdl_binfung_perkasatfung_lampiran_versi WHERE lampiran_id IN (${lamp})`, [ids])
   await sql.query(`DELETE FROM sdl_binfung_perkasatfung_lampiran WHERE id IN (${lamp})`, [ids])
   await sql.query('DELETE FROM sdl_binfung_perkasatfung_tahap WHERE perkasatfung_id = ANY($1::uuid[])', [ids])
+  await sql.query('DELETE FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id = ANY($1::uuid[])', [ids])
   await sql.query('DELETE FROM sdl_binfung_perkasatfung WHERE id = ANY($1::uuid[])', [ids])
   await sql.query("DELETE FROM sdl_audit_events WHERE subject_type='subbagbinfung.perkasatfung' AND subject_id = ANY($1::text[])", [ids])
 }
@@ -99,16 +100,17 @@ async function main() {
   check('superadmin buat → 403', (await buat(sa)).status === 403)
 
   log('\n2. Buat & validasi')
-  const r1 = await buat(op, { nomor: '  01 /  VI / 2026 / Densus  ', rujukan: 'UU No. 2 Tahun 2002 tentang Kepolisian\nPerpol No. 7 Tahun 2023\n\nCatatan hukum: lihat juga Perkap 14/2018' })
+  const r1 = await buat(op, { nomor: '  01 /  VI / 2026 / Densus  ', rujukan: [{ teks: 'UU No. 2 Tahun 2002 tentang Kepolisian' }, { teks: 'Perpol No. 7 Tahun 2023' }, { teks: 'Catatan hukum: lihat juga Perkap 14/2018' }] })
   check('op buat → 201', r1.status === 201, short(r1))
   let d1 = r1.body.item
   check('hierarki perkadensus, status konsep, version 1', d1.hierarki === 'perkadensus' && d1.hierarkiLabel === 'Perkadensus' && d1.status === 'konsep' && d1.version === 1)
   check('nomor teks bebas, spasi dirapikan', d1.nomor === '01 / VI / 2026 / Densus', JSON.stringify(d1.nomor))
-  check('rujukan multi-baris tersimpan apa adanya', d1.rujukan.split('\n').length === 4 && d1.rujukan.startsWith('UU No. 2'))
+  // R5H44: rujukan = daftar butir (rincian di verify r5h44).
+  check('rujukan 3 butir teks tersimpan berurutan', d1.rujukan.length === 3 && d1.jumlahRujukan === 3 && d1.rujukan[0].sumber === 'teks' && d1.rujukan[0].teks.startsWith('UU No. 2'))
   for (const [lbl, o] of [
     ['hierarki dari klien', { hierarki: 'perpol' }], ['field asing', { x: 1 }], ['tentang 2 huruf', { tentang: 'ab' }],
     ['tentang > 300', { tentang: `${PREFIX}${'x'.repeat(300)}` }], ['tahun 1999', { tahun: 1999 }], ['tahun 2101', { tahun: 2101 }],
-    ['tahun teks', { tahun: '2026' }], ['nomor > 100', { nomor: 'n'.repeat(101) }], ['rujukan > 4000', { rujukan: 'r'.repeat(4001) }],
+    ['tahun teks', { tahun: '2026' }], ['nomor > 100', { nomor: 'n'.repeat(101) }], ['rujukan teks 501', { rujukan: [{ teks: 'r'.repeat(501) }] }], ['rujukan string (bentuk lama)', { rujukan: 'UU No. 2' }],
     ['karakter kendali', { tentang: `${PREFIX}a\u0007b` }], ['RTL override', { tentang: `${PREFIX}‮abc` }],
   ]) check(`${lbl} → 400`, (await buat(op, o)).status === 400)
   for (const qs of ['size=7', 'page=0', 'status=draft', 'tahun=99', 'x=1']) check(`query daftar ${qs} → 400`, (await call(op, 'GET', `${B}?${qs}`)).status === 400)
