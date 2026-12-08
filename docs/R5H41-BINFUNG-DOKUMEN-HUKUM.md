@@ -436,5 +436,5 @@ Commit di atas `pre-r5h41` (urutan §9): `docs(r5h41)` rencana → `feat(db)` 08
 | Kabag (baca saja) | lulus | `canManage=false`; tanpa Tambah, Edit, Hapus; Riwayat revisi dan unduh tetap ada |
 | Perkasatfung (komponen dipindah) | lulus | daftar, detail, Riwayat revisi tampil seperti sebelumnya |
 | Catatan tampilan | kecil, tidak menghalangi | kolom nilai lama → baru di "Catatan perubahan" sempit sehingga teks pecah per kata (komponen bersama `DaftarPeristiwa`); footer `position: fixed` menumpuk di screenshot halaman penuh, perilaku seluruh aplikasi |
-Data uji tertinggal di DB dev: `[UJI] Peraturan Kapolri Nomor 7 Tahun 2022` (dihapus) dan `[UJI] Undang-Undang Nomor 2 Tahun 2002` (aktif). Container api-express/frontend bersama sempat dibangun ulang oleh sesi lain di tengah uji; uji browser diulang di container R5H41, image sesi lain dicadangkan sebagai `sdl-r5h42-cadangan-*`.
+Data uji tertinggal di DB dev: `[UJI] Peraturan Kapolri Nomor 7 Tahun 2022` (dihapus) dan `[UJI] Undang-Undang Nomor 2 Tahun 2002` (aktif). Container frontend bersama sempat dibangun ulang oleh sesi lain (R5H42) di tengah uji; uji browser diulang setelah frontend R5H41 dipasang lagi. Sesudah verifikasi, api-express dan frontend dikembalikan ke image R5H42 milik sesi itu; image api R5H41 disimpan sebagai `sdl-r5h41-api`.
 
