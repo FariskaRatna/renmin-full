@@ -90,6 +90,23 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C20 | **R5H40** Satyalancana: calon, register penerimaan, rekap (Express saja) | **083** | prefix baru `/subbagsumda/satyalancana`; permission `subbagsumda.sl.read/.manage`; modul ekspor `satyalancana`, `satyalancana-calon` (16 → 18); kunci aditif dashboard `totals.slCalon` | **Kode di branch R5H40 2026-12-07** · lihat `docs/R5H40-SUMDA-SATYALANCANA.md` |
 | C21 | **R5H41** Dokumen Hukum Binfung (Express saja) | **084** | prefix baru `/subbagbinfung/dokumen-hukum` (12 rute); permission `subbagbinfung.dokumen_hukum.read/.manage`; kode galat `sudah_dihapus`; tabel berkas ke-23 (`bf-dh`); `BODY_LIMITS.BINFUNG_DOKUMEN` 128 KB | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` |
 | C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
+| C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
+
+### C24 — R5H44: temuan sebelum kode (aturan kontrak no. 3)
+
+Rincian R1–R17 di `docs/R5H44-PERKASATFUNG-RUJUKAN.md` § Rencana Implementasi 9. Yang mengubah kontrak atau kebiasaan:
+- **Bentuk lama berubah** (diizinkan aturan kontrak no. 1 sejak R6A): `rujukan` string menjadi array di Perkasatfung. Klien
+  satu-satunya adalah frontend repo ini, diperbarui di rilis yang sama.
+- **R1** Kolom lama `rujukan` dibatasi CHECK 4000 (080) dan tidak bisa diubah (safety.js melarang ALTER/DROP CONSTRAINT);
+  tulisan ulang J12 dipotong 3999 + `…`. Data utuh ada di tabel butir.
+- **R2/R3** Bentuk butir `{butir}` di PUT (di luar tabel endpoint dokumen rilis): pengisi tanpa hak baca sumber tidak menerima
+  id sumber (J6), dan butir lama > 500 karakter/multi-baris (J7) tidak lolos validasi `{teks}`; tanpa `{butir}` keduanya tidak
+  bisa menyimpan ulang daftar.
+- **R4** Dokumen rilis semula menyebut "Engine B"; yang dipakai PERMIT_SQL Binfung (bukan A maupun B), seperti R5H38/R5H41.
+- **R5** Pemecahan data lama butuh Postgres: diuji di x23 (`BEGIN … ROLLBACK`), bukan `npm test`.
+- **R7** `BODY_LIMITS.SUMDA` (32 KB) tidak cukup untuk 30 × 500 karakter UTF-8; Perkasatfung memakai `BINFUNG_DOKUMEN` (128 KB).
+- **R9** Cari per kata, bukan frasa utuh ("uu 2 2002" harus menemukan "UU No. 2 Tahun 2002").
+- Nomor: migrasi **087** (085 = R5H42), skenario **x23** (x21 = R5H42, x22 = R5H43), entri ini **C24** (C22 = R5H42).
 
 ### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
 
