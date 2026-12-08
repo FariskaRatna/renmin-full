@@ -133,6 +133,8 @@ export const MANIFEST = [
   'sql/084_binfung_dokumen_hukum.sql',
   // R5H43: Perpol Subbagbinfung (085 = R5H42 UKP di branch lain; runner tidak menuntut nomor berurutan).
   'sql/086_binfung_perpol.sql',
+  // R5H44: rujukan Perkasatfung multi-entri (085 = R5H42 UKP di branch lain).
+  'sql/087_binfung_perkasatfung_rujukan.sql',
 ]
 
 /**
