@@ -113,7 +113,7 @@ lewat browser, password harus diganti dulu di layar pertama.
 cd apps/backend-express && npm test
 
 # Paritas kripto/JSON/email + verify script per fitur
-npm run verify   # lulus per 2026-12-07 (exit 0; paritas email 16/16)
+npm run verify   # lulus per 2026-12-08 (exit 0; paritas email 16/16)
 docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --entrypoint node harness verify/<fitur>.js
 ```
 
