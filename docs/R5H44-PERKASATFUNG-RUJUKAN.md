@@ -1,8 +1,10 @@
 # R5H44 — Subbagbinfung: Rujukan Perkasatfung multi-entri
 
-Status: **/implementasi selesai 2026-12-08** (pemilik menyetujui semua usulan R1–R17). `npm test` 58/58, build frontend
-lulus, suite keamanan **43/43** (x17 disesuaikan, x23 baru). **Belum:** migrasi 087 di DB dev + verify r5h44/r5h38/r5h41/r5h43
-di stack dev (butuh izin pemilik: stack bersama sesi R5H42), uji browser. Lihat [Hasil implementasi](#hasil-implementasi-2026-12-08). Worktree `D88/sdl-binfung`, branch `feat/r5h44-perkasatfung-rujukan` dari `main` 2a3f695 (R5H41 + R5H43 sudah
+Status: **/verifikasi lulus 2026-12-08** (pemilik menyetujui semua usulan R1–R17). `npm test` 58/58, `npm run verify` lulus
+(paritas email 16/16), build frontend lulus, suite keamanan **43/43** (x17 disesuaikan, x23 baru). Di stack dev (izin pemilik):
+migrasi 087 diterapkan (1 Perkasatfung lama → 2 butir), verify r5h44 72 · r5h38 140 · r5h41 121 · r5h43 121, 0 gagal; uji
+browser oleh pemilik, nama opsi diganti jadi "+ Tambahkan "…" · diketik sendiri"; container dikembalikan ke image R5H42.
+**Belum:** harness golden (tugas pemilik), /review. Lihat [Hasil implementasi](#hasil-implementasi-2026-12-08). Worktree `D88/sdl-binfung`, branch `feat/r5h44-perkasatfung-rujukan` dari `main` 2a3f695 (R5H41 + R5H43 sudah
 masuk lewat PR #17). Migrasi **087** (085 = R5H42 di branch lain, 086 = R5H43), skenario keamanan **x23** (x21 = R5H42,
 x22 = R5H43), DEVIATIONS **C24** (C22 = R5H42, C23 = R5H43).
 
