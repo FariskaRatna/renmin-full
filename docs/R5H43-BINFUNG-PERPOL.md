@@ -1,6 +1,6 @@
 # R5H43 — Subbagbinfung: Perpol
 
-Status: **/implementasi selesai 2026-12-08**: `npm test` 44/44, build frontend lulus, suite keamanan **42/42** (x20 + x22). Belum: migrasi 086 di DB dev, verify r5h41/r5h43/r5h38 di stack dev, uji browser (menunggu izin pemilik untuk DB dev bersama). Worktree `D88/sdl-binfung`, branch
+Status: **/implementasi selesai 2026-12-08**: `npm test` 44/44, build frontend lulus, suite keamanan **42/42** (x20 + x22). Migrasi 086 diterapkan di DB dev (izin pemilik); verify r5h43 119 OK, r5h41 119 OK, r5h38 139 OK (0 gagal); browser Edge 1440: tambah Perpol dengan 2 berkas tampil benar. Menunggu pemilik mencoba UI, lalu /review. Worktree `D88/sdl-binfung`, branch
 `feat/r5h41-binfung-dokumen-hukum` (atas permintaan pemilik: satu branch dengan Dokumen Hukum). Migrasi **086**
 (085 = R5H42 UKP di branch lain), skenario keamanan **x22** (x21 = R5H42), DEVIATIONS **C23** (C22 = R5H42).
 
