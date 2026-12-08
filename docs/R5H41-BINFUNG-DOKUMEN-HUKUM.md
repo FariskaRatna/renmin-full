@@ -1,10 +1,11 @@
 # R5H41 — Subbagbinfung: Dokumen Hukum
 
-Status: **/implementasi berjalan 2026-12-08** — K1–K10 disetujui 2026-12-07; §10 R1–R11 disetujui pemilik 2026-12-08
-("oke lakukan /imple"). Dikerjakan di worktree `D88/sdl-binfung`, branch `feat/r5h41-binfung-dokumen-hukum`, bercabang
-dari `feat/r5h38b-perkasatfung-tabel` (R11) **sesudah main (R5H39 KGB, R5H40 Satyalancana) digabung ke sana**; tag
-`pre-r5h41` di titik cabang. Migrasi **084** (083 = R5H40, 079 dicadangkan R5H15). Skenario keamanan **x20** (x19 = R5H40).
-DEVIATIONS **C21**.
+Status: **/implementasi selesai 2026-12-08 — menunggu /verifikasi** (Docker Desktop mati saat implementasi: migrasi 084 di DB
+sekali pakai, verify, x20, dan layar belum dijalankan; lihat [Hasil implementasi](#hasil-implementasi-2026-12-08)). K1–K10
+disetujui 2026-12-07; §10 R1–R11 disetujui pemilik 2026-12-08 ("oke lakukan /imple"). Worktree `D88/sdl-binfung`, branch
+`feat/r5h41-binfung-dokumen-hukum`, bercabang dari `feat/r5h38b-perkasatfung-tabel` (R11) **sesudah main (R5H39 KGB, R5H40
+Satyalancana) digabung ke sana**; tag `pre-r5h41` di titik cabang. Migrasi **084** (083 = R5H40, 079 dicadangkan R5H15).
+Skenario keamanan **x20** (x19 = R5H40). DEVIATIONS **C21**. Belum di-push.
 
 ## Kebutuhan (kata pemilik)
 
@@ -389,3 +390,31 @@ r5h38, cek browser; (3) simpan form tidak atomik (pola R5H38b); (4) branch bertu
 | R9 | Penyaringan baca | Hak diulang di WHERE daftar/detail/versi/unduh; Perkasatfung disamakan di rilis terpisah | Ikuti Perkasatfung persis |
 | R10 | Cakupan layar | Kartu dashboard Binfung dan deskripsi unit `App.tsx:197` tidak diubah | Tambah kartu (pastikan Kabag tak 403) |
 | R11 | Dasar branch | Bertumpuk di `feat/r5h38b-perkasatfung-tabel`; R5H38b di-PR lebih dulu | Dari `main`, komponen disalin |
+
+## Hasil implementasi (2026-12-08)
+
+Commit di atas `pre-r5h41` (urutan §9): `docs(r5h41)` rencana → `feat(db)` 084 + registri `bf-dh` + seed → `refactor`
+`tipeBerkasDariIsi` → `feat(subbagbinfung)` rute dokumen + berkas → `test` verify r5h41 → `test(security)` x20 → `refactor(frontend)`
+`BinfungBersama.tsx` → `feat(frontend)` menu Dokumen Hukum → `docs(r5h41)` kontrak/C21/rencana migrasi/R6C.
+
+**Menyimpang dari rencana** (kecil, tanpa beda perilaku yang disetujui):
+
+1. **Langkah 3 dan 4 satu commit.** Router dokumen memasang rute berkas, jadi keduanya dipisah tidak bisa dijalankan sendiri.
+2. **Rute berkas tanpa impor melingkar.** `dokumen-hukum-lampiran.js` menerima `P`, batas, `kunciDok`, `segarkan`, `riwayat`,
+   `audit`, `hakBaca` lewat parameter (`pasangRuteLampiranDokumenHukum(router, {...})`), bukan impor balik seperti Perkasatfung.
+3. **Kolom daftar "Berkas" berisi jumlah**, bukan nama berkas: endpoint daftar hanya membawa `jumlahLampiran` (§2). Nama dan
+   versi berkas tampil di detail, form Edit, dan Riwayat revisi.
+4. **`DaftarPeristiwa` mendapat prop opsional `lipat`** (R6 "UI terlipat"): nilai lama → baru materi pokok tampil di
+   `<details>`. Perkasatfung tidak memakainya, tampilannya tetap.
+5. **Belum diuji di database/browser** — lihat di bawah. `npm test` (37/37, termasuk "R5H41 084"), `node --check` semua berkas
+   Express yang berubah, dan `tsc --noEmit` frontend sudah lulus.
+
+**Masih harus dijalankan lewat /verifikasi** (butuh Docker Desktop hidup):
+
+- `--migrate` 084 di DB sekali pakai, lalu di DB dev (izin pemilik; stack dev dipakai bersama sesi lain).
+- `verify/r5h41-binfung-dokumen-hukum.js` (§7.1, termasuk regresi Perkasatfung bagian 10) + verify r5h38, r5h28–r5h36, r6c.
+- `bash scripts/security-test-express.sh` → target **41/41** (x1–x19 + 21 inti + x20); uji mutasi manual §7.2 (cabut
+  `hakBaca` di WHERE unduh, cabut `praCek`, longgarkan tipe ke JPG) harus memerahkan x20.
+- `npm run build` frontend; browser Edge 1440/390: tambah dokumen + 2 berkas → Edit + Ganti… → Riwayat revisi → Hapus berkas/
+  dokumen → "Tampilkan yang dihapus"; Kabag baca saja; **Perkasatfung dicek ulang** (komponen dipindah); persetujuan UI pemilik.
+- Pemilik: golden 127/128, angka CLAUDE.md (tabel 145, migrasi 84 berkas, suite 41/41), push/PR sesudah R5H38b.

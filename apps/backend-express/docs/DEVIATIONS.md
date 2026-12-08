@@ -88,6 +88,20 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C18 | **R5H38** Perkasatfung Binfung (Express saja) | **080, 082** | prefix baru `/subbagbinfung/perkasatfung` (16 rute); permission `subbagbinfung.perkasatfung.read/.manage/.sahkan`; tabel berkas ke-22 (`bf-ps`); menu SOP layar diganti, registry tetap | **Kode di branch R5H38 2026-12-06** · lihat `docs/R5H38-BINFUNG-PERKASATFUNG.md` |
 | C19 | **R5H39** KGB: jadwal, register KGB selesai, rekap, impor RAKAP (Express saja; C18 = R5H38 Binfung) | **081** | prefix baru `/subbagsumda/kgb`; permission `subbagsumda.kgb.read/.manage/.impor`; Karier jenis `KGB` ditutup (400 `jenis_ditutup`); validasi `kgb` Master (K6); modul ekspor `kgb`, `kgb-jadwal`; kunci aditif dashboard/capabilities | **Kode di branch R5H39 2026-12-06** · lihat `docs/R5H39-SUMDA-KGB.md` |
 | C20 | **R5H40** Satyalancana: calon, register penerimaan, rekap (Express saja) | **083** | prefix baru `/subbagsumda/satyalancana`; permission `subbagsumda.sl.read/.manage`; modul ekspor `satyalancana`, `satyalancana-calon` (16 → 18); kunci aditif dashboard `totals.slCalon` | **Kode di branch R5H40 2026-12-07** · lihat `docs/R5H40-SUMDA-SATYALANCANA.md` |
+| C21 | **R5H41** Dokumen Hukum Binfung (Express saja) | **084** | prefix baru `/subbagbinfung/dokumen-hukum` (12 rute); permission `subbagbinfung.dokumen_hukum.read/.manage`; kode galat `sudah_dihapus`; tabel berkas ke-23 (`bf-dh`); `BODY_LIMITS.BINFUNG_DOKUMEN` 128 KB | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` |
+
+### C21 — R5H41: temuan dan penyimpangan dari rencana (aturan kontrak no. 3)
+
+Rincian T1–T16 di `docs/R5H41-BINFUNG-DOKUMEN-HUKUM.md` § Rencana Implementasi 8. Yang mengubah kontrak atau kebiasaan:
+- **R9/T4** Hak baca Dokumen Hukum diulang di WHERE setiap query baca (`permitPredikat` dengan `ANY($n::text[])` = read atau
+  manage), tidak seperti Perkasatfung yang memeriksa hak lewat query terpisah. Perkasatfung disamakan di rilis terpisah.
+- **R1/T2** Pemeriksa isi berkas `tipeDariIsi` Perkasatfung dipindah murni ke `berkas-aman.js` sebagai `tipeBerkasDariIsi`
+  (satu sumber); rute dan SQL Perkasatfung tidak berubah.
+- **T9** Riwayat 084 memakai FK RESTRICT (080 memakai CASCADE karena hapus fisik Konsep); di sini tidak ada hapus fisik.
+- **T3/R7** `BODY_LIMITS.SUMDA` (32 KB) terlalu kecil untuk materi pokok 20.000 karakter UTF-8; konstanta baru 128 KB.
+- Pemasangan rute berkas memakai injeksi dependensi (`pasangRuteLampiranDokumenHukum(router, {...})`), bukan impor melingkar
+  seperti `perkasatfung-lampiran.js`. Tanpa beda perilaku.
+- Nomor: migrasi **084**, skenario **x20**, entri ini **C21** (C20 = R5H40, R5H42 memakai 085/x21/C22).
 
 ### C20 — R5H40: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
 
