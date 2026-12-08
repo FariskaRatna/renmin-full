@@ -23,7 +23,7 @@ import { normDikum, rekapAnimo, tahunAnimo, tahunMemenuhi } from '../src/modules
 import { bacaAnimo } from '../src/modules/subbagsumda/animo-impor.js'
 import { BOM, sel } from '../src/modules/subbagsumda/csv.js'
 import { MODUL_EKSPOR } from '../src/modules/subbagsumda/ekspor.js'
-import { bulatkanTmt, prediksiUkp, rekapUkp } from '../src/modules/subbagsumda/ukp-aturan.js'
+import { periodeBerikut, prediksiUkp, rekapUkp } from '../src/modules/subbagsumda/ukp-aturan.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -108,20 +108,23 @@ async function main() {
   let pemicu = false
   try {
     log('\n0. Aturan murni')
+    // R5H42 (DEVIATIONS C22): hasil mengikuti Pedoman Cek UKP, bukan lagi rumus Excel (K14a–c dibuang).
     const U = (x) => prediksiUkp({ dikbangAkhir: '', dikum: '', tmtMds: '', tmtPangkatPerwira: '', tmtPangkatTerakhir: '', ...x })
     for (const [label, x, cabang, mdp, mddp, tmt] of [
       ['AKBP sespim', { pangkat: 'AKBP', dikbangAkhir: 'SESPIMMEN', tmtPangkatPerwira: '2005-03-15', tmtPangkatTerakhir: '2022-01-01' }, 'sespim', '2026-03-15', '2026-01-01', '2026-07-01'],
       ['AKBP s2_s3', { pangkat: 'AKBP', dikbangAkhir: 'S2 STIK PTIK', tmtPangkatPerwira: '2000-01-10', tmtPangkatTerakhir: '2020-05-05' }, 's2_s3', '2027-01-10', '2028-05-05', '2028-07-01'],
-      ['KOMPOL sespim (SESKO TNI)', { pangkat: 'KOMPOL', dikbangAkhir: 'SESKO TNI', tmtPangkatPerwira: '2010-02-01', tmtPangkatTerakhir: '2023-02-15' }, 'sespim', '2027-02-01', '2027-02-15', '2027-01-01'],
-      ['KOMPOL s2_s3 (dikum S3)', { pangkat: 'KOMPOL', dikum: 'S3', tmtPangkatPerwira: '2008-08-31', tmtPangkatTerakhir: '2021-06-30' }, 's2_s3', '2027-08-31', '2027-06-30', '2027-07-01'],
+      ['KOMPOL sespim (SESKO TNI), 15 Feb → 1 Jul (R5H42 K1b)', { pangkat: 'KOMPOL', dikbangAkhir: 'SESKO TNI', tmtPangkatPerwira: '2010-02-01', tmtPangkatTerakhir: '2023-02-15' }, 'sespim', '2027-02-01', '2027-02-15', '2027-07-01'],
+      ['KOMPOL dikum S3 tanpa status → lain (R5H42 K2)', { pangkat: 'KOMPOL', dikum: 'S3', tmtPangkatPerwira: '2008-08-31', tmtPangkatTerakhir: '2021-06-30' }, 'lain', '2035-08-31', '2031-06-30', '2036-01-01'],
+      ['KOMPOL S3 Dinas → sespim (R5H42 R4)', { pangkat: 'KOMPOL', dikum: 'S3', dikumStatus: 'Dinas', tmtPangkatPerwira: '2008-08-31', tmtPangkatTerakhir: '2021-06-30' }, 'sespim', '2025-08-31', '2025-06-30', '2026-01-01'],
       ['KOMPOL ptik', { pangkat: 'KOMPOL', dikbangAkhir: 'PTIK', tmtPangkatPerwira: '2006-09-01', tmtPangkatTerakhir: '2019-01-01' }, 'ptik', '2027-09-01', '2027-01-01', '2028-01-01'],
-      ['KOMPOL SESKO AD → lain (K14a)', { pangkat: 'KOMPOL', dikbangAkhir: 'SESKO AD', tmtPangkatPerwira: '2000-01-01', tmtPangkatTerakhir: '2019-09-01' }, 'lain', '2027-01-01', '2029-09-01', '2030-01-01'],
+      ['KOMPOL SESKO AD → sespim (R5H42 K1a)', { pangkat: 'KOMPOL', dikbangAkhir: 'SESKO AD', tmtPangkatPerwira: '2000-01-01', tmtPangkatTerakhir: '2019-09-01' }, 'sespim', '2017-01-01', '2023-09-01', '2024-01-01'],
       ['AKP s2_s3', { pangkat: 'AKP', dikbangAkhir: 'S2 STIK PTIK', tmtPangkatPerwira: '2014-02-28', tmtPangkatTerakhir: '2022-03-01' }, 's2_s3', '2027-02-28', '2027-03-01', '2027-07-01'],
-      ['AKP ptik (sespimma huruf kecil, K16)', { pangkat: 'AKP', dikbangAkhir: 'sespimma', tmtPangkatPerwira: '2014-08-31', tmtPangkatTerakhir: '2021-01-01' }, 'ptik', '2027-08-31', '2026-01-01', '2027-07-01'],
-      ['AKP dikum_s2', { pangkat: 'AKP', dikum: 'S2', tmtPangkatPerwira: '2012-09-01', tmtPangkatTerakhir: '2020-01-01' }, 'dikum_s2', '2027-09-01', '2027-01-01', '2028-01-01'],
+      ['AKP ptik (sespimma huruf kecil, K16)', { pangkat: 'AKP', dikbangAkhir: 'sespimma', tmtPangkatPerwira: '2014-08-31', tmtPangkatTerakhir: '2021-01-01' }, 'ptik', '2027-08-31', '2026-01-01', '2028-01-01'],
+      ['AKP dikum S2 tanpa status → lain (R5H42 K2)', { pangkat: 'AKP', dikum: 'S2', tmtPangkatPerwira: '2012-09-01', tmtPangkatTerakhir: '2020-01-01' }, 'lain', '2029-09-01', '2029-01-01', '2030-01-01'],
+      ['AKP S2 Non Dinas B → s2_non_dinas (R5H42 R10)', { pangkat: 'AKP', dikum: 'S2', dikumStatus: 'Non Dinas', dikumAkreditasi: 'B', tmtPangkatPerwira: '2012-09-01', tmtPangkatTerakhir: '2020-01-01' }, 's2_non_dinas', '2027-09-01', '2027-01-01', '2028-01-01'],
       ['AKP lain (SESPIM MEN tidak cocok, K16)', { pangkat: 'AKP', dikbangAkhir: 'SESPIM MEN', dikum: 'S1', tmtPangkatPerwira: '2010-01-01', tmtPangkatTerakhir: '2018-01-01' }, 'lain', '2027-01-01', '2027-01-01', '2027-01-01'],
       ['IPTU semua', { pangkat: 'IPTU', tmtPangkatPerwira: '2019-07-01', tmtPangkatTerakhir: '2023-07-01' }, 'semua', '2027-07-01', '2027-07-01', '2027-07-01'],
-      ['IPDA MDS, hari dari TMT terakhir melimpah (K14c)', { pangkat: 'IPDA', tmtMds: '2023-02-10', tmtPangkatTerakhir: '2024-05-31' }, 'semua', '2027-02-10', '2027-03-03', '2027-07-01'],
+      ['IPDA MDS, MDDP dari TMT terakhir apa adanya (R5H42 K1c)', { pangkat: 'IPDA', tmtMds: '2023-02-10', tmtPangkatTerakhir: '2024-05-31' }, 'semua', '2027-02-10', '2028-05-31', '2028-07-01'],
       ['IPDA tanpa MDS → TMT perwira', { pangkat: 'IPDA', tmtPangkatPerwira: '2023-05-05', tmtPangkatTerakhir: '2023-05-05' }, 'semua', '2027-05-05', '2027-05-05', '2027-07-01'],
       ['AKP 29 Feb + 13 → 1 Mar (T8, bukan jepit)', { pangkat: 'AKP', dikbangAkhir: 'PTIK', tmtPangkatPerwira: '2024-02-29', tmtPangkatTerakhir: '2030-01-01' }, 'ptik', '2037-03-01', '2035-01-01', '2037-07-01'],
     ]) {
@@ -129,11 +132,13 @@ async function main() {
       check(`UKP ${label}`, h.keterangan === 'ok' && h.cabang === cabang && h.mdp === mdp && h.mddp === mddp && h.tmtBerikutnya === tmt,
         `${h.keterangan} ${h.cabang} ${h.mdp}/${h.mddp}/${h.tmtBerikutnya}`)
     }
-    check('UKP AKBP SESKO TNI → tidak_bisa (K14a)', U({ pangkat: 'AKBP', dikbangAkhir: 'SESKO TNI', tmtPangkatPerwira: '2005-01-01', tmtPangkatTerakhir: '2020-01-01' }).keterangan === 'tidak_bisa')
+    const sesko = U({ pangkat: 'AKBP', dikbangAkhir: 'SESKO TNI', tmtPangkatPerwira: '2005-01-01', tmtPangkatTerakhir: '2020-01-01' })
+    check('UKP AKBP SESKO TNI → sespim (R5H42 K1a)', sesko.keterangan === 'ok' && sesko.cabang === 'sespim' && sesko.tmtBerikutnya === '2026-01-01', JSON.stringify(sesko))
+    check('UKP AKBP Non Dikbang → tidak_bisa', U({ pangkat: 'AKBP', dikbangAkhir: 'PTIK', tmtPangkatPerwira: '2005-01-01', tmtPangkatTerakhir: '2020-01-01' }).keterangan === 'tidak_bisa')
     check('UKP KOMBES → tidak_bisa', U({ pangkat: 'KOMBES', tmtPangkatPerwira: '2005-01-01', tmtPangkatTerakhir: '2020-01-01' }).keterangan === 'tidak_bisa')
     const kurang = U({ pangkat: 'IPTU' })
     check('UKP tanpa TMT → data_kurang + kurang[]', kurang.keterangan === 'data_kurang' && kurang.kurang.join() === 'tmtPangkatPerwira,tmtPangkatTerakhir')
-    check('pembulatan 28 Feb / 1 Mar / 31 Agu / 1 Sep (K14b)', ['2027-02-28', '2027-03-01', '2027-08-31', '2027-09-01'].map(bulatkanTmt).join() === '2027-01-01,2027-07-01,2027-07-01,2028-01-01')
+    check('periode berikut 1 Jan / 2 Jan / 28 Feb / 1 Jul / 2 Jul / 31 Agu (R5H42 K1b)', ['2027-01-01', '2027-01-02', '2027-02-28', '2027-07-01', '2027-07-02', '2027-08-31'].map(periodeBerikut).join() === '2027-01-01,2027-07-01,2027-07-01,2027-07-01,2028-01-01,2028-01-01')
     const A = (pangkat, tmtPangkat, dikumAkhir) => tahunMemenuhi({ pangkat, tmtPangkat, dikumAkhir })
     for (const [label, h, want] of [
       ['BRIGPOL SMA 1 Jan 2020 → 2027', A('BRIGPOL', '2020-01-01', 'SMA'), 'ok:2027'], ['BRIGPOL SMA 2 Jan 2020 → 2028', A('BRIGPOL', '2020-01-02', 'SMA'), 'ok:2028'],
@@ -313,8 +318,9 @@ async function main() {
     const d2 = await put(staf, [{ pangkat: 'IPTU', jumlah: 12, version: 1 }])
     check('PUT DSP ubah → version 2', d2.status === 200 && d2.body.dsp.find((x) => x.pangkat === 'IPTU')?.version === 2, short(d2))
     const rk = await call(ka, 'GET', `${UKP}/rekap`)
-    check('rekap: dari = tahun berjalan + 1, 4 tahun, 5 transisi, aturan a–g', rk.status === 200 && rk.body.dari === dari && rk.body.tahun.length === 4
-      && rk.body.baris.length === 5 && rk.body.aturan.length === 7, short(rk))
+    // R5H42 (C22): catatan a/b/c/f dibuang, catatan pedoman p1–p6 ditambah; d/e/g tetap.
+    check('rekap: dari = tahun berjalan + 1, 4 tahun, 5 transisi, aturan p1–p6 + d/e/g', rk.status === 200 && rk.body.dari === dari && rk.body.tahun.length === 4
+      && rk.body.baris.length === 5 && rk.body.aturan.map((x) => x.kode).join() === 'p1,p2,p3,p4,p5,p6,d,e,g', short(rk))
     const rillRef = Object.fromEntries((await sql.query(`SELECT pangkat, count(*)::int AS n FROM sdl_sumda_personel
       WHERE deleted_at IS NULL AND status='Aktif' AND jenis IS DISTINCT FROM 'PNS' GROUP BY pangkat`)).rows.map((r) => [r.pangkat, r.n]))
     check('RILL = hitungan SQL acuan', rk.body.baris.every((b) => b.rill === (rillRef[b.tujuan] ?? 0)), JSON.stringify(rk.body.baris.map((b) => [b.tujuan, b.rill])))
@@ -354,7 +360,7 @@ async function main() {
     log('\n8. Ekspor')
     const eks = (a, modul, qs = '') => call(a, 'GET', `/api/v1/subbagsumda/laporan/ekspor/${modul}${qs}`)
     const lcap = (await call(ka, 'GET', '/api/v1/subbagsumda/laporan/capabilities')).body
-    check('/laporan/capabilities: 18 modul (R5H39 +kgb, kgb-jadwal; R5H40 +satyalancana, satyalancana-calon)', Object.keys(lcap.modul).length === 18 && ['ukp', 'ukp-rekap', 'animo', 'animo-rekap'].every((m) => lcap.modul[m] === true))
+    check('/laporan/capabilities: 20 modul (R5H42 +ukp-bintara, ukp-berkas; R5H39 +kgb, kgb-jadwal; R5H40 +satyalancana, satyalancana-calon)', Object.keys(lcap.modul).length === 20 && ['ukp', 'ukp-rekap', 'animo', 'animo-rekap'].every((m) => lcap.modul[m] === true))
     for (const modul of ['ukp', 'ukp-rekap', 'animo', 'animo-rekap']) {
       const r = await eks(ka, modul)
       const h0 = MODUL_EKSPOR[modul].header

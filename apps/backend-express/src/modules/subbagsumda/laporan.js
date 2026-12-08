@@ -9,6 +9,7 @@ import { BATAS_EKSPOR, MODUL_EKSPOR } from './ekspor.js'
 import { KATEGORI } from './kinerja.js'
 import { tahapKompetensiSql } from './kompetensi.js'
 import { proyeksiPensiunSql, tahapSql } from './personel.js'
+import { periodeSah } from './ukp-aturan.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, makeHandle, permit } from './umum.js'
 
 /**
@@ -197,12 +198,16 @@ export function createSumdaLaporanRouter({ pool }) {
     if (!Object.hasOwn(MODUL_EKSPOR, modul)) throw new HttpError(404, 'not_found')
     const m = MODUL_EKSPOR[modul]
     await need(req, m.hak)
-    // K42: hanya kunci filter modul ini; nilai dari daftar tetap atau bilangan tahun.
+    // K42: hanya kunci filter modul ini; nilai dari daftar tetap, bilangan tahun, atau periode UKP (R5H42).
     const filter = {}
     for (const [k, raw] of Object.entries(req.query)) {
       if (!Object.hasOwn(m.filter, k) || typeof raw !== 'string') throw new HttpError(400, 'invalid_input')
       if (raw === '') continue
       if (m.filter[k] === 'tahun') filter[k] = tahunSah(raw)
+      else if (m.filter[k] === 'periode') { // R5H42 R17: 1 Jan / 1 Jul 2000–2100; kosong → bawaan modul
+        if (!periodeSah(raw)) throw new HttpError(400, 'invalid_input')
+        filter[k] = raw
+      }
       else if (m.filter[k].includes(raw)) filter[k] = raw
       else throw new HttpError(400, 'invalid_input')
     }

@@ -34,3 +34,24 @@
 .sdl-animo__setuju{display:flex;gap:10px;align-items:flex-start;font-size:13px;line-height:1.5;color:var(--ink);margin-bottom:10px}
 .sdl-animo__setuju input{margin-top:3px;width:16px;height:16px;flex:none}
 .btn.primary.sdl-animo__bahaya:not(:disabled){background:#9b2c2c;border-color:#9b2c2c}
+/* R5H42: tanda data pendidikan kurang dan cek eselon di tab Perwira. */
+.sdl-ukp__kurang{display:block;font-size:11.5px;color:#8a6d12}
+.sdl-ukp__eselon{display:block;font-size:11.5px;color:var(--muted);white-space:nowrap}
+.sdl-ukp__eselon.is-perhatian{color:#8a6d12}
+/* R5H42: rekap bintara di bawah rekap perwira; checklist berkas. */
+.sdl-ukp__bagian{display:grid;gap:8px;margin-top:16px}
+.sdl-ukp__bagian h3{margin:0;font-size:15px;font-weight:800;color:var(--ink)}
+.sdl-ukp__checklist.data-table{width:100%;min-width:0;table-layout:fixed}
+.sdl-ukp__checklist th:first-child{width:40px}
+.sdl-ukp__checklist th:last-child{width:46%}
+.sdl-progar__dialog:has(.sdl-ukp__berkas){width:min(760px,100%)}
+.sdl-ukp__checklist tbody th{text-transform:none;letter-spacing:0;font-size:13px;font-weight:600;color:var(--ink);background:transparent;line-height:1.45;white-space:normal}
+.sdl-ukp__checklist tbody th small{display:block;font-weight:400}
+.sdl-ukp__checklist td{vertical-align:middle}
+.sdl-ukp__checklist input.sdl-ukp__catatan-isi{margin-top:6px;width:100%;min-width:0;box-sizing:border-box;font:inherit;font-size:12.5px;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink)}
+.sdl-ukp__status{display:flex;gap:4px;flex-wrap:wrap}
+.sdl-ukp__status label{display:flex;align-items:center;gap:4px;font-size:12px;font-weight:600;border:1px solid var(--border);border-radius:8px;padding:4px 8px;cursor:pointer;white-space:nowrap}
+.sdl-ukp__status label.is-on{border-color:#c9a227;box-shadow:inset 0 -2px 0 #c9a227}
+.sdl-ukp__status input{margin:0}
+.sdl-ukp__status label:focus-within{outline:2px solid #c9a227;outline-offset:1px}
+.sdl-ukp__pilih{margin:0;padding:0;list-style:none;display:grid;gap:6px;font-size:13px}

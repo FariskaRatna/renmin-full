@@ -15,6 +15,9 @@ export const KOLOM_IMPOR = Object.freeze({
   'DIKPOL PERTAMA': 'dikpolPertama', 'DIKBANG AKHIR': 'dikbangAkhir', DIKUM: 'dikum', 'TMT KGB': 'tmtKgb', KGB: 'kgb',
   'TANDA KEHORMATAN': 'tandaKehormatan', 'SL 8': 'sl8', 'SL 16': 'sl16', 'SL 24': 'sl24', 'SL 25': 'sl25', 'SL 32': 'sl32',
   STATUS: 'statusPernikahan', 'TANGGAL LAHIR': 'tanggalLahir', 'TGL LAHIR': 'tanggalLahir',
+  // R5H42 K10 (opsional). Eselon = NIVELERING yang sudah ada (M3); judul ESELON diterima sebagai alias.
+  'STATUS DIKUM': 'dikumStatus', 'STATUS PENDIDIKAN': 'dikumStatus', AKREDITASI: 'dikumAkreditasi', 'AKREDITASI DIKUM': 'dikumAkreditasi',
+  DIKJUR: 'dikjur', ESELON: 'nivelering',
 })
 /** Dihitung sistem (tidak diimpor) — K4. */
 export const JUDUL_DIABAIKAN = new Set(['NO', 'TAHUN DIKPOL', 'LAMA DINAS'])
@@ -22,7 +25,7 @@ export const JUDUL_DIABAIKAN = new Set(['NO', 'TAHUN DIKPOL', 'LAMA DINAS'])
 export const ISIAN_NOMOR = Object.freeze(['nrp', 'nip', 'nomor'])
 export const ISIAN_WAJIB = ['nama', ISIAN_NOMOR, 'pangkat']
 const ISIAN_TANGGAL = new Set(['tmtPangkatTerakhir', 'tmtPangkatPertama', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb', 'tanggalLahir'])
-const BATAS_TEKS = { jabatan: 120, bagian: 120, nivelering: 100, dikpolPertama: 100, dikbangAkhir: 100, dikum: 60, kgb: 20, tandaKehormatan: 300 }
+const BATAS_TEKS = { jabatan: 120, bagian: 120, nivelering: 100, dikpolPertama: 100, dikbangAkhir: 100, dikum: 60, kgb: 20, tandaKehormatan: 300, dikjur: 100 }
 
 export const normJudul = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/').replace(/\.+$/, '').trim()
 
@@ -169,6 +172,9 @@ const AGAMA = { ISLAM: 'Islam', KRISTEN: 'Kristen', PROTESTAN: 'Kristen', 'KRIST
 const TANDA = { POLKI: 'Polki', POLWAN: 'Polwan', 'PNS WANITA': 'PNS Wanita' }
 const SL = { ADA: 'Ada', SUDAH: 'Sudah' }
 const NIKAH = { MENIKAH: 'Menikah', KAWIN: 'Menikah', 'BELUM MENIKAH': 'Belum menikah', 'BELUM KAWIN': 'Belum menikah' }
+// R5H42 K10: alias terbatas; nilai lain -> nilai_tidak_dikenal.
+const STATUS_DIKUM = { DINAS: 'Dinas', 'NON DINAS': 'Non Dinas', 'NON-DINAS': 'Non Dinas', NONDINAS: 'Non Dinas' }
+const AKREDITASI = { A: 'A', B: 'B', C: 'C', UNGGUL: 'A', 'BAIK SEKALI': 'B', BAIK: 'C' }
 
 export function teksSel(sel, maks, kolom, min = 0) {
   // Baris baru/tab di dalam sel Excel (Alt+Enter) adalah spasi, bukan isi: dirapatkan sebelum divalidasi.
@@ -251,6 +257,8 @@ export function normalisasiBaris(sel, ctx) {
     if (ada.has('agama')) nilai.agama = enumSel(ambil('agama'), AGAMA, judulDari('agama'))
     for (const f of ['sl8', 'sl16', 'sl24', 'sl25', 'sl32']) if (ada.has(f)) nilai[f] = enumSel(ambil(f), SL, judulDari(f))
     if (ada.has('statusPernikahan')) nilai.statusPernikahan = enumSel(ambil('statusPernikahan'), NIKAH, judulDari('statusPernikahan'))
+    if (ada.has('dikumStatus')) nilai.dikumStatus = enumSel(ambil('dikumStatus'), STATUS_DIKUM, judulDari('dikumStatus'))
+    if (ada.has('dikumAkreditasi')) nilai.dikumAkreditasi = enumSel(ambil('dikumAkreditasi'), AKREDITASI, judulDari('dikumAkreditasi'))
     // Sel galat Excel (#N/A) pada kolom yang dipakai -> galat baris, tidak diam-diam kosong.
     for (const [c, f] of ctx.peta) if (sel.get(c)?.galat) throw new GalatBaris('nilai_tidak_dikenal', judulDari(f))
     return { nilai, ada, standar: nomorStandar(nilai), kgbTidakSah }

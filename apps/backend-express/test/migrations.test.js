@@ -401,3 +401,30 @@ test('R5H37 BALIK_078 merujuk constraint, indeks, dan ledger yang sama dengan 07
   const i = (t) => BALIK_078.findIndex((s) => s.includes(t))
   assert.ok(i('DROP CONSTRAINT') < i('UPDATE') && i('DROP INDEX') < i('UPDATE') && i('UPDATE') < i('SET NOT NULL'))
 })
+
+test('R5H42 085: satu ALTER personel berisi lima ADD COLUMN, selebihnya CREATE TABLE/INDEX berkas UKP', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/085_sumda_ukp_lanjutan.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const alter = stmts.filter((s) => s.startsWith('ALTER TABLE'))
+  assert.equal(alter.length, 1)
+  assert.match(alter[0], /^ALTER TABLE SDL_SUMDA_PERSONEL ADD COLUMN /)
+  const kolom = [...alter[0].matchAll(/ADD COLUMN ([A-Z_]+) /g)].map((m) => m[1])
+  assert.deepEqual(kolom, ['DIKUM_STATUS', 'DIKUM_AKREDITASI', 'DIKJUR', 'PERCEPATAN_DIKJUR_DIPAKAI', 'PERCEPATAN_IJAZAH_DIPAKAI'])
+  for (const s of stmts.filter((x) => !x.startsWith('ALTER TABLE'))) {
+    assert.match(s, /^CREATE (TABLE|(UNIQUE )?INDEX) SDL_SUMDA_UKP_BERKAS/)
+    for (const t of s.match(/SDL_[A-Z_]+/g)) assert.match(t, /^SDL_(SUMDA_UKP_BERKAS[A-Z_]*|SUMDA_PERSONEL|USERS)$/, t)
+  }
+  // Tanpa permission baru (K5): seed dan golden tidak berubah.
+  assert.ok(!stmts.some((s) => s.includes('SDL_PERMISSIONS')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_UKP_BERKAS_UQ')))
+  // Penjaga: DROP COLUMN, ALTER tabel lain, dan FK ON-UPDATE tetap ditolak untuk berkas ini.
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_sumda_personel DROP COLUMN dikjur;'), '')
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_sumda_karier ADD COLUMN x TEXT;'), '')
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_sumda_personel ADD COLUMN x TEXT, DROP CONSTRAINT y;'), '')
+  assert.notEqual(migrationSafetyIssue(nama,
+    'CREATE TABLE sdl_sumda_ukp_berkas_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+})

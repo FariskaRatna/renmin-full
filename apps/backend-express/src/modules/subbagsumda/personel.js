@@ -13,7 +13,9 @@ import { KOMPETENSI_60_SQL, kompetensiPersonel } from './kompetensi.js'
 import { pasangImporPersonel } from './personel-impor.js'
 import { pasangOpsiPersonel } from './personel-opsi.js'
 import { rekapAnimoData } from './animo.js'
-import { prediksiDaftar } from './ukp.js'
+import { bacaTerkunci, prediksiDaftar } from './ukp.js'
+import { calonBerkas, periodeIni } from './ukp-berkas.js'
+import { AKREDITASI, STATUS_DIKUM } from './ukp-aturan.js'
 import { normalKgb } from './kgb-aturan.js'
 import { RINGKAS_JADWAL_SQL } from './kgb.js'
 import { jumlahCalonSl } from './satyalancana.js'
@@ -111,7 +113,9 @@ const handle = makeHandle({ sdl_sumda_personel_nrp_aktif_idx: 'duplicate_nrp', s
 const FIELD_TANGGAL = ['tanggalLahir', 'tmtPangkatTerakhir', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb']
 const FIELD_INPUT = ['nrp', 'nip', 'nama', 'jenis', 'pangkat', 'jabatan', 'nivelering', 'bagian', 'tmtPangkatPertama', 'tanggalPensiun', 'status',
   'pangkatPertama', 'tanda', 'agama', 'dikpolPertama', 'dikbangAkhir', 'dikum', 'kgb', 'tandaKehormatan',
-  'sl8', 'sl16', 'sl24', 'sl25', 'sl32', 'statusPernikahan', ...FIELD_TANGGAL]
+  'sl8', 'sl16', 'sl24', 'sl25', 'sl32', 'statusPernikahan', ...FIELD_TANGGAL,
+  // R5H42 K2/K4 (aditif). R12: pada PATCH kunci yang ABSEN berarti nilai lama dipertahankan.
+  'dikumStatus', 'dikumAkreditasi', 'dikjur', 'percepatanDikjurDipakai', 'percepatanIjazahDipakai']
 /** Nama kolom DB untuk tiap isian (urutan = urutan parameter INSERT/UPDATE). */
 export const KOLOM_ISIAN = Object.freeze({
   nrp: 'nrp', nip: 'nip', nama: 'nama', jenis: 'jenis', pangkat: 'pangkat', jabatan: 'jabatan', nivelering: 'nivelering', bagian: 'unit_kerja',
@@ -120,7 +124,16 @@ export const KOLOM_ISIAN = Object.freeze({
   tandaKehormatan: 'tanda_kehormatan', sl8: 'sl_8', sl16: 'sl_16', sl24: 'sl_24', sl25: 'sl_25', sl32: 'sl_32',
   statusPernikahan: 'status_pernikahan', tanggalLahir: 'tanggal_lahir', tmtPangkatTerakhir: 'tmt_pangkat_terakhir', tmtMds: 'tmt_mds',
   tmtPangkatPerwira: 'tmt_pangkat_perwira', tmtKgb: 'tmt_kgb',
+  dikumStatus: 'dikum_status', dikumAkreditasi: 'dikum_akreditasi', dikjur: 'dikjur', // R5H42 K2/K4 (085)
 })
+/**
+ * R5H42 R13: penanda percepatan bintara (BOOLEAN) sengaja DI LUAR KOLOM_ISIAN — impor menulis KOLOM_ISIAN lewat
+ * unnest(text[]) dan tidak pernah menyentuh penanda (K10). Hanya formulir (POST/PATCH).
+ */
+const KOLOM_PENANDA = Object.freeze({ percepatanDikjurDipakai: 'percepatan_dikjur_dipakai', percepatanIjazahDipakai: 'percepatan_ijazah_dipakai' })
+const KOLOM_TULIS = Object.freeze({ ...KOLOM_ISIAN, ...KOLOM_PENANDA })
+/** R12: kunci R5H42 yang absen -> nilai lama (PATCH) atau bawaan kolom (POST). */
+const FIELD_R5H42 = Object.freeze({ dikumStatus: '', dikumAkreditasi: '', dikjur: '', percepatanDikjurDipakai: false, percepatanIjazahDipakai: false })
 const KOLOM_TANGGAL_DB = new Set(['tmt_dinas', 'tanggal_pensiun', 'tanggal_lahir', 'tmt_pangkat_terakhir', 'tmt_mds', 'tmt_pangkat_perwira', 'tmt_kgb'])
 
 /**
@@ -164,6 +177,15 @@ async function validasi(c, b, lama = null, id = null) {
     sl8: pilihan(b.sl8 ?? '', SL), sl16: pilihan(b.sl16 ?? '', SL), sl24: pilihan(b.sl24 ?? '', SL),
     sl25: pilihan(b.sl25 ?? '', SL), sl32: pilihan(b.sl32 ?? '', SL),
     statusPernikahan: pilihan(b.statusPernikahan ?? '', STATUS_PERNIKAHAN),
+  }
+  // R5H42 K2/K4. R12: kunci yang absen -> nilai lama, supaya formulir lama yang masih ter-cache tidak menghapus isian baru.
+  const r42 = (k) => (Object.hasOwn(b, k) ? b[k] : (lama?.[k] ?? FIELD_R5H42[k]))
+  v.dikumStatus = pilihan(r42('dikumStatus') ?? '', ['', ...STATUS_DIKUM])
+  v.dikumAkreditasi = pilihan(r42('dikumAkreditasi') ?? '', ['', ...AKREDITASI])
+  v.dikjur = teks(r42('dikjur'), 0, 100)
+  for (const k of Object.keys(KOLOM_PENANDA)) {
+    v[k] = r42(k)
+    if (typeof v[k] !== 'boolean') throw new HttpError(400, 'invalid_input')
   }
   for (const f of FIELD_TANGGAL) v[f] = tanggal(b[f], 1940, 2100)
   // R5H39 K6: kgb = MKG 0–40 atau SUDAH MAKSIMAL (kanonik). Nilai lama tidak standar boleh dipertahankan bila tidak diubah.
@@ -209,6 +231,7 @@ const KOLOM_DETAIL = `${KOLOM},p.tanggal_lahir::text AS tanggal_lahir,p.tanda,p.
   coalesce(rp.short_name,p.pangkat_pertama) AS pangkat_pertama_label,p.tmt_pangkat_terakhir::text AS tmt_pangkat_terakhir,
   p.tmt_mds::text AS tmt_mds,p.tmt_pangkat_perwira::text AS tmt_pangkat_perwira,p.dikpol_pertama,p.dikbang_akhir,p.dikum,
   p.tmt_kgb::text AS tmt_kgb,p.kgb,p.tanda_kehormatan,p.sl_8,p.sl_16,p.sl_24,p.sl_25,p.sl_32,p.status_pernikahan,
+  p.dikum_status,p.dikum_akreditasi,p.dikjur,p.percepatan_dikjur_dipakai,p.percepatan_ijazah_dipakai,
   extract(year FROM p.tmt_dinas)::int AS tahun_dikpol,
   CASE WHEN p.tmt_dinas IS NOT NULL THEN extract(year FROM age(${HARI_INI}, p.tmt_dinas))::int END AS lama_dinas,
   (p.tanggal_lahir + interval '${USIA_PENSIUN} years')::date::text AS saran_pensiun`
@@ -234,6 +257,8 @@ export function mapPersonel(r) {
       tmtKgb: r.tmt_kgb ?? '', kgb: r.kgb, tandaKehormatan: r.tanda_kehormatan, sl8: r.sl_8, sl16: r.sl_16, sl24: r.sl_24,
       sl25: r.sl_25, sl32: r.sl_32, statusPernikahan: r.status_pernikahan, tahunDikpol: r.tahun_dikpol ?? null,
       lamaDinas: r.lama_dinas ?? null, saranTanggalPensiun: r.saran_pensiun ?? '',
+      dikumStatus: r.dikum_status, dikumAkreditasi: r.dikum_akreditasi, dikjur: r.dikjur, // R5H42
+      percepatanDikjurDipakai: r.percepatan_dikjur_dipakai, percepatanIjazahDipakai: r.percepatan_ijazah_dipakai,
     })
   }
   return out
@@ -321,9 +346,9 @@ export function createSumdaPersonelRouter({ pool, config }) {
     const b = body(req, FIELD_INPUT)
     const item = await withTransaction(pool, async (c) => {
       const v = await validasi(c, b)
-      const isian = Object.keys(KOLOM_ISIAN)
+      const isian = Object.keys(KOLOM_TULIS)
       const r = await c.query(
-        `INSERT INTO sdl_sumda_personel(${isian.map((k) => KOLOM_ISIAN[k]).join(',')},created_by,updated_by)
+        `INSERT INTO sdl_sumda_personel(${isian.map((k) => KOLOM_TULIS[k]).join(',')},created_by,updated_by)
          VALUES(${isian.map((_, i) => `$${i + 1}`).join(',')},$${isian.length + 1},$${isian.length + 1}) RETURNING id::text`,
         [...isian.map((k) => v[k]), req.actor])
       const id = r.rows[0].id
@@ -369,9 +394,9 @@ export function createSumdaPersonelRouter({ pool, config }) {
     const b = body(req, [...FIELD_INPUT, 'version'])
     if (!Number.isSafeInteger(b.version) || b.version < 1) throw new HttpError(400, 'invalid_input')
     const item = await withTransaction(pool, async (c) => {
-      const isian = Object.keys(KOLOM_ISIAN)
+      const isian = Object.keys(KOLOM_TULIS)
       const cur = (await c.query(
-        `SELECT ${isian.map((k) => `${KOLOM_ISIAN[k]}${KOLOM_TANGGAL_DB.has(KOLOM_ISIAN[k]) ? '::text' : ''} AS "${k}"`).join(',')},version
+        `SELECT ${isian.map((k) => `${KOLOM_TULIS[k]}${KOLOM_TANGGAL_DB.has(KOLOM_TULIS[k]) ? '::text' : ''} AS "${k}"`).join(',')},version
            FROM sdl_sumda_personel WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
       if (!cur) throw new HttpError(404, 'not_found')
       if (cur.version !== b.version) throw new HttpError(409, 'version_conflict')
@@ -380,7 +405,7 @@ export function createSumdaPersonelRouter({ pool, config }) {
       const berubah = isian.filter((k) => (cur[k] ?? null) !== (v[k] ?? null))
       // K15: kolom catatan TIDAK disentuh.
       await c.query(
-        `UPDATE sdl_sumda_personel SET ${isian.map((k, i) => `${KOLOM_ISIAN[k]}=$${i + 2}`).join(',')},
+        `UPDATE sdl_sumda_personel SET ${isian.map((k, i) => `${KOLOM_TULIS[k]}=$${i + 2}`).join(',')},
                 updated_by=$${isian.length + 2},updated_at=now(),version=version+1 WHERE id=$1::uuid`,
         [id, ...isian.map((k) => v[k]), req.actor])
       await audit(c, req.actor, 'subbagsumda.personel.update', id, { fields: berubah, version: cur.version + 1 })
@@ -528,6 +553,13 @@ export function createSumdaDashboardRouter({ pool }) {
         LEFT JOIN sdl_sumda_personel p ON p.id::text=e.subject_id AND p.deleted_at IS NULL
        WHERE e.subject_type='subbagsumda.personel' AND e.event_key = ANY($1::text[])
        ORDER BY e.created_at DESC, e.id DESC LIMIT 5`, [AKTIVITAS_EVENT])).rows
+    // R5H42 R22: prediksi UKP perwira + calon berkas dibaca sekali dalam transaksi READ ONLY bertimeout (dulu di luar
+    // transaksi). Angka berkas = ringkasan.belum tab Berkas untuk periode berikutnya.
+    const ukp = await bacaTerkunci(pool, async (c) => {
+      const tahunDepan = (await prediksiDaftar(c)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length
+      const berkas = await calonBerkas(c, await periodeIni(c))
+      return { tahunDepan, berkasBelum: berkas.items.filter((i) => !i.ringkas.lengkap).length }
+    })
     respond(res, 200, {
       totals: {
         personel: Number(tot.personel), aktif: Number(tot.aktif), tidakAktif: Number(tot.tidak_aktif), // R5H33 K25
@@ -548,7 +580,8 @@ export function createSumdaDashboardRouter({ pool }) {
           ? (await pool.query(arsipRetensi30Sql(), [req.actor, await can(req.actor, 'subbagsumda.arsip.restricted')])).rows[0].n : null,
         // R5H34 K23/K40 (aditif): hak tetap P.read (di atas). UKP = perwira dengan TMT berikutnya di tahun depan;
         // animo = kolom pertama rekap tahun depan (kumulatif seperti Excel).
-        ukpTahunDepan: (await prediksiDaftar(pool)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length,
+        ukpTahunDepan: ukp.tahunDepan,
+        ukpBerkasBelumLengkap: ukp.berkasBelum, // R5H42 K9 (aditif); hak P.read, sama dengan tab Berkas
         animoTahunDepan: (await rekapAnimoData(pool, tahunIni + 1)).total.perTahun[0],
         // R5H39 K14 (aditif): rumus jadwal yang sama dengan tab Jadwal KGB; null tanpa kgb.read.
         ...(await can(req.actor, 'subbagsumda.kgb.read')

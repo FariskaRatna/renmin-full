@@ -52,6 +52,9 @@ const MODUL: Record<string, { label: string; diproses: string; tahun: boolean }>
   // R5H34: tanpa saringan tahun; rekap mulai tahun berjalan + 1 (bawaan server). Rentang lain diunduh dari halamannya.
   ukp: { label: 'Prediksi UKP perwira', diproses: '', tahun: false },
   'ukp-rekap': { label: 'Rekap UKP (4 tahun)', diproses: '', tahun: false },
+  // R5H42: bintara tanpa saringan tahun; berkas memakai periode UKP berikutnya (bawaan server).
+  'ukp-bintara': { label: 'Prediksi UKP bintara', diproses: '', tahun: false },
+  'ukp-berkas': { label: 'Berkas UKP periode berikutnya', diproses: '', tahun: false },
   animo: { label: 'Animo SIP bintara', diproses: '', tahun: false },
   'animo-rekap': { label: 'Rekap animo (8 tahun)', diproses: '', tahun: false },
   // R5H39: register KGB selesai (tahun SK gaji, atau TMT) dan jadwal KGB dari Master (tanpa saringan tahun).
