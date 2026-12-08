@@ -320,7 +320,8 @@ async function main() {
 
   log('\n13. Audit')
   const meta = (await sql.query(`SELECT event_key, metadata FROM sdl_audit_events WHERE subject_type='subbagbinfung.perkasatfung' AND subject_id=$1`, [d1.id])).rows
-  check('audit: hanya kunci daftar putih', meta.every((r) => Object.keys(r.metadata).every((k) => ['status', 'jenis', 'versi', 'version'].includes(k))))
+  // R5H44: jumlah/sumber = hitungan butir rujukan (tanpa teks).
+  check('audit: hanya kunci daftar putih', meta.every((r) => Object.keys(r.metadata).every((k) => ['status', 'jenis', 'versi', 'version', 'jumlah', 'sumber'].includes(k))))
   check('audit: tanpa teks bebas', !JSON.stringify(meta).includes(PREFIX) && !JSON.stringify(meta).includes('Perpol'))
   check('audit: unduhan tercatat', meta.some((r) => r.event_key === 'subbagbinfung.perkasatfung.berkas.download'))
   const a0 = await auditN(d1.id)

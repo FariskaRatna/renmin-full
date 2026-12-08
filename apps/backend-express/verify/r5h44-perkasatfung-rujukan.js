@@ -161,7 +161,7 @@ async function main() {
   h = await riwayat(d.id)
   const terbaru = h.slice(0, 2).map((x) => x.ringkasan).sort()
   check('riwayat: "Rujukan dihapus" + "Rujukan ditambahkan"', JSON.stringify(terbaru) ===
-    JSON.stringify(['Rujukan ditambahkan: UUD 1945 Pasal 30', 'Rujukan dihapus: Perkap No. 14 Tahun 2018 tentang Kode Etik']), JSON.stringify(terbaru))
+    JSON.stringify(['Rujukan dihapus: Perkap No. 14 Tahun 2018 tentang Kode Etik', 'Rujukan ditambahkan: UUD 1945 Pasal 30']), JSON.stringify(terbaru))
   check('detail lama/baru hanya di satu baris per simpan', h.slice(0, 2).filter((x) => x.detail?.rujukan).length === 1)
   check('kolom lama mengikuti daftar terbaru', (await kolomLama(d.id)).split('\n')[1] === 'UUD 1945 Pasal 30')
 
@@ -177,7 +177,7 @@ async function main() {
   check('salinan diperbarui, berubah = false, urutan tetap', bp.judul === pp.judul && bp.berubah === false && d.rujukan[2].sumber === 'perpol')
   h = await riwayat(d.id)
   check('riwayat pilih ulang: dihapus (judul lama) + ditambahkan (judul baru)',
-    h.slice(0, 2).map((x) => x.ringkasan).sort().join(' | ') === `Rujukan ditambahkan: ${pp.judul} | Rujukan dihapus: ${PREFIX}Perpol No. 3 Tahun 2024`)
+    h.slice(0, 2).map((x) => x.ringkasan).sort().join(' | ') === `Rujukan dihapus: ${PREFIX}Perpol No. 3 Tahun 2024 | Rujukan ditambahkan: ${pp.judul}`)
 
   log('\n7. Sumber dihapus')
   const hapus = await call(op, 'POST', `${B_DH}/${dh.id}/hapus`, { alasan: 'uji R5H44', version: dh.version })
