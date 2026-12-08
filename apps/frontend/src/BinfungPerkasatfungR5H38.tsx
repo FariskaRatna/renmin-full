@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type FormEvent } from 'react'
 import {
   BarisBerkasBaru, BarisVersi, DaftarPeristiwa, Field, Kaki, PilihBerkas, TIPE, TarikDialog, UKURAN, acceptTipe, bisaPratinjau, extCocok,
   keBerkasBaru, labelTipe, namaAman, panjang, ukuran, usePagerServer, waktu,
@@ -19,6 +19,8 @@ import './BinfungR5H38.css'
 
 /**
  * R5H38: Subbagbinfung — Perkasatfung (Peraturan Satuan Fungsi, lingkup Densus = Perkadensus).
+ * R5H45: halaman yang sama dipakai tiga menu (Perkap, Perkasatfung, SOP) lewat `MenuDokumen` di context: prefix API,
+ * label, dan pesan galat per menu. Hierarki dan hak diputus server per menu; klien tidak pernah mengirim hierarki.
  * Backend /api/v1/subbagbinfung/perkasatfung (Express, migrasi 080). Menggantikan menu SOP/Regulasi (K1, K2).
  * Alamat: /subbagbinfung/perkasatfung?id=<uuid>, tab Riwayat di segmen ke-3 (D5, pola RouteR5H26).
  * Otorisasi diputus server; `canManage`/`canSahkan` hanya menyembunyikan tombol. Setiap mutasi tahapan/lampiran
@@ -53,19 +55,19 @@ export type BukaArsip = (sumber: SumberArsip, id: string) => void
 const BASE = '/api/v1/subbagbinfung'
 /** K18: label dan atribut `accept` per tipe berkas. Server memutus tipe dari ISI berkas; ini hanya bantuan pilih. */
 
-const ERRORS: Record<string, string> = {
+const errorsFor = (L: string): Record<string, string> => ({
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
   invalid_input: 'Isian belum lengkap atau tidak sesuai. Periksa kembali.',
   invalid_body: 'Isian tidak dapat diproses.',
   not_found: 'Data tidak ditemukan. Mungkin sudah dihapus.',
-  perkasatfung_sah: 'Perkasatfung ini sudah Sah dan terkunci. Perubahan aturan dilakukan dengan membuat Perkasatfung baru.',
-  nomor_sudah_dipakai: 'Nomor dan tahun tersebut sudah dipakai Perkasatfung lain.',
+  perkasatfung_sah: `${L} ini sudah Sah dan terkunci. Perubahan aturan dilakukan dengan membuat ${L} baru.`,
+  nomor_sudah_dipakai: `Nomor dan tahun tersebut sudah dipakai ${L} lain.`,
   nomor_tahun_wajib: 'Isi nomor dan tahun lebih dulu sebelum mengesahkan.',
   tahapan_wajib: 'Tambahkan minimal satu tahapan sebelum mengesahkan.',
-  pernah_ada_tahapan: 'Perkasatfung yang pernah punya tahapan tidak dapat dihapus (termasuk tahapan yang sudah dihapus). Biarkan sebagai Konsep atau lanjutkan pengerjaannya.',
+  pernah_ada_tahapan: `${L} yang pernah punya tahapan tidak dapat dihapus (termasuk tahapan yang sudah dihapus). Biarkan sebagai Konsep atau lanjutkan pengerjaannya.`,
   batas_versi: 'Batas versi berkas untuk lampiran ini sudah tercapai.',
   batas_lampiran: 'Batas lampiran untuk tahapan ini sudah tercapai (lampiran aktif, atau total termasuk yang dihapus).',
-  batas_tahapan: 'Batas jumlah tahapan untuk satu Perkasatfung sudah tercapai.',
+  batas_tahapan: `Batas jumlah tahapan untuk satu ${L} sudah tercapai.`,
   sudah_ditarik: 'Data ini sudah dihapus sebelumnya.',
   version_conflict: 'Data sudah berubah sejak terakhir dimuat (oleh Anda di bagian lain atau pengguna lain). Data dimuat ulang; periksa lalu ulangi.',
   invalid_file_type: 'Isi berkas tidak sesuai jenisnya atau rusak. Terima: PDF (tidak terkunci kata sandi), JPG, PNG, Word/Excel/PowerPoint tanpa makro (.docx/.xlsx/.pptx).',
@@ -78,38 +80,51 @@ const ERRORS: Record<string, string> = {
   file_storage_unavailable: 'Penyimpanan berkas sedang tidak tersedia. Coba beberapa saat lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
   ...RUJUKAN_ERRORS,
-}
-const api = makeApi(ERRORS, 'Modul Perkasatfung tidak tersedia di server saat ini.', BASE)
+})
+
+export type MenuId = 'perkap' | 'perkasatfung' | 'sop'
+/** R5H45: konfigurasi satu menu dokumen bertahap. `path` = prefix rute backend menu itu. */
+export type MenuDokumen = { id: MenuId; path: string; label: string; hierarki: string; hintHierarki: string; api: ReturnType<typeof makeApi> }
+const menuDokumen = (id: MenuId, label: string, hierarki: string, hintHierarki: string): MenuDokumen =>
+  ({ id, path: `/${id}`, label, hierarki, hintHierarki, api: makeApi(errorsFor(label), `Modul ${label} tidak tersedia di server saat ini.`, BASE) })
+export const MENU_PERKAP = menuDokumen('perkap', 'Perkap', 'Perkap', 'Otomatis untuk menu Perkap; tidak dapat diubah.')
+export const MENU_PERKASATFUNG = menuDokumen('perkasatfung', 'Perkasatfung', 'Perkadensus', 'Otomatis untuk lingkup Densus; tidak dapat diubah.')
+export const MENU_SOP = menuDokumen('sop', 'SOP', 'SOP', 'Otomatis untuk menu SOP; tidak dapat diubah.')
+const MenuCtx = createContext<MenuDokumen>(MENU_PERKASATFUNG)
+const useMenu = () => useContext(MenuCtx)
 const enc = encodeURIComponent
 const kode = (e: unknown) => (e instanceof ApiError ? e.code : '')
 
 const hariIni = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
-const urlBerkas = (id: string, tahapId: string, lampId: string, versi: number | 'terbaru') =>
-  `${BASE}/perkasatfung/${enc(id)}/tahapan/${enc(tahapId)}/lampiran/${enc(lampId)}/versi/${versi}/berkas`
+const urlBerkas = (path: string, id: string, tahapId: string, lampId: string, versi: number | 'terbaru') =>
+  `${BASE}${path}/${enc(id)}/tahapan/${enc(tahapId)}/lampiran/${enc(lampId)}/versi/${versi}/berkas`
 
 export function StatusPerkasatfung({ s, label }: { s: Status; label?: string }) {
   return <span className={`sdl-r5h38__status is-${s}`}>{label || { konsep: 'Konsep', proses: 'Dalam Proses', sah: 'Sah' }[s]}</span>
 }
 
 
-export default function BinfungPerkasatfungR5H38({ tab, initialID, onNavigate, onBukaArsip }: { tab?: string; initialID?: string; onNavigate: NavPerkasatfung; onBukaArsip?: BukaArsip }) {
+export default function BinfungPerkasatfungR5H38({ menu = MENU_PERKASATFUNG, tab, initialID, onNavigate, onBukaArsip }: { menu?: MenuDokumen; tab?: string; initialID?: string; onNavigate: NavPerkasatfung; onBukaArsip?: BukaArsip }) {
+  const m = menu
   const [caps, setCaps] = useState<Caps | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const lost = useCallback(() => setUnavailable(true), [])
-  useEffect(() => { api<Caps>('/perkasatfung/capabilities').then(setCaps).catch(e => { if (e instanceof TidakTersedia) lost(); else showToast((e as Error).message, 'error') }) }, [lost])
+  useEffect(() => { m.api<Caps>(`${m.path}/capabilities`).then(setCaps).catch(e => { if (e instanceof TidakTersedia) lost(); else showToast((e as Error).message, 'error') }) }, [m, lost])
   if (unavailable) return <section className="sdl-sumda"><div className="panel sdl-sumda__notice is-warn" role="alert">
-    <strong>Modul Perkasatfung tidak tersedia di server saat ini.</strong><p>Data tidak hilang; coba lagi beberapa saat lagi atau hubungi admin sistem.</p></div></section>
+    <strong>Modul {m.label} tidak tersedia di server saat ini.</strong><p>Data tidak hilang; coba lagi beberapa saat lagi atau hubungi admin sistem.</p></div></section>
   if (caps && !caps.canRead) return <section className="sdl-sumda"><div className="panel sdl-sumda__notice" role="note">
-    <strong>Akun ini tidak memegang hak baca Perkasatfung.</strong><p>Menu Subbagbinfung lain tetap bisa dibuka dari menu samping.</p></div></section>
+    <strong>Akun ini tidak memegang hak baca {m.label}.</strong><p>Menu Subbagbinfung lain tetap bisa dibuka dari menu samping.</p></div></section>
   if (!caps) return <p className="sdl-sumda__muted" aria-live="polite">Memuat…</p>
   const id = initialID && UUID_RE.test(initialID) ? initialID : undefined
-  if (id) return <DetailPerkasatfung key={id} id={id} caps={caps} tab={tab} onNavigate={onNavigate} onBukaArsip={onBukaArsip} onLost={lost} />
-  return <DaftarPerkasatfung caps={caps} onNavigate={onNavigate} onLost={lost} />
+  return <MenuCtx.Provider value={m}>{id
+    ? <DetailPerkasatfung key={id} id={id} caps={caps} tab={tab} onNavigate={onNavigate} onBukaArsip={onBukaArsip} onLost={lost} />
+    : <DaftarPerkasatfung caps={caps} onNavigate={onNavigate} onLost={lost} />}</MenuCtx.Provider>
 }
 
 /* ------------------------------------------------------------------------------------- daftar */
 
 function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPerkasatfung; onLost: () => void }) {
+  const m = useMenu()
   const [qLive, setQLive] = useState(''); const [q, setQ] = useState('')
   const [status, setStatus] = useState(''); const [tahunLive, setTahunLive] = useState('')
   const [data, setData] = useState<Halaman<Dok> | null>(null)
@@ -123,13 +138,13 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
     const p = new URLSearchParams()
     if (q) p.set('q', q); if (status) p.set('status', status); if (tahun) p.set('tahun', tahun)
     p.set('page', String(page)); p.set('size', String(size))
-    try { setData(await api(`/perkasatfung?${p}`)); setError('') } catch (e) { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }
+    try { setData(await m.api(`${m.path}?${p}`)); setError('') } catch (e) { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }
   }, [q, status, tahun, page, size, onLost])
   useEffect(() => { void load() }, [load])
   const tahunSalah = tahunLive !== '' && tahun === ''
   return <section className="sdl-sumda">
     <div className="sdl-sumda__toolbar">
-      <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari Perkasatfung</span>
+      <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari {m.label}</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari tentang atau nomor…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}>
         <option value="">Semua status</option>{caps.opsi.status.map(s => <option key={s.kode} value={s.kode}>{s.label}</option>)}</select></label>
@@ -137,7 +152,7 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
         <input type="search" inputMode="numeric" value={tahunLive} maxLength={4} placeholder="Tahun" aria-invalid={tahunSalah || undefined}
           title={tahunSalah ? 'Tahun 4 digit, 2000–2100' : undefined} onChange={e => setTahunLive(e.target.value.replace(/\D/g, ''))} /></label>
       <span className="sdl-sumda__grow" />
-      {caps.canManage && <button type="button" className="btn primary" onClick={() => setForm(true)}>Buat Perkasatfung</button>}
+      {caps.canManage && <button type="button" className="btn primary" onClick={() => setForm(true)}>Buat {m.label}</button>}
     </div>
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
     <div className="panel table-panel">
@@ -145,8 +160,8 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
         <thead><tr><th>Nomor</th><th className="is-num">Tahun</th><th>Tentang</th><th>Status</th><th className="is-num">Tahapan</th><th className="is-num">Diubah</th></tr></thead>
         <tbody>{data === null ? <tr><td colSpan={6} className="sdl-sumda__muted">Memuat…</td></tr>
           : data.items.length === 0 ? <tr><td colSpan={6} className="sdl-sumda__empty">
-            <strong>{q || status || tahun ? 'Tidak ada Perkasatfung yang cocok.' : 'Belum ada Perkasatfung.'}</strong>{' '}
-            {q || status || tahun ? 'Coba filter atau kata kunci lain.' : caps.canManage ? 'Mulai dengan "Buat Perkasatfung".' : ''}</td></tr>
+            <strong>{q || status || tahun ? `Tidak ada ${m.label} yang cocok.` : `Belum ada ${m.label}.`}</strong>{' '}
+            {q || status || tahun ? 'Coba filter atau kata kunci lain.' : caps.canManage ? `Mulai dengan "Buat ${m.label}".` : ''}</td></tr>
             : data.items.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => onNavigate({ recordID: p.id })}>
               <td className="sdl-sumda__mono">{p.nomor || <span className="sdl-sumda__muted">Belum bernomor</span>}</td>
               <td className="is-num sdl-sumda__mono">{p.tahun ?? '—'}</td>
@@ -157,7 +172,7 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
               <td className="is-num"><span className="sdl-sumda__mono">{waktu(p.updatedAt)}</span>{p.updatedByName && <small className="sdl-sumda__sub">{p.updatedByName}</small>}</td>
             </tr>)}</tbody>
       </table></div>
-      <Pager pager={pager} label="Perkasatfung" sizes={UKURAN} />
+      <Pager pager={pager} label={m.label} sizes={UKURAN} />
     </div>
     {form && <FormDok caps={caps} item={null} onClose={() => setForm(false)} onSaved={d => { setForm(false); onNavigate({ recordID: d.id }) }} />}
   </section>
@@ -170,6 +185,7 @@ type Dialog =
   | { k: 'tarikTahap'; t: Tahap } | { k: 'versi'; t: Tahap; l: Lampiran } | { k: 'revisi'; t: Tahap }
 
 function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: { id: string; caps: Caps; tab?: string; onNavigate: NavPerkasatfung; onBukaArsip?: BukaArsip; onLost: () => void }) {
+  const m = useMenu()
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState('')
   const [ditarik, setDitarik] = useState(false)
@@ -177,11 +193,11 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: 
   const [preview, setPreview] = useState<Pratinjau | null>(null)
   const aktif = tab === 'riwayat' ? 'riwayat' : 'tahapan'
   const muat = useCallback(async () => {
-    try { setD(await api<Detail>(`/perkasatfung/${enc(id)}${ditarik ? '?ditarik=1' : ''}`)); setError('') }
+    try { setD(await m.api<Detail>(`${m.path}/${enc(id)}${ditarik ? '?ditarik=1' : ''}`)); setError('') }
     catch (e) { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }
   }, [id, ditarik, onLost])
   useEffect(() => { void muat() }, [muat])
-  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate()}>← Kembali ke daftar Perkasatfung</button>
+  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate()}>← Kembali ke daftar {m.label}</button>
   if (!d) return <section className="sdl-sumda">{kembali}<p className={error ? 'sdl-progar__error' : 'sdl-sumda__muted'} role={error ? 'alert' : undefined}>{error || 'Memuat…'}</p></section>
   const p = d.item
   const sah = p.status === 'sah'
@@ -196,8 +212,8 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: 
     if (['version_conflict', 'perkasatfung_sah', 'sudah_ditarik', 'not_found'].includes(kode(e))) selesai()
   }
   async function hapus() {
-    if (!(await confirmDialog(`Hapus Perkasatfung "${p.tentang}"? Hanya Perkasatfung Konsep yang belum pernah punya tahapan yang dapat dihapus. Tindakan ini tidak dapat dibatalkan.`, { confirmLabel: 'Hapus', danger: true }))) return
-    try { await api(`/perkasatfung/${enc(p.id)}?version=${p.version}`, 'DELETE'); showToast('Perkasatfung dihapus.'); onNavigate() } catch (e) { gagal(e) }
+    if (!(await confirmDialog(`Hapus ${m.label} "${p.tentang}"? Hanya ${m.label} Konsep yang belum pernah punya tahapan yang dapat dihapus. Tindakan ini tidak dapat dibatalkan.`, { confirmLabel: 'Hapus', danger: true }))) return
+    try { await m.api(`${m.path}/${enc(p.id)}?version=${p.version}`, 'DELETE'); showToast(`${m.label} dihapus.`); onNavigate() } catch (e) { gagal(e) }
   }
   const aktifTahap = d.tahapan.filter(t => !t.ditarik).length
   return <section className="sdl-sumda">
@@ -213,7 +229,7 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: 
       </div>}
     </div>
     {sah && <div className="sdl-sumda__notice is-warn sdl-r5h38__kunci" role="status">
-      <strong>Terkunci.</strong> Disahkan {p.disahkanByName ? `oleh ${p.disahkanByName} ` : ''}pada {waktu(p.disahkanAt)}. Identitas, tahapan, dan lampiran tidak dapat diubah lagi; perubahan aturan dilakukan dengan membuat Perkasatfung baru. Berkas tetap bisa dilihat dan diunduh.</div>}
+      <strong>Terkunci.</strong> Disahkan {p.disahkanByName ? `oleh ${p.disahkanByName} ` : ''}pada {waktu(p.disahkanAt)}. Identitas, tahapan, dan lampiran tidak dapat diubah lagi; perubahan aturan dilakukan dengan membuat {m.label} baru. Berkas tetap bisa dilihat dan diunduh.</div>}
     <section className="panel sdl-sumda__block" aria-labelledby="ps-id-h">
       <header><h2 id="ps-id-h">Identitas</h2></header>
       <dl className="sdl-sumda__detail">
@@ -234,7 +250,7 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: 
         <li className={syaratTahap ? 'is-ok' : ''}>Minimal satu tahapan aktif (sekarang {p.jumlahTahapan})</li>
       </ul>
     </section>}
-    <nav className="sdl-sumda__tabs" aria-label="Bagian Perkasatfung">
+    <nav className="sdl-sumda__tabs" aria-label={`Bagian ${m.label}`}>
       <button type="button" className={aktif === 'tahapan' ? 'is-on' : ''} aria-pressed={aktif === 'tahapan'} onClick={() => ke('tahapan')}>Tahapan<span>{aktifTahap}</span></button>
       <button type="button" className={aktif === 'riwayat' ? 'is-on' : ''} aria-pressed={aktif === 'riwayat'} onClick={() => ke('riwayat')}>Riwayat</button>
     </nav>
@@ -254,12 +270,12 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: 
     {dialog?.k === 'tarikTahap' && <TarikDialog judul="Hapus tahapan" nama={`${dialog.t.jenisLabel}: ${dialog.t.nama}`}
       penjelasan={'Tahapan hilang dari tabel, tetapi datanya tidak dimusnahkan: tahapan dan seluruh lampirannya tetap tersimpan, bisa dilihat lewat "Tampilkan yang dihapus", dan tercatat di Riwayat.'}
       onClose={() => setDialog(null)} onGagal={gagal} kodeMuatUlang={['version_conflict', 'perkasatfung_sah', 'sudah_ditarik', 'not_found']}
-      kirim={alasan => api(`/perkasatfung/${enc(p.id)}/tahapan/${enc(dialog.t.id)}/tarik`, 'POST', { ...(alasan ? { alasan } : {}), version: dialog.t.version })}
+      kirim={alasan => m.api(`${m.path}/${enc(p.id)}/tahapan/${enc(dialog.t.id)}/tarik`, 'POST', { ...(alasan ? { alasan } : {}), version: dialog.t.version })}
       onSaved={() => { showToast('Tahapan dihapus.'); selesai() }} />}
     {dialog?.k === 'versi' && <RiwayatVersi p={p} t={dialog.t} l={dialog.l} onClose={() => setDialog(null)} onPreview={setPreview} />}
     {dialog?.k === 'revisi' && <RiwayatRevisi caps={caps} p={p} t={dialog.t} onClose={() => setDialog(null)} onPreview={setPreview} />}
     {preview && <LampiranPreviewR5F15 stored={{ url: preview.url, name: preview.name, mime: 'application/pdf' }} maxBytes={caps.maksUkuran}
-      title={preview.title} note="Lampiran tahapan Perkasatfung." onClose={() => setPreview(null)} />}
+      title={preview.title} note={`Lampiran tahapan ${m.label}.`} onClose={() => setPreview(null)} />}
   </section>
 }
 
@@ -273,6 +289,7 @@ function urutLampiran(t: Tahap, caps: Caps) {
 function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
   tahapan: Tahap[]; p: Dok; caps: Caps; kelola: boolean; onDialog: (d: Dialog) => void; onPreview: (x: Pratinjau) => void
 }) {
+  const m = useMenu()
   return <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-r5h38__tabel">
     <thead><tr><th>Tanggal</th><th>Tahapan</th><th>Lampiran</th><th>Aksi</th></tr></thead>
     <tbody>{tahapan.map(t => {
@@ -294,7 +311,7 @@ function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
           {lamp.length === 0 ? <span className="sdl-sumda__muted">Belum ada lampiran</span>
             : <ul className="sdl-r5h38__berkaslist" aria-label={`Lampiran ${t.nama}`}>{lamp.map(l => {
               const v = l.versiTerbaru
-              const url = urlBerkas(p.id, t.id, l.id, v.versi)
+              const url = urlBerkas(m.path, p.id, t.id, l.id, v.versi)
               return <li key={l.id} className={l.ditarik ? 'is-ditarik' : ''}>
                 {l.jenisLabel && <span className="sdl-r5h38__jenislamp">{l.jenisLabel}</span>}
                 {bisaPratinjau(v) ? <button type="button" className="sdl-sumda__link" onClick={() => onPreview({ url, name: v.filename, title: `${v.filename} (v${v.versi})` })}>{v.filename}</button>
@@ -323,11 +340,12 @@ function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
 const LABEL_FIELD: Record<string, string> = { tentang: 'Tentang', nomor: 'Nomor', tahun: 'Tahun', rujukan: 'Rujukan', nama: 'Nama kegiatan', tanggal: 'Tanggal', catatan: 'Catatan', alasan: 'Alasan' }
 
 function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
+  const m = useMenu()
   const [data, setData] = useState<Halaman<Peristiwa> | null>(null)
   const [error, setError] = useState('')
   const { page, size, pager } = usePagerServer(data?.total ?? 0, 25)
   useEffect(() => {
-    api<Halaman<Peristiwa>>(`/perkasatfung/${enc(id)}/riwayat?page=${page}&size=${size}`).then(r => { setData(r); setError('') })
+    m.api<Halaman<Peristiwa>>(`${m.path}/${enc(id)}/riwayat?page=${page}&size=${size}`).then(r => { setData(r); setError('') })
       .catch(e => { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) })
   }, [id, page, size, onLost])
   return <section className="panel sdl-sumda__block" aria-labelledby="ps-rw-h">
@@ -345,19 +363,21 @@ function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
 /** R5H44 R8: ubah identitas = PATCH (bila berubah) lalu PUT rujukan (bila berubah), berurutan dalam satu tombol Simpan.
  * Bila PATCH berhasil dan PUT gagal, formulir tetap terbuka dengan version terbaru sehingga Simpan bisa diulang. */
 function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: Dok | null; onClose: () => void; onSaved: (d: Dok) => void; onGagal?: (e: unknown) => void }) {
+  const m = useMenu()
   const awal = { tentang: item?.tentang ?? '', nomor: item?.nomor ?? '', tahun: item?.tahun ? String(item.tahun) : '' }
   const [v, setV] = useState(awal)
   const [rujukan, setRujukan] = useState<ButirEdit[]>(() => dariServer(item?.rujukan))
   const [basis, setBasis] = useState(item)
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
-  const hierarki = caps.opsi.hierarki.find(h => h.kode === 'perkadensus')?.label ?? 'Perkadensus'
+  // R5H45: server mengirim tepat satu hierarki (milik menu ini).
+  const hierarki = caps.opsi.hierarki[0]?.label ?? m.hierarki
   // GET tanpa CSRF; signal membatalkan pencarian lama (jeda ketik di KotakRujukan).
   const cari = useCallback(async (q: string, signal: AbortSignal) => {
-    const r = await fetch(`${BASE}/perkasatfung/rujukan/cari?q=${enc(q)}`, { credentials: 'same-origin', cache: 'no-store', signal })
+    const r = await fetch(`${BASE}${m.path}/rujukan/cari?q=${enc(q)}`, { credentials: 'same-origin', cache: 'no-store', signal })
     if (!r.ok) throw new Error(`cari_${r.status}`)
     return ((await r.json()) as { items: HasilCari[] }).items
-  }, [])
+  }, [m.path])
   async function submit(e: FormEvent) {
     e.preventDefault(); if (busy) return
     const tentang = v.tentang.trim(); const nomor = v.nomor.trim(); const tahunT = v.tahun.trim()
@@ -378,12 +398,12 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
         const rujukanBerubah = JSON.stringify(body) !== JSON.stringify(keBody(dariServer(d.rujukan)))
         if (Object.keys(ubah).length === 0 && !rujukanBerubah) { onClose(); return }
         if (Object.keys(ubah).length > 0) {
-          d = (await api<{ item: Dok }>(`/perkasatfung/${enc(d.id)}`, 'PATCH', { ...ubah, version: d.version })).item
+          d = (await m.api<{ item: Dok }>(`${m.path}/${enc(d.id)}`, 'PATCH', { ...ubah, version: d.version })).item
           setBasis(d)
         }
         if (rujukanBerubah) {
           try {
-            d = (await api<{ item: Dok }>(`/perkasatfung/${enc(d.id)}/rujukan`, 'PUT', { rujukan: body, version: d.version })).item
+            d = (await m.api<{ item: Dok }>(`${m.path}/${enc(d.id)}/rujukan`, 'PUT', { rujukan: body, version: d.version })).item
           } catch (err) {
             if (Object.keys(ubah).length > 0 && !['version_conflict', 'perkasatfung_sah', 'not_found'].includes(kode(err))) {
               setError(`Identitas sudah tersimpan, tetapi rujukan belum: ${(err as Error).message} Perbaiki lalu tekan Simpan lagi.`)
@@ -392,26 +412,26 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
             throw err
           }
         }
-        showToast('Identitas Perkasatfung disimpan.'); onSaved(d)
+        showToast(`Identitas ${m.label} disimpan.`); onSaved(d)
       } else {
         const isi: Record<string, unknown> = { tentang }
         if (nomor) isi.nomor = nomor
         if (tahun !== null) isi.tahun = tahun
         if (body.length > 0) isi.rujukan = body
-        const r = await api<{ item: Dok }>('/perkasatfung', 'POST', isi)
-        showToast('Perkasatfung dibuat (Konsep).'); onSaved(r.item)
+        const r = await m.api<{ item: Dok }>(m.path, 'POST', isi)
+        showToast(`${m.label} dibuat (Konsep).`); onSaved(r.item)
       }
     } catch (err) {
       if (onGagal && ['version_conflict', 'perkasatfung_sah', 'not_found'].includes(kode(err))) onGagal(err)
       else setError((err as Error).message)
     } finally { setBusy(false) }
   }
-  return <Shade onClose={onClose} label={item ? 'Ubah identitas Perkasatfung' : 'Buat Perkasatfung'} busy={busy}>
+  return <Shade onClose={onClose} label={item ? `Ubah identitas ${m.label}` : `Buat ${m.label}`} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">PERKASATFUNG</span><h2>{item ? 'Ubah identitas' : 'Buat Perkasatfung'}</h2>
+      <header><span className="sdl-progar__eyebrow">{m.label.toUpperCase()}</span><h2>{item ? 'Ubah identitas' : `Buat ${m.label}`}</h2>
         <p>{item ? 'Perubahan tercatat di Riwayat dengan nilai lama dan baru.' : 'Dokumen dibuat berstatus Konsep. Sesudah disimpan, tambahkan tahapan beserta lampirannya.'}</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
-        <Field label="Hierarki" hint="Otomatis untuk lingkup Densus; tidak dapat diubah."><input value={hierarki} readOnly aria-readonly="true" className="sdl-r5h38__terkunci" tabIndex={-1} /></Field>
+        <Field label="Hierarki" hint={m.hintHierarki}><input value={hierarki} readOnly aria-readonly="true" className="sdl-r5h38__terkunci" tabIndex={-1} /></Field>
         <Field label="Tahun" hint="4 digit, opsional."><input inputMode="numeric" value={v.tahun} maxLength={4} placeholder="mis. 2027" onChange={e => setV(s => ({ ...s, tahun: e.target.value.replace(/\D/g, '') }))} /></Field>
         <Field label="Nomor" wide hint="Diisi menjelang sah, dari Stum. Teks bebas, opsional."><input value={v.nomor} maxLength={100} onChange={set('nomor')} /></Field>
         <Field label="Tentang" wajib wide hint={`${panjang(v.tentang.trim())}/300`}><textarea rows={2} maxLength={300} value={v.tentang} autoFocus onChange={set('tentang')} /></Field>
@@ -421,7 +441,7 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
         </div>
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-      <Kaki busy={busy} onClose={onClose} label={item ? 'Simpan perubahan' : 'Buat Perkasatfung'} />
+      <Kaki busy={busy} onClose={onClose} label={item ? 'Simpan perubahan' : `Buat ${m.label}`} />
     </form>
   </Shade>
 }
@@ -439,12 +459,12 @@ function cekBerkasBaru(baru: BerkasBaru[], rapat: boolean, caps: Caps) {
   return ''
 }
 /** Unggah berkas baru satu per satu ke `base` (…/lampiran); kegagalan dikumpulkan ke `gagal`, tidak menghentikan sisanya. */
-async function unggahBerkasBaru(base: string, baru: BerkasBaru[], rapat: boolean, gagal: string[]) {
+async function unggahBerkasBaru(m: MenuDokumen, base: string, baru: BerkasBaru[], rapat: boolean, gagal: string[]) {
   for (const b of baru) {
     const fd = new FormData()
     if (rapat) fd.append('jenis', b.jenis)
     fd.append('file', b.file, namaAman(b.file))
-    try { await api(base, 'POST', fd) } catch (err) { gagal.push(`Unggah ${b.file.name}: ${(err as Error).message.replace(/\.$/, '')}`) }
+    try { await m.api(base, 'POST', fd) } catch (err) { gagal.push(`Unggah ${b.file.name}: ${(err as Error).message.replace(/\.$/, '')}`) }
   }
 }
 
@@ -454,6 +474,7 @@ async function unggahBerkasBaru(base: string, baru: BerkasBaru[], rapat: boolean
  * Tidak atomik: kegagalan per berkas dikumpulkan dan dilaporkan; yang sudah tersimpan tetap tersimpan.
  */
 function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: Dok; t: Tahap | null; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void }) {
+  const m = useMenu()
   const [v, setV] = useState({ jenis: t?.jenis ?? '', nama: t?.nama ?? '', tanggal: t?.tanggal ?? hariIni(), catatan: t?.catatan ?? '' })
   const [baru, setBaru] = useState<BerkasBaru[]>([])
   const [ganti, setGanti] = useState<Record<string, GantiBerkas>>({})
@@ -534,9 +555,9 @@ function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: D
         if (v.tanggal !== t.tanggal) ubah.tanggal = v.tanggal
         if (catatan !== (t.catatan ?? '')) ubah.catatan = catatan
         if (Object.keys(ubah).length === 0 && !adaBerkas) { onClose(); return }
-        if (Object.keys(ubah).length > 0) await api(`/perkasatfung/${enc(p.id)}/tahapan/${enc(t.id)}`, 'PATCH', { ...ubah, version: t.version })
+        if (Object.keys(ubah).length > 0) await m.api(`${m.path}/${enc(p.id)}/tahapan/${enc(t.id)}`, 'PATCH', { ...ubah, version: t.version })
       } else {
-        const r = await api<{ item: { id: string } }>(`/perkasatfung/${enc(p.id)}/tahapan`, 'POST', { jenis: v.jenis, nama, tanggal: v.tanggal, ...(catatan ? { catatan } : {}) })
+        const r = await m.api<{ item: { id: string } }>(`${m.path}/${enc(p.id)}/tahapan`, 'POST', { jenis: v.jenis, nama, tanggal: v.tanggal, ...(catatan ? { catatan } : {}) })
         tahapId = r.item.id
       }
     } catch (err) {
@@ -545,20 +566,20 @@ function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: D
       else setError((err as Error).message)
       return
     }
-    const base = `/perkasatfung/${enc(p.id)}/tahapan/${enc(tahapId)}/lampiran`
+    const base = `${m.path}/${enc(p.id)}/tahapan/${enc(tahapId)}/lampiran`
     const gagal: string[] = []
     const coba = async (label: string, f: () => Promise<unknown>) => { try { await f() } catch (err) { gagal.push(`${label}: ${(err as Error).message.replace(/\.$/, '')}`) } }
     for (const l of ada) if (Object.hasOwn(tarik, l.id)) {
       const a = tarik[l.id].trim()
-      await coba(`Hapus ${l.versiTerbaru.filename}`, () => api(`${base}/${enc(l.id)}/tarik`, 'POST', a ? { alasan: a } : {}))
+      await coba(`Hapus ${l.versiTerbaru.filename}`, () => m.api(`${base}/${enc(l.id)}/tarik`, 'POST', a ? { alasan: a } : {}))
     }
     for (const l of ada) if (ganti[l.id]) {
       const g = ganti[l.id]; const fd = new FormData()
       if (g.catatan.trim()) fd.append('catatan', g.catatan.trim())
       fd.append('file', g.file, namaAman(g.file))
-      await coba(`Ganti ${l.versiTerbaru.filename}`, () => api(`${base}/${enc(l.id)}/versi`, 'POST', fd))
+      await coba(`Ganti ${l.versiTerbaru.filename}`, () => m.api(`${base}/${enc(l.id)}/versi`, 'POST', fd))
     }
-    await unggahBerkasBaru(base, baru, rapat, gagal)
+    await unggahBerkasBaru(m, base, baru, rapat, gagal)
     setBusy(false)
     if (gagal.length) showToast(`Tahapan tersimpan, tetapi ${gagal.length} perubahan berkas gagal — ${gagal.join('; ')}. Ulangi lewat Edit.`, 'error')
     else showToast(t ? 'Tahapan diperbarui.' : adaBerkas ? 'Tahapan dan lampirannya ditambahkan.' : 'Tahapan ditambahkan.')
@@ -612,10 +633,11 @@ function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: D
 
 
 function RiwayatVersi({ p, t, l, onClose, onPreview }: { p: Dok; t: Tahap; l: Lampiran; onClose: () => void; onPreview: (x: Pratinjau) => void }) {
+  const m = useMenu()
   const [items, setItems] = useState<Versi[] | null>(null)
   const [error, setError] = useState('')
   useEffect(() => {
-    api<{ items: Versi[] }>(`/perkasatfung/${enc(p.id)}/tahapan/${enc(t.id)}/lampiran/${enc(l.id)}/versi`).then(r => setItems(r.items)).catch(e => setError((e as Error).message))
+    m.api<{ items: Versi[] }>(`${m.path}/${enc(p.id)}/tahapan/${enc(t.id)}/lampiran/${enc(l.id)}/versi`).then(r => setItems(r.items)).catch(e => setError((e as Error).message))
   }, [p.id, t.id, l.id])
   return <Shade onClose={onClose} label="Riwayat versi lampiran">
     <div className="sdl-sumda__form sdl-r5h38__versi">
@@ -623,7 +645,7 @@ function RiwayatVersi({ p, t, l, onClose, onPreview }: { p: Dok; t: Tahap; l: La
         <p>{t.jenisLabel}: {t.nama}. Setiap versi tersimpan utuh; versi terbaru tampil di tabel tahapan.</p></header>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
       {items === null && !error ? <p className="sdl-sumda__muted">Memuat…</p> : items && <ol className="sdl-r5h38__daftarversi">{items.map(v =>
-        <BarisVersi key={v.versi} v={v} url={urlBerkas(p.id, t.id, l.id, v.versi)} onPreview={onPreview} />)}</ol>}
+        <BarisVersi key={v.versi} v={v} url={urlBerkas(m.path, p.id, t.id, l.id, v.versi)} onPreview={onPreview} />)}</ol>}
       <footer><button type="button" className="btn" onClick={onClose}>Tutup</button></footer>
     </div>
   </Shade>
@@ -635,6 +657,7 @@ function RiwayatVersi({ p, t, l, onClose, onPreview }: { p: Dok; t: Tahap; l: La
  * yang sudah ada (versi per lampiran; riwayat dokumen disaring tahapId di klien, maks. 20 halaman × 100 peristiwa).
  */
 function RiwayatRevisi({ caps, p, t, onClose, onPreview }: { caps: Caps; p: Dok; t: Tahap; onClose: () => void; onPreview: (x: Pratinjau) => void }) {
+  const m = useMenu()
   const [versi, setVersi] = useState<Record<string, Versi[]> | null>(null)
   const [peristiwa, setPeristiwa] = useState<Peristiwa[] | null>(null)
   const [error, setError] = useState('')
@@ -644,12 +667,12 @@ function RiwayatRevisi({ caps, p, t, onClose, onPreview }: { caps: Caps; p: Dok;
       try {
         const v: Record<string, Versi[]> = {}
         await Promise.all(t.lampiran.map(async l => {
-          v[l.id] = (await api<{ items: Versi[] }>(`/perkasatfung/${enc(p.id)}/tahapan/${enc(t.id)}/lampiran/${enc(l.id)}/versi`)).items
+          v[l.id] = (await m.api<{ items: Versi[] }>(`${m.path}/${enc(p.id)}/tahapan/${enc(t.id)}/lampiran/${enc(l.id)}/versi`)).items
         }))
         if (!batal) setVersi(v)
         const semua: Peristiwa[] = []
         for (let page = 1; page <= 20; page++) {
-          const r = await api<Halaman<Peristiwa>>(`/perkasatfung/${enc(p.id)}/riwayat?page=${page}&size=100`)
+          const r = await m.api<Halaman<Peristiwa>>(`${m.path}/${enc(p.id)}/riwayat?page=${page}&size=100`)
           semua.push(...r.items.filter(h => h.tahapId === t.id))
           if (page * 100 >= r.total) break
         }
@@ -673,7 +696,7 @@ function RiwayatRevisi({ caps, p, t, onClose, onPreview }: { caps: Caps; p: Dok;
               <span className="sdl-sumda__muted">{l.jumlahVersi} versi</span>
               {l.ditarik && <span className="sdl-r5h38__ditarik">Dihapus</span>}</div>
             <ol className="sdl-r5h38__daftarversi">{(versi?.[l.id] ?? []).map(v =>
-              <BarisVersi key={v.versi} v={v} url={urlBerkas(p.id, t.id, l.id, v.versi)} onPreview={onPreview} />)}</ol>
+              <BarisVersi key={v.versi} v={v} url={urlBerkas(m.path, p.id, t.id, l.id, v.versi)} onPreview={onPreview} />)}</ol>
           </li>)}</ul>}
       </section>
       <section className="sdl-r5h38__revbagian" aria-labelledby="rv-ubah-h">
@@ -687,26 +710,27 @@ function RiwayatRevisi({ caps, p, t, onClose, onPreview }: { caps: Caps; p: Dok;
 }
 
 function SahkanDialog({ p, onClose, onSaved, onGagal }: { p: Dok; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void }) {
+  const m = useMenu()
   const [paham, setPaham] = useState(false)
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   async function submit(e: FormEvent) {
     e.preventDefault(); if (busy || !paham) return
     setBusy(true); setError('')
-    try { await api(`/perkasatfung/${enc(p.id)}/sahkan`, 'POST', { version: p.version }); showToast('Perkasatfung disahkan dan kini terkunci.'); onSaved() }
+    try { await m.api(`${m.path}/${enc(p.id)}/sahkan`, 'POST', { version: p.version }); showToast(`${m.label} disahkan dan kini terkunci.`); onSaved() }
     catch (err) {
       if (['version_conflict', 'perkasatfung_sah', 'not_found'].includes(kode(err))) onGagal(err)
       else setError((err as Error).message)
     } finally { setBusy(false) }
   }
-  return <Shade onClose={onClose} label="Sahkan Perkasatfung" busy={busy}>
+  return <Shade onClose={onClose} label={`Sahkan ${m.label}`} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">PENGESAHAN</span><h2>Sahkan Perkasatfung</h2></header>
+      <header><span className="sdl-progar__eyebrow">PENGESAHAN</span><h2>Sahkan {m.label}</h2></header>
       <dl className="sdl-sumda__detail">
         <div><dt>Hierarki</dt><dd>{p.hierarkiLabel}</dd></div>
         <div><dt>Nomor / Tahun</dt><dd className="sdl-sumda__mono">{p.nomor} / {p.tahun}</dd></div>
         <div className="sdl-r5h38__penuh"><dt>Tentang</dt><dd>{p.tentang}</dd></div>
       </dl>
-      <p className="sdl-sumda__notice is-warn" role="note"><strong>Perkasatfung yang sudah Sah tidak dapat diubah atau dibuka kembali. Perubahan aturan dilakukan dengan membuat Perkasatfung baru.</strong>{' '}
+      <p className="sdl-sumda__notice is-warn" role="note"><strong>{m.label} yang sudah Sah tidak dapat diubah atau dibuka kembali. Perubahan aturan dilakukan dengan membuat {m.label} baru.</strong>{' '}
         Identitas, {p.jumlahTahapan} tahapan, dan seluruh lampirannya ikut terkunci.</p>
       <label className="sdl-r5h38__paham"><input type="checkbox" checked={paham} onChange={e => setPaham(e.target.checked)} /> Saya sudah memeriksa isi dan memahami bahwa pengesahan tidak dapat dibatalkan.</label>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
