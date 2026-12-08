@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 
 import { withTransaction } from '../../db.js'
 import { respond } from '../subbagren/shared.js'
+import { AKREDITASI, ESELON, STATUS_DIKUM } from './ukp-aturan.js'
 import { HttpError, body, makeHandle, pilihan, teks } from './umum.js'
 
 /**
@@ -51,6 +52,8 @@ export function pasangOpsiPersonel(router, { pool, need, json, P, AGAMA, TANDA, 
         agama: AGAMA.filter(Boolean), tanda: TANDA.filter(Boolean),
       },
       usiaPensiun: USIA_PENSIUN,
+      // R5H42 (aditif): pilihan isian UKP. `eselon` hanya saran untuk Nivelering (teks bebas, M3).
+      ukp: { statusDikum: STATUS_DIKUM, akreditasi: AKREDITASI, eselon: ESELON },
     })
   }))
 

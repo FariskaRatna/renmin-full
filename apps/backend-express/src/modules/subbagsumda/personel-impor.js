@@ -214,7 +214,7 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
     await need(req, P.create)
     await need(req, P.update)
     // R5H37 K6: contoh memakai kolom NRP dan NIP terpisah; kolom campur NRP/NIP tetap diterima (Petunjuk).
-    const judul = Object.keys(KOLOM_IMPOR).filter((j) => !['NRP/NIP', 'TANDA', 'TGL LAHIR'].includes(j))
+    const judul = Object.keys(KOLOM_IMPOR).filter((j) => !['NRP/NIP', 'TANDA', 'TGL LAHIR', 'STATUS PENDIDIKAN', 'AKREDITASI DIKUM', 'ESELON'].includes(j))
     const xlsx = buildXlsx([
       { name: SHEET_BAWAAN, widths: judul.map((j) => Math.max(10, j.length + 2)), rows: [judul.map((j) => ({ v: j, bold: true }))] },
       { name: 'Petunjuk', widths: [28, 90], rows: [
@@ -228,6 +228,10 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
         ['AGAMA', 'ISLAM, KRISTEN, KATOLIK, HINDU, BUDDHA, KONGHUCU, atau kosong.'],
         ['SL 8 ... SL 32', 'ADA, SUDAH, atau kosong.'],
         ['STATUS', 'Status pernikahan: MENIKAH, BELUM MENIKAH, atau kosong (BUKAN status aktif).'],
+        ['STATUS DIKUM', 'Status pendidikan umum (untuk UKP): DINAS, NON DINAS, atau kosong. Berbeda dengan kolom STATUS.'],
+        ['AKREDITASI', 'Akreditasi pendidikan umum: A (UNGGUL), B (BAIK SEKALI), C (BAIK), atau kosong.'],
+        ['NIVELERING', 'Eselon jabatan, mis. IIB3, IIIA2, IIIB1, IVA, IVB (dipakai pemeriksaan syarat UKP). Judul ESELON juga diterima.'],
+        ['DIKJUR', 'Nama Dikjur (lama pendidikan minimal 1 bulan) untuk percepatan UKP bintara; kosong = belum.'],
         ['TANGGAL LAHIR', `Sangat dianjurkan. Tanggal pensiun otomatis = tanggal lahir + ${USIA_PENSIUN} tahun (bisa dikoreksi lewat formulir).`],
         ['NO, TAHUN DIKPOL, LAMA DINAS', 'Diabaikan (dihitung sistem).'],
         ['Sel kosong', 'Tidak menghapus data yang sudah tersimpan.'],

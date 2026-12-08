@@ -9,10 +9,17 @@
  * Yang dijaga: 0 aturan pedoman perwira (setiap sel tabel § 1.1), periode 1 Jan/1 Jul, eselon, bintara + percepatan,
  * daftar berkas.
  */
+import pg from 'pg'
+
+import { HttpClient } from '../harness/client.js'
+import { loadConfig } from '../harness/config.js'
+import { HarnessDb } from '../harness/db.js'
+import { buildXlsx } from '../src/http/xlsx.js'
 import {
   ESELON, PANGKAT_BINTARA, daftarBerkas, golonganUkp, jenjangDikum, normEselon, periodeBerikut, periodeSah, prediksiBintara, prediksiUkp,
   syaratEselon, tambahTahunExcel,
 } from '../src/modules/subbagsumda/ukp-aturan.js'
+import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 let fail = 0
 const log = (...p) => console.log(...p)
@@ -160,10 +167,158 @@ function bagian0() {
   check('golongan', golonganUkp('IPDA') === 'perwira' && golonganUkp('AIPDA') === 'bintara' && golonganUkp('AIPTU') === null)
 }
 
+// --- Bagian DB/API ------------------------------------------------------------------------------------------------
+
+const PER = '/api/v1/subbagsumda/personel'
+const UKP = '/api/v1/subbagsumda/ukp'
+const AWALAN = awalanUji('42')
+const N = (label) => nrpUji(AWALAN, label)
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+let config; let db; let sql
+
+async function actorFor(username) {
+  const id = await db.userIdByUsername(username)
+  const client = new HttpClient({ ...config })
+  client.setCookie('sdl_session', await db.mintSession(id))
+  await client.ensureCsrf()
+  return { id, username, client }
+}
+async function call(a, method, path, body, extra = {}) {
+  const res = await a.client.request(method, path, { withCsrf: method !== 'GET', ...(body !== undefined ? { body } : {}), ...extra })
+  const bytes = Buffer.from(res.bytes)
+  const text = bytes.toString('utf8')
+  let json = null; try { json = JSON.parse(text) } catch {}
+  return { status: res.status, body: json, text, bytes, headers: res.headers }
+}
+const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 240)}`
+
+/**
+ * Personel uji lewat SQL. Bawaan: perwira Polri Aktif tanpa pendidikan. Tanggal ditulis apa adanya (uji § 1–2
+ * membandingkan dengan fungsi murni, bukan dengan tanggal tetap).
+ */
+async function personel(label, actor, v = {}) {
+  const x = { nrp: N(label), nip: null, jenis: 'Polri', pangkat: 'AKP', status: 'Aktif', pensiun: '2060-01-01', bagian: '',
+    perwira: null, terakhir: null, mds: null, dikbang: '', dikum: '', dikumStatus: '', akreditasi: '', nivelering: '', dikjur: '',
+    pDikjur: false, pIjazah: false, registry: false, ...v }
+  return (await sql.query(
+    `INSERT INTO sdl_sumda_personel(nrp,nip,nama,jenis,pangkat,status,tanggal_pensiun,unit_kerja,tmt_pangkat_perwira,tmt_pangkat_terakhir,
+       tmt_mds,dikbang_akhir,dikum,dikum_status,dikum_akreditasi,nivelering,dikjur,percepatan_dikjur_dipakai,percepatan_ijazah_dipakai,
+       source_registry_id,created_by,updated_by)
+     VALUES($1,$2,$3,$4,$5,$6,$7::date,$8,$9::date,$10::date,$11::date,$12,$13,$14,$15,$16,$17,$18,$19,
+       CASE WHEN $20 THEN gen_random_uuid() END,$21,$21)
+     RETURNING id::text, version`,
+    [x.nrp, x.nip, `Uji UKP ${label}`, x.jenis, x.pangkat, x.status, x.pensiun, x.bagian, x.perwira, x.terakhir, x.mds, x.dikbang,
+      x.dikum, x.dikumStatus, x.akreditasi, x.nivelering, x.dikjur, x.pDikjur, x.pIjazah, x.registry, actor.id])).rows[0]
+}
+const kolomMaster = async (id) => (await sql.query(
+  `SELECT dikum_status, dikum_akreditasi, dikjur, percepatan_dikjur_dipakai AS pd, percepatan_ijazah_dipakai AS pi, nivelering, version
+     FROM sdl_sumda_personel WHERE id=$1::uuid`, [id])).rows[0]
+
+async function bersihkan() {
+  const pids = (await sql.query(`SELECT id::text FROM sdl_sumda_personel WHERE ${sqlNomorUji(AWALAN)}`)).rows.map((r) => r.id)
+  if (!pids.length) return
+  const bids = (await sql.query('SELECT id::text FROM sdl_sumda_ukp_berkas WHERE personel_id = ANY($1::uuid[])', [pids])).rows.map((r) => r.id)
+  await sql.query('DELETE FROM sdl_sumda_ukp_berkas_item WHERE berkas_id = ANY($1::uuid[])', [bids])
+  await sql.query('DELETE FROM sdl_sumda_ukp_berkas WHERE id = ANY($1::uuid[])', [bids])
+  await sql.query(`DELETE FROM sdl_audit_events WHERE subject_type IN ('subbagsumda.personel','subbagsumda.ukp.berkas')
+    AND subject_id = ANY($1::text[])`, [[...pids, ...bids]])
+  await sql.query('DELETE FROM sdl_sumda_pensiun_tinjau WHERE personel_id = ANY($1::uuid[])', [pids])
+  await sql.query('DELETE FROM sdl_sumda_personel WHERE id = ANY($1::uuid[])', [pids])
+}
+
+/** Berkas impor mini: judul + baris (nilai per judul). */
+const berkasImpor = (judul, rows) => buildXlsx([{ name: 'DATA KGB DAN SL', rows: [judul.map((j) => ({ v: j, bold: true })), ...rows.map((r) => judul.map((j) => r[j] ?? ''))] }])
+const kirimImpor = (a, qs, bytes) => call(a, 'POST', `${PER}/impor?${qs}`, undefined,
+  { multipart: [{ name: 'file', filename: 'uji-r5h42.xlsx', contentType: XLSX_TYPE, bytes }] })
+async function impor(a, bytes) {
+  const p = await kirimImpor(a, 'mode=pratinjau', bytes)
+  if (p.status !== 200) return { pratinjau: p, simpan: null }
+  return { pratinjau: p, simpan: await kirimImpor(a, `mode=simpan&sidik=${p.body.sidik}&harap=${p.body.harap}`, bytes) }
+}
+
+async function bagian3(op) {
+  log('\n3. Kolom Master (K2, K4, K10, R12, R13)')
+  const dasar = { nrp: N('FORM'), nama: 'Uji UKP FORM', jenis: 'Polri', pangkat: 'BRIPTU', status: 'Aktif', tanggalPensiun: '2060-01-01' }
+  const baru = { ...dasar, dikumStatus: 'Non Dinas', dikumAkreditasi: 'B', dikjur: 'DIKJUR INTELKAM', percepatanDikjurDipakai: true }
+  const c = await call(op, 'POST', PER, baru)
+  check('POST isian baru → 201, detail memuat kelima field', c.status === 201 && c.body.item.dikumStatus === 'Non Dinas' &&
+    c.body.item.dikumAkreditasi === 'B' && c.body.item.dikjur === 'DIKJUR INTELKAM' && c.body.item.percepatanDikjurDipakai === true &&
+    c.body.item.percepatanIjazahDipakai === false, short(c))
+  const id = c.body?.item?.id
+  for (const [label, x] of [['status dikum huruf kecil', { dikumStatus: 'dinas' }], ['akreditasi D', { dikumAkreditasi: 'D' }],
+    ['penanda string', { percepatanIjazahDipakai: 'true' }], ['penanda null', { percepatanDikjurDipakai: null }],
+    ['dikjur 101 karakter', { dikjur: 'x'.repeat(101) }], ['dikjur U+202E', { dikjur: 'DIK‮JUR' }], ['dikjur NUL', { dikjur: 'A\u0000B' }],
+    ['kunci eselon (M3: tidak ada)', { eselon: 'IV.A' }]]) {
+    const r = await call(op, 'POST', PER, { ...dasar, nrp: N(`TOLAK ${label}`), ...x })
+    check(`POST ${label} → 400`, r.status === 400, short(r))
+  }
+  // R12: formulir lama (tanpa kunci R5H42) mempertahankan nilai.
+  const p1 = await call(op, 'PATCH', `${PER}/${id}`, { ...dasar, jabatan: '', version: 1 })
+  const m1 = await kolomMaster(id)
+  check('PATCH tanpa kunci baru → nilai lama tetap (R12)', p1.status === 200 && m1.dikum_status === 'Non Dinas' && m1.dikum_akreditasi === 'B' &&
+    m1.dikjur === 'DIKJUR INTELKAM' && m1.pd === true, `${short(p1)} ${JSON.stringify(m1)}`)
+  const p2 = await call(op, 'PATCH', `${PER}/${id}`, { ...dasar, dikumStatus: '', dikjur: '', percepatanDikjurDipakai: false, percepatanIjazahDipakai: true, version: m1.version })
+  const m2 = await kolomMaster(id)
+  check('PATCH mengosongkan / membalik penanda', p2.status === 200 && m2.dikum_status === '' && m2.dikum_akreditasi === 'B' && m2.dikjur === '' &&
+    m2.pd === false && m2.pi === true, JSON.stringify(m2))
+  const au = (await sql.query(
+    `SELECT metadata FROM sdl_audit_events WHERE subject_type='subbagsumda.personel' AND subject_id=$1 AND event_key='subbagsumda.personel.update'
+      ORDER BY created_at DESC, id DESC LIMIT 1`, [id])).rows[0]?.metadata
+  check('audit PATCH = nama field saja (termasuk penanda), tanpa nilai', JSON.stringify(au?.fields?.slice().sort()) ===
+    JSON.stringify(['dikjur', 'dikumStatus', 'percepatanDikjurDipakai', 'percepatanIjazahDipakai']) && !JSON.stringify(au).includes('INTELKAM'), JSON.stringify(au))
+  const o = await call(op, 'GET', `${PER}/opsi`)
+  check('GET /personel/opsi → ukp {statusDikum, akreditasi, eselon}', o.status === 200 && o.body.ukp?.statusDikum?.join() === 'Dinas,Non Dinas' &&
+    o.body.ukp.akreditasi.join() === 'A,B,C' && o.body.ukp.eselon.length === 12, JSON.stringify(o.body?.ukp))
+
+  // Impor (K10): empat judul, alias, galat, sel kosong tidak menghapus, penanda tidak tersentuh.
+  const J = ['NAMA', 'PANGKAT', 'NRP', 'NIVELERING', 'STATUS DIKUM', 'AKREDITASI', 'DIKJUR']
+  const f = berkasImpor(J, [
+    { NAMA: 'Uji UKP FORM', PANGKAT: 'BRIPTU', NRP: N('FORM'), NIVELERING: '', 'STATUS DIKUM': '', AKREDITASI: 'BAIK SEKALI', DIKJUR: '' },
+    { NAMA: 'Uji UKP IMPOR', PANGKAT: 'AKP', NRP: N('IMPOR'), NIVELERING: 'IIIB2', 'STATUS DIKUM': 'NON-DINAS', AKREDITASI: 'UNGGUL', DIKJUR: 'DIKJUR RESKRIM' },
+    { NAMA: 'Uji UKP GALAT1', PANGKAT: 'AKP', NRP: N('GALAT1'), 'STATUS DIKUM': 'SWASTA' },
+    { NAMA: 'Uji UKP GALAT2', PANGKAT: 'AKP', NRP: N('GALAT2'), AKREDITASI: 'D' },
+  ])
+  const im = await impor(op, f)
+  const gal = im.pratinjau.body?.galat ?? []
+  check('impor: 2 galat nilai_tidak_dikenal di STATUS DIKUM / AKREDITASI', gal.length === 2 && gal.every((g) => g.kode === 'nilai_tidak_dikenal') &&
+    gal.map((g) => g.kolom).sort().join() === 'AKREDITASI,STATUS DIKUM', JSON.stringify(gal))
+  check('impor: simpan → 200', im.simpan?.status === 200, im.simpan ? short(im.simpan) : short(im.pratinjau))
+  const mi = await kolomMaster((await sql.query('SELECT id::text FROM sdl_sumda_personel WHERE nrp=$1', [N('IMPOR')])).rows[0]?.id)
+  check('impor: alias NON-DINAS/UNGGUL, DIKJUR, NIVELERING tersimpan', mi?.dikum_status === 'Non Dinas' && mi.dikum_akreditasi === 'A' &&
+    mi.dikjur === 'DIKJUR RESKRIM' && mi.nivelering === 'IIIB2' && mi.pd === false && mi.pi === false, JSON.stringify(mi))
+  const m3 = await kolomMaster(id)
+  check('impor: sel kosong tidak menghapus, akreditasi berubah, penanda tidak tersentuh (R13)', m3.dikum_akreditasi === 'B' && m3.pi === true &&
+    m3.pd === false, JSON.stringify(m3))
+  const fe = berkasImpor(['NAMA', 'PANGKAT', 'NRP', 'ESELON'], [{ NAMA: 'Uji UKP ESELON', PANGKAT: 'IPTU', NRP: N('ESELON'), ESELON: 'IVA' }])
+  const ie = await impor(op, fe)
+  check('impor: judul ESELON = alias NIVELERING', ie.simpan?.status === 200 &&
+    (await sql.query('SELECT nivelering FROM sdl_sumda_personel WHERE nrp=$1', [N('ESELON')])).rows[0]?.nivelering === 'IVA', short(ie.simpan ?? ie.pratinjau))
+  const fg = berkasImpor(['NAMA', 'PANGKAT', 'NRP', 'ESELON', 'NIVELERING'], [{ NAMA: 'Uji UKP X', PANGKAT: 'IPTU', NRP: N('X') }])
+  check('impor: ESELON + NIVELERING sekaligus → 400 kolom_ganda', (await kirimImpor(op, 'mode=pratinjau', fg)).body?.error === 'kolom_ganda')
+}
+
 async function main() {
   bagian0()
   if (process.env.R5H42_MURNI === '1') return
-  // Bagian 1–6 (API) ditambahkan per irisan implementasi.
+  config = loadConfig()
+  db = new HarnessDb(config.databaseUrl)
+  sql = new pg.Pool({ connectionString: config.databaseUrl, max: 3, options: '-c timezone=UTC' })
+  try {
+    await db.ping()
+    log(`\nBackend: ${config.apiBase}`)
+    const nama = ['op-subbagsumda', 'staf-subbagsumda', 'kasubbagsumda', 'kabagrenmin']
+    const mcp = (await sql.query('SELECT username FROM sdl_users WHERE username = ANY($1) AND must_change_password', [nama])).rows
+    if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}; ganti password dulu.`)
+    const [op] = await Promise.all(nama.map(actorFor))
+    await bersihkan()
+    try {
+      await bagian3(op)
+    } finally {
+      await bersihkan()
+    }
+  } finally {
+    await sql.end(); await db.close()
+  }
 }
 
 main()
