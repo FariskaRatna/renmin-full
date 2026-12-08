@@ -3,7 +3,10 @@
 Status: **rancangan `/fitur` + `/rencana` selesai; semua keputusan disetujui.** K1–K5 diputuskan pemilik 2026-12-07 ("oke lanjutkan, aku setuju").
 K6–K12 dan R1–R24 (§ Rencana Implementasi 9) disetujui sesuai rekomendasi tabel 2026-12-08 ("setujui saja sesuai tabel ya").
 K8 diputuskan pemilik 2026-12-08 dari sumber resmi: daftar eselon mengikuti **Perkap 9/2016 Sisbinkar** (§ Menyimpang dari rencana).
-Sedang `/implementasi` di branch `feat/r5h42-sumda-ukp-lanjutan`.
+**`/implementasi` selesai 2026-12-08** di branch `feat/r5h42-sumda-ukp-lanjutan` (belum di-push): migrasi 085, backend, ekspor/dashboard,
+x21 (suite Express 41/41), frontend (tab Perwira/Bintara/Rekap/Berkas, isian Master, kartu dashboard, Laporan). Verify r5h42 dan
+regresi r5h27/r5h32/r5h33/r5h34/r5h37/r5h39/r5h40 lulus; uji mutasi merah. Berikutnya: `/verifikasi`, `/review`, lalu rekam ulang golden
+(pemilik) dan cek tampilan dengan pengguna.
 
 Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
 - migrasi **085** (079 dicadangkan R5H15, 080/082 = R5H38, 081 = R5H39, 083 = R5H40, **084 dipesan R5H41 Dokumen Hukum Binfung**);
@@ -667,6 +670,7 @@ Pemindahan `WHERE periode` ke `.filter()` di JS tidak bisa ditangkap uji, jadi d
 |---|---|---|---|---|
 | M1 | 2026-12-08 | Daftar eselon K8: III.A.3, III.B polos, V.A, V.B dibuang; III.B.1 dan III.B.2 ditambah | Perkap 9/2016 Sisbinkar (Pasal penempatan jabatan) hanya mengenal I.A, I.B, II.A, II.B.1–3, III.A.1–2, III.B.1–2, IV.A, IV.B. Perkap 4/2017 lampiran 2: V.a hanya padanan di luar struktur Polri; Ipda dan Iptu sama-sama IV.b | Pemilik: ikuti Perkap 9/2016 |
 | M3 | 2026-12-08 | **Tanpa kolom `eselon` baru**: syarat eselon membaca kolom Master `nivelering` yang sudah ada (R5H33, teks bebas), dinormalkan `normEselon()` (`IIIB2`/`III B 2`/`III-B-2` → `III.B.2`). `syaratEselon` mendapat nilai `tidak_dikenal`. `/ukp` mengembalikan `eselon` = hasil normalisasi (null bila tidak dikenal). Isian Master baru tinggal lima; impor tanpa kolom `ESELON`. Semua sebutan "kolom eselon" di § Rencana Implementasi digantikan baris ini | T1 keliru: Excel DATA UKP kolom F "NIVELERING" berisi persis eselon (IIB3, IIIA1/2, IIIB1/2, IVA, IVB), dan kolom itu sudah diimpor ke Master. Kolom baru = data ganda | Pemilik: pakai Nivelering. Baris `eselon` dihapus dari 085 yang **belum diterapkan di mana pun dan belum di-push**, dengan izin pemilik melewati penjaga migrasi sekali |
+| M4 | 2026-12-08 | Implementasi: (a) daftar periksa berkas di modul terpisah `ukp-berkas.js` (bukan di `ukp.js`) agar `ukp.js` tetap terbaca; (b) CSV `personel` mendapat **3** kolom, bukan 4 (eselon tidak ada, M3); (c) impor menerima `ESELON` sebagai alias `NIVELERING`, bukan kolom sendiri; (d) body PUT berkas yang melebihi batas dijawab 400 `invalid_body` (perilaku `rawBody` bersama), bukan 413 seperti § 7.4; (e) `/ukp` mendapat kunci aditif `ringkasan.pendidikanKurang`; (f) tab frontend diberi label Perwira/Bintara/Rekap UKP/Berkas UKP, tab Perwira tetap memakai id URL `prediksi` | Turunan M3 dan perilaku kode yang sudah ada | Dicatat; tidak mengubah keputusan |
 | M2 | 2026-12-08 | Minimal eselon IPDA → IPTU | Pedoman menulis IV.B; Perpol 11/2018 Pasal 16 ayat (1) huruf h menulis IV.A (jabatan AKP) | Pemilik: IV.B mengikuti pedoman (K1); halaman UKP memberi catatan |
 
 ### 9. Keputusan pemilik (disetujui sesuai rekomendasi, 2026-12-08)
