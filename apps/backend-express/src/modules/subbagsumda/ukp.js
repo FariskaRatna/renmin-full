@@ -205,7 +205,8 @@ export function createSumdaUkpRouter({ pool }) {
   router.get('/', handle(async (req, res) => {
     await need(req, P.read)
     const { f, keterangan, tahun, page, size } = kueriDaftar(req, PANGKAT_UKP, KETERANGAN_UKP)
-    const semua = await prediksiDaftar(pool, f)
+    // Review S4: daftar dan tahunIni dari satu snapshot READ ONLY bertimeout (kontrak § R5H42).
+    const { semua, tahunIni } = await bacaTerkunci(pool, async (c) => ({ semua: await prediksiDaftar(c, f), tahunIni: await tahunIniDari(c) }))
     const ringkasan = {
       ok: semua.filter((p) => p.keterangan === 'ok').length,
       tidakBisa: semua.filter((p) => p.keterangan === 'tidak_bisa').length,
@@ -216,8 +217,7 @@ export function createSumdaUkpRouter({ pool }) {
     let items = semua
     if (keterangan) items = items.filter((p) => p.keterangan === keterangan)
     if (tahun !== null) items = items.filter((p) => p.tahunBerikutnya === tahun)
-    respond(res, 200, { items: items.slice((page - 1) * size, page * size), total: items.length, page, size, ringkasan,
-      tahunIni: await tahunIniDari(pool) })
+    respond(res, 200, { items: items.slice((page - 1) * size, page * size), total: items.length, page, size, ringkasan, tahunIni })
   }))
 
   router.get('/rekap', handle(async (req, res) => {
@@ -232,7 +232,7 @@ export function createSumdaUkpRouter({ pool }) {
   router.get('/bintara', handle(async (req, res) => {
     await need(req, P.read)
     const { f, keterangan, tahun, page, size } = kueriDaftar(req, PANGKAT_BINTARA, KETERANGAN_BINTARA)
-    const semua = await prediksiBintaraDaftar(pool, f)
+    const { semua, tahunIni } = await bacaTerkunci(pool, async (c) => ({ semua: await prediksiBintaraDaftar(c, f), tahunIni: await tahunIniDari(c) }))
     const ringkasan = {
       ok: semua.filter((p) => p.keterangan === 'ok').length,
       dataKurang: semua.filter((p) => p.keterangan === 'data_kurang').length,
@@ -241,8 +241,7 @@ export function createSumdaUkpRouter({ pool }) {
     let items = semua
     if (keterangan) items = items.filter((p) => p.keterangan === keterangan)
     if (tahun !== null) items = items.filter((p) => p.tahunReguler === tahun || p.tahunPercepatan === tahun)
-    respond(res, 200, { items: items.slice((page - 1) * size, page * size), total: items.length, page, size, ringkasan,
-      tahunIni: await tahunIniDari(pool) })
+    respond(res, 200, { items: items.slice((page - 1) * size, page * size), total: items.length, page, size, ringkasan, tahunIni })
   }))
 
   router.get('/bintara/rekap', handle(async (req, res) => {

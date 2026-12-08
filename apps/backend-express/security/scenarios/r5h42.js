@@ -148,6 +148,56 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   equal((await env.pool.query('SELECT version FROM sdl_sumda_ukp_berkas WHERE personel_id=$1::uuid', [pama.id])).rows[0].version, 1,
     'checklist PAMA tetap versi 1 setelah semua penolakan')
 
+  // ---- 4b. Perbaikan /review (S1, S2) dan batas tambahan ----
+  const catatanPama = async (kode) => (await env.pool.query(
+    `SELECT i.catatan FROM sdl_sumda_ukp_berkas_item i JOIN sdl_sumda_ukp_berkas b ON b.id = i.berkas_id
+      WHERE b.personel_id = $1::uuid AND i.kode = $2`, [pama.id, kode])).rows[0]?.catatan
+  const versiPama = async () => (await env.pool.query('SELECT version FROM sdl_sumda_ukp_berkas WHERE personel_id=$1::uuid', [pama.id])).rows[0].version
+  // S1: butir tanpa kunci `catatan` mempertahankan catatan lama — juga oleh pemegang U tanpa R yang tak pernah melihatnya.
+  status(await put(ubah, pama, { items: [{ kode: 'p01', status: 'ada' }], version: 1 }), 200, 'S1: U tanpa R PUT tanpa kunci catatan')
+  equal(await catatanPama('p01'), 'CATATAN-RAHASIA-X21', 'S1: catatan lama dipertahankan saat kunci catatan absen')
+  status(await put(penuh, pama, { items: [{ kode: 'p02', status: 'belum', catatan: 'Menunggu 👍 é' }], version: 2 }), 200, 'catatan ber-emoji/aksen → 200')
+  equal(await catatanPama('p02'), 'Menunggu 👍 é', 'catatan ber-emoji tersimpan utuh')
+  status(await put(penuh, pama, { items: [{ kode: 'p01', status: 'ada', catatan: '' }], version: 3 }), 200, 'S1: catatan "" eksplisit')
+  equal(await catatanPama('p01'), '', 'S1: catatan "" eksplisit mengosongkan')
+  // S2 (a): checklist yang sudah dibuka tetap tampil dan tetap boleh diubah walau personel bukan calon lagi, selama belum terarsip.
+  await env.pool.query("UPDATE sdl_sumda_personel SET status='Tidak aktif', pangkat='KOMBES' WHERE id=$1::uuid", [pama.id])
+  try {
+    const d = json(await penuh.call('GET', `${UKP}/berkas?periode=${P}&golongan=perwira&size=100`))
+    equal(d.items.some((i) => i.personel.id === pama.id && i.sumber === 'manual'), true, 'S2: checklist personel non-calon tetap di daftar')
+    const r = await put(penuh, pama, { items: [{ kode: 'p03', status: 'ada' }], version: 4 })
+    status(r, 200, 'S2: PUT checklist yang sudah ada walau personel Tidak aktif + KOMBES')
+    equal(json(r).item?.pangkat, 'AKP', 'S2: snapshot pangkat (R16) tetap dipakai')
+    await env.pool.query('UPDATE sdl_sumda_personel SET deleted_at=now() WHERE id=$1::uuid', [pama.id])
+    status(await put(penuh, pama, { items: [{ kode: 'p03', status: 'belum' }], version: 5 }), 404, 'S2: personel terarsip → 404')
+    const t = json(await penuh.call('GET', `${UKP}/berkas?periode=${P}&size=100`))
+    equal(t.items.some((i) => i.personel.id === pama.id), false, 'S2: personel terarsip keluar dari daftar')
+  } finally {
+    await env.pool.query("UPDATE sdl_sumda_personel SET status='Aktif', pangkat='AKP', deleted_at=NULL WHERE id=$1::uuid", [pama.id])
+  }
+  // Bukan calon dan belum punya checklist → bukan_calon_ukp (pangkat di luar IPDA–AKBP / BRIPDA–AIPDA, Tidak aktif).
+  const kombes = await personel('KOMBES', { pangkat: 'KOMBES', perwira: '2000-01-01', terakhir: '2020-01-01' })
+  const aiptu = await personel('AIPTU', { pangkat: 'AIPTU', terakhir: '2020-01-01' })
+  const nonaktif = await personel('NONAKTIF', { pangkat: 'BRIPTU', terakhir: '2020-01-01' })
+  await env.pool.query("UPDATE sdl_sumda_personel SET status='Tidak aktif' WHERE id=$1::uuid", [nonaktif.id])
+  for (const [label, p, kode] of [['KOMBES', kombes, 'p01'], ['AIPTU', aiptu, 'b01'], ['Tidak aktif', nonaktif, 'b01']]) {
+    contains(await put(penuh, p, { items: [{ kode, status: 'ada' }], version: 0 }), 'bukan_calon_ukp', `${label} tanpa checklist → bukan_calon_ukp`)
+    contains(await penuh.call('GET', B(p)), 'bukan_calon_ukp', `${label} GET detail → bukan_calon_ukp`)
+  }
+  // Dua PUT version 0 serentak: tepat satu yang membuat checklist.
+  const serentak = await personel('SERENTAK', { pangkat: 'BRIPTU', terakhir: '2020-01-01' })
+  const dua = await Promise.all([0, 1].map(() => put(penuh, serentak, { items: [{ kode: 'b01', status: 'ada' }], version: 0 })))
+  equal(dua.map((r) => r.status).sort().join(), '200,409', 'dua PUT version 0 serentak → satu 200, satu 409')
+  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_ukp_berkas WHERE personel_id=$1::uuid', [serentak.id])).rows[0].n, 1,
+    'serentak: tepat satu checklist')
+  // Batas kueri daftar.
+  for (const [label, qs] of [['q 101 karakter', `q=${'a'.repeat(101)}`], ['size 7', 'size=7'], ['size 1000', 'size=1000'], ['page 0', 'page=0'],
+    ['golongan asing', 'golongan=pns'], ['kelengkapan asing', 'kelengkapan=x'], ['q ganda', 'q=a&q=b']]) {
+    status(await penuh.call('GET', `${UKP}/berkas?${qs}`), 400, `GET berkas ${label} → 400`)
+  }
+  const vPama = await versiPama()
+  equal(vPama, 5, 'checklist PAMA versi 5 setelah uji 4b')
+
   // ---- 5. Kolom Master lewat PATCH ----
   const form = await personel('FORM', { pangkat: 'BRIPTU', terakhir: '2020-01-01' })
   const dasar = { nrp: N('FORM'), nama: 'Personel Uji UKP FORM', jenis: 'Polri', pangkat: 'BRIPTU', status: 'Aktif', tanggalPensiun: '2060-01-01',
@@ -169,7 +219,7 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
 
   // ---- 6. Pencabutan ----
   const id = users.penuh_r5h42.id
-  const lagi = () => put(penuh, pama, { items: [{ kode: 'p03', status: 'ada' }], version: 1 })
+  const lagi = () => put(penuh, pama, { items: [{ kode: 'p03', status: 'ada' }], version: vPama })
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await lagi(), 403, 'grant kedaluwarsa PUT berkas') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }
   await env.pool.query("UPDATE sdl_roles SET is_active=FALSE WHERE role_key='br_r5h42_penuh'")
@@ -184,6 +234,5 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   status(await lagi(), 403, 'grant dicabut: PUT berkas')
   status(await penuh.call('GET', B(pama)), 403, 'grant dicabut: GET detail')
   status(await penuh.call('GET', `${EKSPOR}/ukp-berkas`), 403, 'grant dicabut: ekspor')
-  equal((await env.pool.query('SELECT version FROM sdl_sumda_ukp_berkas WHERE personel_id=$1::uuid', [pama.id])).rows[0].version, 1,
-    'checklist tidak berubah setelah percobaan yang ditolak')
+  equal(await versiPama(), vPama, 'checklist tidak berubah setelah percobaan yang ditolak')
 }

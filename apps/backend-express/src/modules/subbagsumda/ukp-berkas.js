@@ -1,7 +1,7 @@
 import { withTransaction } from '../../db.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { POLRI_SQL } from './satyalancana.js'
-import { prediksiBintaraDaftar, prediksiDaftar } from './ukp.js'
+import { bacaTerkunci, prediksiBintaraDaftar, prediksiDaftar } from './ukp.js'
 import { PANGKAT_BINTARA, PANGKAT_UKP, STATUS_BERKAS, daftarBerkas, golonganUkp, periodeBerikut, periodeSah } from './ukp-aturan.js'
 import { HARI_INI, HttpError, body, idParam, teks } from './umum.js'
 
@@ -11,13 +11,16 @@ import { HARI_INI, HttpError, body, idParam, teks } from './umum.js'
  *
  *   GET /api/v1/subbagsumda/ukp/berkas?periode=&golongan=&kelengkapan=&q=&page=&size=   R
  *   GET /api/v1/subbagsumda/ukp/berkas/:personelId?periode=                             R
- *   PUT /api/v1/subbagsumda/ukp/berkas/:personelId?periode=  {items:[{kode,status,catatan}], version}
+ *   PUT /api/v1/subbagsumda/ukp/berkas/:personelId?periode=  {items:[{kode,status,catatan?}], version}
  *                                                            U, diperiksa SEBELUM body dibaca; tanpa R → hanya {version} (R19)
  *
  * OTORISASI: pola R5H27/R5H34 (permit → PERMIT_SQL, keputusan di SQL sebelum data dibaca). Master Personel tidak punya
- * visibilitas per baris (R5H27 K2). Saringan golongan (pangkat), q, Polri Aktif, dan periode ada di WHERE; di JS hanya
- * pencocokan tanggal prediksi dan `kelengkapan` (filter tampilan, sama seperti R5H34). BILA KELAK ada visibilitas per
- * baris, predikatnya WAJIB masuk WHERE.
+ * visibilitas per baris (R5H27 K2). Saringan golongan (pangkat), q, Polri Aktif (calon prediksi), terarsip, dan periode ada
+ * di WHERE; di JS hanya pencocokan tanggal prediksi dan `kelengkapan` (filter tampilan, sama seperti R5H34). BILA KELAK ada
+ * visibilitas per baris, predikatnya WAJIB masuk WHERE.
+ * Checklist yang SUDAH dibuka untuk suatu periode tetap tampil dan tetap boleh diubah walau personelnya kemudian bukan calon
+ * lagi (naik ke KOMBES, Tidak aktif, PNS), selama belum terarsip (review S2, pilihan a): daftar, CSV, dashboard, GET, dan PUT
+ * memakai aturan yang sama.
  * DATA SENSITIF (K12): catatan tidak masuk audit, log, maupun galat; audit hanya {periode, golongan, kode[], version}.
  */
 
@@ -145,13 +148,10 @@ async function detailBerkas(c, id, periode) {
   }
 }
 
-export const bacaSaja = (pool, fn) => withTransaction(pool, async (c) => {
-  await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
-  await c.query("SET LOCAL statement_timeout = '5s'")
-  return fn(c)
-})
-
-/** Validasi badan PUT (strict). Mengembalikan [{kode,status,catatan}]. Catatan tidak pernah ikut ke galat. */
+/**
+ * Validasi badan PUT (strict). Mengembalikan [{kode,status,catatan}]; `catatan` undefined bila kuncinya absen (R12/review S1:
+ * catatan lama dipertahankan, bukan dikosongkan). Catatan tidak pernah ikut ke galat.
+ */
 function itemsDari(b, daftar) {
   if (!Array.isArray(b.items) || b.items.length < 1 || b.items.length > daftar.length) throw new HttpError(400, 'invalid_input')
   if (!Number.isSafeInteger(b.version) || b.version < 0) throw new HttpError(400, 'invalid_input')
@@ -163,7 +163,7 @@ function itemsDari(b, daftar) {
     if (!d) throw new HttpError(400, 'invalid_input')
     if (typeof it.status !== 'string' || !STATUS_BERKAS.includes(it.status)) throw new HttpError(400, 'invalid_input')
     if (d.terkunci && it.status !== 'tidak_perlu') throw new HttpError(400, 'invalid_input') // R14
-    return { kode: it.kode, status: it.status, catatan: teks(it.catatan, 0, MAKS_CATATAN) }
+    return { kode: it.kode, status: it.status, catatan: it.catatan === undefined ? undefined : teks(it.catatan, 0, MAKS_CATATAN) }
   })
   if (new Set(out.map((i) => i.kode)).size !== out.length) throw new HttpError(400, 'invalid_input')
   return out
@@ -183,7 +183,7 @@ export function pasangBerkasUkp(router, { pool, need, can, json, handle }) {
     const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
     const size = req.query.size === undefined ? 10 : parseGoInt(String(req.query.size))
     if (page === undefined || page < 1 || page > 100000 || !UKURAN.has(size)) throw new HttpError(400, 'invalid_input')
-    const out = await bacaSaja(pool, async (c) => {
+    const out = await bacaTerkunci(pool, async (c) => {
       const periode = await periodeKueri(c, req.query.periode)
       return calonBerkas(c, periode, { golongan: golongan || undefined, q: q || undefined })
     })
@@ -198,7 +198,7 @@ export function pasangBerkasUkp(router, { pool, need, can, json, handle }) {
     await need(req, P_BERKAS.read)
     const id = idParam(req.params.personelId)
     for (const k of Object.keys(req.query)) if (k !== 'periode' || typeof req.query[k] !== 'string') throw new HttpError(400, 'invalid_input')
-    const item = await bacaSaja(pool, async (c) => detailBerkas(c, id, await periodeKueri(c, req.query.periode)))
+    const item = await bacaTerkunci(pool, async (c) => detailBerkas(c, id, await periodeKueri(c, req.query.periode)))
     respond(res, 200, { item })
   }))
 
@@ -211,14 +211,15 @@ export function pasangBerkasUkp(router, { pool, need, can, json, handle }) {
     const version = await withTransaction(pool, async (c) => {
       const p = await personelSasaran(c, id, true)
       if (!p) throw new HttpError(404, 'not_found')
-      if (!p.calon) throw new HttpError(400, 'bukan_calon_ukp')
       // R16: checklist yang sudah ada memakai snapshot pangkat-nya (sama dengan yang ditampilkan GET).
       const snap = (await c.query('SELECT pangkat FROM sdl_sumda_ukp_berkas WHERE personel_id=$1::uuid AND periode=$2::date',
         [id, periodeRaw])).rows[0]?.pangkat
+      // Review S2 (a): checklist yang sudah ada tetap boleh diubah walau personelnya bukan calon lagi (sama dengan GET/daftar).
+      if (!p.calon && !snap) throw new HttpError(400, 'bukan_calon_ukp')
       const pangkat = snap || p.pangkat
       const golongan = golonganUkp(pangkat)
       if (!golongan) throw new HttpError(400, 'bukan_calon_ukp')
-      const items = itemsDari(b, daftarBerkas(pangkat))
+      const masukan = itemsDari(b, daftarBerkas(pangkat))
       let berkas
       if (b.version === 0) {
         berkas = (await c.query(
@@ -234,6 +235,8 @@ export function pasangBerkasUkp(router, { pool, need, can, json, handle }) {
       if (!berkas) throw new HttpError(409, 'version_conflict')
       const lama = new Map((await c.query('SELECT kode, status, catatan FROM sdl_sumda_ukp_berkas_item WHERE berkas_id=$1::uuid', [berkas.id])).rows
         .map((r) => [r.kode, r]))
+      // Review S1: kunci `catatan` yang absen mempertahankan catatan lama (butir baru: kosong).
+      const items = masukan.map((i) => ({ ...i, catatan: i.catatan ?? lama.get(i.kode)?.catatan ?? '' }))
       const berubah = items.filter((i) => lama.get(i.kode)?.status !== i.status || (lama.get(i.kode)?.catatan ?? '') !== i.catatan).map((i) => i.kode)
       await c.query(
         `INSERT INTO sdl_sumda_ukp_berkas_item(berkas_id, kode, status, catatan)
@@ -247,6 +250,6 @@ export function pasangBerkasUkp(router, { pool, need, can, json, handle }) {
     })
     // R19: pemegang U tanpa R hanya menerima versi.
     if (!(await can(req.actor, P_BERKAS.read))) { respond(res, 200, { version }); return }
-    respond(res, 200, { item: await bacaSaja(pool, (c) => detailBerkas(c, id, periodeRaw)) })
+    respond(res, 200, { item: await bacaTerkunci(pool, (c) => detailBerkas(c, id, periodeRaw)) })
   }))
 }

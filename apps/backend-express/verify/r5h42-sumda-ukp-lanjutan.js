@@ -489,6 +489,9 @@ async function bagian4(op, staf, kasub, kabag) {
     au[1].metadata.kode.join() === 'p01', JSON.stringify(au.map((x) => x.metadata)))
   const l2 = await L('&kelengkapan=belum')
   check('kelengkapan=belum memuat PAMA (p01 belum); ringkas dari SQL', l2.body?.items?.find((x) => x.personel.nama === 'Uji UKP C PAMA')?.ringkas?.belum >= 1)
+  const u3 = await put(op, C.pama, { items: [{ kode: 'p01', status: 'belum' }], version: 3 })
+  check('review S1: butir tanpa kunci catatan mempertahankan catatan lama', u3.status === 200 && u3.body.item.version === 4 &&
+    u3.body.item.items.find((i) => i.kode === 'p01').catatan === 'RAHASIA-42 menunggu SKEP', short(u3))
 
   for (const [label, p, b] of [
     ['PAMEN p12 ada → 400 (R14)', C.pamen, { items: [{ kode: 'p12', status: 'ada' }], version: 0 }],
