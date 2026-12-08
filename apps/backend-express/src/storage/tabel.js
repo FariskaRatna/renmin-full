@@ -38,6 +38,8 @@ export const FILE_TABLES = Object.freeze({
   sdl_binfung_perkasatfung_lampiran_versi: { prefix: 'bf-ps', column: 'body', segel: 'evidence' },
   // R5H41: versi berkas Dokumen Hukum (versi hanya ditambah, tidak pernah dihapus).
   sdl_binfung_dokumen_hukum_lampiran_versi: { prefix: 'bf-dh', column: 'body', segel: 'evidence' },
+  // R5H43: versi berkas Perpol (versi hanya ditambah, tidak pernah dihapus).
+  sdl_binfung_perpol_lampiran_versi: { prefix: 'bf-pp', column: 'body', segel: 'evidence' },
 })
 
 /** Pola kunci objek yang sah (dipakai sebelum GET/DELETE agar kunci asing tidak pernah diteruskan). */

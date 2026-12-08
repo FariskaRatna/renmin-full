@@ -271,6 +271,31 @@ test('R5H41 084: hanya CREATE TABLE/INDEX dokumen hukum dan seed permission, tan
   assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_binfung_perkasatfung ADD COLUMN x TEXT;'), '')
 })
 
+test('R5H43 086: hanya CREATE TABLE/INDEX perpol dan seed permission, tanpa CASCADE dan tanpa Perkasatfung/Dokumen Hukum', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/086_binfung_perpol.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(CREATE TABLE SDL_BINFUNG_PERPOL|CREATE (UNIQUE )?INDEX SDL_BINFUNG_PERPOL|INSERT INTO SDL_PERMISSIONS|INSERT INTO SDL_ROLE_PERMISSIONS)/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(BINFUNG_PERPOL[A-Z_]*|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PERPOL_LAMPIRAN_VERSI_PAYLOAD_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PERPOL_LAMPIRAN_VERSI_STORAGE_KEY_UQ')))
+  // K6: tidak ada hapus fisik, jadi tidak ada CASCADE sama sekali (riwayat juga RESTRICT, beda dari 080).
+  assert.ok(!stmts.some((s) => s.includes('CASCADE')))
+  assert.notEqual(migrationSafetyIssue(nama,
+    'CREATE TABLE sdl_binfung_perpol_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_binfung_perkasatfung ADD COLUMN x TEXT;'), '')
+  // P4: bentuk identik dengan 084 — hanya nama yang berbeda.
+  const isi084 = await readFile(join(migrationsDir({}), '084_binfung_dokumen_hukum.sql'), 'utf8')
+  const inti = (x) => pernyataanTernormal(x).map((st) => st.replaceAll('DOKUMEN_HUKUM', 'X').replaceAll('PERPOL', 'X'))
+  assert.deepEqual(inti(isi).slice(0, -2), inti(isi084).slice(0, -2))
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))
