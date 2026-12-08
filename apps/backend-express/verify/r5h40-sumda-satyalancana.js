@@ -289,7 +289,7 @@ async function main() {
     check('ekspor jenis=25 → 400', (await call(ka, 'GET', `${LAP}/ekspor/satyalancana?jenis=25`)).status === 400)
     check('operator (tanpa laporan.export) → 403', (await call(op, 'GET', `${LAP}/ekspor/satyalancana`)).status === 403)
     const lc = (await call(ka, 'GET', `${LAP}/capabilities`)).body
-    check('laporan/capabilities: 20 modul (R5H42 +2), satyalancana & satyalancana-calon true', Object.keys(lc?.modul ?? {}).length === 20 && lc.modul.satyalancana === true && lc.modul['satyalancana-calon'] === true, JSON.stringify(lc?.modul))
+    check('laporan/capabilities: 21 modul (R5H42 +2, R5H46 +1), satyalancana & satyalancana-calon true', Object.keys(lc?.modul ?? {}).length === 21 && lc.modul.satyalancana === true && lc.modul['satyalancana-calon'] === true, JSON.stringify(lc?.modul))
     const dk = (await call(ka, 'GET', '/api/v1/subbagsumda/dashboard')).body?.totals
     const calonIni = (await call(ka, 'GET', `${SL}/calon?size=10`)).body?.total
     check('dashboard slCalon = total calon tahun berjalan', Number.isInteger(dk?.slCalon) && dk.slCalon === calonIni, `${dk?.slCalon} vs ${calonIni}`)

@@ -304,7 +304,7 @@ async function main() {
     const lcap = {}
     for (const a of [op, staf, ka, kabag]) lcap[a.username] = (await call(a, 'GET', `${LAP}/capabilities`)).body
     check('capabilities: op/staf baca tanpa ekspor, semua modul false', ['op-subbagsumda', 'staf-subbagsumda'].every((u) => lcap[u].canRead && !lcap[u].canExport && Object.values(lcap[u].modul).every((x) => x === false)), JSON.stringify(lcap['staf-subbagsumda']))
-    check('capabilities: Kasubbag/Kabag ekspor 20 modul (R5H42: +ukp-bintara, ukp-berkas; R5H34: +ukp, ukp-rekap, animo, animo-rekap; R5H39: +kgb, kgb-jadwal; R5H40: +satyalancana, satyalancana-calon)', ['kasubbagsumda', 'kabagrenmin'].every((u) => lcap[u].canExport && Object.keys(lcap[u].modul).length === 20 && Object.values(lcap[u].modul).every(Boolean)), JSON.stringify(lcap.kabagrenmin))
+    check('capabilities: Kasubbag/Kabag ekspor 21 modul (R5H46: +kendaraan; R5H42: +ukp-bintara, ukp-berkas; R5H34: +ukp, ukp-rekap, animo, animo-rekap; R5H39: +kgb, kgb-jadwal; R5H40: +satyalancana, satyalancana-calon)', ['kasubbagsumda', 'kabagrenmin'].every((u) => lcap[u].canExport && Object.keys(lcap[u].modul).length === 21 && Object.values(lcap[u].modul).every(Boolean)), JSON.stringify(lcap.kabagrenmin))
     const rs = await lap(staf)
     const rk = await lap(ka)
     check('ringkasan staf → 200, kinerja null (bukan nol), aset & arsip ada', rs.status === 200 && rs.body.kinerja === null && rs.body.aset !== null && rs.body.arsip !== null, short(rs))

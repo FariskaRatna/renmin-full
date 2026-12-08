@@ -6,6 +6,7 @@ import { KONDISI, STATUS_ASET, tahapAsetSql } from './aset.js'
 import { JENIS_ARSIP, bolehArsip, tahapRetensiSql } from './arsip.js'
 import { berkasCsv, pasangHeaderCsv } from './csv.js'
 import { BATAS_EKSPOR, MODUL_EKSPOR } from './ekspor.js'
+import { GOLONGAN, KONDISI_KENDARAAN, PAJAK_STNK_30_SQL, SERVIS_14_SQL } from './kendaraan-nilai.js'
 import { KATEGORI } from './kinerja.js'
 import { tahapKompetensiSql } from './kompetensi.js'
 import { proyeksiPensiunSql, tahapSql } from './personel.js'
@@ -19,7 +20,8 @@ import { GOLONGAN_PNS, HARI_INI, HttpError, makeHandle, permit } from './umum.js
  *   GET /api/v1/subbagsumda/laporan/ringkasan?tahun=
  *   GET /api/v1/subbagsumda/laporan/ekspor/:modul?<filter modul>        → text/csv (K18–K22, K41–K44)
  *
- * Hak: R personel.read (halaman) · E laporan.export · Rk kinerja.read · Ri inventaris.read · Ra arsip.read · Xa arsip.restricted.
+ * Hak: R personel.read (halaman) · E laporan.export · Rk kinerja.read · Ri inventaris.read · Ra arsip.read · Xa arsip.restricted
+ *   · Rv kendaraan.read (R5H46).
  * K37: setiap blok agregat hanya dihitung bila pemanggil memegang hak modulnya; selain itu `null` (bukan nol).
  * K36/R2: angka arsip atas baris TERLIHAT (bolehArsip); rincian per kerahasiaan hanya untuk Xa.
  * Satu koneksi per ringkasan dalam transaksi REPEATABLE READ READ ONLY (angka kartu = grafik) + statement_timeout 5s.
@@ -36,6 +38,7 @@ const P = {
   restricted: 'subbagsumda.arsip.restricted',
   kgb: 'subbagsumda.kgb.read', // R5H39
   sl: 'subbagsumda.sl.read', // R5H40
+  kendaraan: 'subbagsumda.kendaraan.read', // R5H46
 }
 const MAKS_UNIT = 15 // K38
 const FINAL = "('Selesai','Ditolak','Dibatalkan')"
@@ -127,6 +130,22 @@ async function ringkasan(c, tahun, actor, hak) {
     }
     register.push({ modul: 'aset', jumlah: r.aktif, diproses: r.p })
   }
+  // R5H46 K17: blok Kendaraan Dinas hanya bagi Rv; rumus tahap pajak/STNK/servis diimpor dari kendaraan-nilai.js.
+  let kendaraan = null
+  if (hak.kendaraan) {
+    const golongan = await q(`SELECT golongan, count(*)::int AS n FROM sdl_sumda_kendaraan WHERE status<>'Dihapus' GROUP BY 1`)
+    const kondisi = await q(`SELECT kondisi, count(*)::int AS n FROM sdl_sumda_kendaraan WHERE status<>'Dihapus' GROUP BY 1`)
+    const r = await satu(`SELECT count(*) FILTER (WHERE status<>'Dihapus')::int AS aktif,
+      count(*) FILTER (WHERE status IN ('Perbaikan','Usulan Penghapusan'))::int AS p FROM sdl_sumda_kendaraan`)
+    const pajak = await satu(PAJAK_STNK_30_SQL)
+    const servis = await satu(SERVIS_14_SQL)
+    kendaraan = {
+      terdaftar: r.aktif, pajakStnk30: pajak.n, servis14: servis.n,
+      perGolongan: GOLONGAN.map((g) => ({ label: g, jumlah: golongan.find((x) => x.golongan === g)?.n ?? 0 })),
+      perKondisi: KONDISI_KENDARAAN.map((k) => ({ label: k, jumlah: kondisi.find((x) => x.kondisi === k)?.n ?? 0 })),
+    }
+    register.push({ modul: 'kendaraan', jumlah: r.aktif, diproses: r.p })
+  }
   let arsip = null
   if (hak.arsip) {
     // K36: hanya baris TERLIHAT — TERBATAS milik orang lain tidak pernah menggerakkan angka.
@@ -155,6 +174,7 @@ async function ringkasan(c, tahun, actor, hak) {
     kinerja,
     aset,
     arsip,
+    kendaraan,
   }
 }
 
@@ -170,8 +190,9 @@ export function createSumdaLaporanRouter({ pool }) {
   const { can, need } = permit(pool)
 
   router.get('/capabilities', handle(async (req, res) => {
-    const [read, exp, inventaris, arsip, kgb, sl] = await Promise.all([P.read, P.export, P.inventaris, P.arsip, P.kgb, P.sl].map((k) => can(req.actor, k)))
-    const hakModul = { 'subbagsumda.personel.read': read, 'subbagsumda.inventaris.read': inventaris, 'subbagsumda.arsip.read': arsip, 'subbagsumda.kgb.read': kgb, 'subbagsumda.sl.read': sl }
+    const [read, exp, inventaris, arsip, kgb, sl, kendaraan] = await Promise.all([P.read, P.export, P.inventaris, P.arsip, P.kgb, P.sl, P.kendaraan].map((k) => can(req.actor, k)))
+    const hakModul = { 'subbagsumda.personel.read': read, 'subbagsumda.inventaris.read': inventaris, 'subbagsumda.arsip.read': arsip, 'subbagsumda.kgb.read': kgb, 'subbagsumda.sl.read': sl,
+      'subbagsumda.kendaraan.read': kendaraan }
     respond(res, 200, {
       canRead: read, canExport: exp,
       modul: Object.fromEntries(Object.entries(MODUL_EKSPOR).map(([m, d]) => [m, exp && hakModul[d.hak] === true])),
@@ -183,11 +204,11 @@ export function createSumdaLaporanRouter({ pool }) {
     for (const k of Object.keys(req.query)) if (k !== 'tahun') throw new HttpError(400, 'invalid_input')
     const tahunIni = (await pool.query(`SELECT extract(year FROM ${HARI_INI})::int AS t, (${HARI_INI})::text AS d`)).rows[0]
     const tahun = req.query.tahun === undefined || req.query.tahun === '' ? tahunIni.t : tahunSah(req.query.tahun)
-    const [kinerja, inventaris, arsip, restricted] = await Promise.all([P.kinerja, P.inventaris, P.arsip, P.restricted].map((k) => can(req.actor, k)))
+    const [kinerja, inventaris, arsip, restricted, kendaraan] = await Promise.all([P.kinerja, P.inventaris, P.arsip, P.restricted, P.kendaraan].map((k) => can(req.actor, k)))
     const isi = await withTransaction(pool, async (c) => {
       await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
       await c.query("SET LOCAL statement_timeout = '5s'")
-      return ringkasan(c, tahun, req.actor, { kinerja, inventaris, arsip, restricted: restricted && arsip })
+      return ringkasan(c, tahun, req.actor, { kinerja, inventaris, arsip, restricted: restricted && arsip, kendaraan })
     })
     respond(res, 200, { tahun, tahunIni: tahunIni.t, hariIni: tahunIni.d, ...isi })
   }))

@@ -2,6 +2,7 @@ import { KONDISI, STATUS_ASET, tahapAsetSql } from './aset.js'
 import { JENIS_ARSIP, STATUS_ARSIP, bolehArsip, tahapRetensiSql } from './arsip.js'
 import { JENIS_CUTI, STATUS_CUTI } from './cuti.js'
 import { STATUS_DIKLAT } from './diklat.js'
+import { GOLONGAN, KONDISI_KENDARAAN, STATUS_KENDARAAN } from './kendaraan-nilai.js'
 import { JENIS_LAYANAN, STATUS_LAYANAN } from './kesejahteraan.js'
 import { STATUS_KINERJA, boleh as bolehKinerja } from './kinerja.js'
 import { TAHAP_KOMPETENSI, tahapKompetensiSql } from './kompetensi.js'
@@ -182,6 +183,26 @@ export const MODUL_EKSPOR = Object.freeze({
         WHERE ${w} ORDER BY lower(a.nama), a.kode_bmn, a.id ${LIMIT}`, args }
     },
     baris: (r) => [r.kode_bmn, r.nama, r.kategori, r.merek_tipe, r.tahun_perolehan ?? '', r.jumlah, r.satuan, r.lokasi, r.kondisi, r.pj ?? '', r.jadwal ?? '', r.tahap ?? '', r.status],
+  },
+  // R5H46 K17/R12: Kendaraan Dinas. TANPA NRP pemegang, catatan, alasan usulan, dan id (T18). Tanpa filter status,
+  // kendaraan Dihapus tidak ikut (sama dengan layar).
+  kendaraan: {
+    hak: 'subbagsumda.kendaraan.read',
+    filter: { status: STATUS_KENDARAAN, kondisi: KONDISI_KENDARAAN, golongan: GOLONGAN },
+    header: ['Golongan', 'Jenis', 'Merek/tipe', 'Nopol dinas', 'Nomor mesin', 'Nomor rangka', 'Tahun', 'CC', 'Kondisi', 'Jenis BBM', 'Kode barang', 'NUP',
+      'Pemegang', 'Subsatker', 'Luar satker', 'Pajak', 'STNK', 'Jadwal servis', 'Status'],
+    sql: (f) => {
+      const args = []
+      const w = where(f, { status: (n) => `k.status=${n}`, kondisi: (n) => `k.kondisi=${n}`, golongan: (n) => `k.golongan=${n}` }, args,
+        f.status === undefined ? ["k.status<>'Dihapus'"] : [])
+      return { text: `SELECT k.golongan,k.jenis,k.merek_tipe,k.nopol_dinas,k.nomor_mesin,k.nomor_rangka,k.tahun,k.cc,k.kondisi,k.bbm,k.kode_barang,k.nup,
+          coalesce(p.nama,k.pemegang_teks) AS pemegang,k.subsatker,k.luar_satker,k.tanggal_pajak::text AS pajak,k.tanggal_stnk::text AS stnk,
+          k.jadwal_servis::text AS servis,k.status
+        FROM sdl_sumda_kendaraan k LEFT JOIN sdl_sumda_personel p ON p.id=k.pemegang_personel_id
+        WHERE ${w} ORDER BY k.golongan DESC, lower(k.jenis), k.nomor_rangka, k.id ${LIMIT}`, args }
+    },
+    baris: (r) => [r.golongan, r.jenis, r.merek_tipe, r.nopol_dinas ?? '', r.nomor_mesin, r.nomor_rangka, r.tahun ?? '', r.cc ?? '', r.kondisi, r.bbm ?? '',
+      r.kode_barang ?? '', r.nup ?? '', r.pemegang ?? '', r.subsatker, r.luar_satker ? 'Ya' : '', r.pajak ?? '', r.stnk ?? '', r.servis ?? '', r.status],
   },
   arsip: {
     hak: 'subbagsumda.arsip.read',
