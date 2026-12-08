@@ -1,6 +1,6 @@
 # R5H41 — Subbagbinfung: Dokumen Hukum
 
-Status: **/verifikasi 2026-12-08: semua gerbang otomatis lulus; browser baru sebagian** (lihat [Hasil verifikasi](#hasil-verifikasi-2026-12-08)). K1–K10
+Status: **/verifikasi selesai 2026-12-08: semua gerbang lulus, termasuk browser; menunggu /review dan persetujuan UI pemilik** (lihat [Hasil verifikasi](#hasil-verifikasi-2026-12-08)). K1–K10
 disetujui 2026-12-07; §10 R1–R11 disetujui pemilik 2026-12-08 ("oke lakukan /imple"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h41-binfung-dokumen-hukum`, bercabang dari `feat/r5h38b-perkasatfung-tabel` (R11) **sesudah main (R5H39 KGB, R5H40
 Satyalancana) digabung ke sana**; tag `pre-r5h41` di titik cabang. Migrasi **084** (083 = R5H40, 079 dicadangkan R5H15).
@@ -422,17 +422,19 @@ Commit di atas `pre-r5h41` (urutan §9): `docs(r5h41)` rencana → `feat(db)` 08
 
 | Gerbang | Hasil | Catatan |
 |---|---|---|
-| `npm test` (penjaga migrasi) | 37/37 lulus | termasuk "R5H41 084"; juga stage `verify` saat build image |
+| `npm test` (penjaga migrasi) | 40/40 lulus | termasuk "R5H41 084" dan 3 test baru hak baca berkas (M1); juga stage `verify` saat build image |
 | `npm run build` frontend | lulus | hanya peringatan ukuran chunk (sudah ada sebelumnya) |
 | `npm run verify` | lulus | paritas email 16/16 |
 | `bash scripts/security-test-express.sh` | **41/41** | x20 hijau |
-| Uji mutasi §7.2 | M2, M3 merah (benar); **M1 tetap hijau** | M1 = cabut `hakBaca` di WHERE unduh. Tetap hijau karena `needRead` sudah menolak lebih dulu, jadi predikat WHERE adalah lapis kedua yang tak teruji. Zona authz: belum diubah, menunggu keputusan pemilik |
+| Uji mutasi §7.2 | M1, M2, M3 merah (benar) | M2/M3 ditangkap x20. M1 (cabut `hakBaca` di WHERE unduh) tidak tertangkap x20 karena `needRead` sudah menolak lebih dulu. Ditutup oleh `test/binfung-dokumen-hukum-hak.test.js`: router sungguhan + pool tiruan, `needRead` dibuat lolos, lalu WHERE query versi/unduh diperiksa memuat `hakBaca($3,$4)` dengan aktor dan permission baca/kelola. Mutasi M1 diulang: 2 test unduh merah. Kode authz tidak diubah |
 | Migrasi 084 di DB dev | diterapkan | aditif; izin pemilik |
 | `verify/r5h41-binfung-dokumen-hukum.js` | 119 OK, 0 gagal | di stack dev, container R5H41 sementara |
 | Regresi verify | semua lulus | r5h38 139 · r5h28 68 · r5h29 74 · r5h30 117 · r5h31 104 · r5h32 147 · r5h33 91 · r5h34 104 · r5h36 90 · r5h37 72 · r5h39 119 · r5h40 99 · r6c 224 |
 | Harness golden | **tidak dijalankan** | stack milik sesi lain; perekaman ulang 127/128 tugas pemilik |
-| Browser Edge 1440 | sebagian | daftar, form Tambah dengan 2 berkas (PDF + Word), simpan, detail, buka form Edit + Ganti… → tampil benar |
-| Browser sisa | **tertunda** | simpan Edit/Ganti, Riwayat revisi, Hapus, "Tampilkan yang dihapus", lebar 390, Kabag baca saja, cek ulang Perkasatfung. Terhenti karena sesi lain membangun ulang api-express dan frontend dari kodenya sendiri di tengah uji |
-
-Data uji `[UJI] Peraturan Kapolri Nomor 7 Tahun 2022` (dengan 2 berkas) tertinggal di DB dev.
+| Browser Edge 1440 | lulus | Kasubbagbinfung: daftar kosong → Tambah dengan 2 berkas (PDF + Word) → detail → Edit (ubah Tentang, Ganti PDF → v2 dengan catatan revisi, hapus Word) → "Tampilkan yang dihapus" di Berkas → Riwayat revisi (versi, lencana Dihapus, catatan perubahan) → Hapus dokumen dengan alasan → detail baca-saja → daftar dengan/tanpa "Tampilkan yang dihapus" |
+| Browser Edge 390 | lulus | daftar, detail, form: halaman tidak melebar (scrollWidth 390); tabel bergulir di dalam kartu |
+| Kabag (baca saja) | lulus | `canManage=false`; tanpa Tambah, Edit, Hapus; Riwayat revisi dan unduh tetap ada |
+| Perkasatfung (komponen dipindah) | lulus | daftar, detail, Riwayat revisi tampil seperti sebelumnya |
+| Catatan tampilan | kecil, tidak menghalangi | kolom nilai lama → baru di "Catatan perubahan" sempit sehingga teks pecah per kata (komponen bersama `DaftarPeristiwa`); footer `position: fixed` menumpuk di screenshot halaman penuh, perilaku seluruh aplikasi |
+Data uji tertinggal di DB dev: `[UJI] Peraturan Kapolri Nomor 7 Tahun 2022` (dihapus) dan `[UJI] Undang-Undang Nomor 2 Tahun 2002` (aktif). Container api-express/frontend bersama sempat dibangun ulang oleh sesi lain di tengah uji; uji browser diulang di container R5H41, image sesi lain dicadangkan sebagai `sdl-r5h42-cadangan-*`.
 
