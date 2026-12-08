@@ -9,7 +9,8 @@ import {
   CATATAN_ATURAN, CATATAN_BINTARA, PANGKAT_BINTARA, PANGKAT_DSP, PANGKAT_UKP, TRANSISI, TRANSISI_BINTARA, prediksiBintara, prediksiUkp,
   rekapUkp,
 } from './ukp-aturan.js'
-import { HARI_INI, HttpError, USIA_PENSIUN, body, makeHandle, permit, teks } from './umum.js'
+import { pasangBerkasUkp } from './ukp-berkas.js'
+import { HARI_INI, HttpError, USIA_PENSIUN, body, cariNomorSql, makeHandle, permit, teks } from './umum.js'
 
 /**
  * R5H34: Prediksi dan Rekap UKP perwira, dihitung saat dibaca dari Master Personel (K12). Tidak ada tabel prediksi.
@@ -18,6 +19,7 @@ import { HARI_INI, HttpError, USIA_PENSIUN, body, makeHandle, permit, teks } fro
  *   GET /api/v1/subbagsumda/ukp/rekap?dari=                                       R
  *   GET /api/v1/subbagsumda/ukp/bintara?tahun=&pangkat=&bagian=&keterangan=&page=&size=  R   (R5H42 K4)
  *   GET /api/v1/subbagsumda/ukp/bintara/rekap?dari=                               R   (R5H42 K4)
+ *   GET|PUT /api/v1/subbagsumda/ukp/berkas…                                      lihat ukp-berkas.js (R5H42 K5)
  *   PUT /api/v1/subbagsumda/ukp/dsp   {items:[{pangkat,jumlah,version}]}           C+U (sebelum body dibaca)
  *
  * OTORISASI: pola R5H27 (permit → PERMIT_SQL, keputusan di SQL, SEBELUM data dibaca). Master Personel tidak punya
@@ -43,11 +45,15 @@ const LAHIR_60 = `(p.tanggal_lahir + interval '${USIA_PENSIUN} years')::date`
 
 const handle = makeHandle({ sdl_sumda_dsp_pkey: 'version_conflict' })
 
-/** Perwira Aktif (Polri) berpangkat IPDA–AKBP. f = {pangkat?, bagian?} yang sudah divalidasi. */
+/** Perwira Aktif (Polri) berpangkat IPDA–AKBP. f = {pangkat?, bagian?, q?} yang sudah divalidasi (q: R5H42 berkas). */
 export async function bacaPerwira(db, f = {}) {
   const args = [f.pangkat ? [f.pangkat] : [...PANGKAT_UKP]]
   const where = [PERWIRA_AKTIF, 'p.pangkat = ANY($1)']
   if (f.bagian) { args.push(f.bagian); where.push(`p.unit_kerja=$${args.length}`) }
+  if (f.q) {
+    args.push(`%${f.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
+    where.push(`(p.nama ILIKE $${args.length} OR ${cariNomorSql('p', `$${args.length}`)})`)
+  }
   return (await db.query(
     `SELECT p.id::text, p.nrp, p.nip, p.nama, p.pangkat, coalesce(rm.short_name, p.pangkat) AS pangkat_label, p.unit_kerja,
             p.dikbang_akhir, p.dikum, p.tmt_mds::text AS tmt_mds, p.tmt_pangkat_perwira::text AS tmt_perwira,
@@ -109,11 +115,15 @@ export async function rekapUkpData(c, dari) {
   }
 }
 
-/** R5H42 K4: bintara Polri Aktif BRIPDA–AIPDA. f = {pangkat?, bagian?} yang sudah divalidasi. */
+/** R5H42 K4: bintara Polri Aktif BRIPDA–AIPDA. f = {pangkat?, bagian?, q?} yang sudah divalidasi. */
 export async function bacaBintara(db, f = {}) {
   const args = [f.pangkat ? [f.pangkat] : [...PANGKAT_BINTARA]]
   const where = [POLRI_AKTIF, 'p.pangkat = ANY($1)']
   if (f.bagian) { args.push(f.bagian); where.push(`p.unit_kerja=$${args.length}`) }
+  if (f.q) {
+    args.push(`%${f.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
+    where.push(`(p.nama ILIKE $${args.length} OR ${cariNomorSql('p', `$${args.length}`)})`)
+  }
   return (await db.query(
     `SELECT p.id::text, p.nrp, p.nip, p.nama, p.pangkat, coalesce(rm.short_name, p.pangkat) AS pangkat_label, p.unit_kerja,
             p.dikum, p.dikum_akreditasi, p.dikjur, p.percepatan_dikjur_dipakai, p.percepatan_ijazah_dipakai,
@@ -186,7 +196,7 @@ const isiDsp = async (db) => (await db.query(
 export function createSumdaUkpRouter({ pool }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.SUMDA)
-  const { need } = permit(pool)
+  const { can, need } = permit(pool)
   // Hak C dan U diperiksa SEBELUM body dibaca (pola R5H33 K1).
   const hakUbah = (req, res, next) => {
     Promise.all([need(req, P.create), need(req, P.update)]).then(() => next(), (e) => handle(async () => { throw e })(req, res))
@@ -242,6 +252,9 @@ export function createSumdaUkpRouter({ pool }) {
     const dari = dariSah(req.query.dari, tahunIni)
     respond(res, 200, { ...(await bacaTerkunci(pool, (c) => rekapBintaraData(c, dari))), tahunIni })
   }))
+
+  // R5H42 K5: daftar periksa berkas (GET /berkas, GET/PUT /berkas/:personelId).
+  pasangBerkasUkp(router, { pool, need, can, json, handle })
 
   router.put('/dsp', hakUbah, json, handle(async (req, res) => {
     const b = body(req, ['items'])

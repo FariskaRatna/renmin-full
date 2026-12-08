@@ -7,7 +7,8 @@
  * Bagian 0 (aturan murni) juga bisa dijalankan tanpa database: `R5H42_MURNI=1 node verify/r5h42-sumda-ukp-lanjutan.js`.
  *
  * Yang dijaga: 0 aturan pedoman perwira (setiap sel tabel § 1.1), periode 1 Jan/1 Jul, eselon, bintara + percepatan,
- * daftar berkas · 1 GET /ukp · 2 GET /ukp/bintara(/rekap) · 3 kolom Master (formulir, impor, opsi).
+ * daftar berkas · 1 GET /ukp · 2 GET /ukp/bintara(/rekap) · 3 kolom Master (formulir, impor, opsi) · 4 checklist berkas ·
+ * 6 CSRF. (R19 pemegang U tanpa R diuji di x21, yang punya role uji U saja.)
  * MENULIS KE DATABASE (personel NRP/NIP berawalan 992742 dan berkas/audit miliknya; dihapus di awal dan di akhir).
  */
 import pg from 'pg'
@@ -403,6 +404,139 @@ async function bagian12(op, staf) {
     (await call(staf, 'GET', `${UKP}/bintara/rekap?x=1`)).status === 400)
 }
 
+const isoTambah = (iso, tahun, bulan = 0, hari = 0) => new Date(Date.UTC(Number(iso.slice(0, 4)) + tahun, Number(iso.slice(5, 7)) - 1 + bulan,
+  Number(iso.slice(8, 10)) + hari)).toISOString().slice(0, 10)
+const semuaAda = (n, pref, x = {}) => Array.from({ length: n }, (_, i) => ({ kode: `${pref}${String(i + 1).padStart(2, '0')}`, status: 'ada', catatan: '', ...x }))
+
+async function bagian4(op, staf, kabag) {
+  log('\n4. Daftar periksa berkas (K5, K7, K11, K12, R14, R16, R20)')
+  const d0 = await call(staf, 'GET', `${UKP}/berkas?size=5`)
+  check('GET /berkas tanpa periode → periode berikutnya (1 Jan/1 Jul)', d0.status === 200 && periodeSah(d0.body.periode), short(d0))
+  const P = d0.body.periode
+  const Pprev = isoTambah(P, 0, -6)
+  const D = isoTambah(Pprev, 0, 0, 1) // sehari setelah periode sebelumnya → periodeBerikut(D) = P
+  check(`periodeBerikut(${D}) = ${P}`, periodeBerikut(D) === P)
+  const C = {}
+  C.pama = await personel('C PAMA', op, { pangkat: 'AKP', perwira: isoTambah(D, -17), terakhir: isoTambah(D, -9) })
+  C.pamen = await personel('C PAMEN', op, { pangkat: 'KOMPOL', perwira: isoTambah(D, -27), terakhir: isoTambah(D, -10) })
+  C.bripda = await personel('C BRIPDA', op, { pangkat: 'BRIPDA', terakhir: isoTambah(D, -5) })
+  C.cepat = await personel('C CEPAT', op, { pangkat: 'BRIGPOL', terakhir: isoTambah(D, 0, -66), dikjur: 'DIKJUR SABHARA' })
+  C.lewat = await personel('C LEWAT', op, { pangkat: 'IPTU', perwira: isoTambah(D, -9), terakhir: isoTambah(D, -5) })
+  C.nanti = await personel('C NANTI', op, { pangkat: 'IPTU', perwira: isoTambah(D, -6), terakhir: isoTambah(D, -2) })
+  C.pns = await personel('C PNS', op, { jenis: 'PNS', nrp: null, nip: nipUji(AWALAN, 'C PNS'), pangkat: 'III/a' })
+  C.kombes = await personel('C KOMBES', op, { pangkat: 'KOMBES', perwira: '1995-01-01', terakhir: '2015-01-01' })
+  C.ars = await personel('C ARS', op, { pangkat: 'AKP', perwira: isoTambah(D, -17), terakhir: isoTambah(D, -9) })
+  await sql.query('UPDATE sdl_sumda_personel SET deleted_at=now() WHERE id=$1::uuid', [C.ars.id])
+
+  const L = async (qs = '') => call(staf, 'GET', `${UKP}/berkas?periode=${P}&q=${AWALAN}&size=100${qs}`)
+  const l1 = await L()
+  const nm = (r) => (r.body?.items ?? []).map((x) => x.personel.nama.replace('Uji UKP ', ''))
+  check('calon periode P: PAMA, PAMEN, BRIPDA (reguler), BRIGPOL (percepatan); bukan LEWAT/NANTI/PNS/KOMBES/ARS',
+    ['C PAMA', 'C PAMEN', 'C BRIPDA', 'C CEPAT'].every((x) => nm(l1).includes(x)) && !['C LEWAT', 'C NANTI', 'C PNS', 'C KOMBES', 'C ARS'].some((x) => nm(l1).includes(x)),
+    nm(l1).join())
+  const cepat = l1.body?.items?.find((x) => x.personel.nama === 'Uji UKP C CEPAT')
+  check('calon percepatan: tmtPrediksi = P, sumber prediksi, golongan bintara', cepat?.tmtPrediksi === P && cepat.sumber === 'prediksi' && cepat.golongan === 'bintara')
+  check('ringkasan.terlewat ≥ 1 (R20) dan tanpa data pribadi', l1.body?.ringkasan?.terlewat >= 1 && (l1.body?.items ?? []).every((x) => !Object.hasOwn(x.personel, 'tanggalLahir')))
+  const lp = await L('&golongan=perwira')
+  check('golongan=perwira hanya perwira', lp.body.items.every((x) => x.golongan === 'perwira') &&
+    nm(lp).filter((x) => x.startsWith('C ')).sort().join() === 'C PAMA,C PAMEN', nm(lp).join())
+  const pama0 = l1.body.items.find((x) => x.personel.nama === 'Uji UKP C PAMA')
+  check('ringkas awal: PAMA 12 kosong, belum lengkap, berkasVersion 0', pama0?.ringkas.kosong === 12 && !pama0.ringkas.lengkap && pama0.berkasVersion === 0, JSON.stringify(pama0?.ringkas))
+  for (const [q, label] of [['periode=2027-03-01', 'periode 1 Mar'], ['periode=2027-07-02', 'periode 2 Jul'], ['golongan=tamtama', 'golongan asing'],
+    ['kelengkapan=x', 'kelengkapan asing'], ['x=1', 'kunci asing'], ['size=7', 'size 7']]) {
+    check(`GET /berkas ${label} → 400`, (await call(staf, 'GET', `${UKP}/berkas?${q}`)).status === 400)
+  }
+
+  const B = (p) => `${UKP}/berkas/${p.id}?periode=${P}`
+  const g1 = await call(staf, 'GET', B(C.pama))
+  check('detail PAMA: 12 butir, tanpa kunci, version 0, status kosong, karierUkp []', g1.status === 200 && g1.body.item.items.length === 12 &&
+    g1.body.item.items.every((i) => !i.terkunci && i.status === '') && g1.body.item.version === 0 && Array.isArray(g1.body.item.karierUkp) &&
+    g1.body.item.golongan === 'perwira', short(g1))
+  const g2 = await call(staf, 'GET', B(C.pamen))
+  check('detail PAMEN: p12 terkunci tidak_perlu (R14)', g2.body?.item?.items?.find((i) => i.kode === 'p12')?.terkunci === true &&
+    g2.body.item.items.find((i) => i.kode === 'p12').status === 'tidak_perlu')
+  const g3 = await call(staf, 'GET', B(C.bripda))
+  check('detail bintara: 11 butir b01–b11', g3.body?.item?.items?.length === 11 && g3.body.item.items[10].kode === 'b11' && g3.body.item.golongan === 'bintara')
+  check('detail PNS / KOMBES → 400 bukan_calon_ukp', (await call(staf, 'GET', B(C.pns))).body?.error === 'bukan_calon_ukp' &&
+    (await call(staf, 'GET', B(C.kombes))).body?.error === 'bukan_calon_ukp')
+  check('detail terarsip / UUID asing / bukan UUID → 404', (await call(staf, 'GET', B(C.ars))).status === 404 &&
+    (await call(staf, 'GET', `${UKP}/berkas/00000000-0000-4000-8000-000000000042?periode=${P}`)).status === 404 &&
+    (await call(staf, 'GET', `${UKP}/berkas/abc?periode=${P}`)).status === 404)
+  check('detail periode 1 Mar → 400', (await call(staf, 'GET', `${UKP}/berkas/${C.pama.id}?periode=2027-03-01`)).status === 400)
+
+  const put = (a, p, b, per = P) => call(a, 'PUT', `${UKP}/berkas/${p.id}?periode=${per}`, b)
+  const u1 = await put(op, C.pama, { items: semuaAda(12, 'p'), version: 0 })
+  check('PUT PAMA 12 butir ada, version 0 → 200, version 1, lengkap', u1.status === 200 && u1.body.item.version === 1 &&
+    u1.body.item.items.every((i) => i.status === 'ada'), short(u1))
+  check('PUT ulang version 0 → 409', (await put(op, C.pama, { items: semuaAda(1, 'p'), version: 0 })).body?.error === 'version_conflict')
+  const u2 = await put(op, C.pama, { items: [{ kode: 'p01', status: 'belum', catatan: 'RAHASIA-42 menunggu SKEP' }], version: 1 })
+  check('PUT sebagian (p01 belum + catatan), version 1 → 2; butir lain tetap', u2.status === 200 && u2.body.item.version === 2 &&
+    u2.body.item.items.find((i) => i.kode === 'p01').catatan === 'RAHASIA-42 menunggu SKEP' && u2.body.item.items.filter((i) => i.status === 'ada').length === 11, short(u2))
+  const basi = await put(op, C.pama, { items: [{ kode: 'p02', status: 'belum', catatan: '' }], version: 1 })
+  const g4 = await call(staf, 'GET', B(C.pama))
+  check('PUT versi basi → 409 tanpa sisa', basi.body?.error === 'version_conflict' && g4.body.item.version === 2 &&
+    g4.body.item.items.find((i) => i.kode === 'p02').status === 'ada')
+  const [s1, s2] = await Promise.all([put(op, C.pama, { items: [{ kode: 'p03', status: 'belum' }], version: 2 }),
+    put(staf, C.pama, { items: [{ kode: 'p04', status: 'belum' }], version: 2 })])
+  check('dua PUT serentak versi sama → satu 200, satu 409', [s1.status, s2.status].sort().join() === '200,409', `${s1.status}/${s2.status}`)
+  const au = (await sql.query(
+    `SELECT a.metadata, a.event_key FROM sdl_audit_events a JOIN sdl_sumda_ukp_berkas b ON b.id::text = a.subject_id
+      WHERE a.subject_type='subbagsumda.ukp.berkas' AND b.personel_id=$1::uuid ORDER BY a.created_at, a.id`, [C.pama.id])).rows
+  check('audit berkas: kunci {periode,golongan,kode,version}, tanpa catatan (K12)', au.length === 3 &&
+    au.every((x) => Object.keys(x.metadata).sort().join() === 'golongan,kode,periode,version') && !JSON.stringify(au).includes('RAHASIA') &&
+    au[1].metadata.kode.join() === 'p01', JSON.stringify(au.map((x) => x.metadata)))
+  const l2 = await L('&kelengkapan=belum')
+  check('kelengkapan=belum memuat PAMA (p01 belum); ringkas dari SQL', l2.body?.items?.find((x) => x.personel.nama === 'Uji UKP C PAMA')?.ringkas?.belum >= 1)
+
+  for (const [label, p, b] of [
+    ['PAMEN p12 ada → 400 (R14)', C.pamen, { items: [{ kode: 'p12', status: 'ada' }], version: 0 }],
+    ['bintara kode p05 → 400', C.bripda, { items: [{ kode: 'p05', status: 'ada' }], version: 0 }],
+    ['perwira kode b01 → 400', C.pama, { items: [{ kode: 'b01', status: 'ada' }], version: 3 }],
+    ['kode ganda → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada' }, { kode: 'b01', status: 'belum' }], version: 0 }],
+    ['12 butir untuk bintara → 400', C.bripda, { items: semuaAda(12, 'b'), version: 0 }],
+    ['items kosong → 400', C.bripda, { items: [], version: 0 }],
+    ['status lengkap → 400', C.bripda, { items: [{ kode: 'b01', status: 'lengkap' }], version: 0 }],
+    ['kunci butir asing → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada', x: 1 }], version: 0 }],
+    ['kunci badan asing → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada' }], version: 0, pangkat: 'AKP' }],
+    ['__proto__ → 400', C.bripda, JSON.parse('{"items":[{"kode":"b01","status":"ada"}],"version":0,"__proto__":{"x":1}}')],
+    ['catatan U+202E → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada', catatan: 'a‮b' }], version: 0 }],
+    ['catatan zero-width → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada', catatan: 'a​b' }], version: 0 }],
+    ['catatan NUL → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada', catatan: 'a\u0000b' }], version: 0 }],
+    ['catatan 201 karakter → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada', catatan: 'x'.repeat(201) }], version: 0 }],
+    ['version -1 → 400', C.bripda, { items: [{ kode: 'b01', status: 'ada' }], version: -1 }],
+  ]) {
+    const r = await put(op, p, b)
+    check(`PUT ${label}`, r.status === 400 && r.body?.error === 'invalid_input' || (r.status === 400 && r.body?.error === 'invalid_body'), short(r))
+  }
+  check('PUT PNS / KOMBES → 400 bukan_calon_ukp; terarsip → 404', (await put(op, C.pns, { items: [{ kode: 'b01', status: 'ada' }], version: 0 })).body?.error === 'bukan_calon_ukp' &&
+    (await put(op, C.kombes, { items: [{ kode: 'p01', status: 'ada' }], version: 0 })).body?.error === 'bukan_calon_ukp' &&
+    (await put(op, C.ars, { items: [{ kode: 'p01', status: 'ada' }], version: 0 })).status === 404)
+  check('PUT periode salah / tanpa periode → 400', (await put(op, C.bripda, { items: [{ kode: 'b01', status: 'ada' }], version: 0 }, '2027-03-01')).status === 400 &&
+    (await call(op, 'PUT', `${UKP}/berkas/${C.bripda.id}`, { items: [{ kode: 'b01', status: 'ada' }], version: 0 })).status === 400)
+  check('tidak ada sisa dari PUT yang ditolak (bintara)', Number((await sql.query('SELECT count(*) FROM sdl_sumda_ukp_berkas WHERE personel_id=$1::uuid', [C.bripda.id])).rows[0].count) === 0)
+  const pm = await put(op, C.pamen, { items: [{ kode: 'p12', status: 'tidak_perlu' }, { kode: 'p01', status: 'ada' }], version: 0 })
+  check('PAMEN p12 tidak_perlu diterima', pm.status === 200, short(pm))
+
+  // K7 manual: personel di luar calon P bisa dibuka; setelah disimpan muncul sebagai sumber manual.
+  const mn = await put(op, C.nanti, { items: [{ kode: 'p01', status: 'ada' }], version: 0 })
+  const l3 = await L()
+  check('buka manual (C NANTI) → muncul sebagai sumber manual', mn.status === 200 && l3.body?.items?.find((x) => x.personel.nama === 'Uji UKP C NANTI')?.sumber === 'manual', short(mn))
+  // R16: snapshot pangkat.
+  await sql.query("UPDATE sdl_sumda_personel SET pangkat='KOMPOL' WHERE id=$1::uuid", [C.pama.id])
+  const g5 = await call(staf, 'GET', B(C.pama))
+  const u5 = await put(op, C.pama, { items: [{ kode: 'p12', status: 'ada' }], version: g5.body?.item?.version })
+  check('R16: setelah pangkat naik, checklist tetap memakai snapshot AKP (p12 tidak terkunci)', g5.body?.item?.pangkat === 'AKP' &&
+    g5.body.item.personel.pangkat === 'KOMPOL' && !g5.body.item.items.find((i) => i.kode === 'p12').terkunci && u5.status === 200, short(u5))
+  await sql.query("UPDATE sdl_sumda_personel SET pangkat='AKP' WHERE id=$1::uuid", [C.pama.id])
+
+  const kb = await put(kabag, C.bripda, { items: [{ kode: 'b01', status: 'ada' }], version: 0 })
+  check('Kabag (R saja) PUT → 403; GET → 200', kb.status === 403 && (await call(kabag, 'GET', B(C.bripda))).status === 200, short(kb))
+
+  log('\n6. CSRF')
+  const tanpa = await op.client.request('PUT', `${UKP}/berkas/${C.bripda.id}?periode=${P}`, { withCsrf: false, body: { items: [{ kode: 'b01', status: 'ada' }], version: 0 } })
+  check('PUT tanpa CSRF → 403', tanpa.status === 403, `HTTP ${tanpa.status}`)
+}
+
 async function main() {
   bagian0()
   if (process.env.R5H42_MURNI === '1') return
@@ -415,11 +549,12 @@ async function main() {
     const nama = ['op-subbagsumda', 'staf-subbagsumda', 'kasubbagsumda', 'kabagrenmin']
     const mcp = (await sql.query('SELECT username FROM sdl_users WHERE username = ANY($1) AND must_change_password', [nama])).rows
     if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}; ganti password dulu.`)
-    const [op, staf] = await Promise.all(nama.map(actorFor))
+    const [op, staf, , kabag] = await Promise.all(nama.map(actorFor))
     await bersihkan()
     try {
       await bagian12(op, staf)
       await bagian3(op)
+      await bagian4(op, staf, kabag)
     } finally {
       await bersihkan()
     }
