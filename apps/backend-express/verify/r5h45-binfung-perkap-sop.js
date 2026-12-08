@@ -50,7 +50,8 @@ async function call(a, method, path, body, extra = {}) {
   let json = null; try { json = JSON.parse(text) } catch {}
   return { status: res.status, body: json, text, bytes }
 }
-const unggah = (a, path, bytes, { filename = 'notulen.pdf', jenis = 'notulen' } = {}) => call(a, 'POST', path, undefined, {
+// Field `jenis` hanya untuk lampiran baru (…/lampiran); unggah versi tidak menerimanya (pola r5h38).
+const unggah = (a, path, bytes, { filename = 'notulen.pdf', jenis = path.endsWith('/lampiran') ? 'notulen' : null } = {}) => call(a, 'POST', path, undefined, {
   multipart: [{ name: 'file', filename, contentType: 'application/octet-stream', bytes }, ...(jenis ? [{ name: 'jenis', value: jenis }] : [])],
 })
 const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 200)}`
@@ -130,7 +131,7 @@ async function main() {
     d = s.body.item
     const pk = await call(op, 'PATCH', `${m.B}/${d.id}`, { tentang: `${PREFIX}ubah`, version: d.version })
     check(`${m.label}: PATCH setelah Sah → 409 perkasatfung_sah`, pk.status === 409 && pk.body?.error === 'perkasatfung_sah', short(pk))
-    check(`${m.label}: tambah tahapan setelah Sah → 409`, (await call(op, 'POST', `${m.B}/${d.id}/tahapan`, { jenis: 'naskah', nama: 'x', tanggal: '2026-03-02' })).status === 409)
+    check(`${m.label}: tambah tahapan setelah Sah → 409`, (await call(op, 'POST', `${m.B}/${d.id}/tahapan`, { jenis: 'naskah', nama: 'Naskah susulan', tanggal: '2026-03-02' })).body?.error === 'perkasatfung_sah')
     const h = await riwayat(m, d.id)
     check(`${m.label}: riwayat "${m.dibuat}" dan "${m.label} disahkan"`,
       h.some((x) => x.ringkasan === m.dibuat) && h.some((x) => x.ringkasan.startsWith(`${m.label} disahkan`)), h.map((x) => x.ringkasan).join(' | '))
