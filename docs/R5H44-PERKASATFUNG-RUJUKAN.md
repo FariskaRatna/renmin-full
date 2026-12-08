@@ -5,7 +5,7 @@ kode; W1 (branch tertinggal) diselesaikan dengan merge `origin/main` 21cc9c3 (R5
 satu baris per simpan disahkan pemilik). Setelah merge: `npm test` 60/60, `npm run verify` lulus, build frontend lulus, suite
 keamanan **44/44** (x21 R5H42, x23 diperluas); verify r5h44 · r5h38 · r5h41 · r5h43 di stack dev lulus semua (0 gagal). Uji
 browser oleh pemilik, nama opsi "+ Tambahkan "…" · diketik sendiri". Migrasi 087 sudah ada di DB dev; container dev
-dikembalikan ke image R5H42. **Belum:** harness golden (tugas pemilik), angka CLAUDE.md (izin pemilik). Lihat
+dikembalikan ke image R5H42. **Belum:** harness golden (tugas pemilik). Angka CLAUDE.md sudah diperbarui (86 SQL, 152 tabel, 44/44). Lihat
 [Hasil implementasi](#hasil-implementasi-2026-12-08). Worktree `D88/sdl-binfung`, branch `feat/r5h44-perkasatfung-rujukan`
 dari `main` 2a3f695, lalu digabung dengan `origin/main` 21cc9c3. Migrasi **087** (085 = R5H42, 086 = R5H43), skenario keamanan **x23** (x21 = R5H42,
 x22 = R5H43), DEVIATIONS **C24** (C22 = R5H42, C23 = R5H43).
