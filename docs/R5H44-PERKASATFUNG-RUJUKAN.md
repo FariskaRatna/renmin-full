@@ -1,7 +1,8 @@
 # R5H44 — Subbagbinfung: Rujukan Perkasatfung multi-entri
 
-Status: **/rencana 2026-12-08** — rencana implementasi disusun (bagian akhir), belum ada kode. Menunggu keputusan R1–R17 untuk
-/implementasi. Worktree `D88/sdl-binfung`, branch `feat/r5h44-perkasatfung-rujukan` dari `main` 2a3f695 (R5H41 + R5H43 sudah
+Status: **/implementasi selesai 2026-12-08** (pemilik menyetujui semua usulan R1–R17). `npm test` 58/58, build frontend
+lulus, suite keamanan **43/43** (x17 disesuaikan, x23 baru). **Belum:** migrasi 087 di DB dev + verify r5h44/r5h38/r5h41/r5h43
+di stack dev (butuh izin pemilik: stack bersama sesi R5H42), uji browser. Lihat [Hasil implementasi](#hasil-implementasi-2026-12-08). Worktree `D88/sdl-binfung`, branch `feat/r5h44-perkasatfung-rujukan` dari `main` 2a3f695 (R5H41 + R5H43 sudah
 masuk lewat PR #17). Migrasi **087** (085 = R5H42 di branch lain, 086 = R5H43), skenario keamanan **x23** (x21 = R5H42,
 x22 = R5H43), DEVIATIONS **C24** (C22 = R5H42, C23 = R5H43).
 
@@ -308,3 +309,33 @@ dokumen ini. `CLAUDE.md` (jumlah migrasi, x23) menunggu izin pemilik.
 | R15 | `FOR SHARE` sumber membuat PATCH Perpol menunggu sebentar | Diterima; urutan kunci dicatat di komentar |
 | R16 | Merge dengan R5H42 | MANIFEST `…084, 085, 086, 087`; x21 → x22 → x23; C22 → C23 → C24 |
 | R17 | Perapian J7 hanya spasi/tab/CR tepi | Diterima |
+
+## Hasil implementasi (2026-12-08)
+
+Commit di `feat/r5h44-perkasatfung-rujukan` (belum di-push): `595af53` dokumen + kontrak + C24 · `2be9211` migrasi 087 ·
+`b43fa11` backend (`perkasatfung-rujukan.js`, `perkasatfung.js`, dua test murni, penyesuaian verify r5h38/r5h41 + x17) ·
+`672dd36` perbaikan nama constraint 087 · `9dc832e` verify r5h44 · `bcebf09` x23 · `69e8957` frontend
+(`BinfungRujukanR5H44.tsx/.css`, `BinfungPerkasatfungR5H38.tsx`, `App.tsx`).
+
+| Gerbang | Hasil |
+|---|---|
+| `npm test` (apps/backend-express) | 58/58 (test 087, validator/diff/kolom lama, hak di WHERE dengan pool tiruan) |
+| `npm run build` (apps/frontend) | lulus |
+| Suite keamanan Express | **43/43** (x23 baru; x17 dengan bentuk rujukan array, PUT di daftar "Sah mengunci", batas body 128 KB) |
+| Verify r5h44 / r5h38 / r5h41 / r5h43 di stack dev | **belum** — DB dev perlu migrasi 087 dan container R5H44 (izin pemilik) |
+| Harness golden | tidak terdampak (tanpa kasus Perkasatfung, tanpa permission baru) |
+| Browser Edge 1440/390 | **belum** |
+
+### Menyimpang dari rencana
+
+- **Nama constraint 087** `…_sumber_check` → `…_bentuk_check`: Postgres sudah memberi nama `…_sumber_check` pada CHECK kolom
+  `sumber`, sehingga 087 gagal diterapkan. Ditemukan suite keamanan sebelum 087 diterapkan di DB mana pun dan sebelum
+  di-push; berkas diperbaiki dalam commit terpisah (`672dd36`). Begitu 087 diterapkan di DB dev, berkas ini beku.
+- **Batas body** 128 KB hanya untuk POST `/` dan PUT `/:id/rujukan`; PATCH identitas dan rute tahapan tetap 32 KB (tidak
+  membawa rujukan). x17 menambah uji "body tahapan > 32 KB".
+- **Riwayat saat Buat:** baris "Rujukan ditambahkan" per butir tanpa `detail` (daftar lengkap terlihat di detail).
+- **Formulir:** butir yang judul arsipnya berubah punya tautan "pakai judul terbaru" (pilih ulang J5 tanpa mencari lagi);
+  salinan baru diambil server saat disimpan. Bila PATCH identitas berhasil tetapi PUT rujukan gagal, formulir tetap terbuka
+  dengan pesan "Identitas sudah tersimpan, tetapi rujukan belum" dan Simpan memakai version terbaru (R8a).
+- Kolom `jumlah`/`sumber` juga masuk audit `create` bila Buat membawa rujukan.
+
