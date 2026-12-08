@@ -132,8 +132,13 @@ Yang mengubah rancangan `/fitur` atau kebiasaan modul lain:
 - **Uji mutasi §7.3** (2026-12-08, suite keamanan, tiap mutasi dibatalkan dengan `git checkout`): (1) syarat
   `pernahMengubahSql` di `setujui_hapus` dibuang → **hanya x25** merah ("pengunggah sejak usulan tidak boleh memutus");
   (2) `need(P.manage)` sebelum `bacaPdf` serah terima dibuang → **hanya x25** merah ("baca saja serah terima" 201);
-  (3) `AND kendaraan_id=$2` di unduh lampiran dibuang → **hanya x25** merah (id silang 200). Empat mutasi lain (verify C,
-  G, H, L) menunggu `/verifikasi` karena verify butuh DB dev pada 089.
+  (3) `AND kendaraan_id=$2` di unduh lampiran dibuang → **hanya x25** merah (id silang 200). Empat mutasi verify (`/verifikasi`,
+  DB dev pada 089): (C) PATCH boleh mengganti pemegang, (G) syarat SK sejak usulan dibuang, (H) impor menimpa pemegang,
+  (L) entri `kendaraan.read` di `hakModul` dibuang → verify r5h46 merah pada bagian C, G, H, L; mutasi L juga memerahkan
+  r5h32 (21 modul). Semua dikembalikan dengan `git checkout`.
+- **Keputusan pemilik saat `/verifikasi`:** baris impor untuk kendaraan `Usulan Penghapusan` yang **tidak mengubah**
+  apa pun dihitung `sama`; hanya baris yang akan mengubah data menjadi galat `status_tidak_sesuai`. Tanpa ini, unduhan rekap
+  (yang memuat kendaraan Usulan) tidak bisa diimpor ulang (R11).
 
 ### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
 
