@@ -8,7 +8,7 @@
  *
  * Yang dijaga: 0 aturan pedoman perwira (setiap sel tabel § 1.1), periode 1 Jan/1 Jul, eselon, bintara + percepatan,
  * daftar berkas · 1 GET /ukp · 2 GET /ukp/bintara(/rekap) · 3 kolom Master (formulir, impor, opsi) · 4 checklist berkas ·
- * 6 CSRF. (R19 pemegang U tanpa R diuji di x21, yang punya role uji U saja.)
+ * 5 ekspor + filter periode + dashboard · 6 CSRF. (R19 pemegang U tanpa R diuji di x21, yang punya role uji U saja.)
  * MENULIS KE DATABASE (personel NRP/NIP berawalan 992742 dan berkas/audit miliknya; dihapus di awal dan di akhir).
  */
 import pg from 'pg'
@@ -17,6 +17,8 @@ import { HttpClient } from '../harness/client.js'
 import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
 import { buildXlsx } from '../src/http/xlsx.js'
+import { sel } from '../src/modules/subbagsumda/csv.js'
+import { MODUL_EKSPOR } from '../src/modules/subbagsumda/ekspor.js'
 import {
   ESELON, PANGKAT_BINTARA, daftarBerkas, golonganUkp, jenjangDikum, normEselon, periodeBerikut, periodeSah, prediksiBintara, prediksiUkp,
   syaratEselon, tambahTahunExcel,
@@ -408,7 +410,7 @@ const isoTambah = (iso, tahun, bulan = 0, hari = 0) => new Date(Date.UTC(Number(
   Number(iso.slice(8, 10)) + hari)).toISOString().slice(0, 10)
 const semuaAda = (n, pref, x = {}) => Array.from({ length: n }, (_, i) => ({ kode: `${pref}${String(i + 1).padStart(2, '0')}`, status: 'ada', catatan: '', ...x }))
 
-async function bagian4(op, staf, kabag) {
+async function bagian4(op, staf, kasub, kabag) {
   log('\n4. Daftar periksa berkas (K5, K7, K11, K12, R14, R16, R20)')
   const d0 = await call(staf, 'GET', `${UKP}/berkas?size=5`)
   check('GET /berkas tanpa periode → periode berikutnya (1 Jan/1 Jul)', d0.status === 200 && periodeSah(d0.body.periode), short(d0))
@@ -532,9 +534,76 @@ async function bagian4(op, staf, kabag) {
   const kb = await put(kabag, C.bripda, { items: [{ kode: 'b01', status: 'ada' }], version: 0 })
   check('Kabag (R saja) PUT → 403; GET → 200', kb.status === 403 && (await call(kabag, 'GET', B(C.bripda))).status === 200, short(kb))
 
+  await bagian5(staf, op, kasub, C, P)
+
   log('\n6. CSRF')
   const tanpa = await op.client.request('PUT', `${UKP}/berkas/${C.bripda.id}?periode=${P}`, { withCsrf: false, body: { items: [{ kode: 'b01', status: 'ada' }], version: 0 } })
   check('PUT tanpa CSRF → 403', tanpa.status === 403, `HTTP ${tanpa.status}`)
+}
+
+const LAP = '/api/v1/subbagsumda/laporan'
+const sel2 = (l) => l.split(';').map((x) => x.replace(/^"|"$/g, '').replace(/""/g, '"'))
+async function csv(a, path) {
+  const r = await call(a, 'GET', path)
+  const baris = r.status === 200 ? r.bytes.subarray(3).toString('utf8').split('\r\n').filter(Boolean) : []
+  return { status: r.status, baris, header: baris[0], data: baris.slice(1).map(sel2), r }
+}
+const hdr = (m) => MODUL_EKSPOR[m].header.map(sel).join(';')
+
+async function bagian5(staf, op, ka, C, P) {
+  log('\n5. Ekspor, filter periode, dashboard (K9, R17, R18, R22)')
+  const nm = (label) => `Uji UKP ${label}`
+  // Berkas: periode eksplisit + golongan; catatan tidak ikut (K41/K12).
+  const b1 = await csv(ka, `${LAP}/ekspor/ukp-berkas?periode=${P}&golongan=perwira`)
+  const pama = b1.data.find((x) => x[2] === nm('C PAMA'))
+  check('CSV ukp-berkas: header persis, PAMA Belum lengkap, periode P, hanya perwira', b1.status === 200 && b1.header === hdr('ukp-berkas') &&
+    pama?.[13] === 'Belum lengkap' && pama[6] === P && b1.data.every((x) => x[5] === 'Perwira'), `${b1.status} ${b1.header} | ${pama}`)
+  check('CSV ukp-berkas: catatan tidak ikut', !b1.baris.join('\n').includes('RAHASIA'))
+  const b0 = await csv(ka, `${LAP}/ekspor/ukp-berkas`)
+  const uji0 = b0.data.filter((x) => x[2]?.startsWith('Uji UKP C '))
+  check('CSV ukp-berkas tanpa kueri → periode bawaan (= GET /berkas) + calon manual ikut', b0.status === 200 && uji0.length >= 5 &&
+    uji0.every((x) => x[6] === P) && uji0.some((x) => x[2] === nm('C NANTI') && x[7] === 'Dibuka manual'), uji0.map((x) => x.slice(2, 8).join('/')).join(' | '))
+  const bl = await csv(ka, `${LAP}/ekspor/ukp-berkas?periode=${P}&kelengkapan=lengkap`)
+  check('CSV ukp-berkas kelengkapan=lengkap hanya Lengkap', bl.status === 200 && bl.data.every((x) => x[13] === 'Lengkap'))
+  for (const [q, label] of [['periode=2027-03-01', 'periode 1 Mar'], ['periode=1999-01-01', 'periode < 2000'], ['periode=2027-1-1', 'periode format'],
+    ['golongan=tamtama', 'golongan asing'], ['q=x', 'kunci q (bukan filter ekspor)']]) {
+    check(`ekspor ukp-berkas ${label} → 400`, (await call(ka, 'GET', `${LAP}/ekspor/ukp-berkas?${q}`)).status === 400)
+  }
+  // Bintara: formula dinetralkan; tahun cocok reguler ATAU percepatan.
+  await sql.query("UPDATE sdl_sumda_personel SET unit_kerja='=1+1' WHERE id=$1::uuid", [C.cepat.id])
+  const t = Number(P.slice(0, 4))
+  const bt = await csv(ka, `${LAP}/ekspor/ukp-bintara?tahun=${t}&pangkat=BRIGPOL`)
+  const cp = bt.data.find((x) => x[2] === nm('C CEPAT'))
+  check('CSV ukp-bintara: header persis, BRIGPOL percepatan 6 bulan, TMT dengan percepatan = P', bt.status === 200 && bt.header === hdr('ukp-bintara') &&
+    cp?.[11] === '6' && cp[12] === P && cp[13] === 'Bisa' && bt.data.every((x) => x[3] !== '' ), `${bt.header} | ${cp}`)
+  check('CSV ukp-bintara: sel =1+1 dinetralkan', bt.baris.some((l) => l.includes(N('C CEPAT')) && l.includes(`"'=1+1"`)))
+  check('ekspor ukp-bintara pangkat AIPTU / keterangan tidak_bisa → 400', (await call(ka, 'GET', `${LAP}/ekspor/ukp-bintara?pangkat=AIPTU`)).status === 400 &&
+    (await call(ka, 'GET', `${LAP}/ekspor/ukp-bintara?keterangan=tidak_bisa`)).status === 400)
+  // UKP perwira: 5 kolom di akhir (R18), urutan lama tetap.
+  const up = await csv(ka, `${LAP}/ekspor/ukp?pangkat=KOMPOL`)
+  const hu = MODUL_EKSPOR.ukp.header
+  const sp = up.data.find((x) => x[2] === nm('P SESPIM'))
+  check('CSV ukp: 11 kolom lama + 5 di akhir; SESPIM KOMPOL IIIA2 → Syarat eselon Memenuhi', up.status === 200 && up.header === hdr('ukp') && hu.length === 16 &&
+    hu.slice(0, 11).join() === 'NRP,NIP,Nama,Pangkat,Bagian,Dikbang akhir,Dikum,MDP,MDDP,TMT pangkat berikutnya,Keterangan' &&
+    hu.slice(11).join() === 'Status dikum,Akreditasi,Nivelering,Syarat eselon,Kurang data pendidikan' && sp?.[13] === 'IIIA2' && sp[14] === 'Memenuhi', `${sp}`)
+  // Personel: 3 kolom di akhir.
+  const hp = MODUL_EKSPOR.personel.header
+  const pe = await csv(ka, `${LAP}/ekspor/personel?status=Aktif`)
+  check('CSV personel: 15 kolom lama + Status dikum, Akreditasi, Dikjur', pe.status === 200 && pe.header === hdr('personel') && hp.length === 18 &&
+    hp.slice(15).join() === 'Status dikum,Akreditasi,Dikjur' && pe.data.find((x) => x[2] === nm('C CEPAT'))?.[17] === 'DIKJUR SABHARA')
+  check('operator (tanpa laporan.export) → 403 untuk ukp-bintara dan ukp-berkas', (await call(op, 'GET', `${LAP}/ekspor/ukp-bintara`)).status === 403 &&
+    (await call(op, 'GET', `${LAP}/ekspor/ukp-berkas`)).status === 403)
+  const lc = (await call(ka, 'GET', `${LAP}/capabilities`)).body
+  check('capabilities: 20 modul, ukp-bintara & ukp-berkas true', Object.keys(lc?.modul ?? {}).length === 20 && lc.modul['ukp-bintara'] === true &&
+    lc.modul['ukp-berkas'] === true, JSON.stringify(lc?.modul))
+  // Dashboard: angka kartu = tab Berkas; ukpTahunDepan = tab UKP.
+  const dk = (await call(staf, 'GET', '/api/v1/subbagsumda/dashboard')).body?.totals
+  const tab = (await call(staf, 'GET', `${UKP}/berkas?size=5`)).body?.ringkasan
+  const ukp = (await call(staf, 'GET', `${UKP}?size=5`)).body
+  const depan = (await call(staf, 'GET', `${UKP}?size=5&keterangan=ok&tahun=${ukp?.tahunIni + 1}`)).body?.total
+  check('dashboard ukpBerkasBelumLengkap = ringkasan.belum tab Berkas (periode bawaan)', Number.isInteger(dk?.ukpBerkasBelumLengkap) &&
+    dk.ukpBerkasBelumLengkap === tab?.belum && tab.belum >= 1, `${dk?.ukpBerkasBelumLengkap} vs ${tab?.belum}`)
+  check('dashboard ukpTahunDepan = total tab UKP tahun depan (ok)', Number.isInteger(dk?.ukpTahunDepan) && dk.ukpTahunDepan === depan, `${dk?.ukpTahunDepan} vs ${depan}`)
 }
 
 async function main() {
@@ -549,12 +618,12 @@ async function main() {
     const nama = ['op-subbagsumda', 'staf-subbagsumda', 'kasubbagsumda', 'kabagrenmin']
     const mcp = (await sql.query('SELECT username FROM sdl_users WHERE username = ANY($1) AND must_change_password', [nama])).rows
     if (mcp.length) throw new Error(`Masih must_change_password: ${mcp.map((r) => r.username).join(', ')}; ganti password dulu.`)
-    const [op, staf, , kabag] = await Promise.all(nama.map(actorFor))
+    const [op, staf, kasub, kabag] = await Promise.all(nama.map(actorFor))
     await bersihkan()
     try {
       await bagian12(op, staf)
       await bagian3(op)
-      await bagian4(op, staf, kabag)
+      await bagian4(op, staf, kasub, kabag)
     } finally {
       await bersihkan()
     }

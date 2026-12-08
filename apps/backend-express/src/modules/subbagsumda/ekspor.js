@@ -9,8 +9,9 @@ import { JENIS_KARIER, STATUS_KARIER } from './karier.js'
 import { STATUS, TAHAP, sisaSql, tahapSql } from './personel.js'
 import { PANGKAT_BINTARA } from './animo-aturan.js'
 import { KECOCOKAN, dariSah, daftarAnimo, rekapAnimoData } from './animo.js'
-import { PANGKAT_UKP } from './ukp-aturan.js'
-import { KETERANGAN_UKP, prediksiDaftar, rekapUkpData } from './ukp.js'
+import { PANGKAT_BINTARA as PANGKAT_BINTARA_UKP, PANGKAT_UKP } from './ukp-aturan.js'
+import { KETERANGAN_BINTARA, KETERANGAN_UKP, prediksiBintaraDaftar, prediksiDaftar, rekapUkpData } from './ukp.js'
+import { calonBerkas, periodeIni } from './ukp-berkas.js'
 import { STATUS_JADWAL } from './kgb-aturan.js'
 import { URUT_JADWAL, filterJadwal, jadwalWith } from './kgb.js'
 import { KATEGORI_CALON, KOLOM_CALON, TAHUN_INI_SQL, URUT_CALON, calonWith, filterCalon } from './satyalancana.js'
@@ -18,7 +19,8 @@ import { KATEGORI_CALON, KOLOM_CALON, TAHUN_INI_SQL, URUT_CALON, calonWith, filt
 /**
  * R5H32 K18/K41/K42: peta modul ekspor CSV Subbagsumda. Satu entri per modul:
  *   hak    — permission baca modul (selain laporan.export), dicek di laporan.js
- *   filter — kunci query yang diterima dan nilai sahnya ('tahun' = bilangan 1950–2100); kunci lain → 400
+ *   filter — kunci query yang diterima dan nilai sahnya ('tahun' = bilangan 1950–2100; 'periode' = 1 Jan/1 Jul
+ *            2000–2100, R5H42 R17); kunci lain → 400
  *   header — kolom CSV (sama dengan tabel daftar di layar); TANPA catatan/alasan/teks bebas selain nama/judul/perihal,
  *            tanpa nama petugas, id, hash, atau nama berkas (K41)
  *   sql(f, ctx) — {text, args}; selalu dengan LIMIT BATAS_EKSPOR+1 (K21/K43)
@@ -30,6 +32,8 @@ import { KATEGORI_CALON, KOLOM_CALON, TAHUN_INI_SQL, URUT_CALON, calonWith, filt
  */
 
 export const BATAS_EKSPOR = 10000
+const SYARAT_ESELON = { memenuhi: 'Memenuhi', belum: 'Belum', kosong: 'Nivelering kosong', tidak_dikenal: 'Nivelering tidak dikenal' }
+const KURANG_PENDIDIKAN = { dikumStatus: 'Status dikum', dikumAkreditasi: 'Akreditasi' }
 const LIMIT = `LIMIT ${BATAS_EKSPOR + 1}`
 const PANGKAT = `LEFT JOIN sdl_polri_rank_master rm ON p.jenis IS DISTINCT FROM 'PNS' AND rm.code=p.pangkat`
 const PANGKAT_LABEL = 'coalesce(rm.short_name,p.pangkat) AS pangkat_label'
@@ -52,18 +56,18 @@ export const MODUL_EKSPOR = Object.freeze({
     filter: { status: STATUS },
     // R5H33: kolom notulen. Tanggal lahir, agama, dan status pernikahan TIDAK diekspor (K40).
     header: ['NRP', 'NIP', 'Nama', 'Jenis', 'Pangkat/Golongan', 'Jabatan', 'Nivelering', 'Bagian', 'TMT pangkat pertama', 'Pangkat pertama',
-      'TMT pangkat terakhir', 'Dikum', 'Dikbang akhir', 'Tanggal pensiun', 'Status'],
+      'TMT pangkat terakhir', 'Dikum', 'Dikbang akhir', 'Tanggal pensiun', 'Status', 'Status dikum', 'Akreditasi', 'Dikjur'], // +R5H42 di akhir
     sql: (f) => {
       const args = []
       const w = where(f, { status: (n) => `p.status=${n}` }, args, ['p.deleted_at IS NULL'])
       return { text: `SELECT p.nrp,p.nip,p.nama,p.jenis,${PANGKAT_LABEL},p.jabatan,p.nivelering,p.unit_kerja,p.tmt_dinas::text AS tmt,
           coalesce(rp.short_name,p.pangkat_pertama) AS pangkat_pertama,p.tmt_pangkat_terakhir::text AS tpt,p.dikum,p.dikbang_akhir,
-          p.tanggal_pensiun::text AS tp,p.status
+          p.tanggal_pensiun::text AS tp,p.status,p.dikum_status,p.dikum_akreditasi,p.dikjur
         FROM sdl_sumda_personel p ${PANGKAT}
         LEFT JOIN sdl_polri_rank_master rp ON p.jenis IS DISTINCT FROM 'PNS' AND rp.code=p.pangkat_pertama WHERE ${w} ORDER BY lower(p.nama), coalesce(p.nrp, p.nip), p.id ${LIMIT}`, args }
     },
     baris: (r) => [r.nrp ?? '', r.nip ?? '', r.nama, r.jenis ?? '', r.pangkat_label ?? '', r.jabatan, r.nivelering, r.unit_kerja, r.tmt ?? '', r.pangkat_pertama ?? '',
-      r.tpt ?? '', r.dikum, r.dikbang_akhir, r.tp ?? '', r.status],
+      r.tpt ?? '', r.dikum, r.dikbang_akhir, r.tp ?? '', r.status, r.dikum_status, r.dikum_akreditasi, r.dikjur],
   },
   pensiun: {
     hak: 'subbagsumda.personel.read',
@@ -198,11 +202,41 @@ export const MODUL_EKSPOR = Object.freeze({
   ukp: {
     hak: 'subbagsumda.personel.read',
     filter: { tahun: 'tahun', pangkat: PANGKAT_UKP, keterangan: KETERANGAN_UKP },
-    header: ['NRP', 'NIP', 'Nama', 'Pangkat', 'Bagian', 'Dikbang akhir', 'Dikum', 'MDP', 'MDDP', 'TMT pangkat berikutnya', 'Keterangan'],
+    header: ['NRP', 'NIP', 'Nama', 'Pangkat', 'Bagian', 'Dikbang akhir', 'Dikum', 'MDP', 'MDDP', 'TMT pangkat berikutnya', 'Keterangan',
+      'Status dikum', 'Akreditasi', 'Nivelering', 'Syarat eselon', 'Kurang data pendidikan'], // +R5H42 R18 di akhir
     ambil: async (c, f) => (await prediksiDaftar(c, { pangkat: f.pangkat }))
       .filter((r) => (f.keterangan === undefined || r.keterangan === f.keterangan) && (f.tahun === undefined || r.tahunBerikutnya === f.tahun)),
     baris: (r) => [r.nrp ?? '', r.nip ?? '', r.nama, r.pangkatLabel, r.bagian, r.dikbangAkhir, r.dikum, r.mdp ?? '', r.mddp ?? '', r.tmtBerikutnya ?? '',
-      { ok: 'Bisa', tidak_bisa: 'Tidak bisa', data_kurang: 'Data kurang' }[r.keterangan]],
+      { ok: 'Bisa', tidak_bisa: 'Tidak bisa', data_kurang: 'Data kurang' }[r.keterangan],
+      r.dikumStatus, r.dikumAkreditasi, r.nivelering, r.syaratEselon ? SYARAT_ESELON[r.syaratEselon] : '',
+      r.kurangPendidikan.map((k) => KURANG_PENDIDIKAN[k]).join(', ')],
+  },
+  // R5H42 K9: UKP bintara (K4). `tahun` cocok dengan tahun reguler ATAU tahun dengan percepatan, sama dengan layar.
+  'ukp-bintara': {
+    hak: 'subbagsumda.personel.read',
+    filter: { tahun: 'tahun', pangkat: PANGKAT_BINTARA_UKP, keterangan: KETERANGAN_BINTARA },
+    header: ['NRP', 'NIP', 'Nama', 'Pangkat', 'Bagian', 'Dikum', 'Akreditasi', 'Dikjur', 'Pangkat tujuan', 'MDDP', 'TMT reguler',
+      'Percepatan (bulan)', 'TMT dengan percepatan', 'Keterangan'],
+    ambil: async (c, f) => (await prediksiBintaraDaftar(c, { pangkat: f.pangkat }))
+      .filter((r) => (f.keterangan === undefined || r.keterangan === f.keterangan) &&
+        (f.tahun === undefined || r.tahunReguler === f.tahun || r.tahunPercepatan === f.tahun)),
+    baris: (r) => [r.nrp, r.nip, r.nama, r.pangkatLabel, r.bagian, r.dikum, r.dikumAkreditasi, r.dikjur, r.pangkatTujuan ?? '', r.mddp ?? '',
+      r.tmtReguler ?? '', r.percepatan.bulan, r.tmtPercepatan ?? '', { ok: 'Bisa', data_kurang: 'Data kurang' }[r.keterangan]],
+  },
+  // R5H42 K9/R17: daftar periksa berkas per calon. Tanpa catatan (K41); `periode` kosong = periode berikutnya.
+  'ukp-berkas': {
+    hak: 'subbagsumda.personel.read',
+    filter: { periode: 'periode', golongan: ['perwira', 'bintara'], kelengkapan: ['lengkap', 'belum'] },
+    header: ['NRP', 'NIP', 'Nama', 'Pangkat', 'Bagian', 'Golongan', 'Periode', 'Sumber', 'TMT prediksi', 'Ada', 'Belum', 'Tidak perlu',
+      'Belum diisi', 'Kelengkapan'],
+    ambil: async (c, f) => {
+      const out = await calonBerkas(c, f.periode ?? await periodeIni(c), { golongan: f.golongan })
+      return out.items.filter((i) => f.kelengkapan === undefined || i.ringkas.lengkap === (f.kelengkapan === 'lengkap'))
+        .map((i) => ({ ...i, periode: out.periode }))
+    },
+    baris: (r) => [r.personel.nrp ?? '', r.personel.nip ?? '', r.personel.nama, r.personel.pangkatLabel, r.personel.bagian,
+      r.golongan === 'perwira' ? 'Perwira' : 'Bintara', r.periode, r.sumber === 'manual' ? 'Dibuka manual' : 'Prediksi', r.tmtPrediksi ?? '',
+      r.ringkas.ada, r.ringkas.belum, r.ringkas.tidakPerlu, r.ringkas.kosong, r.ringkas.lengkap ? 'Lengkap' : 'Belum lengkap'],
   },
   'ukp-rekap': {
     hak: 'subbagsumda.personel.read',

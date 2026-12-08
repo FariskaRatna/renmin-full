@@ -14,6 +14,7 @@ import { pasangImporPersonel } from './personel-impor.js'
 import { pasangOpsiPersonel } from './personel-opsi.js'
 import { rekapAnimoData } from './animo.js'
 import { prediksiDaftar } from './ukp.js'
+import { bacaSaja, calonBerkas, periodeIni } from './ukp-berkas.js'
 import { AKREDITASI, STATUS_DIKUM } from './ukp-aturan.js'
 import { normalKgb } from './kgb-aturan.js'
 import { RINGKAS_JADWAL_SQL } from './kgb.js'
@@ -552,6 +553,13 @@ export function createSumdaDashboardRouter({ pool }) {
         LEFT JOIN sdl_sumda_personel p ON p.id::text=e.subject_id AND p.deleted_at IS NULL
        WHERE e.subject_type='subbagsumda.personel' AND e.event_key = ANY($1::text[])
        ORDER BY e.created_at DESC, e.id DESC LIMIT 5`, [AKTIVITAS_EVENT])).rows
+    // R5H42 R22: prediksi UKP perwira + calon berkas dibaca sekali dalam transaksi READ ONLY bertimeout (dulu di luar
+    // transaksi). Angka berkas = ringkasan.belum tab Berkas untuk periode berikutnya.
+    const ukp = await bacaSaja(pool, async (c) => {
+      const tahunDepan = (await prediksiDaftar(c)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length
+      const berkas = await calonBerkas(c, await periodeIni(c))
+      return { tahunDepan, berkasBelum: berkas.items.filter((i) => !i.ringkas.lengkap).length }
+    })
     respond(res, 200, {
       totals: {
         personel: Number(tot.personel), aktif: Number(tot.aktif), tidakAktif: Number(tot.tidak_aktif), // R5H33 K25
@@ -572,7 +580,8 @@ export function createSumdaDashboardRouter({ pool }) {
           ? (await pool.query(arsipRetensi30Sql(), [req.actor, await can(req.actor, 'subbagsumda.arsip.restricted')])).rows[0].n : null,
         // R5H34 K23/K40 (aditif): hak tetap P.read (di atas). UKP = perwira dengan TMT berikutnya di tahun depan;
         // animo = kolom pertama rekap tahun depan (kumulatif seperti Excel).
-        ukpTahunDepan: (await prediksiDaftar(pool)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length,
+        ukpTahunDepan: ukp.tahunDepan,
+        ukpBerkasBelumLengkap: ukp.berkasBelum, // R5H42 K9 (aditif); hak P.read, sama dengan tab Berkas
         animoTahunDepan: (await rekapAnimoData(pool, tahunIni + 1)).total.perTahun[0],
         // R5H39 K14 (aditif): rumus jadwal yang sama dengan tab Jadwal KGB; null tanpa kgb.read.
         ...(await can(req.actor, 'subbagsumda.kgb.read')

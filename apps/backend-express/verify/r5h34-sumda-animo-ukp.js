@@ -360,7 +360,7 @@ async function main() {
     log('\n8. Ekspor')
     const eks = (a, modul, qs = '') => call(a, 'GET', `/api/v1/subbagsumda/laporan/ekspor/${modul}${qs}`)
     const lcap = (await call(ka, 'GET', '/api/v1/subbagsumda/laporan/capabilities')).body
-    check('/laporan/capabilities: 18 modul (R5H39 +kgb, kgb-jadwal; R5H40 +satyalancana, satyalancana-calon)', Object.keys(lcap.modul).length === 18 && ['ukp', 'ukp-rekap', 'animo', 'animo-rekap'].every((m) => lcap.modul[m] === true))
+    check('/laporan/capabilities: 20 modul (R5H42 +ukp-bintara, ukp-berkas; R5H39 +kgb, kgb-jadwal; R5H40 +satyalancana, satyalancana-calon)', Object.keys(lcap.modul).length === 20 && ['ukp', 'ukp-rekap', 'animo', 'animo-rekap'].every((m) => lcap.modul[m] === true))
     for (const modul of ['ukp', 'ukp-rekap', 'animo', 'animo-rekap']) {
       const r = await eks(ka, modul)
       const h0 = MODUL_EKSPOR[modul].header
