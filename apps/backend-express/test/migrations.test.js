@@ -322,6 +322,41 @@ test('R5H44 087: hanya tabel rujukan Perkasatfung + pemecahan data lama, tanpa C
     'CREATE TABLE sdl_binfung_perkasatfung_rujukan_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
 })
 
+test('R5H45 088: lima ALTER persis, indeks, permission dan grant Perkap/SOP, tanpa data diubah', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H45_STATEMENTS } = await import('../src/migrations/safety.js')
+  const nama = 'sql/088_binfung_perkap_sop.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  assert.deepEqual(stmts.filter((s) => s.startsWith('ALTER TABLE')), R5H45_STATEMENTS)
+  const boleh = /^(ALTER TABLE SDL_BINFUNG_PERKASATFUNG(_RUJUKAN)? |CREATE (UNIQUE )?INDEX SDL_BINFUNG_PERKASATFUNG_(RUJUKAN_PERKAP|HIERARKI)_|INSERT INTO SDL_PERMISSIONS\(|INSERT INTO SDL_ROLE_PERMISSIONS\()/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(BINFUNG_PERKASATFUNG(_RUJUKAN)?(_[A-Z_]+(CHECK|UQ|IDX))?|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  for (const k of ['CASCADE', 'UPDATE ', 'DELETE FROM', 'DROP COLUMN', 'DROP TABLE']) assert.ok(!stmts.some((s) => s.includes(k)), k)
+  assert.ok(stmts.includes("ALTER TABLE SDL_BINFUNG_PERKASATFUNG DROP CONSTRAINT SDL_BINFUNG_PERKASATFUNG_HIERARKI_CHECK, ADD CONSTRAINT SDL_BINFUNG_PERKASATFUNG_HIERARKI_CHECK CHECK (HIERARKI IN ('PERKADENSUS','PERKAP','SOP'))"))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PERKASATFUNG_RUJUKAN_PERKAP_UQ ON SDL_BINFUNG_PERKASATFUNG_RUJUKAN(PERKASATFUNG_ID, PERKAP_ID) WHERE PERKAP_ID IS NOT NULL')))
+  const kunci = (s) => [...s.matchAll(/'(SUBBAGBINFUNG\.[A-Z_.]+)'/g)].map((m) => m[1].toLowerCase())
+  const izin = stmts.find((s) => s.startsWith('INSERT INTO SDL_PERMISSIONS('))
+  assert.deepEqual(kunci(izin).sort(), ['perkap.manage', 'perkap.read', 'perkap.sahkan', 'sop.manage', 'sop.read', 'sop.sahkan']
+    .map((k) => `subbagbinfung.${k}`))
+  assert.ok(izin.includes('ON CONFLICT (PERMISSION_KEY) DO NOTHING'))
+  const grant = stmts.find((s) => s.startsWith('INSERT INTO SDL_ROLE_PERMISSIONS('))
+  const pasangan = [...grant.matchAll(/\('(BR_[A-Z_]+)', '(SUBBAGBINFUNG\.[A-Z_.]+)'\)/g)].map((m) => `${m[1]} ${m[2]}`.toLowerCase()).sort()
+  const harap = []
+  for (const menu of ['perkap', 'sop']) {
+    for (const r of ['br_op_subbagbinfung', 'br_staf_subbagbinfung', 'br_kasubbagbinfung']) for (const h of ['read', 'manage']) harap.push(`${r} subbagbinfung.${menu}.${h}`)
+    harap.push(`br_kasubbagbinfung subbagbinfung.${menu}.sahkan`, `br_kabagrenmin subbagbinfung.${menu}.read`)
+  }
+  assert.deepEqual(pasangan, harap.sort())
+  // Uji mutasi: ALTER lain di nama 088 ditolak (tidak ada di REVIEWED_ALTERS).
+  for (const x of ['ALTER TABLE sdl_binfung_perkasatfung DROP CONSTRAINT sdl_binfung_perkasatfung_sah_check;',
+    'ALTER TABLE sdl_binfung_perkasatfung_rujukan DROP COLUMN perkap_id;', 'ALTER TABLE sdl_binfung_registry ADD COLUMN x TEXT;',
+    'ALTER TABLE sdl_binfung_perkasatfung_rujukan ADD COLUMN x TEXT;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

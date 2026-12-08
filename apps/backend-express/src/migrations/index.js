@@ -138,6 +138,8 @@ export const MANIFEST = [
   'sql/086_binfung_perpol.sql',
   // R5H44: rujukan Perkasatfung multi-entri.
   'sql/087_binfung_perkasatfung_rujukan.sql',
+  // R5H45: menu Perkap dan SOP (hierarki) + Perkap Sah sebagai sumber rujukan.
+  'sql/088_binfung_perkap_sop.sql',
 ]
 
 /**
