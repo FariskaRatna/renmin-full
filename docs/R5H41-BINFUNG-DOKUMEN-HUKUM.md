@@ -1,7 +1,6 @@
 # R5H41 — Subbagbinfung: Dokumen Hukum
 
-Status: **/implementasi selesai 2026-12-08 — menunggu /verifikasi** (Docker Desktop mati saat implementasi: migrasi 084 di DB
-sekali pakai, verify, x20, dan layar belum dijalankan; lihat [Hasil implementasi](#hasil-implementasi-2026-12-08)). K1–K10
+Status: **/verifikasi 2026-12-08: semua gerbang otomatis lulus; browser baru sebagian** (lihat [Hasil verifikasi](#hasil-verifikasi-2026-12-08)). K1–K10
 disetujui 2026-12-07; §10 R1–R11 disetujui pemilik 2026-12-08 ("oke lakukan /imple"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h41-binfung-dokumen-hukum`, bercabang dari `feat/r5h38b-perkasatfung-tabel` (R11) **sesudah main (R5H39 KGB, R5H40
 Satyalancana) digabung ke sana**; tag `pre-r5h41` di titik cabang. Migrasi **084** (083 = R5H40, 079 dicadangkan R5H15).
@@ -418,3 +417,22 @@ Commit di atas `pre-r5h41` (urutan §9): `docs(r5h41)` rencana → `feat(db)` 08
 - `npm run build` frontend; browser Edge 1440/390: tambah dokumen + 2 berkas → Edit + Ganti… → Riwayat revisi → Hapus berkas/
   dokumen → "Tampilkan yang dihapus"; Kabag baca saja; **Perkasatfung dicek ulang** (komponen dipindah); persetujuan UI pemilik.
 - Pemilik: golden 127/128, angka CLAUDE.md (tabel 145, migrasi 84 berkas, suite 41/41), push/PR sesudah R5H38b.
+
+## Hasil verifikasi (2026-12-08)
+
+| Gerbang | Hasil | Catatan |
+|---|---|---|
+| `npm test` (penjaga migrasi) | 37/37 lulus | termasuk "R5H41 084"; juga stage `verify` saat build image |
+| `npm run build` frontend | lulus | hanya peringatan ukuran chunk (sudah ada sebelumnya) |
+| `npm run verify` | lulus | paritas email 16/16 |
+| `bash scripts/security-test-express.sh` | **41/41** | x20 hijau |
+| Uji mutasi §7.2 | M2, M3 merah (benar); **M1 tetap hijau** | M1 = cabut `hakBaca` di WHERE unduh. Tetap hijau karena `needRead` sudah menolak lebih dulu, jadi predikat WHERE adalah lapis kedua yang tak teruji. Zona authz: belum diubah, menunggu keputusan pemilik |
+| Migrasi 084 di DB dev | diterapkan | aditif; izin pemilik |
+| `verify/r5h41-binfung-dokumen-hukum.js` | 119 OK, 0 gagal | di stack dev, container R5H41 sementara |
+| Regresi verify | semua lulus | r5h38 139 · r5h28 68 · r5h29 74 · r5h30 117 · r5h31 104 · r5h32 147 · r5h33 91 · r5h34 104 · r5h36 90 · r5h37 72 · r5h39 119 · r5h40 99 · r6c 224 |
+| Harness golden | **tidak dijalankan** | stack milik sesi lain; perekaman ulang 127/128 tugas pemilik |
+| Browser Edge 1440 | sebagian | daftar, form Tambah dengan 2 berkas (PDF + Word), simpan, detail, buka form Edit + Ganti… → tampil benar |
+| Browser sisa | **tertunda** | simpan Edit/Ganti, Riwayat revisi, Hapus, "Tampilkan yang dihapus", lebar 390, Kabag baca saja, cek ulang Perkasatfung. Terhenti karena sesi lain membangun ulang api-express dan frontend dari kodenya sendiri di tengah uji |
+
+Data uji `[UJI] Peraturan Kapolri Nomor 7 Tahun 2022` (dengan 2 berkas) tertinggal di DB dev.
+
