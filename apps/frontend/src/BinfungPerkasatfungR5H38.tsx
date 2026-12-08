@@ -5,6 +5,9 @@ import {
   type BerkasBaru, type GantiBerkas, type Halaman, type Peristiwa, type Pratinjau, type Versi,
 } from './BinfungBersama'
 import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
+import {
+  DaftarRujukan, KotakRujukan, RUJUKAN_ERRORS, dariServer, keBody, type ButirEdit, type HasilCari, type Rujukan, type SumberArsip,
+} from './BinfungRujukanR5H44'
 import { Pager } from './PaginationR5H5'
 import { ApiError, Shade, TidakTersedia, UUID_RE, makeApi, tgl } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
@@ -24,7 +27,9 @@ import './BinfungR5H38.css'
 
 type Status = 'konsep' | 'proses' | 'sah'
 type Dok = {
-  id: string; hierarki: string; hierarkiLabel: string; nomor: string; tahun: number | null; tentang: string; rujukan: string
+  id: string; hierarki: string; hierarkiLabel: string; nomor: string; tahun: number | null; tentang: string
+  /** R5H44: hanya di detail/respons mutasi; daftar hanya membawa jumlahRujukan. */
+  rujukan?: Rujukan[]; jumlahRujukan: number
   status: Status; statusLabel: string; disahkanAt: string | null; disahkanByName: string; jumlahTahapan: number; version: number
   createdAt: string; createdByName: string; updatedAt: string; updatedByName: string
 }
@@ -38,10 +43,12 @@ type Detail = { item: Dok; tahapan: Tahap[] }
 type Opsi = { kode: string; label: string }
 type Caps = {
   canRead: boolean; canManage: boolean; canSahkan: boolean; maksLampiran: number; maksLampiranTotal: number; maksVersi: number; maksTahapan: number
-  maksUkuran: number; tipePerJenis: Record<string, string[]>
+  maksUkuran: number; tipePerJenis: Record<string, string[]>; maksRujukan: number; maksTeksRujukan: number
   opsi: { hierarki: Opsi[]; jenisTahapan: Opsi[]; status: Opsi[]; jenisLampiran: Opsi[] }
 }
 export type NavPerkasatfung = (o?: { recordID?: string; tab?: string }) => void
+/** R5H44: buka dokumen sumber rujukan di menu Perpol / Dokumen Hukum. */
+export type BukaArsip = (sumber: SumberArsip, id: string) => void
 
 const BASE = '/api/v1/subbagbinfung'
 /** K18: label dan atribut `accept` per tipe berkas. Server memutus tipe dari ISI berkas; ini hanya bantuan pilih. */
@@ -70,6 +77,7 @@ const ERRORS: Record<string, string> = {
   evidence_integrity_failure: 'Berkas tidak lolos pemeriksaan keutuhan. Hubungi admin sistem.',
   file_storage_unavailable: 'Penyimpanan berkas sedang tidak tersedia. Coba beberapa saat lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
+  ...RUJUKAN_ERRORS,
 }
 const api = makeApi(ERRORS, 'Modul Perkasatfung tidak tersedia di server saat ini.', BASE)
 const enc = encodeURIComponent
@@ -84,7 +92,7 @@ export function StatusPerkasatfung({ s, label }: { s: Status; label?: string }) 
 }
 
 
-export default function BinfungPerkasatfungR5H38({ tab, initialID, onNavigate }: { tab?: string; initialID?: string; onNavigate: NavPerkasatfung }) {
+export default function BinfungPerkasatfungR5H38({ tab, initialID, onNavigate, onBukaArsip }: { tab?: string; initialID?: string; onNavigate: NavPerkasatfung; onBukaArsip?: BukaArsip }) {
   const [caps, setCaps] = useState<Caps | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const lost = useCallback(() => setUnavailable(true), [])
@@ -95,7 +103,7 @@ export default function BinfungPerkasatfungR5H38({ tab, initialID, onNavigate }:
     <strong>Akun ini tidak memegang hak baca Perkasatfung.</strong><p>Menu Subbagbinfung lain tetap bisa dibuka dari menu samping.</p></div></section>
   if (!caps) return <p className="sdl-sumda__muted" aria-live="polite">Memuat…</p>
   const id = initialID && UUID_RE.test(initialID) ? initialID : undefined
-  if (id) return <DetailPerkasatfung key={id} id={id} caps={caps} tab={tab} onNavigate={onNavigate} onLost={lost} />
+  if (id) return <DetailPerkasatfung key={id} id={id} caps={caps} tab={tab} onNavigate={onNavigate} onBukaArsip={onBukaArsip} onLost={lost} />
   return <DaftarPerkasatfung caps={caps} onNavigate={onNavigate} onLost={lost} />
 }
 
@@ -161,7 +169,7 @@ type Dialog =
   | { k: 'ubah' } | { k: 'sahkan' } | { k: 'tahap'; t: Tahap | null }
   | { k: 'tarikTahap'; t: Tahap } | { k: 'versi'; t: Tahap; l: Lampiran } | { k: 'revisi'; t: Tahap }
 
-function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string; caps: Caps; tab?: string; onNavigate: NavPerkasatfung; onLost: () => void }) {
+function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: { id: string; caps: Caps; tab?: string; onNavigate: NavPerkasatfung; onBukaArsip?: BukaArsip; onLost: () => void }) {
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState('')
   const [ditarik, setDitarik] = useState(false)
@@ -217,7 +225,7 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onLost }: { id: string;
         <div><dt>{sah ? 'Disahkan' : 'Tahapan aktif'}</dt><dd>{sah ? `${waktu(p.disahkanAt)}${p.disahkanByName ? ` · ${p.disahkanByName}` : ''}` : <span className="sdl-sumda__mono">{p.jumlahTahapan}</span>}</dd></div>
       </dl>
       <div className="sdl-sumda__catatan"><strong>Tentang</strong><p>{p.tentang}</p></div>
-      <div className="sdl-sumda__catatan"><strong>Rujukan</strong>{p.rujukan ? <p className="sdl-r5h38__pre">{p.rujukan}</p> : <p className="sdl-sumda__muted">Belum ada rujukan.</p>}</div>
+      <div className="sdl-sumda__catatan"><strong>Rujukan</strong><DaftarRujukan rujukan={p.rujukan ?? []} onBuka={onBukaArsip} /></div>
     </section>
     {caps.canSahkan && !sah && <section className="panel sdl-sumda__block" aria-labelledby="ps-syarat-h">
       <header><h2 id="ps-syarat-h">Syarat pengesahan</h2></header>
@@ -326,7 +334,7 @@ function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
     <header><h2 id="ps-rw-h">Riwayat dokumen</h2><span className="sdl-sumda__muted">Terbaru di atas</span></header>
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
     {data === null ? <p className="sdl-sumda__muted">Memuat…</p> : data.items.length === 0 ? <p className="sdl-sumda__muted">Belum ada peristiwa.</p>
-      : <DaftarPeristiwa items={data.items} labelField={LABEL_FIELD} />}
+      : <DaftarPeristiwa items={data.items} labelField={LABEL_FIELD} lipat={['rujukan']} />}
     {data && <Pager pager={pager} label="peristiwa" sizes={UKURAN} />}
   </section>
 }
@@ -334,38 +342,62 @@ function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
 /* ----------------------------------------------------------------------------------- formulir */
 
 
+/** R5H44 R8: ubah identitas = PATCH (bila berubah) lalu PUT rujukan (bila berubah), berurutan dalam satu tombol Simpan.
+ * Bila PATCH berhasil dan PUT gagal, formulir tetap terbuka dengan version terbaru sehingga Simpan bisa diulang. */
 function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: Dok | null; onClose: () => void; onSaved: (d: Dok) => void; onGagal?: (e: unknown) => void }) {
-  const awal = { tentang: item?.tentang ?? '', nomor: item?.nomor ?? '', tahun: item?.tahun ? String(item.tahun) : '', rujukan: item?.rujukan ?? '' }
+  const awal = { tentang: item?.tentang ?? '', nomor: item?.nomor ?? '', tahun: item?.tahun ? String(item.tahun) : '' }
   const [v, setV] = useState(awal)
+  const [rujukan, setRujukan] = useState<ButirEdit[]>(() => dariServer(item?.rujukan))
+  const [basis, setBasis] = useState(item)
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
   const hierarki = caps.opsi.hierarki.find(h => h.kode === 'perkadensus')?.label ?? 'Perkadensus'
+  // GET tanpa CSRF; signal membatalkan pencarian lama (jeda ketik di KotakRujukan).
+  const cari = useCallback(async (q: string, signal: AbortSignal) => {
+    const r = await fetch(`${BASE}/perkasatfung/rujukan/cari?q=${enc(q)}`, { credentials: 'same-origin', cache: 'no-store', signal })
+    if (!r.ok) throw new Error(`cari_${r.status}`)
+    return ((await r.json()) as { items: HasilCari[] }).items
+  }, [])
   async function submit(e: FormEvent) {
     e.preventDefault(); if (busy) return
     const tentang = v.tentang.trim(); const nomor = v.nomor.trim(); const tahunT = v.tahun.trim()
     if (panjang(tentang) < 3 || panjang(tentang) > 300) return setError('Tentang wajib diisi, 3–300 karakter.')
     if (panjang(nomor) > 100) return setError('Nomor paling banyak 100 karakter.')
     if (tahunT && (!/^\d{4}$/.test(tahunT) || Number(tahunT) < 2000 || Number(tahunT) > 2100)) return setError('Tahun harus 4 digit antara 2000 dan 2100.')
-    if (panjang(v.rujukan) > 4000) return setError('Rujukan paling banyak 4000 karakter.')
     const tahun = tahunT ? Number(tahunT) : null
-    const rujukan = v.rujukan.trim() ? v.rujukan.replace(/\s+$/, '') : ''
+    const body = keBody(rujukan)
     setBusy(true); setError('')
     try {
-      if (item) {
-        // PATCH parsial: hanya kunci yang berubah; '' / null mengosongkan nomor, tahun, rujukan.
+      if (basis) {
+        let d = basis
+        // PATCH parsial: hanya kunci yang berubah; '' / null mengosongkan nomor, tahun.
         const ubah: Record<string, unknown> = {}
-        if (tentang !== item.tentang) ubah.tentang = tentang
-        if (nomor !== item.nomor) ubah.nomor = nomor
-        if (tahun !== item.tahun) ubah.tahun = tahun
-        if (rujukan !== item.rujukan) ubah.rujukan = rujukan
-        if (Object.keys(ubah).length === 0) { onClose(); return }
-        const r = await api<{ item: Dok }>(`/perkasatfung/${enc(item.id)}`, 'PATCH', { ...ubah, version: item.version })
-        showToast('Identitas Perkasatfung disimpan.'); onSaved(r.item)
+        if (tentang !== d.tentang) ubah.tentang = tentang
+        if (nomor !== d.nomor) ubah.nomor = nomor
+        if (tahun !== d.tahun) ubah.tahun = tahun
+        const rujukanBerubah = JSON.stringify(body) !== JSON.stringify(keBody(dariServer(d.rujukan)))
+        if (Object.keys(ubah).length === 0 && !rujukanBerubah) { onClose(); return }
+        if (Object.keys(ubah).length > 0) {
+          d = (await api<{ item: Dok }>(`/perkasatfung/${enc(d.id)}`, 'PATCH', { ...ubah, version: d.version })).item
+          setBasis(d)
+        }
+        if (rujukanBerubah) {
+          try {
+            d = (await api<{ item: Dok }>(`/perkasatfung/${enc(d.id)}/rujukan`, 'PUT', { rujukan: body, version: d.version })).item
+          } catch (err) {
+            if (Object.keys(ubah).length > 0 && !['version_conflict', 'perkasatfung_sah', 'not_found'].includes(kode(err))) {
+              setError(`Identitas sudah tersimpan, tetapi rujukan belum: ${(err as Error).message} Perbaiki lalu tekan Simpan lagi.`)
+              return
+            }
+            throw err
+          }
+        }
+        showToast('Identitas Perkasatfung disimpan.'); onSaved(d)
       } else {
         const isi: Record<string, unknown> = { tentang }
         if (nomor) isi.nomor = nomor
         if (tahun !== null) isi.tahun = tahun
-        if (rujukan) isi.rujukan = rujukan
+        if (body.length > 0) isi.rujukan = body
         const r = await api<{ item: Dok }>('/perkasatfung', 'POST', isi)
         showToast('Perkasatfung dibuat (Konsep).'); onSaved(r.item)
       }
@@ -383,8 +415,10 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
         <Field label="Tahun" hint="4 digit, opsional."><input inputMode="numeric" value={v.tahun} maxLength={4} placeholder="mis. 2027" onChange={e => setV(s => ({ ...s, tahun: e.target.value.replace(/\D/g, '') }))} /></Field>
         <Field label="Nomor" wide hint="Diisi menjelang sah, dari Stum. Teks bebas, opsional."><input value={v.nomor} maxLength={100} onChange={set('nomor')} /></Field>
         <Field label="Tentang" wajib wide hint={`${panjang(v.tentang.trim())}/300`}><textarea rows={2} maxLength={300} value={v.tentang} autoFocus onChange={set('tentang')} /></Field>
-        <Field label="Rujukan" wide hint={<>Dasar hukum (Perpol, Perkap, UU, UUD, catatan hukum lain), satu rujukan per baris. {panjang(v.rujukan)}/4000</>}>
-          <textarea rows={5} maxLength={4000} value={v.rujukan} placeholder={'UU No. 2 Tahun 2002 tentang …\nPerpol No. … Tahun …'} onChange={set('rujukan')} /></Field>
+        <div className="sdl-sumda__wide sdl-r5h44__field" role="group" aria-labelledby="ps-rujukan-l">
+          <span id="ps-rujukan-l">Rujukan</span>
+          <KotakRujukan value={rujukan} onChange={setRujukan} cari={cari} maks={caps.maksRujukan ?? 30} maksTeks={caps.maksTeksRujukan ?? 500} />
+        </div>
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
       <Kaki busy={busy} onClose={onClose} label={item ? 'Simpan perubahan' : 'Buat Perkasatfung'} />
