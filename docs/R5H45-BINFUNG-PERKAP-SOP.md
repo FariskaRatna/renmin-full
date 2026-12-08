@@ -1,6 +1,6 @@
 # R5H45 — Subbagbinfung: menu Perkap dan SOP
 
-Status: **/fitur selesai 2026-12-08, menunggu /rencana.** Belum ada kode. Worktree `D88/sdl-binfung`, branch
+Status: **/rencana selesai 2026-12-08, menunggu persetujuan R1–R18.** Belum ada kode. Worktree `D88/sdl-binfung`, branch
 `feat/r5h45-binfung-perkap-sop`, dibuat dari `feat/r5h44-perkasatfung-rujukan` 4ac79df (butuh tabel rujukan 087).
 Migrasi **088**, skenario keamanan **x24**, DEVIATIONS **C25**.
 
@@ -105,3 +105,164 @@ Bukan engine A atau B: Binfung memakai `PERMIT_SQL`/`permitPredikat` (`subbagbin
 - Perbedaan proses antar jenis (alur, batas, jenis tahapan berbeda) — kalau nanti dibutuhkan, rilis terpisah.
 - Perkap dari luar (Perkap Mabes yang sudah terbit) sebagai arsip seperti Perpol — menu ini untuk Perkap yang disusun
   dengan tahapan.
+
+## Rencana Implementasi
+
+Disusun 2026-12-08 (subagent `planner`, dibaca ulang dan dicek di kode). Keputusan L1–L12 tidak diubah; usulan R1–R18 (§ 9)
+menunggu pemilik.
+
+> **Temuan yang menggeser rancangan** (dicatat sebelum kode → DEVIATIONS C25):
+> 1. **`subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql:59`** ("Lihat SOP dan regulasi"), bersama
+>    `sop.create/.update/.approve`, dan sudah diberikan seed ke keempat role BagRenmin (`src/cli/seed-bagrenmin.js:64-67`).
+>    Di Express kunci ini tidak dipakai (registry SOP lama memakai Engine B). L6 jadi **lima permission baru + satu lama** (R1).
+> 2. **L8 tidak tercapai lewat API**: hanya Perkap Sah yang bisa dirujuk, dan Perkap Sah terkunci (`kunciDok` → 409) sebelum
+>    rujukan dibaca. L8 dijaga CHECK DB + predikat SQL, diuji langsung di DB (R6).
+> 3. **Rollback ke image R5H44** (bila R5H44 di-deploy lebih dulu) membuat detail dokumen ber-butir Perkap → 500
+>    (`SUMBER['perkap']` undefined) (R2).
+> 4. **Impor melingkar** `perkasatfung.js` ↔ `perkasatfung-rujukan.js`: konfigurasi menu harus di modul daun sendiri (§ 5).
+
+### 1. Backend dan arti rollback
+
+**Express saja.** `infra/Caddyfile` meneruskan seluruh `/api/*` ke `api-express`; Go pensiun (R6A) dan tidak pernah punya
+Perkasatfung. Caddyfile tidak berubah. `src/app.js`: mount `/subbagbinfung/perkap` dan `/subbagbinfung/sop` di guard
+`operational`, mengapit mount Perkasatfung. `/subbagbinfung/sop` tidak bertabrakan dengan registry lama (`/registry/?kind=sop`).
+
+**Rollback = image Express + frontend sebelumnya** (bukan Go). `verify()` hanya memeriksa MANIFEST image itu sendiri, jadi
+image lama tetap start di atas 088; `/perkap/*` dan `/sop/*` → 404.
+
+| Image lama di atas 088 | Yang terjadi | Risiko | Mitigasi |
+|---|---|---|---|
+| Pra-R5H44 (`main` 21cc9c3) | Daftar/detail Perkasatfung memuat Perkap/SOP (tanpa filter hierarki); pemegang `perkasatfung.*` bisa mengubah/mengesahkan Perkap/SOP; audit dan riwayat bertuliskan "Perkasatfung" | Rendah–Sedang: role seed pemegang `perkasatfung.*` = pemegang `perkap.*`/`sop.*`; kerugian pada integritas jejak | (a) gerbang pra-deploy: bandingkan pemegang `perkasatfung.*` vs `perkap.*`/`sop.*` di grant subbagbinfung (R3); (b) umumkan agar Perkap/SOP tidak diubah selama rollback; (c) kueri forensik audit `subject_type='subbagbinfung.perkasatfung'` atas dokumen `hierarki<>'perkadensus'` |
+| R5H44 (bila sudah di produksi sendiri) | Di atas + detail dokumen ber-butir Perkap → 500; PUT yang mempertahankan butir Perkap gagal CHECK (transaksi batal, data aman) | Sedang (fungsi rusak, data aman) | R2: deploy R5H44 + R5H45 bersama (087 + 088 satu jendela) |
+
+088 tidak pernah dibalik; setelah diterapkan berkasnya beku.
+
+### 2. Dampak kontrak API
+
+Dicatat di `API-CONTRACT.md` § R5H45 (+ catatan silang § R5H38, § R5H44) dan `DEVIATIONS.md` C25.
+
+| Endpoint | Sebelum | Sesudah |
+|---|---|---|
+| **Baru** `/subbagbinfung/perkap/*` (18 rute) | — | Bentuk persis `/perkasatfung/*`; hierarki `perkap`, permission `perkap.*`, audit `subbagbinfung.perkap.*` |
+| **Baru** `/subbagbinfung/sop/*` (18 rute) | — | Sama; hierarki `sop`, permission `sop.*` |
+| `/perkasatfung/*` | Tanpa filter hierarki | **Bentuk tetap**; perilaku dipersempit ke `perkadensus`; id Perkap/SOP → 404 `not_found` |
+| `GET /capabilities` | `opsi.hierarki` = [Perkadensus] | Satu entri milik menu itu |
+| `GET /rujukan/cari` (ketiga menu) | perpol, dokumen_hukum | + `{sumber:'perkap', sumberLabel:'Perkap', judul:'Perkap No. X Tahun Y', tentang}`, hanya Perkap Sah dan hanya dengan `perkap.read` |
+| `POST /`, `PUT /:id/rujukan` | `{sumber:'perpol'\|'dokumen_hukum', id}` | + `{sumber:'perkap', id}`; tidak ada/bukan Sah/beda hierarki/tanpa hak/diri sendiri → 400 `rujukan_tidak_ditemukan`; ganda → 400 `rujukan_ganda` |
+| `GET /:id` `item.rujukan[]` | 3 sumber | + `perkap`; `tautan` hanya dengan hak Perkap; `berubah`/`sumberDihapus` selalu false |
+| Audit `metadata.sumber` | teks/perpol/dokumen_hukum | + `perkap` |
+| Kode galat | — | Tidak ada kode baru (R4) |
+
+### 3. Migrasi 088
+
+**Wajib sebelum menulis berkas** (pelajaran R5H44 672dd36): cek nama constraint di DB dev —
+`sdl_binfung_perkasatfung_hierarki_check` (otomatis, 080:17), `sdl_binfung_perkasatfung_rujukan_sumber_check` (otomatis,
+087), `sdl_binfung_perkasatfung_rujukan_bentuk_check` (bernama). DROP **tanpa** `IF EXISTS` agar salah nama langsung gagal.
+
+`db/migrations/088_binfung_perkap_sop.sql` (ringkas):
+- S1: `ALTER TABLE sdl_binfung_perkasatfung DROP CONSTRAINT …_hierarki_check, ADD CONSTRAINT …_hierarki_check CHECK (hierarki IN ('perkadensus','perkap','sop'))`.
+- S2: `ALTER TABLE sdl_binfung_perkasatfung_rujukan ADD COLUMN perkap_id UUID REFERENCES sdl_binfung_perkasatfung(id) ON DELETE RESTRICT`.
+- S3: CHECK `sumber` diganti → `IN ('teks','perpol','dokumen_hukum','perkap')`.
+- S4: `…_bentuk_check` diganti: tiga cabang lama + `perkap_id IS NULL`, cabang keempat `sumber='perkap'` (perkap_id + salinan judul/tentang terisi, kolom lain NULL).
+- S5: `ADD CONSTRAINT …_rujukan_perkap_diri_check CHECK (perkap_id IS NULL OR perkap_id <> perkasatfung_id)`.
+- Indeks: unik parsial `…_rujukan_perkap_uq (perkasatfung_id, perkap_id) WHERE perkap_id IS NOT NULL`, `…_rujukan_perkap_idx (perkap_id)`, `sdl_binfung_perkasatfung_hierarki_idx (hierarki, created_at DESC)`.
+- Permission `perkap.read/manage/sahkan`, `sop.read` (sudah ada → no-op, R1), `sop.manage/sahkan`; grant pola 080:121-128 untuk dua menu (13 pasangan). `ON CONFLICT DO NOTHING`.
+
+Catatan: tanpa UPDATE/DELETE data; baris lama tetap `perkadensus`; indeks unik nomor (080:35) sudah memuat `hierarki` (L9).
+NOT VALID/VALIDATE tidak dipakai (hanya memperlebar, tabel kecil). FK tidak bisa memeriksa `hierarki='perkap' AND status='sah'`
+→ diperiksa di SQL saat menyalin (`FOR SHARE`). Hapus Konsep Perkap yang dirujuk mustahil (hanya Sah yang dirujuk; Sah tidak
+kembali ke Konsep); RESTRICT sebagai sabuk pengaman.
+
+`safety.js`: `R5H45_SQL` + `REVIEWED_STATEMENTS['sql/088_binfung_perkap_sop.sql']` (array persis, pola 074/078); tidak masuk
+`REVIEWED_ALTERS`, jadi ALTER lain di berkas itu ditolak. MANIFEST: baris 088 sesudah 087. `test/migrations.test.js` "R5H45 088":
+ALTER persis, pernyataan lain hanya CREATE INDEX/INSERT permission/grant, tanpa CASCADE/UPDATE/DELETE, himpunan permission dan
+grant persis, uji mutasi (DROP sah_check, DROP COLUMN, ALTER tabel lain) ditolak. `src/cli/seed-bagrenmin.js`: tambah
+`perkap.*`, `sop.manage/.sahkan` (untuk DB baru). `storage/tabel.js` tidak berubah (L12).
+
+### 4. Otorisasi
+
+PERMIT_SQL Binfung (`permitPredikat` di `umum.js`, `hakBaca` di `peraturan.js`) — **bukan Engine A atau B**.
+
+Konfigurasi menu beku `M = {kunci, hierarki, label, hierarkiLabel, P:{read,manage,sahkan}, SUBJEK, argHak}` untuk
+perkasatfung/perkap/sop. Semua `need`/`can`/`permitPredikat` memakai `M.P.*`.
+
+**Filter hierarki di SQL pada setiap query** (parameter bind `M.hierarki`): daftar (count + rows) · INSERT (hierarki dari `M`,
+kunci body `hierarki` → 400) · `ambilDok` · tahapan/lampiran di detail (JOIN induk + hierarki) · riwayat (EXISTS induk +
+hierarki) · `kunciDok` (`WHERE id=$1 AND hierarki=$2 FOR UPDATE`) · `kunciTahap`/`kunciLampiran` (JOIN induk) · UPDATE/DELETE
+lapis kedua · lampiran `praCek` · **daftar versi dan unduh berkas** (kini hanya JOIN tahap → ditambah JOIN induk + hierarki;
+tidak cocok → 404 sebelum object storage dan sebelum audit unduh). R5: `hakBaca(M)` diulang di WHERE kelima query baca (pola
+R5H43 R9), sehingga hak dan hierarki diputus di query yang sama.
+
+**Rujukan sumber Perkap:** `SUMBER` diperumum `{kolom, label, T, argHak, judulSql, aktifSql, urutSql}`; entri lama teks
+SQL-nya tetap. `perkap`: `judulSql = 'Perkap No. ' || d.nomor || ' Tahun ' || d.tahun`, `aktifSql = d.hierarki='perkap' AND
+d.status='sah'`. Cari: bagian UNION ketiga dengan `hakBaca(perkap)`. Salin: `… AND aktifSql AND hakBaca AND d.id <> $diri …
+FOR SHARE OF d`. Detail: CTE `hak` + `pk`, `LEFT JOIN … ON hak.pk AND sk.hierarki='perkap' AND sk.status='sah'`. `bacaButir`/
+`tulisDaftar` membaca/menulis `perkap_id`; `metaAudit` + `perkap`; `teksLama` J12 memakai judul salinan. Urutan kunci: dokumen
+FOR UPDATE → Perkap FOR SHARE; tanpa deadlock (Perkap Sah yang dikunci FOR UPDATE langsung 409).
+
+### 5. Struktur kode
+
+**Backend — satu cetakan, dipasang tiga kali:**
+- **Baru** `perkasatfung-menu.js` (modul daun): `menuDokumen(...)`, `MENU = {perkasatfung, perkap, sop}`, `HIERARKI`, `cekMenu(M)` (menolak objek asing, fail-closed).
+- `perkasatfung.js`: `createDokumenRouter(M, deps)` + `alatDokumen(M)`; ekspor `createPerkasatfungRouter`, `createPerkapRouter`, `createSopRouter`. Teks riwayat `M.teksBuat` ("Perkasatfung dibuat (Perkadensus)" tetap persis; "Perkap dibuat", "SOP dibuat"), `${M.label} disahkan …`.
+- `perkasatfung-lampiran.js`, `perkasatfung-rujukan.js`: menerima `{M, dok}` (tanpa impor melingkar).
+- `app.js`: tiga mount.
+
+**Frontend** (DESIGN-BRIEF):
+- `BinfungPerkasatfungR5H38.tsx` (nama tetap, R15): `MenuDokumen` lewat context, `MENU_PERKASATFUNG/PERKAP/SOP`; teks "Perkasatfung" → `m.label`; pesan galat per menu; hierarki dari `caps.opsi.hierarki[0]`.
+- `BinfungRujukanR5H44.tsx`: `SumberArsip` + `'perkap'`; teks bantu "Dicari di Perkap (Sah), Perpol, dan Dokumen Hukum…".
+- `App.tsx`: modul `perkap` sebelum dan `sop` sesudah Perkasatfung; **hapus** pengalihan `menu==='sop'` (L10); render ketiga menu dengan `key` memuat id menu; `onBukaArsip` + `perkap`.
+- `SmartUnitDashboard.tsx:31`: tambah sumber Perkap dan SOP (R9).
+
+Tidak ada dashboard/ringkasan backend lain yang menghitung baris Perkasatfung (grep seluruh `src`).
+
+### 6. Berkas
+
+- **Baru:** `db/migrations/088_binfung_perkap_sop.sql`, `src/modules/subbagbinfung/perkasatfung-menu.js`, `test/binfung-perkap-sop-hierarki.test.js`, `verify/r5h45-binfung-perkap-sop.js`, `security/scenarios/r5h45.js`.
+- **Diubah (backend):** `perkasatfung.js`, `perkasatfung-lampiran.js`, `perkasatfung-rujukan.js`, `app.js`, `migrations/index.js`, `migrations/safety.js`, `cli/seed-bagrenmin.js`, `test/migrations.test.js`, `test/binfung-perkasatfung-rujukan-hak.test.js`, `test/perkasatfung-rujukan.test.js`, `security/index.js`.
+- **Diubah (frontend):** `BinfungPerkasatfungR5H38.tsx`, `BinfungRujukanR5H44.tsx`, `App.tsx`, `SmartUnitDashboard.tsx`.
+- **Dokumen:** API-CONTRACT § R5H45, DEVIATIONS C25, MIGRATION-PLAN, dokumen ini; CLAUDE.md (87 SQL, 152 tabel, 45/45, x24) dengan izin pemilik.
+- **Tidak berubah:** Caddyfile, `storage/tabel.js`, registry/unitwork, x17, x23 (dijalankan ulang).
+
+### 7. Pengujian
+
+- **`npm test`:** test 088; `binfung-perkap-sop-hierarki.test.js` (pool tiruan): untuk tiap menu × 16 rute ber-id, setiap SQL ke `sdl_binfung_perkasatfung` memuat predikat `hierarki` dengan parameter `M.hierarki`, permission yang dicek milik `M`, capabilities satu hierarki, `cekMenu` menolak objek asing, bagian cari perkap memuat `hierarki='perkap' AND d.status='sah'` + `hakBaca(perkap)`, salin PUT memuat `d.id <> $diri`. Test hak R5H44 dan `metaAudit` disesuaikan.
+- **Verify `r5h45-binfung-perkap-sop.js`** (prefix `UJI-R5H45-`): alur penuh Perkap dan SOP (buat → tahapan → lampiran + versi + unduh → nomor/tahun → sahkan Kasubbag → terkunci); hapus Konsep; nomor 1/2026 boleh di tiga jenis, ganda di jenis sama → 409; daftar tiap menu hanya jenisnya (termasuk `total`); cari: Perkap Sah muncul, Konsep/SOP/Perkadensus tidak; rujukan Perkap dari Perkasatfung dan SOP bertautan; Kabag baca saja; audit per menu; Operator sahkan → 403. Verify r5h38/r5h41/r5h43/r5h44 diulang. Data lama: md5 tabel Perkasatfung sebelum/sesudah 088 di DB dev sama (butuh izin pemilik).
+- **Keamanan x24 `r5h45.js`:** (1) guard per menu: anonim, Superadmin, unit lain, tanpa keanggotaan, must_change_password, baca saja, CSRF/Origin — tanpa jejak; (2) **lintas menu**: dokumen Perkap lengkap (tahap, lampiran, 2 versi, butir) lewat **setiap** rute `/perkasatfung/:id` dan `/sop/:id` → 404, `hitung()` termasuk audit `berkas.download` tetap; dan kebalikannya; (3) hak per menu, termasuk role hanya `sop.create/.update/.approve` lama → 403 di seluruh `/sop`; (4) sahkan per menu; (5) rujukan Perkap tanpa `perkap.read` → tidak di cari, salin → 400 tanpa jejak; Konsep/SOP Sah/Perkadensus Sah → kode sama; tanpa tautan/UUID bagi pembaca tanpa hak; ganda → 400; (6) L8 dan CHECK di DB (`BEGIN … ROLLBACK`); (7) Perkap Sah DELETE/PUT rujukan → 409; (8) kunci body `hierarki` → 400.
+- **Harness golden:** tidak ada kasus Perkasatfung/Perkap/SOP; n:38–42 (registry `?kind=sop`) tidak terdampak; **n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah** → rekam ulang oleh pemilik (R17).
+- **Browser** Edge 1440/390: urutan menu; alur Perkap dan SOP; Perkap Sah dipilih sebagai rujukan lalu "buka ↗"; alamat `/subbagbinfung/sop` membuka SOP baru; Kabag baca saja; dashboard Binfung; persetujuan UI.
+
+### 8. Urutan commit
+
+1. `docs(subbagbinfung): kontrak R5H45 dan C25` (sebelum kode).
+2. `feat(subbagbinfung): migrasi 088 …` + safety + MANIFEST + test + seed (didahului cek nama constraint di DB dev).
+3. `refactor(subbagbinfung): cetakan router dokumen bertahap + filter hierarki` (hanya Perkasatfung dipasang) + test; x17/x23 hijau.
+4. `feat(subbagbinfung): menu Perkap dan SOP` (mount).
+5. `feat(subbagbinfung): Perkap Sah sebagai sumber rujukan`.
+6. `test(subbagbinfung): verify r5h45`.
+7. `test(subbagbinfung): skenario keamanan x24` (suite 45/45).
+8. `feat(frontend): menu Perkap dan SOP`.
+9. `docs(subbagbinfung): R5H45 selesai` (+ CLAUDE.md bila diizinkan).
+
+### 9. Risiko dan keputusan untuk pemilik
+
+| # | Hal | Usulan |
+|---|---|---|
+| R1 | `subbagbinfung.sop.read` sudah ada (003) dan dipegang keempat role seed | Pakai yang ada + `sop.manage/.sahkan` baru; gerbang kueri pra-deploy pemegang `sop.read` di grant subbagbinfung. Alternatif: kunci baru `sop_dokumen.*` |
+| R2 | Rollback ke image R5H44 membuat detail 500 | Deploy R5H44 + R5H45 bersama (087 + 088 satu jendela "Izinkan migrasi") |
+| R3 | Image lama mencampur Perkap/SOP ke Perkasatfung | Diterima (Rendah–Sedang) + gerbang pemegang hak, pengumuman, kueri forensik |
+| R4 | Kode `perkasatfung_sah` dll. untuk ketiga menu | Satu kode; pesan per menu di frontend |
+| R5 | `hakBaca` diulang di WHERE query baca | Ya |
+| R6 | L8 tak tercapai lewat API | CHECK DB + `d.id <> $diri`, diuji di DB |
+| R7 | Judul salinan "Perkap No. X Tahun Y" (nomor teks bebas) | Apa adanya |
+| R8 | `berubah`/`sumberDihapus` Perkap | Generik (selalu false sekarang) |
+| R9 | Dashboard Binfung | Tambah Perkap dan SOP |
+| R10 | Tautan lama `/subbagbinfung/sop?id=<registry>` | Membuka SOP baru → "Data tidak ditemukan"; diterima |
+| R11 | Kunci `sop.create/.update/.approve` lama di editor role | Di luar cakupan; dicatat C25 |
+| R12 | Audit `metadata.sumber` + `perkap` | Diterima, C25 |
+| R13 | NOT VALID/VALIDATE | Tidak dipakai |
+| R14 | Nama constraint otomatis | Dicek di DB dev sebelum 088 ditulis (baca saja) |
+| R15 | Nama berkas komponen frontend tetap | Ya |
+| R16 | `hierarki` tanpa trigger kunci | Cukup (tidak ada kode yang menulisnya, body strict, test statis) |
+| R17 | Golden n:127/128 berubah | Rekam ulang oleh pemilik |
+| R18 | Angka CLAUDE.md | Diperbarui di commit 9 dengan izin pemilik |
