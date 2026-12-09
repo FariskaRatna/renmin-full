@@ -5,6 +5,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'
+import * as zlib from 'node:zlib'
 
 import { buildXlsx } from '../src/http/xlsx.js'
 import { angkaDari, daftarKurang90, periodeDari, subtotal, uraiBukuAbk } from '../src/modules/subbagbinfung/abk-urai.js'
@@ -129,4 +130,35 @@ test('deterministik, subtotal, dan daftar < 90% (ketat, DSP 0 dikecualikan, tere
   ])
   assert.deepEqual(d.map((x) => x.kesatuan), ['E', 'A', 'B'])
   assert.equal(daftarKurang90(a.baris).length, a.baris.filter((x) => x.persentase < 0.9).length)
+})
+
+test('review W1/D1: nama sheet tidak sah → 400 sheet_tidak_sah; sheet bertarget sama dicoba sekali (tanpa membaca ulang)', () => {
+  const { crc32 } = zlib
+  const zip = (files) => {
+    const lokal = []; const pusat = []; let off = 0
+    for (const { name, text } of files) {
+      const data = Buffer.from(text, 'utf8'); const nm = Buffer.from(name); const crc = crc32(data)
+      const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc, 14)
+      h.writeUInt32LE(data.length, 18); h.writeUInt32LE(data.length, 22); h.writeUInt16LE(nm.length, 26)
+      lokal.push(h, nm, data)
+      const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6)
+      c.writeUInt32LE(crc, 16); c.writeUInt32LE(data.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42)
+      pusat.push(c, nm); off += 30 + nm.length + data.length
+    }
+    const cd = Buffer.concat(pusat)
+    const e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(files.length, 8); e.writeUInt16LE(files.length, 10)
+    e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16)
+    return Buffer.concat([...lokal, cd, e])
+  }
+  const buku = (nama) => zip([
+    { name: 'xl/workbook.xml', text: `<workbook><sheets>${nama.map((n, i) => `<sheet name="${n}" sheetId="${i + 1}" r:id="rId1"/>`).join('')}</sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', text: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', text: '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>halo</t></is></c></row></sheetData></worksheet>' },
+  ])
+  lempar(() => uraiBukuAbk(buku(['&#1;Table'])), 400, 'sheet_tidak_sah')
+  lempar(() => uraiBukuAbk(buku(['X'.repeat(32)])), 400, 'sheet_tidak_sah')
+  lempar(() => uraiBukuAbk(buku(['   '])), 400, 'sheet_tidak_sah')
+  lempar(() => uraiBukuAbk(buku([])), 400, 'sheet_tidak_sah')
+  // Sepuluh sheet ke target yang sama: dicoba sekali, hasilnya tetap kolom_wajib_hilang (bukan 10× pembacaan).
+  lempar(() => uraiBukuAbk(buku(Array.from({ length: 10 }, (_, i) => `S${i}`))), 400, 'kolom_wajib_hilang')
 })

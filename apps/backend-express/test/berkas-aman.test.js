@@ -47,3 +47,17 @@ test('larangan lain tetap: .bin di luar jalur printerSettings persis, makro, Act
     assert.equal(officeAman(xlsx(n)), false, n)
   }
 })
+
+test('review D5: printerSettings dipersempit — relasi wajib bertipe printerSettings, ukuran ≤ 64 KB', () => {
+  const dengan = (tipe) => zip([{ name: '[Content_Types].xml', text: CT }, { name: 'xl/workbook.xml', text: '<x/>' },
+    { name: 'xl/printerSettings/printerSettings1.bin', text: 'DEVMODE' },
+    { name: 'xl/worksheets/_rels/sheet1.xml.rels', text: `<Relationships><Relationship Id="rId1" Type="${tipe}" Target="../printerSettings/printerSettings1.bin"/></Relationships>` }])
+  assert.equal(officeAman(dengan(`${REL}/printerSettings`)), true)
+  for (const t of [`${REL}/oleObject`, `${REL}/package`, `${REL}/image`, 'http://schemas.microsoft.com/office/2006/relationships/vbaProject']) {
+    assert.equal(officeAman(dengan(t)), false, t)
+  }
+  const besar = zip([{ name: '[Content_Types].xml', text: CT }, { name: 'xl/workbook.xml', text: '<x/>' },
+    { name: 'xl/printerSettings/printerSettings1.bin', text: 'x'.repeat((64 << 10) + 1) }])
+  assert.equal(officeAman(besar), false, '> 64 KB ditolak')
+  assert.equal(officeAman(xlsx('XL/printerSettings/printerSettings1.bin')), false, 'huruf besar bukan jalur persis')
+})

@@ -135,13 +135,38 @@ const EMBED_BOLEH = /\/embeddings\/[^/]+\.(xlsx|docx|pptx|png|jpe?g|emf|wmf)$/i
  * sheet pernah disetel untuk dicetak. Hanya jalur persis ini yang dikecualikan dari larangan `.bin`; .bin lain tetap ditolak.
  */
 const PRINTER_SETTINGS = /^(xl|word|ppt)\/printerSettings\/printerSettings\d{1,3}\.bin$/
+/** Review R5H48 D5: DEVMODE asli < 64 KB; relasi yang menunjuk ke printerSettings wajib bertipe …/printerSettings. */
+const MAKS_PRINTER_SETTINGS = 64 << 10
+const TARGET_PRINTER = /(^|\/)printerSettings\d{1,3}\.bin$/i
+
+/** Ukuran tak terkompresi per entri dari central directory zip (null bila struktur rusak). */
+function ukuranEntri(buf) {
+  try {
+    let eocd = -1
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break }
+    if (eocd < 0) return null
+    const count = buf.readUInt16LE(eocd + 10)
+    let p = buf.readUInt32LE(eocd + 16)
+    const out = new Map()
+    for (let n = 0; n < count; n++) {
+      if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) return null
+      const usize = buf.readUInt32LE(p + 24)
+      const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32)
+      out.set(buf.toString('utf8', p + 46, p + 46 + nlen), usize)
+      p += 46 + nlen + xlen + clen
+    }
+    return out
+  } catch { return null }
+}
 const MAKS_RELS = 300
 
 /** true bila paket OOXML tidak memuat konten aktif atau tautan eksternal selain hyperlink. */
 export function officeAman(buf) {
   const names = zipNames(buf)
   if (!names) return false
+  const ukuran = [...names].some((n) => PRINTER_SETTINGS.test(n)) ? ukuranEntri(buf) : null
   for (const n of names) {
+    if (PRINTER_SETTINGS.test(n) && !(ukuran && ukuran.get(n) <= MAKS_PRINTER_SETTINGS)) return false
     if (NAMA_TERLARANG.test(n) && !PRINTER_SETTINGS.test(n)) return false
     if (/(^|\/)embeddings\//i.test(n) && !EMBED_BOLEH.test(n)) return false
   }
@@ -155,6 +180,8 @@ export function officeAman(buf) {
     for (const rel of (isi.get(r) ?? '').match(/<Relationship\b[^>]*>/gi) ?? []) {
       const tipe = /\bType\s*=\s*["']([^"']*)["']/i.exec(rel)?.[1] ?? ''
       if (/vbaProject|activeX|\/control$|oleObject|attachedTemplate/i.test(tipe)) return false
+      const target = /\bTarget\s*=\s*["']([^"']*)["']/i.exec(rel)?.[1] ?? ''
+      if (TARGET_PRINTER.test(target) && !/\/printerSettings$/.test(tipe)) return false
       if (/TargetMode\s*=\s*["']External["']/i.test(rel) && !/\/hyperlink$/i.test(tipe)) return false
     }
   }

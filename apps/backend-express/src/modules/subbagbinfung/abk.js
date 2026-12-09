@@ -30,7 +30,10 @@ import { HttpError, body, idParam, makeHandle, permit, permitPredikat, teks } fr
 export const P = Object.freeze({ read: 'subbagbinfung.abk.read', impor: 'subbagbinfung.abk.impor' })
 export const SUBJEK = 'subbagbinfung.abk'
 export const TABEL_BERKAS = 'sdl_binfung_abk_impor'
+/** K11 + review D3: ≤ 300 snapshot AKTIF, dan ≤ 1000 total termasuk yang dihapus (batas disk; siklus impor→hapus tidak lagi
+ * mengunci fitur setelah 300). */
 export const MAKS_SNAPSHOT = 300
+export const MAKS_SNAPSHOT_TOTAL = 1000
 
 /** Hak baca diulang di WHERE: `$a` = id aktor (teks), `$b` = text[] [abk.read]. */
 export const hakBaca = (a, b) => permitPredikat(a, `ANY(${b}::text[])`)
@@ -166,6 +169,8 @@ export function createAbkRouter({ pool, config, files: store = createFileStore(c
 
   /** K10: hapus = ditarik (soft); baris dan Excel asli tetap; tanpa pulihkan. */
   router.post('/impor/:id/hapus', json, handle(async (req, res) => {
+    // Review D2: sama dengan tombol di UI (canImpor = read ∧ impor).
+    await need(req, P.read)
     await need(req, P.impor)
     const id = idParam(req.params.id)
     const b = body(req, ['alasan', 'version'])
@@ -184,7 +189,7 @@ export function createAbkRouter({ pool, config, files: store = createFileStore(c
     respond(res, 200, { ok: true })
   }))
 
-  pasangImporAbk(router, { pool, store, evidenceKey, need, P, handle, audit, hakBaca, argHak, MAKS_SNAPSHOT, ambilImpor })
+  pasangImporAbk(router, { pool, store, evidenceKey, need, P, handle, audit, hakBaca, argHak, MAKS_SNAPSHOT, MAKS_SNAPSHOT_TOTAL, ambilImpor })
 
   return router
 }

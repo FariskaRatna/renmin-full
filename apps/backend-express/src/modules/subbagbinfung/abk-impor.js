@@ -27,7 +27,10 @@ const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.xlsx$/iu
 const TABEL = 'sdl_binfung_abk_impor'
 
 export function pasangImporAbk(router, d) {
-  const { pool, store, evidenceKey, need, P, handle, audit, hakBaca, argHak, MAKS_SNAPSHOT } = d
+  const { pool, store, evidenceKey, need, P, handle, audit, hakBaca, argHak, MAKS_SNAPSHOT, MAKS_SNAPSHOT_TOTAL } = d
+  /** Review D3: aktif ≤ 300 DAN total (termasuk dihapus) ≤ 1000. */
+  const KUOTA_SQL = 'SELECT count(*) FILTER (WHERE ditarik_at IS NULL)::int AS aktif, count(*)::int AS semua FROM sdl_binfung_abk_impor'
+  const penuh = (q) => q.aktif >= MAKS_SNAPSHOT || q.semua >= MAKS_SNAPSHOT_TOTAL
 
   /** Konteks DB pratinjau/simpan: duplikat aktif, pembanding (snapshot aktif terbaru) + kesatuannya, periode sama. */
   async function konteks(c, actor, sidik, periodeTeks) {
@@ -44,8 +47,8 @@ export function pasangImporAbk(router, d) {
     const periodeSama = periodeTeks ? (await c.query(
       `SELECT i.id::text,i.created_at FROM sdl_binfung_abk_impor i
         WHERE i.periode_teks=$3 AND i.ditarik_at IS NULL AND ${hakBaca('$1', '$2')} ORDER BY i.created_at DESC LIMIT 1`, [...args, periodeTeks])).rows[0] ?? null : null
-    const semua = (await c.query('SELECT count(*)::int AS n FROM sdl_binfung_abk_impor')).rows[0].n
-    return { dup, pemb, kesatuan, periodeSama, semua }
+    const kuota = (await c.query(KUOTA_SQL)).rows[0]
+    return { dup, pemb, kesatuan, periodeSama, kuota }
   }
 
   /** Hasil urai + konteks -> bentuk respons pratinjau dan `harap` (sidik isi yang akan disimpan). */
@@ -79,8 +82,7 @@ export function pasangImporAbk(router, d) {
     }
     if (mode === 'simpan') {
       // K11: pra-cek sebelum body (409 mendahului 413); diulang di bawah kunci.
-      const n = (await pool.query('SELECT count(*)::int AS n FROM sdl_binfung_abk_impor')).rows[0].n
-      if (n >= MAKS_SNAPSHOT) throw new HttpError(409, 'batas_snapshot')
+      if (penuh((await pool.query(KUOTA_SQL)).rows[0])) throw new HttpError(409, 'batas_snapshot')
     }
     const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: BODY_LIMITS.SUMDA_IMPOR, maxFileBytes: MAKS_BERKAS, maxFiles: 2 })
     if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
@@ -108,7 +110,7 @@ export function pasangImporAbk(router, d) {
         galat: h.galat.slice(0, MAKS_DAFTAR), galatTerpotong: h.galat.length > MAKS_DAFTAR,
         peringatan: r.peringatan.slice(0, MAKS_DAFTAR), peringatanTerpotong: r.peringatan.length > MAKS_DAFTAR,
         pembanding: r.pembanding, kesatuanBaru: r.kesatuanBaru, kesatuanHilang: r.kesatuanHilang, duplikat: r.duplikat,
-        bisaDisimpan: h.galat.length === 0 && !r.duplikat && k.semua < MAKS_SNAPSHOT,
+        bisaDisimpan: h.galat.length === 0 && !r.duplikat && !penuh(k.kuota),
       })
       return
     }
@@ -121,7 +123,7 @@ export function pasangImporAbk(router, d) {
       await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_binfung_abk_impor'))")
       const k = await konteks(c, req.actor, sidik, h.periode.teks)
       if (k.dup) throw new HttpError(409, 'sudah_diimpor')
-      if (k.semua >= MAKS_SNAPSHOT) throw new HttpError(409, 'batas_snapshot')
+      if (penuh(k.kuota)) throw new HttpError(409, 'batas_snapshot')
       const r = rakit(h, k)
       if (r.harap !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
       const t = h.total

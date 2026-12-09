@@ -93,9 +93,11 @@ test('impor (pratinjau/simpan): tanpa abk.read atau tanpa abk.impor -> 403 tanpa
   }
 })
 
-test('hapus snapshot: tanpa abk.impor -> 403 tanpa query', async () => {
-  const r = await jalankan(`/impor/${IMP}/hapus`, { method: 'POST', tolak: [P.impor], body: { version: 1 } })
-  assert.equal(r.status, 403)
-  assert.deepEqual(r.hakDicek, [P.impor])
-  assert.equal(r.tercatat.length, 0)
+test('hapus snapshot (review D2): tanpa abk.read atau tanpa abk.impor -> 403 tanpa query', async () => {
+  for (const tolak of [[P.read], [P.impor]]) {
+    const r = await jalankan(`/impor/${IMP}/hapus`, { method: 'POST', tolak, body: { version: 1 } })
+    assert.equal(r.status, 403, String(tolak))
+    for (const k of r.hakDicek) assert.ok([P.read, P.impor].includes(k))
+    assert.equal(r.tercatat.length, 0)
+  }
 })

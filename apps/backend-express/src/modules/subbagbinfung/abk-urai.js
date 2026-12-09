@@ -1,4 +1,4 @@
-import { BacaError, bacaXlsx } from '../../http/xlsx-baca.js'
+import { BacaError, bacaXlsx, daftarSheet } from '../../http/xlsx-baca.js'
 import { cariJudul, normJudul } from '../subbagsumda/personel-normalisasi.js'
 import { HttpError } from './umum.js'
 
@@ -23,6 +23,8 @@ export const MAKS_BARIS_XLSX = 1000
 export const MAKS_SHEET = 10
 export const MAKS_KELOMPOK = 20
 export const MAKS_DAFTAR = 200
+/** Review W1: total inflate per permintaan impor (workbook + rels + sharedStrings + sheet yang dicoba). */
+export const MAKS_INFLATE = 16 << 20
 
 export const KOLOM_ABK = Object.freeze({
   NO: 'no', TANGGAL: 'tanggal', PERIODE: 'tanggal', KESATUAN: 'kesatuan', 'JUMLAH BEBAN KERJA': 'bebanKerja',
@@ -44,24 +46,35 @@ const kunciKesatuan = (s) => spasi(s).toLowerCase()
  * dengan `judul` = hasil cariJudul. Galat baca -> HttpError 400 kode pembaca; terlalu banyak baris -> 413.
  */
 export function bacaBukuAbk(buf, { sheet = '' } = {}) {
-  const baca = (nama) => {
-    try { return bacaXlsx(buf, { sheet: nama, maxBaris: MAKS_BARIS_XLSX }) } catch (e) {
-      if (e instanceof BacaError) {
-        if (e.code === 'terlalu_banyak') throw new HttpError(413, 'terlalu_banyak')
-        throw new HttpError(400, e.code, e.code === 'sheet_tidak_ditemukan' ? { sheets: e.extra?.sheets ?? [] } : null)
-      }
-      throw e
+  // Review W1: satu anggaran inflate untuk SELURUH permintaan (bukan per sheet yang dicoba), target sheet ganda dibuang,
+  // dan daftar sheet dibaca dari workbook.xml saja. Berkas SI ABK asli ± 20 KB; 16 MB jauh di atas kebutuhan.
+  const budget = { sisa: MAKS_INFLATE }
+  const salah = (e) => {
+    if (e instanceof BacaError) {
+      if (e.code === 'terlalu_banyak') throw new HttpError(413, 'terlalu_banyak')
+      throw new HttpError(400, e.code === 'sheet_tidak_ditemukan' ? e.code : 'bukan_xlsx', e.code === 'sheet_tidak_ditemukan' ? { sheets: e.extra?.sheets ?? [] } : null)
     }
+    throw e
   }
-  let sheets
-  try { bacaXlsx(buf, { sheet: '\u0000' }) } catch (e) {
-    if (!(e instanceof BacaError)) throw e
-    if (e.code !== 'sheet_tidak_ditemukan') throw new HttpError(400, e.code)
-    sheets = e.extra?.sheets ?? []
+  let daftar
+  try { daftar = daftarSheet(buf, { budget }) } catch (e) { salah(e) }
+  // Review D1: nama sheet yang tidak mungkin dibuat Excel (kendali, > 31, kosong) -> 400, bukan 503 di INSERT.
+  if (daftar.length === 0 || daftar.some((d) => !d.name.trim() || [...d.name].length > 31 || /[\u0000-\u001F\u007F]/.test(d.name))) {
+    throw new HttpError(400, 'sheet_tidak_sah')
   }
-  const coba = sheet ? [sheet] : sheets.slice(0, MAKS_SHEET)
-  for (const nama of coba) {
-    const x = baca(nama)
+  const sheets = daftar.map((d) => d.name)
+  let coba
+  if (sheet) {
+    const d = daftar.find((x) => x.name.trim().toUpperCase() === sheet.trim().toUpperCase())
+    if (!d) throw new HttpError(400, 'sheet_tidak_ditemukan', { sheets })
+    coba = [d]
+  } else {
+    const lihat = new Set()
+    coba = daftar.filter((d) => d.target && !lihat.has(d.target) && lihat.add(d.target)).slice(0, MAKS_SHEET)
+  }
+  for (const d of coba) {
+    let x
+    try { x = bacaXlsx(buf, { sheet: d.name, maxBaris: MAKS_BARIS_XLSX, budget }) } catch (e) { salah(e) }
     let judul
     try { judul = cariJudul(x.rows, { kolom: KOLOM_ABK, wajib: WAJIB, diabaikan: new Set() }) } catch (e) {
       if (e instanceof HttpError && e.code === 'kolom_wajib_hilang' && !sheet) continue

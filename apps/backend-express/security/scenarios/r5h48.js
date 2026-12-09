@@ -119,7 +119,7 @@ export async function verifyR5H48BinfungAbk({ env }) {
   contains(await penuh.call('GET', `${B}/capabilities`), '"canRead":true,"canImpor":true', 'capabilities penuh')
   for (const e of semua()) status(await jalankan(baca, e), e[0] === 'R' ? 200 : 403, `baca saja ${e[1]} ${singkat(e[2])}`)
   const m0 = await hitung(env)
-  for (const e of semua().filter((x) => x[1] !== 'POST')) status(await jalankan(imporSaja, e), 403, `impor tanpa read ${e[1]} ${singkat(e[2])}`)
+  for (const e of semua()) status(await jalankan(imporSaja, e), 403, `impor tanpa read ${e[1]} ${singkat(e[2])}`)
   for (const s of [baca, imporSaja]) status(await s.upload(`${B}/impor?mode=pratinjau`, { filename: 'besar.xlsx', data: Buffer.alloc(6 << 20, 0x41) }), 403, 'tanpa hak lengkap + 6 MB → 403 dahulu')
   equal(await hitung(env), m0, 'penolakan matriks tanpa jejak')
 
@@ -158,7 +158,7 @@ export async function verifyR5H48BinfungAbk({ env }) {
     ['externalLinks', { data: office('xl/externalLinks/externalLink1.xml') }, 'invalid_file_type'],
     ['ekstensi .xlsm', { data: buf1, filename: 'a.xlsm' }, 'invalid_file_type'],
     ['nama berkas berbahaya', { data: buf1, filename: 'a‮xslx.exe.xlsx' }, 'invalid_file_type'],
-    ['workbook tanpa header ABK', { data: zip([{ name: '[Content_Types].xml', text: CT }, { name: 'xl/workbook.xml', text: '<workbook><sheets/></workbook>' }]) }, 'kolom_wajib_hilang'],
+    ['workbook tanpa sheet', { data: zip([{ name: '[Content_Types].xml', text: CT }, { name: 'xl/workbook.xml', text: '<workbook><sheets/></workbook>' }]) }, 'sheet_tidak_sah'],
   ]) {
     const r = await pratinjau(penuh, o.data, { filename: o.filename })
     status(r, 400, `berkas: ${label}`)
@@ -172,6 +172,31 @@ export async function verifyR5H48BinfungAbk({ env }) {
   const ps = await pratinjau(penuh, office('xl/printerSettings/printerSettings1.bin'))
   truthy(ps.status === 400 && !ps.text.includes('invalid_file_type'), `printerSettings bawaan tidak ditolak sebagai berkas berbahaya (${ps.text.slice(0, 80)})`)
   contains(await pratinjau(penuh, office('xl/printerSettings/evil.bin')), 'invalid_file_type', '.bin lain di printerSettings tetap ditolak')
+  // Review D5: printerSettings disalahgunakan — relasi bukan printerSettings atau > 64 KB tetap invalid_file_type.
+  const relPs = (tipe) => zip([{ name: '[Content_Types].xml', text: CT }, { name: 'xl/workbook.xml', text: '<x/>' }, { name: 'xl/printerSettings/printerSettings1.bin', text: 'D' },
+    { name: 'xl/worksheets/_rels/sheet1.xml.rels', text: `<Relationships><Relationship Id="r1" Type="${tipe}" Target="../printerSettings/printerSettings1.bin"/></Relationships>` }])
+  for (const t of ['http://schemas.openxmlformats.org/officeDocument/2006/relationships/oleObject', 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/package']) {
+    contains(await pratinjau(penuh, relPs(t)), 'invalid_file_type', `printerSettings sebagai ${t.split('/').pop()}`)
+  }
+  contains(await pratinjau(penuh, zip([{ name: '[Content_Types].xml', text: CT }, { name: 'xl/workbook.xml', text: '<x/>' },
+    { name: 'xl/printerSettings/printerSettings1.bin', text: 'x'.repeat((64 << 10) + 1) }])), 'invalid_file_type', 'printerSettings > 64 KB')
+  // Review D1: nama sheet yang tidak mungkin dibuat Excel → 400 sheet_tidak_sah (bukan 503).
+  const namaSheet = (n) => zip([{ name: '[Content_Types].xml', text: CT },
+    { name: 'xl/workbook.xml', text: `<workbook><sheets><sheet name="${n}" sheetId="1" r:id="rId1"/></sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', text: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/worksheets/sheet1.xml', text: '<worksheet><sheetData/></worksheet>' }])
+  for (const n of ['&#0;', 'X'.repeat(40), `Table 1${' '.repeat(40)}`]) contains(await pratinjau(penuh, namaSheet(n)), 'sheet_tidak_sah', `nama sheet ${JSON.stringify(n.slice(0, 12))}`)
+  // Review W1: banyak sheet ke target sama + sharedStrings besar — dibatasi satu anggaran per permintaan, cepat, server tetap menjawab.
+  const siBesar = '<si><t>a</t></si>'.repeat(250000) // tanpa kompresi: < 5 MB agar sampai ke pengurai
+  const bom = zip([{ name: '[Content_Types].xml', text: CT },
+    { name: 'xl/workbook.xml', text: `<workbook><sheets>${Array.from({ length: 10 }, (_, i) => `<sheet name="S${i}" sheetId="${i + 1}" r:id="rId1"/>`).join('')}</sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', text: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/sharedStrings.xml', text: `<sst>${siBesar}</sst>` },
+    { name: 'xl/worksheets/sheet1.xml', text: `<worksheet><sheetData>${'<row r="1"><c r="A1" t="s"><v>0</v></c></row>'.repeat(1)}</sheetData></worksheet>` }])
+  const t0 = Date.now()
+  const [rBom, status0] = await Promise.all([pratinjau(penuh, bom), (async () => { await new Promise((r) => setTimeout(r, 50)); const a = Date.now(); const x = await anon.call('GET', '/api/v1/system/status'); return { s: x.status, ms: Date.now() - a } })()])
+  truthy(rBom.status === 400 && Date.now() - t0 < 5000, `multi-sheet + sharedStrings besar ditolak cepat (${rBom.status}, ${Date.now() - t0} ms)`)
+  truthy(status0.s === 200 && status0.ms < 3000, `server tetap menjawab selama impor berat (${status0.ms} ms)`)
   equal(await hitung(env), b4, 'berkas berbahaya tanpa jejak')
   // Bergalat: pratinjau 200 + galat, simpan 400 tanpa jejak.
   const rusak = bukuAbk({ periode: '2025/1 - 2025/12', ubahBaris: (r, c) => (c.no === 3 ? [...r.slice(0, 6), 'dua puluh', ...r.slice(7)] : r) })
