@@ -25,6 +25,8 @@ type Ringkasan = {
   kinerja: { perKategori: { kategori: string; jumlah: number }[] } | null
   aset: { terdaftar: number; pemeliharaan14: number; perKondisi: Bar[]; perStatus: Bar[] } | null
   arsip: { aktif: number; inaktif: number; musnah: number; retensi30: number; perJenis: Bar[]; terbatas: number | null } | null
+  // R5H46 K17: null bila akun tidak memegang kendaraan.read.
+  kendaraan?: { terdaftar: number; pajakStnk30: number; servis14: number; perGolongan: Bar[]; perKondisi: Bar[] } | null
 }
 type Caps = { canRead: boolean; canExport: boolean; modul: Record<string, boolean> }
 
@@ -48,6 +50,8 @@ const MODUL: Record<string, { label: string; diproses: string; tahun: boolean }>
   kesejahteraan: { label: 'Kesejahteraan', diproses: 'belum final', tahun: true },
   kinerja: { label: 'Kinerja & Pembinaan', diproses: 'draft/diajukan', tahun: true },
   aset: { label: 'Inventaris & BMN', diproses: 'pemeliharaan/usulan hapus', tahun: false },
+  // R5H46: tanpa saringan tahun; kendaraan Dihapus tidak ikut (tanpa NRP pemegang, R12).
+  kendaraan: { label: 'Kendaraan Dinas', diproses: 'perbaikan/usulan hapus', tahun: false },
   arsip: { label: 'Persuratan & Arsip', diproses: 'retensi ≤ 30 hari', tahun: true },
   // R5H34: tanpa saringan tahun; rekap mulai tahun berjalan + 1 (bawaan server). Rentang lain diunduh dari halamannya.
   ukp: { label: 'Prediksi UKP perwira', diproses: '', tahun: false },
@@ -87,7 +91,7 @@ function Batang({ judul, data, label = false, satuan, kosong = 'Belum ada data.'
 }
 
 /** R5H35: modul register/unduhan milik ruang kerja Logistik; selainnya milik SDM. Persuratan & Arsip ada di keduanya. */
-const MODUL_LOGISTIK = ['aset', 'arsip']
+const MODUL_LOGISTIK = ['aset', 'kendaraan', 'arsip']
 const milikRuang = (m: string, ruang: 'sdm' | 'logistik') => m === 'arsip' || (ruang === 'logistik') === MODUL_LOGISTIK.includes(m)
 
 export default function SumdaLaporanR5H32({ ruang = 'sdm' }: { ruang?: 'sdm' | 'logistik' }) {
@@ -149,11 +153,15 @@ export default function SumdaLaporanR5H32({ ruang = 'sdm' }: { ruang?: 'sdm' | '
 
     {!sdm && !d.aset && <div className="panel sdl-sumda__notice" role="note"><strong>Data inventaris tidak ditampilkan.</strong>
       <p>Akun ini tidak memegang hak baca Inventaris &amp; BMN.</p></div>}
+    {!sdm && !d.kendaraan && <div className="panel sdl-sumda__notice" role="note"><strong>Data kendaraan dinas tidak ditampilkan.</strong>
+      <p>Akun ini tidak memegang hak baca Kendaraan Dinas.</p></div>}
     <dl className="sdl-sumda__summary" aria-label={`Ringkasan ${sdm ? 'SDM' : 'Logistik'}`}>
       {sdm && <><div><dt>Personel aktif</dt><dd>{angka(d.personel.aktif)}</dd><small>{angka(d.personel.tidakAktif)} tidak aktif</small></div>
       <div className={d.pensiun30 ? 'is-attention' : ''}><dt>Pensiun ≤ 30 hari</dt><dd>{angka(d.pensiun30)}</dd><small>Termasuk yang sudah jatuh tempo</small></div>
       <div><dt>Layanan SDM berjalan</dt><dd>{angka(d.layananBerjalan.karier + d.layananBerjalan.cuti)}</dd><small>{d.layananBerjalan.karier} karier · {d.layananBerjalan.cuti} cuti</small></div></>}
       {!sdm && d.aset && <div><dt>Aset terdaftar</dt><dd>{angka(d.aset.terdaftar)}</dd><small>{d.aset.pemeliharaan14} pemeliharaan ≤ 14 hari</small></div>}
+      {!sdm && d.kendaraan && <div className={d.kendaraan.pajakStnk30 ? 'is-attention' : ''}><dt>Kendaraan terdaftar</dt><dd>{angka(d.kendaraan.terdaftar)}</dd>
+        <small>{d.kendaraan.pajakStnk30} pajak/STNK ≤ 30 hari · {d.kendaraan.servis14} servis ≤ 14 hari</small></div>}
       {d.arsip && <div className={d.arsip.retensi30 ? 'is-attention' : ''}><dt>Arsip aktif</dt><dd>{angka(d.arsip.aktif)}</dd><small>{d.arsip.inaktif} inaktif · {d.arsip.retensi30} retensi ≤ 30 hari</small></div>}
     </dl>
 
@@ -169,6 +177,10 @@ export default function SumdaLaporanR5H32({ ruang = 'sdm' }: { ruang?: 'sdm' | '
       {!sdm && d.aset && <>
         <Batang judul="Aset per kondisi" label data={d.aset.perKondisi} satuan="belum dihapus" />
         <Batang judul="Aset per status" label data={d.aset.perStatus} satuan="termasuk dihapus" />
+      </>}
+      {!sdm && d.kendaraan && <>
+        <Batang judul="Kendaraan per golongan" label data={d.kendaraan.perGolongan} satuan="belum dihapus" />
+        <Batang judul="Kendaraan per kondisi" label data={d.kendaraan.perKondisi} satuan="belum dihapus" />
       </>}
       {d.arsip && <Batang judul={`Arsip per jenis ${d.tahun}`} label data={d.arsip.perJenis.map(j => ({ label: JENIS_ARSIP[j.label] ?? j.label, jumlah: j.jumlah }))} />}
     </div>

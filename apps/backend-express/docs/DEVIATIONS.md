@@ -93,6 +93,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
 | C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
+| C26 | **R5H46** Kendaraan Dinas, ruang kerja Logistik Subbagsumda (Express saja; C24 = R5H44, C25 = R5H45) | **089** | prefix baru `/subbagsumda/kendaraan` (16 rute); permission `subbagsumda.kendaraan.read/.manage/.approve`; tabel berkas ke-25 (`sd-kd`); modul ekspor `kendaraan` (20 → 21); kunci aditif `kendaraan` di `/laporan/ringkasan` + `modul.kendaraan` di `/laporan/capabilities` | **Kode di branch R5H46** (suite keamanan 44/44) · lihat `docs/R5H46-SUMDA-KENDARAAN.md` |
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 
@@ -138,6 +139,56 @@ Rincian di `docs/R5H47-BINFUNG-SPIP.md` (S1–S12, D0–D8, § Menyimpang dari r
   membawa `metadata.berkas` (UUID); D4 x26 ditambah uji balapan batas berkas/versi/kegiatan/organisasi dan hapus/nonaktifkan
   master ‖ kegiatan baru. Catatan di luar cakupan: `src/http/multipart.js:74` (`name in fields`) membiarkan field bernama
   kunci prototipe (`constructor`) lolos tanpa 400 di semua modul — rilis terpisah.
+
+### C26 — R5H46: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Rincian T9–T28 dan R1–R20 di `docs/R5H46-SUMDA-KENDARAAN.md` § Rencana Implementasi (disetujui pemilik 2026-12-08).
+Yang mengubah rancangan `/fitur` atau kebiasaan modul lain:
+
+- **R1 (T22)** Maker-checker penghapusan memakai "tidak mengubah **sejak usulan**" (pola Inventaris K39), bukan "tidak
+  pernah": event `update`, `lampiran.add/.delete`, `serah_terima`, `servis.add` sejak `usulan_at`. "Tidak pernah" akan
+  mengunci Kasubbag tunggal yang pernah menyunting kendaraan itu.
+- **R2 (T14)** Endpoint `/kendaraan/ringkas` dari rancangan **tidak dibuat**: dashboard Logistik memakai `/kendaraan/jadwal`
+  (`ringkas`) + `/kendaraan?size=5` (`total`). Mount 16 rute.
+- **T9** Tabel berkas R6C di `main` berjumlah 24 (bukan 20): lampiran kendaraan menjadi yang ke-25 (`sd-kd`), di
+  `FILE_TABLES_SESUDAH_074`.
+- **T16/T17** Modul ekspor Laporan 20 → 21 (`kendaraan`); lima verify lama (r5h32, r5h34, r5h39, r5h40, r5h42) yang
+  menuntut tepat 20 ikut diubah. CSV kendaraan tanpa kolom NRP (R12, aturan verify r5h37).
+- **T19/R7** Batas lampiran kendaraan 20 (konstanta lokal), BA serah terima tidak dihitung; `MAKS_LAMPIRAN` bersama (10)
+  tidak diubah.
+- **T21** Judul dua baris berisi sel gabungan (`DATA R4`) dibaca pemecah judul sendiri di `kendaraan-impor.js`;
+  `cariJudul` Master Personel tidak diubah.
+- **R9/R10** Impor tidak pernah mengubah pemegang, subsatker, atau Luar Satker kendaraan yang sudah ada (peringatan "catat
+  lewat serah terima"). Kendaraan baru: PEMEGANG LAMA lalu PEMEGANG SEKARANG menjadi dua entri riwayat `impor` (tanpa BA).
+- **Terbuka (tidak diputuskan):** arti kolom RANJEN (sementara kolom `bbm`, label "Jenis BBM"); pajak/STNK plat dinas
+  (kolom opsional, kosong tanpa tanda).
+- Nomor: migrasi **089** (087 = R5H44, 088 = R5H45, belum di-merge), skenario **x25**, entri ini **C26**.
+
+**Saat implementasi (2026-12-08):**
+
+- 089 versi pertama memuat dua indeks bernama sama (`…_pemegang_idx`, `…_servis_idx` pada tabel induk dan tabel anak) dan
+  gagal diterapkan di Postgres ephemeral suite keamanan. Karena 089 belum di-push dan belum diterapkan di DB mana pun, commit
+  lokalnya dibatalkan dan namanya diperbaiki (`…_pemegang_personel_idx`, `…_jadwal_servis_idx`), dengan persetujuan pemilik.
+  Penjaga migrasi 089 kini juga menolak nama indeks ganda.
+- Helper dipisah ke `kendaraan-nilai.js` (konstanta, normalisasi, validasi, rumus tahap) supaya `kendaraan.js`,
+  `kendaraan-impor.js`, `laporan.js`, dan `ekspor.js` tidak saling mengimpor melingkar.
+- Unduhan `/rekap?format=xlsx` memuat sheet `Rekap`, `Daftar R4`, `Daftar R2` (bukan satu sheet "Daftar"); round-trip
+  impor memakai `sheet=Daftar R4` dengan golongan yang sama.
+- Kode galat baru selain rencana: `bukan_entri_terakhir` (R5), `jenis_kosong`, `teks_tidak_sah`,
+  `bbm_ganda`, `kode_nup_tidak_lengkap`, `kode_nup_tidak_sah` (galat baris impor).
+- **Uji mutasi §7.3** (2026-12-08, suite keamanan, tiap mutasi dibatalkan dengan `git checkout`): (1) syarat
+  `pernahMengubahSql` di `setujui_hapus` dibuang → **hanya x25** merah ("pengunggah sejak usulan tidak boleh memutus");
+  (2) `need(P.manage)` sebelum `bacaPdf` serah terima dibuang → **hanya x25** merah ("baca saja serah terima" 201);
+  (3) `AND kendaraan_id=$2` di unduh lampiran dibuang → **hanya x25** merah (id silang 200). Empat mutasi verify (`/verifikasi`,
+  DB dev pada 089): (C) PATCH boleh mengganti pemegang, (G) syarat SK sejak usulan dibuang, (H) impor menimpa pemegang,
+  (L) entri `kendaraan.read` di `hakModul` dibuang → verify r5h46 merah pada bagian C, G, H, L; mutasi L juga memerahkan
+  r5h32 (21 modul). Semua dikembalikan dengan `git checkout`.
+- **Keputusan pemilik saat `/verifikasi`:** baris impor untuk kendaraan `Usulan Penghapusan` yang **tidak mengubah**
+  apa pun dihitung `sama`; hanya baris yang akan mengubah data menjadi galat `status_tidak_sesuai`. Tanpa ini, unduhan rekap
+  (yang memuat kendaraan Usulan) tidak bisa diimpor ulang (R11).
+- **`/review` (2026-12-09):** tanpa temuan Wajib. Diperbaiki: (D1) pencarian judul induk impor kini sekali jalan dan baris
+  judul > 64 kolom → 400 `kolom_terlalu_banyak` (sebelumnya kuadratik, ±1 detik event loop per berkas berjudul ribuan
+  kolom; uji x25); (C2) personel yang ditautkan impor dikunci `FOR SHARE` saat simpan (urutan T24); jumlah rute 16.
 
 ### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
 

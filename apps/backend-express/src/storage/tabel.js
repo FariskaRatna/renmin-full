@@ -40,6 +40,8 @@ export const FILE_TABLES = Object.freeze({
   sdl_binfung_dokumen_hukum_lampiran_versi: { prefix: 'bf-dh', column: 'body', segel: 'evidence' },
   // R5H43: versi berkas Perpol (versi hanya ditambah, tidak pernah dihapus).
   sdl_binfung_perpol_lampiran_versi: { prefix: 'bf-pp', column: 'body', segel: 'evidence' },
+  // R5H46: lampiran kendaraan dinas (BA serah terima, SK penghapusan, STNK, BPKB, lainnya).
+  sdl_sumda_kendaraan_lampiran: { prefix: 'sd-kd', column: 'body', segel: 'evidence' },
   // R5H47: versi berkas data dukung SPIP (versi hanya ditambah, tidak pernah dihapus).
   sdl_binfung_spip_berkas_versi: { prefix: 'bf-sp', column: 'body', segel: 'evidence' },
   // R5H48: Excel asli snapshot impor ABK (tidak pernah diubah atau dihapus).

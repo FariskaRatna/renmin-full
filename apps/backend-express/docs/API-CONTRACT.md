@@ -1933,6 +1933,7 @@ selama rollback tidak tersalin ke `sdl_sumda_aset`** (input ulang manual setelah
 ## R5H32 — Subbagsumda: Persuratan & Arsip + Laporan & Analitik (2026-11-24, EXPRESS SAJA)
 
 **+R5H42:** modul ekspor `ukp-bintara`, `ukp-berkas` (20 modul), tipe filter `periode`, kolom tambahan di akhir CSV `ukp`/`personel`. Lihat § R5H42.
+**+R5H46:** blok `kendaraan` di ringkasan, register `kendaraan`, modul ekspor `kendaraan` (21 modul). Lihat § R5H46.
 
 **Berubah R5H33:** ringkasan `personel.mpp`→`tidakAktif`, `perUnit`→`perBagian`; header ekspor personel/pensiun/karier baru. Lihat § R5H33.
 
@@ -2604,19 +2605,59 @@ Grant: op/staf R+M, kasubbag R+M+K, kabagrenmin R.
 - **Rollback** ke image Express sebelumnya: `/spip/*` → 404 (frontend baru: "Modul SPIP tidak tersedia"); tabel dan
   permission SPIP tetap ada tanpa dipakai; objek `bf-sp/` tidak disentuh pembersih lama.
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (3 permission, 8 grant) → rekam ulang.
+## R5H46 — Subbagsumda: Kendaraan Dinas (ruang kerja Logistik) (2026-12-08, EXPRESS SAJA)
+
+Migrasi `089_sumda_kendaraan.sql` (tabel `sdl_sumda_kendaraan`, `…_lampiran`, `…_pemegang`, `…_servis`, `…_riwayat`;
+permission `subbagsumda.kendaraan.read`/`.manage`/`.approve`: Operator/Staf `read`+`manage`, Kasubbag ketiganya,
+Kabagrenmin `read`). Rancangan `docs/R5H46-SUMDA-KENDARAAN.md` (K1–K23, R1–R20). Uji `verify/r5h46-sumda-kendaraan.js`,
+skenario keamanan `x25`. DEVIATIONS C26. Guard operasional (**O**); hak pola PERMIT_SQL `umum.js` pada grant `subbagsumda`
+(Superadmin 403): `Rv` = read, `Mv` = manage, `Av` = approve. Scope/klasifikasi tidak menyaring baris (K4/K21). Validasi
+strict (kunci asing → 400 `invalid_body`); semua respons `no-store`. Prefix **`/api/v1/subbagsumda/kendaraan`**.
+
+| Method | Path | Hak | Catatan |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,canApprove}` |
+| GET | `/opsi` | Rv | `{jenis[],subsatker[]}` dari kendaraan belum Dihapus (≤ 200 masing-masing) |
+| GET | `/jadwal` | Rv | `{ringkas:{pajak:{H-30,JATUH_TEMPO},stnk:{H-30,JATUH_TEMPO},servis:{H-14,JATUH_TEMPO}},items:[{jenisJadwal,tanggal,sisaHari,tahap,kendaraan}]}` (≤ 500). Tahap WIB; hanya status Aktif/Perbaikan; tanggal kosong = tanpa tanda |
+| GET | `/rekap` | Rv | `{total,perGolongan:{R2,R4},luarSatker,tanpaNup,perSubsatker:[{subsatker,R2,R4,total}],perJenis:[{golongan,jenis,jumlah}],perKondisi:[{kondisi,jumlah}]}` tanpa Dihapus. `?format=xlsx` (satu-satunya query) → sheet `Rekap`, `Daftar R4`, `Daftar R2` berformat DATA R4 (bisa diimpor ulang, R11; tanpa NRP, R12). Audit `.export` ditulis **sebelum** berkas dikirim (gagal → 503) |
+| GET | `/impor/contoh` | Mv | xlsx contoh (`Sheet1` judul dua baris + `Petunjuk`) |
+| POST | `/impor?mode=pratinjau\|simpan&golongan=R2\|R4[&sheet=][&sidik=&harap=]` | Rv + Mv | multipart satu `.xlsx` ≤ 5 MB, ≤ 2000 baris. Hak diperiksa **sebelum** body dibaca. Pratinjau → `{sidik,harap,golongan,sheet,sheets,kolom:{dikenali,diabaikan},ringkasan:{baru,berubah,sama,galat,peringatan,…},galat[],peringatan[],perubahan[]}` tanpa menulis DB. Simpan: 409 `berkas_berubah` (sidik), 409 `pratinjau_kedaluwarsa` (harap). Pencocokan nomor rangka (tanpa spasi/huruf besar-kecil). Kendaraan yang sudah ada: field diperbarui bila sel terisi, **pemegang/subsatker tidak pernah diubah** (peringatan `pemegang_beda`/`subsatker_beda`, R9); baru: dua entri pemegang `impor` (lama, sekarang, R10). Galat 400 berkas: `bukan_xlsx`, `sheet_tidak_ditemukan`, `kolom_wajib_hilang`, `kolom_ganda`; 413 `terlalu_banyak`/`file_too_large` |
+| GET | `/` | Rv | Query `q,golongan,jenis,kondisi,subsatker,luarSatker(0\|1),tanpaNup(1),status,jadwal(pajak\|stnk\|servis)+tahap,page,size∈{5,10,50,100}` → `{items,total,page,size}`. Tanpa `status` → Dihapus tidak ikut |
+| POST | `/` | Mv | `{golongan,jenis,merekTipe,nopolDinas,nomorMesin,nomorRangka,tahun,cc,kondisi,bbm,kodeBarang,nup,subsatker,luarSatker,tanggalPajak,tanggalStnk,jadwalServis,catatan,pemegangPersonelId,pemegangTeks,pemegangJabatan}` → 201 `{item}`. Kode Barang (10 digit) + NUP berpasangan (R3). Pemegang personel **atau** teks; personel tidak Aktif/terarsip → 409 `personel_tidak_aktif`. 409 `nomor_rangka_ganda`/`nopol_ganda`/`kode_nup_ganda` (unik tanpa peka spasi/huruf di antara yang belum Dihapus) |
+| GET | `/:id` | Rv | `{item,pemegang[],servis[] (≤ 200),servisTerpotong,lampiran[],riwayat[]}` |
+| PATCH | `/:id` | Mv | Badan POST + `version`; hanya Aktif/Perbaikan (409 `status_tidak_sesuai`). Field pemegang boleh dikirim **sama**; berbeda → 409 `pakai_serah_terima` (K11) |
+| POST | `/:id/aksi` | Mv / Av | `{aksi,catatan,version}`: `perbaikan`, `aktifkan`, `usulkan_hapus` (alasan ≥ 8) dengan Mv; `setujui_hapus`, `tolak_hapus` (alasan ≥ 8) dengan Av. Setujui wajib SK_PENGHAPUSAN yang diunggah **sejak** usulan (409 `lampiran_wajib`); pemutus bukan pengusul dan tidak mengubah kendaraan sejak usulan (403 `self_review_forbidden`, R1; CHECK DB). Tolak → status sebelum usulan |
+| POST | `/:id/servis` | Mv | `{tanggal,jenis(RUTIN\|PERBAIKAN\|PEMERIKSAAN),uraian,pelaksana,km,kondisi,jadwalBerikutnya,koreksiDari,version}` → 201 `{item}`; memperbarui kondisi + jadwal servis. RUTIN wajib jadwal > tanggal; tanggal tidak di masa depan (WIB); `koreksiDari` kendaraan lain → 400 |
+| POST | `/:id/serah-terima` | Mv | multipart tepat dua bagian: `data` (JSON ≤ 8 KB, kunci `tanggal,pemegangPersonelId,pemegangTeks,pemegangJabatan,subsatker,luarSatker,catatan,koreksiDari,version`) + `file` (BA PDF wajib). Hak diperiksa **sebelum** body dibaca. Entri `serah_terima`/`koreksi` terikat BA. Koreksi hanya entri terakhir (409 `bukan_entri_terakhir`, R5); entri kendaraan lain → 400 |
+| POST | `/:id/lampiran` | Mv | multipart PDF + field `jenis` ∈ `STNK,BPKB,LAINNYA,SK_PENGHAPUSAN` (SK hanya saat Usulan Penghapusan, 409). BA hanya lewat serah terima (400). ≤ 20 per kendaraan tanpa menghitung BA (409 `batas_lampiran`, R7). Dihapus → 409. → 201 `{id,sha256}`. Disegel `SDL_EVIDENCE_KEY` (db) atau objek RustFS `sd-kd/` (s3) |
+| GET | `/:id/lampiran/:lid` | Rv | PDF; lampiran kendaraan lain → 404; objek diambil setelah query. Audit `.lampiran.download` |
+| DELETE | `/:id/lampiran/:lid` | Mv | BA/SK → 409 `lampiran_tetap` (R20); lainnya hanya pengunggah atau pemegang Av (403) |
+
+Audit `subbagsumda.kendaraan.{create,update,perbaikan_status,aktifkan,usulkan_hapus,setujui_hapus,tolak_hapus,servis.add,serah_terima,
+lampiran.add,lampiran.delete,lampiran.download,export,impor,impor_create,impor_update}`; metadata daftar putih
+(`status,fields,version,golongan,jenis,jumlah` + ringkasan impor), tanpa nopol/rangka/mesin/nama/NRP/nama berkas (K22).
+
+**Aditif di endpoint lama:** `GET /subbagsumda/laporan/ringkasan` mendapat kunci `kendaraan`
+(`{terdaftar,pajakStnk30,servis14,perGolongan,perKondisi}`, `null` tanpa Rv) dan entri `register` `kendaraan`;
+`/laporan/capabilities` mendapat `modul.kendaraan`; `GET /laporan/ekspor/kendaraan` baru (filter `status,kondisi,golongan`;
+header `Golongan;Jenis;Merek/tipe;Nopol dinas;Nomor mesin;Nomor rangka;Tahun;CC;Kondisi;Jenis BBM;Kode barang;NUP;Pemegang;Subsatker;Luar satker;Pajak;STNK;Jadwal servis;Status`, tanpa NRP/id/catatan). Modul ekspor 20 → **21**.
+Endpoint lain tidak berubah. Golden 127/128 (daftar permission/role) berubah karena tiga permission baru: rekam ulang oleh pemilik.
+
+**Rollback.** Image sebelum R5H46. Skema 089 aditif (hanya tabel baru); path `/kendaraan` jatuh ke 404, laporan kembali 20 modul.
+Objek `sd-kd/` tidak disentuh pembersih lama. Hal terbuka: arti RANJEN (kolom `bbm`, label "Jenis BBM"); pajak/STNK plat dinas (kolom opsional).
 
 ## R6C — Object storage RustFS untuk lampiran (2026-12-01, EXPRESS SAJA)
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`; berikutnya R5H47: `sdl_binfung_spip_berkas_versi`, prefix `bf-sp/`)
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`; 25 sejak R5H46: `sdl_sumda_kendaraan_lampiran`, prefix `sd-kd/`; 26 sejak R5H47: `sdl_binfung_spip_berkas_versi`, prefix `bf-sp/`; 27 sejak R5H48: `sdl_binfung_abk_impor`, prefix `bf-ab/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:
 
 | Kapan | Endpoint |
 |---|---|
-| Unggah saat mode `s3` dan RustFS tidak terjangkau | semua endpoint unggah lampiran di `/urmin/surat-masuk/*` (termasuk `intake`), `/urmin/dispositions/*`, `/unit-work/*/records/*/files`, `/leadership/directives/draft/attachments`, `/leadership/directives/*/tindak-lanjut/berkas`, `/persuratan/*`, `/subbagren/budget/*`, `/subbagren/progar/*`, `/subbagren/perencanaan/*`, `/subbagsumda/{karier,diklat,kompetensi,cuti,kesejahteraan,kinerja,aset,arsip}/*` |
+| Unggah saat mode `s3` dan RustFS tidak terjangkau | semua endpoint unggah lampiran di `/urmin/surat-masuk/*` (termasuk `intake`), `/urmin/dispositions/*`, `/unit-work/*/records/*/files`, `/leadership/directives/draft/attachments`, `/leadership/directives/*/tindak-lanjut/berkas`, `/persuratan/*`, `/subbagren/budget/*`, `/subbagren/progar/*`, `/subbagren/perencanaan/*`, `/subbagsumda/{karier,diklat,kompetensi,cuti,kesejahteraan,kinerja,aset,arsip,kendaraan}/*` |
 | Unduh baris yang isinya di RustFS saat RustFS tidak terjangkau atau konfigurasi S3 dikosongkan | endpoint unduh pasangannya |
 | Alur turunan yang membaca berkas | TTD surat keluar Urmin (`/urmin/registry/:id/sign-approve`), `ttd-setujui` dan `dari-urmin` persuratan, verifikasi/review bukti Subbagren, pengesahan dokumen perencanaan |
 
