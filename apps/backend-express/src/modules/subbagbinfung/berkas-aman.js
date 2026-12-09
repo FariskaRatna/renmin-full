@@ -130,6 +130,11 @@ export function pdfAmanDimuat(buf) {
 
 const NAMA_TERLARANG = /(^|\/)(vbaProject|vbaData)[^/]*$|(^|\/)(activeX|externalLinks|macrosheets|customUI)\/|oleObject[^/]*$|\.(bin|exe|dll|js|vbs|hta|scr|bat|cmd|ps1|lnk|xlsm|docm|pptm|xlam|dotm)$/i
 const EMBED_BOLEH = /\/embeddings\/[^/]+\.(xlsx|docx|pptx|png|jpe?g|emf|wmf)$/i
+/**
+ * R5H48 (pemilik 2026-12-09): pengaturan printer bawaan Office (DEVMODE biner, bukan kode) — ada di ekspor Excel asli bila
+ * sheet pernah disetel untuk dicetak. Hanya jalur persis ini yang dikecualikan dari larangan `.bin`; .bin lain tetap ditolak.
+ */
+const PRINTER_SETTINGS = /^(xl|word|ppt)\/printerSettings\/printerSettings\d{1,3}\.bin$/
 const MAKS_RELS = 300
 
 /** true bila paket OOXML tidak memuat konten aktif atau tautan eksternal selain hyperlink. */
@@ -137,7 +142,7 @@ export function officeAman(buf) {
   const names = zipNames(buf)
   if (!names) return false
   for (const n of names) {
-    if (NAMA_TERLARANG.test(n)) return false
+    if (NAMA_TERLARANG.test(n) && !PRINTER_SETTINGS.test(n)) return false
     if (/(^|\/)embeddings\//i.test(n) && !EMBED_BOLEH.test(n)) return false
   }
   const rels = [...names].filter((n) => /\.rels$/i.test(n))

@@ -167,6 +167,11 @@ export async function verifyR5H48BinfungAbk({ env }) {
   const dtd = zip([{ name: '[Content_Types].xml', text: CT },
     { name: 'xl/workbook.xml', text: '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;">]><workbook><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>' }])
   status(await pratinjau(penuh, dtd), 400, 'entitas/DTD tidak diekspansi')
+  // Pemilik 2026-12-09: printerSettings bawaan Office lolos pemeriksa paket (lalu gagal di pembaca karena workbook uji kosong),
+  // .bin lain di folder itu tetap invalid_file_type.
+  const ps = await pratinjau(penuh, office('xl/printerSettings/printerSettings1.bin'))
+  truthy(ps.status === 400 && !ps.text.includes('invalid_file_type'), `printerSettings bawaan tidak ditolak sebagai berkas berbahaya (${ps.text.slice(0, 80)})`)
+  contains(await pratinjau(penuh, office('xl/printerSettings/evil.bin')), 'invalid_file_type', '.bin lain di printerSettings tetap ditolak')
   equal(await hitung(env), b4, 'berkas berbahaya tanpa jejak')
   // Bergalat: pratinjau 200 + galat, simpan 400 tanpa jejak.
   const rusak = bukuAbk({ periode: '2025/1 - 2025/12', ubahBaris: (r, c) => (c.no === 3 ? [...r.slice(0, 6), 'dua puluh', ...r.slice(7)] : r) })
