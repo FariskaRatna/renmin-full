@@ -143,6 +143,8 @@ export const MANIFEST = [
   // 089 milik R5H46 Kendaraan Dinas (branch terpisah); runner hanya menuntut kesamaan dengan MANIFEST.
   // R5H47: SPIP Subbagbinfung (data dukung per tahun, organisasi, uraian, butir).
   'sql/090_binfung_spip.sql',
+  // R5H48: ABK Subbagbinfung (impor Rekapitulasi SI ABK).
+  'sql/091_binfung_abk.sql',
 ]
 
 /**
