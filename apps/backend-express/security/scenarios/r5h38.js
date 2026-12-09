@@ -51,7 +51,7 @@ function pdfBom() {
   isi, Buffer.from('\nendstream endobj\ntrailer <</Size 5/Root 1 0 R>>\n%%EOF\n', 'latin1')])
 }
 const TABEL = ['sdl_binfung_perkasatfung', 'sdl_binfung_perkasatfung_tahap', 'sdl_binfung_perkasatfung_lampiran',
-  'sdl_binfung_perkasatfung_lampiran_versi', 'sdl_binfung_perkasatfung_riwayat']
+  'sdl_binfung_perkasatfung_lampiran_versi', 'sdl_binfung_perkasatfung_riwayat', 'sdl_binfung_perkasatfung_rujukan']
 
 async function appLain(env, configLain) {
   const server = createServer(createApp({
@@ -128,7 +128,7 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   }
 
   // ---- 2. Matriks ----
-  let a = item(await kelola.call('POST', P, { tentang: 'Tata Cara Uji Keamanan A', rujukan: 'UU No. 2 Tahun 2002\nPerpol No. 7 Tahun 2023' }, true))
+  let a = item(await kelola.call('POST', P, { tentang: 'Tata Cara Uji Keamanan A', rujukan: [{ teks: 'UU No. 2 Tahun 2002' }, { teks: 'Perpol No. 7 Tahun 2023' }] }, true))
   const bDok = item(await kelola.call('POST', P, { tentang: 'Tata Cara Uji Keamanan B' }, true))
   equal(a.hierarki, 'perkadensus', 'hierarki diisi server')
   status(await kelola.call('POST', P, { tentang: 'Hierarki dari klien', hierarki: 'perpol' }, true), 400, 'hierarki dari klien ditolak')
@@ -264,6 +264,7 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
     ['ubah identitas', await kelola.call('PATCH', `${P}/${a.id}`, { tentang: 'Diubah setelah sah', version: a.version }, true)],
     ['hapus', await kelola.call('DELETE', `${P}/${a.id}?version=${a.version}`, null, true)],
     ['sahkan ulang', await pengesah.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true)],
+    ['ubah rujukan (R5H44)', await kelola.call('PUT', `${P}/${a.id}/rujukan`, { rujukan: [{ teks: 'Setelah sah' }], version: a.version }, true)],
     ['tambah tahapan', await kelola.call('POST', `${P}/${a.id}/tahapan`, { jenis: 'naskah', nama: 'Tahap setelah sah', tanggal: '2026-04-01' }, true)],
     ['ubah tahapan', await kelola.call('PATCH', `${P}/${a.id}/tahapan/${t1.id}`, { nama: 'Ubah setelah sah', version: 1 }, true)],
     ['tarik tahapan', await kelola.call('POST', `${P}/${a.id}/tahapan/${t1.id}/tarik`, { version: 1 }, true)],
@@ -281,10 +282,14 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   status(await kelola.call('POST', `${P}/${bDok.id}/tahapan/${tB.id}/tarik`, { version: 1 }, false), 403, 'tarik tanpa CSRF')
   status(await kelola.call('POST', P, { tentang: 'Field asing', x: 1 }, true), 400, 'field asing')
   status(await kelola.call('POST', P, raw('{"__proto__":{"polluted":1},"tentang":"Proto"}'), true), 400, 'kunci __proto__')
-  status(await kelola.call('POST', P, { tentang: 'Rujukan panjang', rujukan: 'x'.repeat(4001) }, true), 400, 'rujukan > 4000')
+  status(await kelola.call('POST', P, { tentang: 'Rujukan panjang', rujukan: [{ teks: 'x'.repeat(501) }] }, true), 400, 'rujukan teks > 500 (R5H44)')
+  status(await kelola.call('POST', P, { tentang: 'Rujukan string', rujukan: 'UU No. 2' }, true), 400, 'rujukan bentuk lama (string)')
   status(await kelola.call('POST', P, { tentang: 'Pembalik arah ‮' }, true), 400, 'karakter format tak terlihat')
   status(await kelola.call('POST', P, { tentang: 'Tahun salah', tahun: 1999 }, true), 400, 'tahun di luar rentang')
-  status(await kelola.call('POST', P, { tentang: 'Body besar', rujukan: 'x'.repeat(33000) }, true), 400, 'body JSON > 32 KB')
+  // Review R5H44 D2: tiap butir sah (≤ 500 karakter), hanya ukuran body yang melanggar → harus invalid_body, bukan invalid_input.
+  const besar = await kelola.call('POST', P, { tentang: 'Body besar', rujukan: Array.from({ length: 300 }, () => ({ teks: 'x'.repeat(500) })) }, true)
+  status(besar, 400, 'body JSON > 128 KB (R5H44 R7)'); contains(besar, 'invalid_body', 'body JSON > 128 KB kode invalid_body')
+  status(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'naskah', nama: 'Body besar', tanggal: '2026-03-01', catatan: 'x'.repeat(33000) }, true), 400, 'body tahapan > 32 KB')
   status(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'lain', nama: 'Jenis lain', tanggal: '2026-03-01' }, true), 400, 'jenis tahapan lain')
   status(await kelola.call('PATCH', `${P}/${bDok.id}/tahapan/${tB.id}`, { jenis: 'rapat', version: 1 }, true), 400, 'jenis tahapan tidak bisa diubah')
   for (const qs of ['size=7', 'page=0', 'status=draft', 'tahun=99', 'x=1', 'q=a&q=b']) status(await kelola.call('GET', `${P}?${qs}`), 400, `query daftar ${qs}`)

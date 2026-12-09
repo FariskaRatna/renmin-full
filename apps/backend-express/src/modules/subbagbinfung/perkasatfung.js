@@ -5,6 +5,10 @@ import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { createFileStore } from '../../storage/files.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { pasangRuteLampiran } from './perkasatfung-lampiran.js'
+import {
+  MAKS_RUJUKAN, MAKS_TEKS_RUJUKAN, bacaDaftarRujukan, catatRiwayatRujukan, diffRujukan, metaAudit, muatRujukan, pasangRuteRujukan,
+  siapkanDaftar, teksLama, tulisDaftar,
+} from './perkasatfung-rujukan.js'
 import { HttpError, body, idParam, makeHandle, permit, permitPredikat, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -22,17 +26,19 @@ import { HttpError, body, idParam, makeHandle, permit, permitPredikat, pilihan, 
  *   POST   /api/v1/subbagbinfung/perkasatfung/:id/tahapan
  *   PATCH  /api/v1/subbagbinfung/perkasatfung/:id/tahapan/:tahapId
  *   POST   /api/v1/subbagbinfung/perkasatfung/:id/tahapan/:tahapId/tarik
- *   (lampiran berversi: perkasatfung-lampiran.js)
+ *   (lampiran berversi: perkasatfung-lampiran.js; rujukan multi-entri R5H44: perkasatfung-rujukan.js)
  *
  * OTORISASI: PERMIT_SQL Binfung (umum.js), diputus di SQL. Baca = read ATAU manage. Sahkan = permission
  * `…sahkan` (D2, hanya Kasubbagbinfung), diulang sebagai EXISTS di WHERE UPDATE.
  *
- * KUNCI: selalu dokumen (FOR UPDATE) lebih dulu, lalu tahap, lalu lampiran. Status 'sah' diperiksa di bawah kunci
+ * KUNCI: selalu dokumen (FOR UPDATE) lebih dulu, lalu tahap, lalu lampiran; rujukan (R5H44): dokumen, lalu sumber arsip
+ * (FOR SHARE). Status 'sah' diperiksa di bawah kunci
  * itu pada SETIAP mutasi, sehingga mutasi yang berpacu dengan sahkan terserialisasi (K6). Anak selalu dicari
  * dengan rantai kepemilikan di WHERE (tahap ∈ dokumen); rantai tak cocok = 404.
  *
  * TIDAK ADA YANG HILANG (K11): tahapan dan lampiran hanya ditarik; satu-satunya DELETE adalah dokumen Konsep
- * yang belum pernah punya tahapan.
+ * yang belum pernah punya tahapan (beserta butir rujukannya), dan daftar rujukan yang ditulis ulang setiap simpan
+ * (isi lama tersimpan di riwayat, R5H44 J9).
  */
 
 export const P = Object.freeze({
@@ -67,13 +73,16 @@ const SUBJEK = 'subbagbinfung.perkasatfung'
 export const handle = makeHandle({
   sdl_binfung_perkasatfung_nomor_uq: 'nomor_sudah_dipakai',
   sdl_binfung_perkasatfung_lampiran_versi_uq: 'version_conflict',
+  sdl_binfung_perkasatfung_rujukan_perpol_uq: 'rujukan_ganda',
+  sdl_binfung_perkasatfung_rujukan_dokumen_hukum_uq: 'rujukan_ganda',
 })
 
 /* -------------------------------------------------------------------------------- bantuan */
 
-const KOLOM = `p.id::text,p.hierarki,p.nomor,p.tahun,p.tentang,p.rujukan,p.status,p.disahkan_at,du.display_name AS disahkan_name,
+const KOLOM = `p.id::text,p.hierarki,p.nomor,p.tahun,p.tentang,p.status,p.disahkan_at,du.display_name AS disahkan_name,
   p.version,p.created_at,cu.display_name AS created_name,p.updated_at,uu.display_name AS updated_name,
-  (SELECT count(*)::int FROM sdl_binfung_perkasatfung_tahap t WHERE t.perkasatfung_id=p.id AND t.ditarik_at IS NULL) AS jumlah_tahapan`
+  (SELECT count(*)::int FROM sdl_binfung_perkasatfung_tahap t WHERE t.perkasatfung_id=p.id AND t.ditarik_at IS NULL) AS jumlah_tahapan,
+  (SELECT count(*)::int FROM sdl_binfung_perkasatfung_rujukan b WHERE b.perkasatfung_id=p.id) AS jumlah_rujukan`
 const DARI = `FROM sdl_binfung_perkasatfung p
   LEFT JOIN sdl_users cu ON cu.id=p.created_by
   LEFT JOIN sdl_users uu ON uu.id=p.updated_by
@@ -82,23 +91,26 @@ const DARI = `FROM sdl_binfung_perkasatfung p
 function mapDok(r) {
   return {
     id: r.id, hierarki: r.hierarki, hierarkiLabel: HIERARKI[r.hierarki], nomor: r.nomor ?? '', tahun: r.tahun ?? null,
-    tentang: r.tentang, rujukan: r.rujukan ?? '', status: r.status, statusLabel: STATUS[r.status],
+    tentang: r.tentang, jumlahRujukan: r.jumlah_rujukan, status: r.status, statusLabel: STATUS[r.status],
     disahkanAt: r.disahkan_at, disahkanByName: r.disahkan_name ?? '', jumlahTahapan: r.jumlah_tahapan,
     version: r.version, createdAt: r.created_at, createdByName: r.created_name ?? '', updatedAt: r.updated_at, updatedByName: r.updated_name ?? '',
   }
 }
 
-export async function ambilDok(c, id) {
+/** Satu dokumen. Dengan `actor`: ikut daftar rujukan (R5H44), dengan tautan sesuai hak baca aktor itu. */
+export async function ambilDok(c, id, actor = null) {
   const r = await c.query(`SELECT ${KOLOM} ${DARI} WHERE p.id=$1::uuid`, [id])
   if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
-  return mapDok(r.rows[0])
+  const item = mapDok(r.rows[0])
+  if (actor !== null) item.rujukan = await muatRujukan(c, id, actor)
+  return item
 }
 
 /** Audit tanpa teks bebas (tentang, nomor, rujukan, catatan): hanya kunci daftar putih. subject_id dinormalkan huruf
  * kecil: idParam menerima UUID huruf besar dari URL, penelusuran forensik mencari bentuk kanonik (review R5H38 D2). */
 export async function audit(c, actor, event, subject, meta = {}) {
   const out = {}
-  for (const k of ['status', 'jenis', 'versi', 'version']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
+  for (const k of ['status', 'jenis', 'versi', 'version', 'jumlah', 'sumber']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
   await c.query(
     'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
     [actor, `${SUBJEK}.${event}`, SUBJEK, String(subject).toLowerCase(), out])
@@ -175,12 +187,10 @@ function tahunDari(v) {
   return v
 }
 
-function rujukanDari(v) {
-  const t = teks(v, 0, 4000, { multiline: true })
-  return t === '' ? null : t
-}
-
-const FIELD_DOK = ['tentang', 'nomor', 'tahun', 'rujukan']
+/** R5H44: rujukan hanya lewat POST (array butir) dan PUT /:id/rujukan; PATCH tidak menerimanya lagi. */
+const FIELD_POST = ['tentang', 'nomor', 'tahun', 'rujukan']
+const FIELD_PATCH = ['tentang', 'nomor', 'tahun']
+/** `rujukan` tetap untuk menampilkan riwayat ubah identitas sebelum R5H44. */
 const LABEL_FIELD = { tentang: 'Tentang', nomor: 'Nomor', tahun: 'Tahun', rujukan: 'Rujukan' }
 
 /* ------------------------------------------------------------------------------------ router */
@@ -189,6 +199,8 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
   const evidenceKey = config?.evidenceKey
   const router = Router()
   const json = rawBody(BODY_LIMITS.SUMDA)
+  // R5H44 R7: daftar rujukan (30 × 500 karakter UTF-8) melebihi 32 KB.
+  const jsonRujukan = rawBody(BODY_LIMITS.BINFUNG_DOKUMEN)
   const { can, need } = permit(pool)
 
   /** manage juga memberi hak baca. Diputus di SQL sebelum data dibaca. */
@@ -203,10 +215,12 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
     respond(res, 200, {
       canRead: read || manage, canManage: manage, canSahkan: sahkan,
       maksLampiran: MAKS_LAMPIRAN_AKTIF, maksLampiranTotal: MAKS_LAMPIRAN_TOTAL, maksVersi: MAKS_VERSI, maksTahapan: MAKS_TAHAPAN,
-      maksUkuran: MAKS_BERKAS, tipePerJenis: TIPE_PER_JENIS,
+      maksUkuran: MAKS_BERKAS, tipePerJenis: TIPE_PER_JENIS, maksRujukan: MAKS_RUJUKAN, maksTeksRujukan: MAKS_TEKS_RUJUKAN,
       opsi: { hierarki: opsi(HIERARKI), jenisTahapan: opsi(JENIS_TAHAPAN), status: opsi(STATUS), jenisLampiran: opsi(JENIS_LAMPIRAN) },
     })
   }))
+
+  pasangRuteRujukan(router, { pool, need, json: jsonRujukan })
 
   router.get('/', handle(async (req, res) => {
     await needRead(req)
@@ -232,17 +246,24 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
     respond(res, 200, { items: rows.map(mapDok), total, page, size })
   }))
 
-  router.post('/', json, handle(async (req, res) => {
+  router.post('/', jsonRujukan, handle(async (req, res) => {
     await need(req, P.manage)
-    const b = body(req, FIELD_DOK)
-    const v = { tentang: teks(b.tentang, 3, 300), nomor: nomorDari(b.nomor), tahun: tahunDari(b.tahun), rujukan: rujukanDari(b.rujukan) }
+    const b = body(req, FIELD_POST)
+    const v = { tentang: teks(b.tentang, 3, 300), nomor: nomorDari(b.nomor), tahun: tahunDari(b.tahun) }
+    const daftar = Object.hasOwn(b, 'rujukan') ? bacaDaftarRujukan(b.rujukan) : []
     const item = await withTransaction(pool, async (c) => {
+      // R5H44: sumber arsip disalin (FOR SHARE, hak baca di SQL) sebelum dokumen dibuat.
+      const rujukan = await siapkanDaftar(c, req.actor, daftar)
       const id = (await c.query(
         `INSERT INTO sdl_binfung_perkasatfung(tentang,nomor,tahun,rujukan,created_by,updated_by) VALUES($1,$2,$3,$4,$5,$5) RETURNING id::text`,
-        [v.tentang, v.nomor, v.tahun, v.rujukan, req.actor])).rows[0].id
+        [v.tentang, v.nomor, v.tahun, teksLama(rujukan), req.actor])).rows[0].id
       await riwayat(c, id, 'buat', 'Perkasatfung dibuat (Perkadensus)', req.actor)
-      await audit(c, req.actor, 'create', id, { status: 'konsep' })
-      return ambilDok(c, id)
+      if (rujukan.length > 0) {
+        await tulisDaftar(c, id, rujukan, req.actor)
+        await catatRiwayatRujukan(c, id, [], rujukan, diffRujukan([], rujukan), req.actor)
+      }
+      await audit(c, req.actor, 'create', id, { status: 'konsep', ...(rujukan.length > 0 ? metaAudit(rujukan) : {}) })
+      return ambilDok(c, id, req.actor)
     })
     respond(res, 201, { item })
   }))
@@ -254,7 +275,7 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
     const ditarik = String(req.query.ditarik ?? '')
     if (ditarik !== '' && ditarik !== '1') throw new HttpError(400, 'invalid_input')
     const semua = ditarik === '1'
-    const item = await ambilDok(pool, id)
+    const item = await ambilDok(pool, id, req.actor)
     const tahap = (await pool.query(
       `SELECT t.id::text,t.jenis,t.nama,t.tanggal::text AS tanggal,t.catatan,t.isian,t.ditarik_at,t.ditarik_alasan,
               du.display_name AS ditarik_name,t.version,t.created_at,cu.display_name AS created_name
@@ -311,37 +332,36 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
     })
   }))
 
-  /** Ubah identitas (parsial): kunci absen = tetap; null/'' mengosongkan nomor, tahun, rujukan. */
+  /** Ubah identitas (parsial): kunci absen = tetap; null/'' mengosongkan nomor, tahun. Rujukan: PUT /:id/rujukan. */
   router.patch('/:id', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
-    const b = body(req, [...FIELD_DOK, 'version'])
+    const b = body(req, [...FIELD_PATCH, 'version'])
     const version = versiBody(b.version)
     const baru = {}
     if (Object.hasOwn(b, 'tentang')) baru.tentang = teks(b.tentang, 3, 300)
     if (Object.hasOwn(b, 'nomor')) baru.nomor = nomorDari(b.nomor)
     if (Object.hasOwn(b, 'tahun')) baru.tahun = tahunDari(b.tahun)
-    if (Object.hasOwn(b, 'rujukan')) baru.rujukan = rujukanDari(b.rujukan)
     const item = await withTransaction(pool, async (c) => {
       await kunciDok(c, id, { version })
-      const lama = (await c.query('SELECT tentang,nomor,tahun,rujukan FROM sdl_binfung_perkasatfung WHERE id=$1::uuid', [id])).rows[0]
+      const lama = (await c.query('SELECT tentang,nomor,tahun FROM sdl_binfung_perkasatfung WHERE id=$1::uuid', [id])).rows[0]
       const detail = {}
       for (const [k, v] of Object.entries(baru)) if ((lama[k] ?? null) !== v) detail[k] = { lama: lama[k] ?? null, baru: v }
-      if (Object.keys(detail).length === 0) return ambilDok(c, id)
+      if (Object.keys(detail).length === 0) return ambilDok(c, id, req.actor)
       const n = { ...lama, ...baru }
       const u = await c.query(
-        `UPDATE sdl_binfung_perkasatfung SET tentang=$2,nomor=$3,tahun=$4,rujukan=$5,updated_by=$6,updated_at=now(),version=version+1
-          WHERE id=$1::uuid AND status<>'sah'`, [id, n.tentang, n.nomor, n.tahun, n.rujukan, req.actor])
+        `UPDATE sdl_binfung_perkasatfung SET tentang=$2,nomor=$3,tahun=$4,updated_by=$5,updated_at=now(),version=version+1
+          WHERE id=$1::uuid AND status<>'sah'`, [id, n.tentang, n.nomor, n.tahun, req.actor])
       // Lapisan kedua (uji mutasi d): tanpa baris yang berubah, tidak ada riwayat/audit.
       if (u.rowCount !== 1) throw new HttpError(409, 'perkasatfung_sah')
       await riwayat(c, id, 'ubah', `Identitas diubah: ${Object.keys(detail).map((k) => LABEL_FIELD[k]).join(', ')}`, req.actor, { detail })
       await audit(c, req.actor, 'update', id, { version: version + 1 })
-      return ambilDok(c, id)
+      return ambilDok(c, id, req.actor)
     })
     respond(res, 200, { item })
   }))
 
-  /** K11/D1: hapus fisik HANYA Konsep yang belum pernah punya tahapan (riwayatnya ikut, audit tetap). */
+  /** K11/D1: hapus fisik HANYA Konsep yang belum pernah punya tahapan (riwayat dan butir rujukannya ikut, audit tetap). */
   router.delete('/:id', handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
@@ -352,6 +372,8 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
       await kunciDok(c, id, { version })
       const pernah = (await c.query('SELECT EXISTS(SELECT 1 FROM sdl_binfung_perkasatfung_tahap WHERE perkasatfung_id=$1::uuid) AS ada', [id])).rows[0].ada
       if (pernah) throw new HttpError(409, 'pernah_ada_tahapan')
+      // R5H44: FK butir rujukan RESTRICT; dihapus lebih dulu di transaksi yang sama.
+      await c.query('DELETE FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id=$1::uuid', [id])
       const d = await c.query(
         `DELETE FROM sdl_binfung_perkasatfung WHERE id=$1::uuid AND version=$2 AND status='konsep'
             AND NOT EXISTS(SELECT 1 FROM sdl_binfung_perkasatfung_tahap WHERE perkasatfung_id=$1::uuid)`, [id, version])
@@ -381,7 +403,7 @@ export function createPerkasatfungRouter({ pool, config, files: store = createFi
       if (u.rowCount !== 1) throw new HttpError(403, 'access_denied')
       await riwayat(c, id, 'sahkan', `Perkasatfung disahkan (Nomor ${d.nomor} Tahun ${d.tahun})`, req.actor)
       await audit(c, req.actor, 'sahkan', id, { status: 'sah', version: version + 1 })
-      return ambilDok(c, id)
+      return ambilDok(c, id, req.actor)
     })
     respond(res, 200, { item })
   }))

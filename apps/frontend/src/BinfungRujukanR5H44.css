@@ -1,0 +1,41 @@
+/* R5H44: rujukan Perkasatfung multi-entri. Daftar bernomor seperti register; emas hanya untuk fokus/aktif (DESIGN-BRIEF). */
+.sdl-r5h44{display:grid;gap:8px;min-width:0}
+.sdl-r5h44__daftar,.sdl-r5h44__edit{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:8px}
+.sdl-r5h44__daftar>li,.sdl-r5h44__edit>li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px 10px;border-bottom:1px dashed var(--border)}
+.sdl-r5h44__daftar>li:last-child,.sdl-r5h44__edit>li:last-child{border-bottom:0}
+.sdl-r5h44__edit{max-height:40dvh;overflow:auto}
+.sdl-r5h44__no{font-size:12.5px;font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;padding-top:1px}
+.sdl-r5h44__daftar>li>div,.sdl-r5h44__edit>li>div{display:grid;gap:3px;min-width:0}
+.sdl-r5h44__judul{font-size:13px;color:var(--ink);line-height:1.5;overflow-wrap:anywhere;white-space:pre-line}
+.sdl-r5h44__tentang{color:var(--ink-2)}
+.sdl-r5h44__meta{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;font-size:11.5px;color:var(--muted)}
+.sdl-r5h44__asal b{font-weight:700;color:var(--ink-2)}
+.sdl-r5h44__tanda{font-weight:700;color:var(--gold-ink)}
+.sdl-r5h44__tanda.is-hapus{color:#b4443c}
+.sdl-r5h44__buka{font-size:11.5px}
+.sdl-r5h44__aksi{display:inline-flex;gap:4px}
+.sdl-r5h44__ikon{width:28px;height:28px;display:grid;place-items:center;font:inherit;font-size:13px;font-weight:700;color:var(--ink-2);background:var(--card);border:1px solid var(--border);border-radius:6px;cursor:pointer;transition:background-color .15s,border-color .15s}
+.sdl-r5h44__ikon:hover:not(:disabled){background:var(--subtle);border-color:var(--ink-2)}
+.sdl-r5h44__ikon:focus-visible{outline:2px solid var(--gold);outline-offset:1px}
+.sdl-r5h44__ikon:disabled{opacity:.35;cursor:default}
+.sdl-r5h44__ikon.is-hapus:hover:not(:disabled){color:#b4443c;border-color:#b4443c}
+.sdl-r5h44__cari{position:relative}
+.sdl-r5h44__cari input{width:100%}
+.sdl-r5h44__opsi{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);list-style:none;margin:0;padding:4px 0;max-height:min(320px,46dvh);overflow:auto;background:var(--card);border:1px solid var(--border);border-radius:8px;box-shadow:var(--shadow)}
+.sdl-r5h44__opsi>li{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 12px;font-size:12.5px;color:var(--ink);cursor:pointer}
+.sdl-r5h44__opsi>li.is-aktif{background:var(--subtle);box-shadow:inset 2px 0 0 var(--gold)}
+.sdl-r5h44__opsi>li.is-mati{cursor:default;color:var(--muted)}
+.sdl-r5h44__opsi>li.sdl-r5h44__grup,.sdl-r5h44__opsi>li.sdl-r5h44__info{cursor:default;font-size:11px;font-weight:700;color:var(--muted);padding:6px 12px 2px}
+.sdl-r5h44__opsi>li.sdl-r5h44__info{font-weight:500}
+.sdl-r5h44__opsi>li.sdl-r5h44__ketik{border-top:1px dashed var(--border);margin-top:2px;color:var(--ink-2)}
+.sdl-r5h44__label{flex:none;font-size:11px;font-weight:700;color:var(--muted);white-space:nowrap}
+.sdl-r5h44__hint{font-size:11px;color:var(--muted)}
+@media (max-width:640px){
+  .sdl-r5h44__daftar>li,.sdl-r5h44__edit>li{grid-template-columns:22px minmax(0,1fr)}
+  .sdl-r5h44__edit .sdl-r5h44__aksi{grid-column:2;justify-content:flex-start}
+  .sdl-r5h44__ikon{width:36px;height:36px}
+  .sdl-r5h44__opsi>li{flex-direction:column;gap:2px}
+}
+/* Kelompok "Rujukan" di formulir: div (bukan label) karena berisi beberapa kontrol; tampilan sama dengan label isian. */
+.sdl-progar__fields .sdl-r5h44__field{grid-column:1/-1;display:grid;gap:5px;min-width:0}
+.sdl-progar__fields .sdl-r5h44__field>span{font-size:12px;font-weight:750}

@@ -90,7 +90,8 @@ const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 180)}`
 async function bersihkan() {
   const ids = (await sql.query(`SELECT id::text FROM ${T} WHERE judul LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
   const lamp = `SELECT id FROM ${T}_lampiran WHERE dokumen_id = ANY($1::uuid[])`
-  // FK RESTRICT (084): riwayat → versi → lampiran → dokumen.
+  // FK RESTRICT (084, 087): butir rujukan Perkasatfung yang menunjuk dokumen uji → riwayat → versi → lampiran → dokumen.
+  await sql.query(`DELETE FROM sdl_binfung_perkasatfung_rujukan WHERE ${JENIS}_id = ANY($1::uuid[])`, [ids])
   await sql.query(`DELETE FROM ${T}_riwayat WHERE dokumen_id = ANY($1::uuid[])`, [ids])
   await sql.query(`DELETE FROM ${T}_lampiran_versi WHERE lampiran_id IN (${lamp})`, [ids])
   await sql.query(`DELETE FROM ${T}_lampiran WHERE dokumen_id = ANY($1::uuid[])`, [ids])
@@ -104,6 +105,7 @@ async function bersihkan() {
   await sql.query(`DELETE FROM sdl_binfung_perkasatfung_lampiran_versi WHERE lampiran_id IN (${plamp})`, [ps])
   await sql.query(`DELETE FROM sdl_binfung_perkasatfung_lampiran WHERE id IN (${plamp})`, [ps])
   await sql.query('DELETE FROM sdl_binfung_perkasatfung_tahap WHERE perkasatfung_id = ANY($1::uuid[])', [ps])
+  await sql.query('DELETE FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id = ANY($1::uuid[])', [ps])
   await sql.query('DELETE FROM sdl_binfung_perkasatfung WHERE id = ANY($1::uuid[])', [ps])
   await sql.query("DELETE FROM sdl_audit_events WHERE subject_type='subbagbinfung.perkasatfung' AND subject_id = ANY($1::text[])", [ps])
 }
