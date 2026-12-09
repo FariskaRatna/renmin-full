@@ -1,6 +1,6 @@
 # R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK)
 
-Status: **/verifikasi lulus 2026-12-09, menunggu persetujuan UI lalu /review.** Rencana + K1–K15 disetujui pemilik ("lanjutkan ke /implementasi"). Worktree `D88/sdl-binfung`, branch
+Status: **/review selesai 2026-12-09, perbaikan dikerjakan; menunggu merge `main` (R5H45 + R5H46) dan uji ulang.** Rencana + K1–K15 disetujui pemilik ("lanjutkan ke /implementasi"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h48-binfung-abk`, dibuat dari `feat/r5h47-binfung-spip` 576fa10 (menu Binfung di `App.tsx` baru diubah di sana).
 Perkiraan: migrasi **091**, skenario keamanan **x27**, DEVIATIONS **C28** (089/x25/C26 = R5H46 Kendaraan, 090/x26/C27 = R5H47 SPIP).
 
@@ -250,7 +250,7 @@ pemilik). Tidak disentuh: Go, Caddyfile/compose/vite, `xlsx-baca.js`/`multipart.
 | K8 | Dashboard Binfung | Sumber ABK diganti snapshot impor (register lama tidak tampil lagi, sesuai A10) |
 | K9 | Kesatuan baru/hilang | Ditampilkan di pratinjau sebagai informasi (bukan galat) dibanding snapshot terbaru |
 | K10 | Hapus snapshot | Soft, oleh pemegang impor, alasan opsional, tanpa pulihkan; berkas asli tetap terunduh |
-| K11 | Batas jumlah snapshot | 300 total (termasuk dihapus) → 409 `batas_snapshot` |
+| K11 | Batas jumlah snapshot | 300 **aktif** dan 1000 total termasuk dihapus → 409 `batas_snapshot` (diubah /review D3) |
 | K12 | Pembulatan | Persentase tampil 2 desimal; di daftar < 90% dipotong (bukan dibulatkan) agar 0,89996 tidak tampil "90,00%" |
 | K13 | Baris tanpa kelompok / teks kaki | Kelompok kosong + peringatan; kelompok tanpa baris dibuang + peringatan |
 | K14 | Selisih personel menuju 90% | **Tidak** dibuat (aturan bisnis baru) kecuali Kakak minta |
@@ -278,9 +278,9 @@ subject, ABK memakai id snapshot.
 | fc63be0 | frontend `BinfungAbkR5H48.tsx/.css`, `App.tsx` (menu ABK), sumber dashboard |
 | (docs) | API-CONTRACT § R5H48, DEVIATIONS C28, MIGRATION-PLAN, R2D5 x27, dokumen ini |
 
-Gerbang yang sudah dijalankan: `npm test` 149/149 · suite keamanan **47/47** (x27 lulus) · `npm run build` frontend lulus ·
+Gerbang saat /implementasi: `npm test` 149/149 · suite keamanan **47/47** (x27 lulus) · `npm run build` frontend lulus ·
 pengurai atas berkas DUMMY asli: 46 kesatuan, 4 kelompok, total, 22 kesatuan < 90%, 4 peringatan `total_tidak_cocok` (data dummy).
-Belum: verify R5H48 + `npm run verify` di DB dev (migrasi 091 + tukar container), golden n:127/128, browser 1440/390.
+Gerbang DB dev, golden, dan browser: lihat § /verifikasi.
 
 ## Menyimpang dari rencana
 
@@ -310,4 +310,23 @@ cadangan `D88/_cadangan-db/sdl_root_dev-sebelum-091-r5h48-20261209.dump`; `--mig
 | Build frontend | lulus | |
 | Golden compare | 299/301 | beda hanya n:127/128 (permission ABK baru) → rekam ulang pemilik; DB dipulihkan sesudah `seed-docs` |
 | Browser Edge 1440/390 | lulus setelah perbaikan | **berkas DUMMY asli** ditolak `invalid_file_type` (printerSettings) → diperbaiki 95dfac5; lalu pratinjau 46 kesatuan / 4 kelompok / total 91,86% / 22 < 90% / 4 peringatan total, simpan, rekap per kelompok + daftar < 90%. Gaya baris total/kelompok dirapikan d02d5ae |
+
+## /review (2026-12-09)
+
+`migration-guard` + `security-reviewer` atas `576fa10..HEAD`.
+
+| # | Temuan | Tindakan |
+|---|---|---|
+| W1 (keamanan) | DoS: sampai 10 sheet dibaca ulang, anggaran inflate per panggilan → 12,25 s / permintaan (benchmark) | anggaran bersama 16 MB per permintaan, target ganda dicoba sekali, daftar sheet dari workbook.xml saja → 21 ms; x27 + test unit |
+| W2 (kontrak) | Pengecualian printerSettings mengubah perilaku unggahan menu lain tanpa catatan API-CONTRACT | § R5H38, § R5H41, § R5H48 + tabel rollback + baris C28 |
+| D1 | Nama sheet aneh → 503 / pratinjau "bisa disimpan" palsu | 400 `sheet_tidak_sah` |
+| D2 | Hapus hanya `abk.impor` | read + impor (x27 + unit test) |
+| D3 | Kuota menghitung yang dihapus → bisa dihabiskan | aktif ≤ 300, total ≤ 1000 |
+| D5 | printerSettings bisa dipersempit | relasi wajib bertipe printerSettings, ≤ 64 KB |
+| D6 | Verify Perpol belum diulang | dijalankan setelah merge `main` |
+| D7 | `main` sudah berisi R5H45 + R5H46 | merge `main` ke branch (10 berkas konflik terpetakan) |
+| D8 | Dokumen basi | dirapikan |
+| D4 | `officeAman` tidak menolak koneksi data/`macrosheet` (celah lama) | rilis terpisah |
+
+Sesudah perbaikan: `npm test` 153/153, suite keamanan 47/47.
 

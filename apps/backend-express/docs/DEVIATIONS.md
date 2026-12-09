@@ -94,7 +94,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
 | C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
-| C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap | rollback image: `/abk/*` 404, data tetap |
+| C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 
 ### C28 — R5H48 ABK: temuan dan penyimpangan (aturan kontrak no. 3)
 
@@ -111,6 +111,12 @@ Rincian di `docs/R5H48-BINFUNG-ABK.md` § Rencana Implementasi (T1–T9) dan § 
 - **Hapus snapshot hanya butuh `abk.impor`** (sesuai rencana E7), sedangkan `canImpor` di capabilities = read ∧ impor (UI).
 - **/verifikasi**: ekspor SI ABK asli memuat `xl/printerSettings/printerSettings1.bin` → `officeAman` menolaknya. Disetujui pemilik:
   jalur persis `(xl|word|ppt)/printerSettings/printerSettingsN.bin` dikecualikan dari larangan `.bin` untuk semua unggahan Binfung.
+- **/review 2026-12-09**: W1 DoS (sampai 10 sheet dibaca ulang dengan anggaran inflate baru tiap panggilan; 12,25 s per permintaan)
+  → `xlsx-baca` mendapat opsi `budget` bersama + `daftarSheet` (aditif; bawaan modul lain tidak berubah), ABK 16 MB per permintaan,
+  sheet bertarget sama dicoba sekali (21 ms). D1 nama sheet tidak sah → 400 `sheet_tidak_sah`. D2 hapus butuh read + impor. D3 kuota:
+  aktif ≤ 300 dan total ≤ 1000 (siklus impor→hapus tidak lagi mengunci fitur). D5 printerSettings ≤ 64 KB dan relasi wajib bertipe
+  printerSettings. W2 API-CONTRACT § R38/R41/R48 mencatat pengecualian. Di luar cakupan (rilis terpisah): `officeAman` belum menolak
+  `xl/connections.xml`, `queryTables/`, `macrosheet` di luar folder (celah lama, semua menu).
 - Nomor: migrasi **091** (089 = R5H46, 090 = R5H47), skenario **x27**, entri ini **C28**.
 
 ### C27 — R5H47 SPIP: temuan dan penyimpangan (aturan kontrak no. 3)
