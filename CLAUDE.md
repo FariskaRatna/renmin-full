@@ -121,10 +121,10 @@ docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --ent
 dan laporannya jatuh ke `0.sekerips/reports/`:
 
 ```bash
-bash scripts/security-test-express.sh   # 45/45 per 2026-12-08: 21 skenario 1:1 dengan suite Go
-                                        #   lama + x1–x24 khusus Express (x8–x12 = R6C, RustFS sekali pakai;
+bash scripts/security-test-express.sh   # 46/46 per 2026-12-09: 21 skenario 1:1 dengan suite Go
+                                        #   lama + x1–x25 khusus Express (x8–x12 = R6C, RustFS sekali pakai;
                                         #   x13 R5H33, x14 R5H34, x15 R5H36, x16 R5H37, x17 R5H38, x18 R5H39, x19 R5H40,
-                                        #   x20 R5H41, x21 R5H42, x22 R5H43, x23 R5H44, x24 R5H45)
+                                        #   x20 R5H41, x21 R5H42, x22 R5H43, x23 R5H44, x24 R5H45, x25 R5H46)
 ```
 
 Port Express-nya satu-lawan-satu dengan nama skenario yang identik. Skenario
@@ -179,7 +179,7 @@ identik, satu diproses Go dan satu Express, lalu keadaan akhirnya dibandingkan
 baris per baris — seed 171/171 baris cocok, reset 7/7 cocok, dan hash yang
 ditulis Express diterima `auth.VerifyPassword` Go.
 
-87 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
+88 berkas SQL (`db/migrations/`) ikut masuk image lewat `additional_contexts` di
 `compose.express.yaml` (padanan `//go:embed`), sehingga `--migrate` berguna di
 dalam container, bukan hanya dari checkout source. Skema tetap satu sumber.
 
@@ -200,8 +200,8 @@ masih lewat Vite (R6B menggantinya dengan build statis). Proxy Vite hanya untuk 
 
 ### Database
 
-152 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
-**87 file SQL** di `db/migrations/` (`001_core.sql` … `088_*.sql`; 079 dicadangkan R5H15, 080/082 milik R5H38, 081 R5H39, 083 R5H40, 084 R5H41, 085 R5H42, 086 R5H43, 087 R5H44, 088 R5H45), dipindah dari folder Go saat R6A.
+157 tabel dari migrasi (+ `sdl_schema_migrations` milik runner), semua berprefiks `sdl_`. Skema dibangun dari
+**88 file SQL** di `db/migrations/` (`001_core.sql` … `089_*.sql`; 079 dicadangkan R5H15, 080/082 milik R5H38, 081 R5H39, 083 R5H40, 084 R5H41, 085 R5H42, 086 R5H43, 087 R5H44, 088 R5H45, 089 R5H46), dipindah dari folder Go saat R6A.
 
 Pengecualian "skema satu sumber": SQL di `apps/backend-express/src/migrations/safety.js` (mis. `R5H37_NOMOR_SQL`)
 hanya untuk penjaga migrasi dan verify — dijaga test agar persis sama dengan berkas aslinya; `balik-*.js` hanya jalan
@@ -276,7 +276,7 @@ kalau worker tidak aktif. Alasan worker tidak menyala selalu dicatat di log saat
 
 ### Object storage lampiran (R6C)
 
-Isi lampiran 20 tabel berkas bisa disimpan di RustFS (overlay `infra/compose.rustfs.yaml`, bucket `sdl-files`,
+Isi lampiran 25 tabel berkas bisa disimpan di RustFS (overlay `infra/compose.rustfs.yaml`, bucket `sdl-files`,
 network `storage` internal yang hanya diikuti `api-express`). Saklar `SDL_FILE_STORAGE=db|s3` (bawaan `db`) hanya
 mengatur ke mana unggahan BARU ditulis; jalur baca selalu mendukung kolom lama maupun objek. Modul tidak pernah
 memanggil S3 langsung — semua lewat `src/storage/files.js` (`simpan`/`ambil`), dan objek baru diambil SETELAH
