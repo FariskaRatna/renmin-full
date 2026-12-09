@@ -8,7 +8,7 @@ import test from 'node:test'
 
 import { buildXlsx } from '../src/http/xlsx.js'
 import { angkaDari, daftarKurang90, periodeDari, subtotal, uraiBukuAbk } from '../src/modules/subbagbinfung/abk-urai.js'
-import { bukuAbk, dataAbk } from '../verify/abk-buku-uji.js'
+import { bukuAbk, dataAbk } from '../src/modules/subbagbinfung/abk-buku-contoh.js'
 
 const kode = (h, k) => h.galat.some((g) => g.kode === k)
 const ingat = (h, k) => h.peringatan.filter((g) => g.kode === k)
