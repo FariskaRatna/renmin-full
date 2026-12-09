@@ -34,6 +34,7 @@ import { createPerkapRouter, createPerkasatfungRouter, createSopRouter } from '.
 import { createDokumenHukumRouter } from './modules/subbagbinfung/dokumen-hukum.js'
 import { createPerpolRouter } from './modules/subbagbinfung/perpol.js'
 import { createSpipRouter } from './modules/subbagbinfung/spip.js'
+import { createAbkRouter } from './modules/subbagbinfung/abk.js'
 import { createSumdaAnimoRouter } from './modules/subbagsumda/animo.js'
 import { createSumdaUkpRouter } from './modules/subbagsumda/ukp.js'
 import { createSumdaKgbRouter } from './modules/subbagsumda/kgb.js'
@@ -136,6 +137,8 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagbinfung/perpol', operational, createPerpolRouter({ pool, config, files }))
   // R5H47: SPIP Subbagbinfung (migrasi 090, Express saja). Menggantikan menu RB & SPIP; registry kind=rb tidak disentuh.
   v1.use('/subbagbinfung/spip', operational, createSpipRouter({ pool, config, files }))
+  // R5H48: ABK Subbagbinfung (migrasi 091, Express saja): snapshot impor SI ABK. Registry kind=abk tidak disentuh.
+  v1.use('/subbagbinfung/abk', operational, createAbkRouter({ pool, config, files }))
   // R5H27: Master Personel + Monitoring Pensiun + Dashboard Sumda (migrasi 068, Express saja).
   // Tiga mount spesifik, bukan satu '/subbagsumda', supaya request registry/opsi-dropdown
   // tidak menjalankan guard dua kali. Semuanya di bawah pola Caddy /api/v1/subbagsumda/*.
