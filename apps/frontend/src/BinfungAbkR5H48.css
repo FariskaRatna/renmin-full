@@ -23,3 +23,6 @@
 .sdl-abk__masalah summary{cursor:pointer;font-weight:650}
 @media (max-width:900px){.sdl-abk__pemilih select{min-width:0;width:100%}.sdl-abk__pemilih label{flex:1 1 100%}}
 @media (prefers-reduced-motion:no-preference){.sdl-abk__tabs button{transition:color .15s,border-color .15s}}
+/* th di dalam tbody (total, kelompok) bukan header kolom: tanpa huruf kapital kecil dan latar header. */
+.sdl-abk__tabel tbody th{background:none;text-transform:none;letter-spacing:normal;font-size:13px;color:var(--ink);text-align:left;white-space:normal}
+.sdl-abk__tabel tbody tr.sdl-abk__kelompok th{background:var(--subtle)}
