@@ -11,12 +11,12 @@
 .sdl-spip__pemilih select{min-height:36px}
 .sdl-spip__org select{min-width:260px;max-width:100%}
 
-.sdl-spip__grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px;align-items:start}
+.sdl-spip__grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:16px;align-items:start}
 .sdl-spip__grid:not(.is-pilih){grid-template-columns:minmax(0,1fr)}
 .sdl-spip__kosong{padding:16px 18px;margin:0}
 
 .sdl-spip__tabel{font-variant-numeric:tabular-nums}
-.sdl-spip__tabel tr.sdl-spip__uraian th{background:var(--subtle);text-align:left;font-size:13px;font-weight:700;color:var(--ink);padding-top:10px;padding-bottom:10px;overflow-wrap:anywhere}
+.sdl-spip__tabel tr.sdl-spip__uraian th{background:var(--subtle);text-align:left;font-size:13px;font-weight:700;color:var(--ink);text-transform:none;letter-spacing:normal;padding-top:10px;padding-bottom:10px;overflow-wrap:anywhere}
 .sdl-spip__kode{font-variant-numeric:tabular-nums;font-weight:750;color:var(--ink);margin-right:6px;white-space:nowrap}
 .sdl-spip__butir{padding-left:18px!important}
 .sdl-spip__pilihbutir{display:grid;grid-template-columns:2.2em minmax(0,1fr);gap:6px;align-items:start;width:100%;text-align:left;background:none;border:0;padding:2px 0;font:inherit;font-size:13px;color:var(--ink);cursor:pointer;overflow-wrap:anywhere}
@@ -35,6 +35,11 @@ button.sdl-spip__pilihbutir:hover>span:last-child{text-decoration:underline}
 .sdl-spip__panelkepala .sdl-r5h38__alat{margin-top:6px}
 .sdl-spip__kembali{display:none}
 .sdl-spip__kegiatan td{vertical-align:top}
+.sdl-spip__kegiatan td:first-child{min-width:190px}
+/* Panel kegiatan lebih sempit dari tabel R5H38: tombol aksi boleh bertumpuk agar tidak terpotong di 1440. */
+.sdl-spip__kegiatan .sdl-r5h38__aksisel{white-space:normal}
+.sdl-spip__kegiatan .sdl-r5h38__aksisel .sdl-r5h38__aksi{flex-direction:column;align-items:stretch;flex-wrap:nowrap}
+.sdl-spip__kegiatan .sdl-sumda__rowlink{text-align:left;overflow-wrap:anywhere}
 .sdl-spip__kegiatan tr.is-ditarik td{background:var(--subtle)}
 .sdl-spip__klas{font-size:12px;font-weight:650;color:var(--ink);white-space:nowrap}
 .sdl-spip__bukaan td{background:var(--subtle);padding:8px 18px 10px!important}
@@ -45,7 +50,7 @@ button.sdl-spip__pilihbutir:hover>span:last-child{text-decoration:underline}
   .sdl-spip__grid,.sdl-spip__grid.is-pilih{grid-template-columns:minmax(0,1fr)}
   .sdl-spip__grid.is-pilih .sdl-spip__pohon{display:none}
   .sdl-spip__kembali{display:inline-flex;justify-self:start}
-  .sdl-spip__tutup{display:none}
+  .sdl-spip__panel .sdl-spip__tutup{display:none}
   .sdl-spip__org select{min-width:0;width:100%}
   .sdl-spip__pemilih .sdl-spip__org{flex:1 1 100%}
 }
