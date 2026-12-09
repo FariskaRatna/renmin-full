@@ -1,6 +1,6 @@
 # R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK)
 
-Status: **/review selesai 2026-12-09, perbaikan dikerjakan; menunggu merge `main` (R5H45 + R5H46) dan uji ulang.** Rencana + K1–K15 disetujui pemilik ("lanjutkan ke /implementasi"). Worktree `D88/sdl-binfung`, branch
+Status: **/review selesai 2026-12-09 — perbaikan + merge `main` (R5H45, R5H46) lulus uji ulang; siap PR** (belum di-push; deploy butuh "Izinkan migrasi" 090 + 091). Rencana + K1–K15 disetujui pemilik ("lanjutkan ke /implementasi"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h48-binfung-abk`, dibuat dari `feat/r5h47-binfung-spip` 576fa10 (menu Binfung di `App.tsx` baru diubah di sana).
 Perkiraan: migrasi **091**, skenario keamanan **x27**, DEVIATIONS **C28** (089/x25/C26 = R5H46 Kendaraan, 090/x26/C27 = R5H47 SPIP).
 
@@ -329,4 +329,9 @@ cadangan `D88/_cadangan-db/sdl_root_dev-sebelum-091-r5h48-20261209.dump`; `--mig
 | D4 | `officeAman` tidak menolak koneksi data/`macrosheet` (celah lama) | rilis terpisah |
 
 Sesudah perbaikan: `npm test` 153/153, suite keamanan 47/47.
+
+**Sesudah merge `origin/main` (9a71aff; R5H45 PR #21 + R5H46 PR #22):** `npm test` 154/154 · suite keamanan **48/48** (x25 R5H46,
+x26 R5H47, x27 R5H48) · build frontend lulus · DB dev (089/090/091, `--migrate` 0 diterapkan) dengan image gabungan: verify R5H48 46,
+R5H47 116, R5H46 108, R5H45 81, R5H44 72, **R5H43 Perpol 121 (D6)**, R5H41 121, R5H38 140 — semua lulus; `npm run verify` 16/16.
+Container dev dikembalikan ke image R5H46 Kendaraan; tidak ada data uji tertinggal.
 
