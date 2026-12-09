@@ -92,6 +92,21 @@ export const R5H37_NOMOR_SQL = [
 ]
 export const R5H37_NOMOR_STATEMENTS = R5H37_NOMOR_SQL.map((x) => pernyataanTernormal(x)[0])
 
+/**
+ * R5H45 (2026-12-08): menu Perkap dan SOP. Lima ALTER persis dan berurutan (diuji): hierarki diperlebar
+ * (perkadensus/perkap/sop), kolom sumber rujukan `perkap_id` (FK RESTRICT), CHECK sumber dan bentuk diperlebar untuk
+ * 'perkap', dan CHECK "Perkap tidak merujuk dirinya". Semua hanya memperlebar; tidak ada pengubahan/penghapusan data.
+ * Sengaja TIDAK masuk REVIEWED_ALTERS: ALTER lain di 088 ditolak.
+ */
+export const R5H45_SQL = [
+  "ALTER TABLE sdl_binfung_perkasatfung DROP CONSTRAINT sdl_binfung_perkasatfung_hierarki_check, ADD CONSTRAINT sdl_binfung_perkasatfung_hierarki_check CHECK (hierarki IN ('perkadensus','perkap','sop'))",
+  'ALTER TABLE sdl_binfung_perkasatfung_rujukan ADD COLUMN perkap_id UUID REFERENCES sdl_binfung_perkasatfung(id) ON DELETE RESTRICT',
+  "ALTER TABLE sdl_binfung_perkasatfung_rujukan DROP CONSTRAINT sdl_binfung_perkasatfung_rujukan_sumber_check, ADD CONSTRAINT sdl_binfung_perkasatfung_rujukan_sumber_check CHECK (sumber IN ('teks','perpol','dokumen_hukum','perkap'))",
+  "ALTER TABLE sdl_binfung_perkasatfung_rujukan DROP CONSTRAINT sdl_binfung_perkasatfung_rujukan_bentuk_check, ADD CONSTRAINT sdl_binfung_perkasatfung_rujukan_bentuk_check CHECK ((sumber = 'teks' AND teks IS NOT NULL AND perpol_id IS NULL AND dokumen_hukum_id IS NULL AND perkap_id IS NULL AND judul_salin IS NULL AND tentang_salin IS NULL) OR (sumber = 'perpol' AND teks IS NULL AND perpol_id IS NOT NULL AND dokumen_hukum_id IS NULL AND perkap_id IS NULL AND judul_salin IS NOT NULL AND tentang_salin IS NOT NULL) OR (sumber = 'dokumen_hukum' AND teks IS NULL AND perpol_id IS NULL AND dokumen_hukum_id IS NOT NULL AND perkap_id IS NULL AND judul_salin IS NOT NULL AND tentang_salin IS NOT NULL) OR (sumber = 'perkap' AND teks IS NULL AND perpol_id IS NULL AND dokumen_hukum_id IS NULL AND perkap_id IS NOT NULL AND judul_salin IS NOT NULL AND tentang_salin IS NOT NULL))",
+  'ALTER TABLE sdl_binfung_perkasatfung_rujukan ADD CONSTRAINT sdl_binfung_perkasatfung_rujukan_perkap_diri_check CHECK (perkap_id IS NULL OR perkap_id <> perkasatfung_id)',
+]
+export const R5H45_STATEMENTS = R5H45_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -101,6 +116,8 @@ const REVIEWED_STATEMENTS = {
   'sql/075_sumda_personel_notulen.sql': R5H33_STATUS_STATEMENTS,
   // R5H37: NRP dan NIP dipisah (lihat R5H37_NOMOR_STATEMENTS).
   'sql/078_sumda_personel_nrp_nip.sql': R5H37_NOMOR_STATEMENTS,
+  // R5H45: menu Perkap dan SOP (lihat R5H45_STATEMENTS).
+  'sql/088_binfung_perkap_sop.sql': R5H45_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.

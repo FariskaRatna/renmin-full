@@ -7,12 +7,12 @@ import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { respond } from '../subbagren/shared.js'
 import { bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from '../subbagsumda/lampiran.js'
 import { tipeBerkasDariIsi } from './berkas-aman.js'
-import { HttpError, body, idParam, teks } from './umum.js'
+import { HttpError, body, idParam, permitPredikat, teks } from './umum.js'
 // Impor melingkar yang disengaja: binding di bawah hanya dipakai DI DALAM handler (saat request), tidak saat modul
 // dievaluasi, jadi aman di ESM.
 import {
-  JENIS_LAMPIRAN, JENIS_TAHAPAN, MAKS_BERKAS, MAKS_LAMPIRAN_AKTIF, MAKS_LAMPIRAN_TOTAL, MAKS_VERSI, P, TIPE_PER_JENIS,
-  audit, handle, kunciDok, kunciTahap, riwayat, segarkan,
+  JENIS_LAMPIRAN, JENIS_TAHAPAN, MAKS_BERKAS, MAKS_LAMPIRAN_AKTIF, MAKS_LAMPIRAN_TOTAL, MAKS_VERSI, TIPE_PER_JENIS,
+  handle, kunciTahap, riwayat,
 } from './perkasatfung.js'
 
 /**
@@ -31,11 +31,15 @@ import {
  * octet-stream + nosniff + CSP sandbox, apa pun tipenya.
  *
  * Versi lama TIDAK PERNAH ditimpa atau dihapus: kode ini hanya INSERT ke tabel versi.
+ * R5H45: dipasang per menu (`dok` = alatDokumen(M)). Setiap query yang memakai id dari URL ikut menyaring
+ * `hierarki` menu dokumen induk; daftar versi dan unduh juga mengulang hak baca menu di WHERE (R5), sehingga berkas
+ * dokumen jenis lain → 404 sebelum object storage disentuh dan sebelum audit unduh.
  * R6C W2: objek disimpan SEBELUM transaksi (simpanLampiran) dan diambil SETELAH baris lolos query ber-rantai;
  * tidak ada I/O object storage di dalam transaksi. Hak diperiksa SEBELUM body dibaca (403 mendahului 413).
  */
 
 const TABEL_VERSI = 'sdl_binfung_perkasatfung_lampiran_versi'
+const hakBaca = (a, b) => permitPredikat(a, `ANY(${b}::text[])`)
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|jpe?g|png|docx|xlsx|pptx)$/iu
 /** Satu berkas (≤ 10 MB) dari multipart `file`, diperiksa isinya dan disegel. Kunci tidak sah -> 503 (fail-closed). */
 async function bacaBerkas(req, evidenceKey) {
@@ -78,7 +82,7 @@ function cekTipe(jenis, tipe) {
 const labelJenis = (jenis) => (jenis === 'umum' ? '' : ` ${JENIS_LAMPIRAN[jenis]}`)
 
 /** Pra-cek ringan di luar transaksi (menghindari membaca 10 MB sia-sia); diulang di bawah kunci. */
-async function praCek(pool, id, tahapId, lampId = null) {
+async function praCek(pool, M, id, tahapId, lampId = null) {
   const r = await pool.query(
     `SELECT p.status, t.jenis AS tahap_jenis, t.ditarik_at AS tahap_ditarik,
             ${lampId ? '(SELECT l.ditarik_at FROM sdl_binfung_perkasatfung_lampiran l WHERE l.id=$3::uuid AND l.tahap_id=t.id)' : 'NULL'} AS lamp_ditarik,
@@ -90,7 +94,8 @@ async function praCek(pool, id, tahapId, lampId = null) {
     : `(SELECT count(*) FROM sdl_binfung_perkasatfung_lampiran l WHERE l.tahap_id=t.id AND l.ditarik_at IS NULL)::int AS aktif,
             (SELECT count(*) FROM sdl_binfung_perkasatfung_lampiran l WHERE l.tahap_id=t.id)::int AS semua, 0 AS versi`}
        FROM sdl_binfung_perkasatfung p JOIN sdl_binfung_perkasatfung_tahap t ON t.perkasatfung_id=p.id
-      WHERE p.id=$1::uuid AND t.id=$2::uuid`, lampId ? [id, tahapId, lampId] : [id, tahapId])
+      WHERE p.id=$1::uuid AND t.id=$2::uuid AND p.hierarki=${lampId ? '$4' : '$3'}`,
+    lampId ? [id, tahapId, lampId, M.hierarki] : [id, tahapId, M.hierarki])
   if (r.rowCount !== 1 || !r.rows[0].lamp_ada) throw new HttpError(404, 'not_found')
   const x = r.rows[0]
   if (x.status === 'sah') throw new HttpError(409, 'perkasatfung_sah')
@@ -110,11 +115,13 @@ async function kunciLampiran(c, id, tahapId, lampId) {
   return r.rows[0]
 }
 
-export function pasangRuteLampiran(router, { pool, store, evidenceKey, need, needRead }) {
+export function pasangRuteLampiran(router, { pool, store, evidenceKey, need, needRead, dok }) {
+  const { M, audit, kunciDok, segarkan } = dok
+  const P = M.P
   router.post('/:id/tahapan/:tahapId/lampiran', handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id); const tahapId = idParam(req.params.tahapId)
-    const pra = await praCek(pool, id, tahapId)
+    const pra = await praCek(pool, M, id, tahapId)
     const { blob, filename, tipe, sealed, digest, fields } = await bacaBerkas(req, evidenceKey)
     const f = fieldDari(fields, ['catatan', 'jenis'])
     // Jenis dan tipe ditolak SEBELUM objek disimpan; diulang di bawah kunci.
@@ -151,7 +158,7 @@ export function pasangRuteLampiran(router, { pool, store, evidenceKey, need, nee
   router.post('/:id/tahapan/:tahapId/lampiran/:lampId/versi', handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id); const tahapId = idParam(req.params.tahapId); const lampId = idParam(req.params.lampId)
-    const pra = await praCek(pool, id, tahapId, lampId)
+    const pra = await praCek(pool, M, id, tahapId, lampId)
     const { blob, filename, tipe, sealed, digest, fields } = await bacaBerkas(req, evidenceKey)
     const f = fieldDari(fields, ['catatan'])
     cekTipe(pra.lamp_jenis, tipe)
@@ -185,8 +192,10 @@ export function pasangRuteLampiran(router, { pool, store, evidenceKey, need, nee
          FROM sdl_binfung_perkasatfung_lampiran_versi v
          JOIN sdl_binfung_perkasatfung_lampiran l ON l.id=v.lampiran_id
          JOIN sdl_binfung_perkasatfung_tahap t ON t.id=l.tahap_id
+         JOIN sdl_binfung_perkasatfung p ON p.id=t.perkasatfung_id AND p.hierarki=$4
          LEFT JOIN sdl_users u ON u.id=v.uploaded_by
-        WHERE l.id=$1::uuid AND l.tahap_id=$2::uuid AND t.perkasatfung_id=$3::uuid ORDER BY v.versi DESC`, [lampId, tahapId, id])
+        WHERE l.id=$1::uuid AND l.tahap_id=$2::uuid AND t.perkasatfung_id=$3::uuid AND ${hakBaca('$5', '$6')}
+        ORDER BY v.versi DESC`, [lampId, tahapId, id, M.hierarki, ...M.argHak(req.actor)])
     if (r.rowCount === 0) throw new HttpError(404, 'not_found')
     respond(res, 200, {
       items: r.rows.map((v) => ({
@@ -208,8 +217,10 @@ export function pasangRuteLampiran(router, { pool, store, evidenceKey, need, nee
          FROM sdl_binfung_perkasatfung_lampiran_versi v
          JOIN sdl_binfung_perkasatfung_lampiran l ON l.id=v.lampiran_id
          JOIN sdl_binfung_perkasatfung_tahap t ON t.id=l.tahap_id
-        WHERE l.id=$1::uuid AND l.tahap_id=$2::uuid AND t.perkasatfung_id=$3::uuid ${terbaru ? '' : 'AND v.versi=$4'}
-        ORDER BY v.versi DESC LIMIT 1`, terbaru ? [lampId, tahapId, id] : [lampId, tahapId, id, Number(raw)])
+         JOIN sdl_binfung_perkasatfung p ON p.id=t.perkasatfung_id AND p.hierarki=$4
+        WHERE l.id=$1::uuid AND l.tahap_id=$2::uuid AND t.perkasatfung_id=$3::uuid AND ${hakBaca('$5', '$6')}
+              ${terbaru ? '' : 'AND v.versi=$7'}
+        ORDER BY v.versi DESC LIMIT 1`, [lampId, tahapId, id, M.hierarki, ...M.argHak(req.actor), ...(terbaru ? [] : [Number(raw)])])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     const row = r.rows[0]
     // Nama bukaPdfDari warisan Sumda: membuka segel + memeriksa sha256 untuk isi apa pun, bukan hanya PDF.

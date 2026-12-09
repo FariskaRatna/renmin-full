@@ -9,7 +9,7 @@ import './BinfungRujukanR5H44.css'
  * hasil = tambahkan ketikan sendiri. Daftar di form bisa diurutkan (↑ ↓) dan dihapus (✕), semua lewat tombol berlabel.
  */
 
-export type SumberArsip = 'perpol' | 'dokumen_hukum'
+export type SumberArsip = 'perpol' | 'dokumen_hukum' | 'perkap'
 export type Rujukan = {
   id: string; urutan: number; sumber: 'teks' | SumberArsip; sumberLabel: string; teks: string; judul: string; tentang: string
   tautan?: { id: string }; berubah?: boolean; sumberDihapus?: boolean
@@ -179,7 +179,7 @@ export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
     </div>
     <small id={`${id}-hint`} className="sdl-r5h44__hint">
       {penuh ? `Batas ${maks} rujukan tercapai; hapus salah satu untuk menambah.`
-        : `Dicari di Perpol dan Dokumen Hukum. Tidak ada di arsip? Tekan Enter untuk menambahkannya sebagai ketikan sendiri. ${value.length}/${maks}`}
+        : `Dicari di Perkap (Sah), Perpol, dan Dokumen Hukum. Tidak ada di arsip? Tekan Enter untuk menambahkannya sebagai ketikan sendiri. ${value.length}/${maks}`}
     </small>
   </div>
 }
