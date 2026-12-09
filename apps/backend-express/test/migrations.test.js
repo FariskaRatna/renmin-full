@@ -322,6 +322,33 @@ test('R5H44 087: hanya tabel rujukan Perkasatfung + pemecahan data lama, tanpa C
     'CREATE TABLE sdl_binfung_perkasatfung_rujukan_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
 })
 
+test('R5H46 089: hanya CREATE TABLE/INDEX kendaraan dan seed permission, tanpa CASCADE dan tanpa ALTER', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/089_sumda_kendaraan.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(CREATE TABLE SDL_SUMDA_KENDARAAN|CREATE (UNIQUE )?INDEX SDL_SUMDA_KENDARAAN|INSERT INTO SDL_PERMISSIONS|INSERT INTO SDL_ROLE_PERMISSIONS)/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(SUMDA_KENDARAAN[A-Z_]*|SUMDA_PERSONEL|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  // Kendaraan tidak pernah dihapus fisik: semua FK RESTRICT (T13), tidak ada ALTER tabel lama.
+  assert.ok(!stmts.some((s) => s.includes('CASCADE')))
+  assert.ok(!stmts.some((s) => s.startsWith('ALTER')))
+  // Nama indeks satu skema: nama ganda membuat migrasi gagal di Postgres (pernah lolos sampai suite keamanan).
+  const indeks = stmts.map((s) => s.match(/^CREATE (?:UNIQUE )?INDEX (\S+)/)?.[1]).filter(Boolean)
+  assert.equal(new Set(indeks).size, indeks.length, `nama indeks ganda: ${indeks}`)
+  assert.ok(stmts.some((s) => s.includes('SDL_SUMDA_KENDARAAN_LAMPIRAN_PAYLOAD_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_KENDARAAN_LAMPIRAN_STORAGE_KEY_UQ')))
+  assert.ok(stmts.some((s) => s.includes('SDL_SUMDA_KENDARAAN_PEMUTUS')))
+  assert.ok(stmts.some((s) => s.includes('SDL_SUMDA_KENDARAAN_PEMEGANG_BA_CHECK')))
+  assert.notEqual(migrationSafetyIssue(nama,
+    'CREATE TABLE sdl_sumda_kendaraan_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
+  assert.notEqual(migrationSafetyIssue(nama, 'ALTER TABLE sdl_sumda_aset ADD COLUMN x TEXT;'), '')
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

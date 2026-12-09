@@ -597,7 +597,7 @@ async function bagian5(staf, op, ka, C, P) {
   check('operator (tanpa laporan.export) → 403 untuk ukp-bintara dan ukp-berkas', (await call(op, 'GET', `${LAP}/ekspor/ukp-bintara`)).status === 403 &&
     (await call(op, 'GET', `${LAP}/ekspor/ukp-berkas`)).status === 403)
   const lc = (await call(ka, 'GET', `${LAP}/capabilities`)).body
-  check('capabilities: 20 modul, ukp-bintara & ukp-berkas true', Object.keys(lc?.modul ?? {}).length === 20 && lc.modul['ukp-bintara'] === true &&
+  check('capabilities: 21 modul (R5H46 +kendaraan), ukp-bintara & ukp-berkas true', Object.keys(lc?.modul ?? {}).length === 21 && lc.modul['ukp-bintara'] === true &&
     lc.modul['ukp-berkas'] === true, JSON.stringify(lc?.modul))
   // Dashboard: angka kartu = tab Berkas; ukpTahunDepan = tab UKP.
   const dk = (await call(staf, 'GET', '/api/v1/subbagsumda/dashboard')).body?.totals

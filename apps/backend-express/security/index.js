@@ -43,6 +43,7 @@ import { verifyR5H40SumdaSatyalancana } from './scenarios/r5h40.js'
 import { verifyR5H41BinfungDokumenHukum, verifyR5H43BinfungPerpol } from './scenarios/r5h41.js'
 import { verifyR5H42SumdaUkpLanjutan } from './scenarios/r5h42.js'
 import { verifyR5H44PerkasatfungRujukan } from './scenarios/r5h44.js'
+import { verifyR5H46SumdaKendaraan } from './scenarios/r5h46.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -114,6 +115,8 @@ const SCENARIOS = [
   ['x22_r5h43_binfung_perpol_guard', verifyR5H43BinfungPerpol],
   // R5H44: rujukan Perkasatfung multi-entri (pemisahan hak menu sumber, pemecahan data lama 087).
   ['x23_r5h44_binfung_perkasatfung_rujukan_guard', verifyR5H44PerkasatfungRujukan],
+  // R5H46: Kendaraan Dinas Subbagsumda (ruang kerja Logistik). x24 dipesan R5H45 (belum di-merge).
+  ['x25_r5h46_sumda_kendaraan_guard', verifyR5H46SumdaKendaraan],
 ]
 
 function line(text = '') {

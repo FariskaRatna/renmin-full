@@ -27,6 +27,7 @@ import { createSumdaCutiRouter } from './modules/subbagsumda/cuti.js'
 import { createSumdaKesejahteraanRouter } from './modules/subbagsumda/kesejahteraan.js'
 import { createSumdaKinerjaRouter } from './modules/subbagsumda/kinerja.js'
 import { createSumdaAsetRouter } from './modules/subbagsumda/aset.js'
+import { createSumdaKendaraanRouter } from './modules/subbagsumda/kendaraan.js'
 import { createSumdaArsipRouter } from './modules/subbagsumda/arsip.js'
 import { createSumdaLaporanRouter } from './modules/subbagsumda/laporan.js'
 import { createSumdaPengadaanRouter } from './modules/subbagsumda/pengadaan.js'
@@ -148,6 +149,8 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagsumda/kinerja', operational, createSumdaKinerjaRouter({ pool, config, files }))
   // R5H31: Inventaris & BMN (menggantikan registry inventaris di layar; registry R5B tetap utuh).
   v1.use('/subbagsumda/aset', operational, createSumdaAsetRouter({ pool, config, files }))
+  // R5H46: Kendaraan Dinas, ruang kerja Logistik (migrasi 089, Express saja). Mount spesifik; butuh config.evidenceKey.
+  v1.use('/subbagsumda/kendaraan', operational, createSumdaKendaraanRouter({ pool, config, files }))
   // R5H32: Persuratan & Arsip + Laporan & Analitik (migrasi 073, Express saja).
   v1.use('/subbagsumda/arsip', operational, createSumdaArsipRouter({ pool, config, files }))
   v1.use('/subbagsumda/laporan', operational, createSumdaLaporanRouter({ pool }))
