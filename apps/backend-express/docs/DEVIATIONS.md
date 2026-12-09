@@ -93,20 +93,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
 | C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
-
-### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
-
-Rincian R1–R18 di `docs/R5H45-BINFUNG-PERKAP-SOP.md` § Rencana Implementasi 9.
-- **R1** `subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql` ("Lihat SOP dan regulasi") dan sudah diberikan seed ke
-  empat role BagRenmin; dipakai ulang sebagai hak baca menu SOP baru. `sop.create/.update/.approve` lama (registry, Engine B,
-  tidak memakai `permission_key`) dibiarkan dan **tidak** membuka menu baru (R11, diuji x24).
-- **L8/R6** Perkap merujuk dirinya tidak tercapai lewat API (hanya Perkap Sah yang bisa dirujuk, dan Sah terkunci 409 lebih
-  dulu); dijaga CHECK `…_perkap_diri_check` + predikat SQL, diuji langsung di DB.
-- **R2** Image R5H44 tidak mengenal sumber `perkap` (detail 500). Deploy R5H44 dan R5H45 bersama.
-- **R3** Image sebelum R5H45 tidak menyaring `hierarki`: selama rollback Perkap/SOP tampil di Perkasatfung.
-- Impor melingkar `perkasatfung.js` ↔ `perkasatfung-rujukan.js`: konfigurasi menu dipindah ke modul daun
-  `perkasatfung-menu.js`.
-- Nomor: migrasi **088**, skenario **x24**, entri ini **C25**.
+| C26 | **R5H46** Kendaraan Dinas, ruang kerja Logistik Subbagsumda (Express saja; C24 = R5H44, C25 = R5H45) | **089** | prefix baru `/subbagsumda/kendaraan` (16 rute); permission `subbagsumda.kendaraan.read/.manage/.approve`; tabel berkas ke-25 (`sd-kd`); modul ekspor `kendaraan` (20 → 21); kunci aditif `kendaraan` di `/laporan/ringkasan` + `modul.kendaraan` di `/laporan/capabilities` | **Kode di branch R5H46** (suite keamanan 44/44) · lihat `docs/R5H46-SUMDA-KENDARAAN.md` |
 
 ### C24 — R5H44: temuan sebelum kode (aturan kontrak no. 3)
 
@@ -123,6 +110,70 @@ Rincian R1–R17 di `docs/R5H44-PERKASATFUNG-RUJUKAN.md` § Rencana Implementasi
 - **R7** `BODY_LIMITS.SUMDA` (32 KB) tidak cukup untuk 30 × 500 karakter UTF-8; Perkasatfung memakai `BINFUNG_DOKUMEN` (128 KB).
 - **R9** Cari per kata, bukan frasa utuh ("uu 2 2002" harus menemukan "UU No. 2 Tahun 2002").
 - Nomor: migrasi **087** (085 = R5H42), skenario **x23** (x21 = R5H42, x22 = R5H43), entri ini **C24** (C22 = R5H42).
+
+### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
+
+Rincian R1–R18 di `docs/R5H45-BINFUNG-PERKAP-SOP.md` § Rencana Implementasi 9.
+- **R1** `subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql` ("Lihat SOP dan regulasi") dan sudah diberikan seed ke
+  empat role BagRenmin; dipakai ulang sebagai hak baca menu SOP baru. `sop.create/.update/.approve` lama (registry, Engine B,
+  tidak memakai `permission_key`) dibiarkan dan **tidak** membuka menu baru (R11, diuji x24).
+- **L8/R6** Perkap merujuk dirinya tidak tercapai lewat API (hanya Perkap Sah yang bisa dirujuk, dan Sah terkunci 409 lebih
+  dulu); dijaga CHECK `…_perkap_diri_check` + predikat SQL, diuji langsung di DB.
+- **R2** Image R5H44 tidak mengenal sumber `perkap` (detail 500). Deploy R5H44 dan R5H45 bersama.
+- **R3** Image sebelum R5H45 tidak menyaring `hierarki`: selama rollback Perkap/SOP tampil di Perkasatfung.
+- Impor melingkar `perkasatfung.js` ↔ `perkasatfung-rujukan.js`: konfigurasi menu dipindah ke modul daun
+  `perkasatfung-menu.js`.
+- Nomor: migrasi **088**, skenario **x24**, entri ini **C25**.
+
+### C26 — R5H46: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Rincian T9–T28 dan R1–R20 di `docs/R5H46-SUMDA-KENDARAAN.md` § Rencana Implementasi (disetujui pemilik 2026-12-08).
+Yang mengubah rancangan `/fitur` atau kebiasaan modul lain:
+
+- **R1 (T22)** Maker-checker penghapusan memakai "tidak mengubah **sejak usulan**" (pola Inventaris K39), bukan "tidak
+  pernah": event `update`, `lampiran.add/.delete`, `serah_terima`, `servis.add` sejak `usulan_at`. "Tidak pernah" akan
+  mengunci Kasubbag tunggal yang pernah menyunting kendaraan itu.
+- **R2 (T14)** Endpoint `/kendaraan/ringkas` dari rancangan **tidak dibuat**: dashboard Logistik memakai `/kendaraan/jadwal`
+  (`ringkas`) + `/kendaraan?size=5` (`total`). Mount 16 rute.
+- **T9** Tabel berkas R6C di `main` berjumlah 24 (bukan 20): lampiran kendaraan menjadi yang ke-25 (`sd-kd`), di
+  `FILE_TABLES_SESUDAH_074`.
+- **T16/T17** Modul ekspor Laporan 20 → 21 (`kendaraan`); lima verify lama (r5h32, r5h34, r5h39, r5h40, r5h42) yang
+  menuntut tepat 20 ikut diubah. CSV kendaraan tanpa kolom NRP (R12, aturan verify r5h37).
+- **T19/R7** Batas lampiran kendaraan 20 (konstanta lokal), BA serah terima tidak dihitung; `MAKS_LAMPIRAN` bersama (10)
+  tidak diubah.
+- **T21** Judul dua baris berisi sel gabungan (`DATA R4`) dibaca pemecah judul sendiri di `kendaraan-impor.js`;
+  `cariJudul` Master Personel tidak diubah.
+- **R9/R10** Impor tidak pernah mengubah pemegang, subsatker, atau Luar Satker kendaraan yang sudah ada (peringatan "catat
+  lewat serah terima"). Kendaraan baru: PEMEGANG LAMA lalu PEMEGANG SEKARANG menjadi dua entri riwayat `impor` (tanpa BA).
+- **Terbuka (tidak diputuskan):** arti kolom RANJEN (sementara kolom `bbm`, label "Jenis BBM"); pajak/STNK plat dinas
+  (kolom opsional, kosong tanpa tanda).
+- Nomor: migrasi **089** (087 = R5H44, 088 = R5H45, belum di-merge), skenario **x25**, entri ini **C26**.
+
+**Saat implementasi (2026-12-08):**
+
+- 089 versi pertama memuat dua indeks bernama sama (`…_pemegang_idx`, `…_servis_idx` pada tabel induk dan tabel anak) dan
+  gagal diterapkan di Postgres ephemeral suite keamanan. Karena 089 belum di-push dan belum diterapkan di DB mana pun, commit
+  lokalnya dibatalkan dan namanya diperbaiki (`…_pemegang_personel_idx`, `…_jadwal_servis_idx`), dengan persetujuan pemilik.
+  Penjaga migrasi 089 kini juga menolak nama indeks ganda.
+- Helper dipisah ke `kendaraan-nilai.js` (konstanta, normalisasi, validasi, rumus tahap) supaya `kendaraan.js`,
+  `kendaraan-impor.js`, `laporan.js`, dan `ekspor.js` tidak saling mengimpor melingkar.
+- Unduhan `/rekap?format=xlsx` memuat sheet `Rekap`, `Daftar R4`, `Daftar R2` (bukan satu sheet "Daftar"); round-trip
+  impor memakai `sheet=Daftar R4` dengan golongan yang sama.
+- Kode galat baru selain rencana: `bukan_entri_terakhir` (R5), `jenis_kosong`, `teks_tidak_sah`,
+  `bbm_ganda`, `kode_nup_tidak_lengkap`, `kode_nup_tidak_sah` (galat baris impor).
+- **Uji mutasi §7.3** (2026-12-08, suite keamanan, tiap mutasi dibatalkan dengan `git checkout`): (1) syarat
+  `pernahMengubahSql` di `setujui_hapus` dibuang → **hanya x25** merah ("pengunggah sejak usulan tidak boleh memutus");
+  (2) `need(P.manage)` sebelum `bacaPdf` serah terima dibuang → **hanya x25** merah ("baca saja serah terima" 201);
+  (3) `AND kendaraan_id=$2` di unduh lampiran dibuang → **hanya x25** merah (id silang 200). Empat mutasi verify (`/verifikasi`,
+  DB dev pada 089): (C) PATCH boleh mengganti pemegang, (G) syarat SK sejak usulan dibuang, (H) impor menimpa pemegang,
+  (L) entri `kendaraan.read` di `hakModul` dibuang → verify r5h46 merah pada bagian C, G, H, L; mutasi L juga memerahkan
+  r5h32 (21 modul). Semua dikembalikan dengan `git checkout`.
+- **Keputusan pemilik saat `/verifikasi`:** baris impor untuk kendaraan `Usulan Penghapusan` yang **tidak mengubah**
+  apa pun dihitung `sama`; hanya baris yang akan mengubah data menjadi galat `status_tidak_sesuai`. Tanpa ini, unduhan rekap
+  (yang memuat kendaraan Usulan) tidak bisa diimpor ulang (R11).
+- **`/review` (2026-12-09):** tanpa temuan Wajib. Diperbaiki: (D1) pencarian judul induk impor kini sekali jalan dan baris
+  judul > 64 kolom → 400 `kolom_terlalu_banyak` (sebelumnya kuadratik, ±1 detik event loop per berkas berjudul ribuan
+  kolom; uji x25); (C2) personel yang ditautkan impor dikunci `FOR SHARE` saat simpan (urutan T24); jumlah rute 16.
 
 ### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
 

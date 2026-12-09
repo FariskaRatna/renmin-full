@@ -44,6 +44,7 @@ import { verifyR5H41BinfungDokumenHukum, verifyR5H43BinfungPerpol } from './scen
 import { verifyR5H42SumdaUkpLanjutan } from './scenarios/r5h42.js'
 import { verifyR5H44PerkasatfungRujukan } from './scenarios/r5h44.js'
 import { verifyR5H45BinfungPerkapSop } from './scenarios/r5h45.js'
+import { verifyR5H46SumdaKendaraan } from './scenarios/r5h46.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -117,6 +118,8 @@ const SCENARIOS = [
   ['x23_r5h44_binfung_perkasatfung_rujukan_guard', verifyR5H44PerkasatfungRujukan],
   // R5H45: menu Perkap dan SOP (satu tabel, dipisah hierarki; hak per menu; Perkap Sah sebagai sumber rujukan).
   ['x24_r5h45_binfung_perkap_sop_guard', verifyR5H45BinfungPerkapSop],
+  // R5H46: Kendaraan Dinas Subbagsumda (ruang kerja Logistik).
+  ['x25_r5h46_sumda_kendaraan_guard', verifyR5H46SumdaKendaraan],
 ]
 
 function line(text = '') {

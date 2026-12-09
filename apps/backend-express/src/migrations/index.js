@@ -140,6 +140,8 @@ export const MANIFEST = [
   'sql/087_binfung_perkasatfung_rujukan.sql',
   // R5H45: menu Perkap dan SOP (hierarki) + Perkap Sah sebagai sumber rujukan.
   'sql/088_binfung_perkap_sop.sql',
+  // R5H46: Kendaraan Dinas Subbagsumda (ruang kerja Logistik).
+  'sql/089_sumda_kendaraan.sql',
 ]
 
 /**

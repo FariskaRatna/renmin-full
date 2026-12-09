@@ -49,6 +49,7 @@ export const FILE_TABLES_SESUDAH_074 = [
   ['sdl_binfung_perkasatfung_lampiran_versi', 'body'],
   ['sdl_binfung_dokumen_hukum_lampiran_versi', 'body'],
   ['sdl_binfung_perpol_lampiran_versi', 'body'],
+  ['sdl_sumda_kendaraan_lampiran', 'body'],
 ]
 
 const r6cStatements = R6C_FILE_TABLES.map(([table, col]) => {
