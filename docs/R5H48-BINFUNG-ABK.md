@@ -1,6 +1,6 @@
 # R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK)
 
-Status: **/rencana selesai 2026-12-09, menunggu persetujuan pemilik (K1–K15).** Belum ada kode. Worktree `D88/sdl-binfung`, branch
+Status: **/implementasi selesai 2026-12-09, menunggu /verifikasi** (perlu "Izinkan migrasi" 091 di DB dev). Rencana + K1–K15 disetujui pemilik ("lanjutkan ke /implementasi"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h48-binfung-abk`, dibuat dari `feat/r5h47-binfung-spip` 576fa10 (menu Binfung di `App.tsx` baru diubah di sana).
 Perkiraan: migrasi **091**, skenario keamanan **x27**, DEVIATIONS **C28** (089/x25/C26 = R5H46 Kendaraan, 090/x26/C27 = R5H47 SPIP).
 
@@ -265,4 +265,29 @@ registry; T4 `personel-normalisasi.js:47,53` pengurai Sumda dipakai ulang (HttpE
 ditolak → pesan UI; T6 `tabel.js:44`/`safety.js:52`/MANIFEST bersinggungan dengan R5H46 (urutan `deepEqual`); T7 CLAUDE.md belum
 mencatat 090/091; T8 register lama Engine B vs modul baru PERMIT_SQL — jangan disatukan; T9 audit KGB memakai sidik sebagai
 subject, ABK memakai id snapshot.
+
+## Hasil implementasi (2026-12-09)
+
+| Commit | Isi |
+|---|---|
+| e05ecd7 | migrasi 091, MANIFEST, `FILE_TABLES` + `storage/tabel.js` (`bf-ab`), seed, test 091 + seed |
+| 99fb775 | `abk-urai.js` (pengurai murni) + `test/binfung-abk-urai.test.js` (8 test) + pembuat buku uji |
+| 15b6af0 | `abk.js` + `abk-impor.js` (7 rute), mount `app.js`, `test/binfung-abk-hak.test.js` (uji mutasi: hakBaca dibuang dari unduh → merah) |
+| 7dc89f8 | skenario keamanan x27; pembuat buku uji dipindah ke `src/` |
+| ede99a4 | `verify/r5h48-binfung-abk.js` bagian A–M |
+| fc63be0 | frontend `BinfungAbkR5H48.tsx/.css`, `App.tsx` (menu ABK), sumber dashboard |
+| (docs) | API-CONTRACT § R5H48, DEVIATIONS C28, MIGRATION-PLAN, R2D5 x27, dokumen ini |
+
+Gerbang yang sudah dijalankan: `npm test` 149/149 · suite keamanan **47/47** (x27 lulus) · `npm run build` frontend lulus ·
+pengurai atas berkas DUMMY asli: 46 kesatuan, 4 kelompok, total, 22 kesatuan < 90%, 4 peringatan `total_tidak_cocok` (data dummy).
+Belum: verify R5H48 + `npm run verify` di DB dev (migrasi 091 + tukar container), golden n:127/128, browser 1440/390.
+
+## Menyimpang dari rencana
+
+- **Pembuat buku uji** di `src/modules/subbagbinfung/abk-buku-contoh.js` (bukan `verify/`): `verify/` tidak ikut image
+  security-test maupun stage `npm test`; hanya `src/` yang ada di ketiganya.
+- **`canImpor` = read ∧ impor** di capabilities (impor butuh keduanya); hapus snapshot tetap hanya `abk.impor` (E7, rencana).
+- **Kunci komponen frontend** per tab (`abk:<tab>`), pilihan snapshot lewat `?id=`; tab riwayat `/subbagbinfung/abk/riwayat`.
+- **Persentase tampil dipotong dua desimal di semua tabel** (bukan hanya daftar < 90%, K12), agar baris bertanda < 90% tidak
+  pernah tampil "90,00%".
 

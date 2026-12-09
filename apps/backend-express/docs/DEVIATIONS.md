@@ -94,6 +94,22 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
 | C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
+| C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap | rollback image: `/abk/*` 404, data tetap |
+
+### C28 — R5H48 ABK: temuan dan penyimpangan (aturan kontrak no. 3)
+
+Rincian di `docs/R5H48-BINFUNG-ABK.md` § Rencana Implementasi (T1–T9) dan § Menyimpang dari rencana.
+- **T1** `xlsx-baca.js` memilih sheet hanya menurut nama; pengurai ABK mencoba ≤ 10 sheet berdasarkan header (daftar nama dari
+  `sheet_tidak_ditemukan`). Pembaca bersama tidak diubah.
+- **T2** Sel tanpa atribut `r` / rumus tanpa nilai cache dilewati pembaca. Berkas DUMMY asli dibaca utuh (53 baris, angka sebagai
+  sel angka) saat /fitur dan di uji pengurai.
+- **T3** Dashboard Binfung semula membaca `registry/?kind=abk`; kini membaca snapshot impor (K8).
+- **T5** `officeAman` menolak `externalLinks/`; pesan UI meminta simpan ulang tanpa tautan eksternal.
+- **T8** Register lama memakai Engine B, modul baru PERMIT_SQL — sengaja tidak disatukan.
+- **Pembuat buku uji di `src/`** (`src/modules/subbagbinfung/abk-buku-contoh.js`): hanya `src/` yang ikut ketiga image (stage verify
+  `npm test`, harness, security-test). Tidak dipasang di rute mana pun.
+- **Hapus snapshot hanya butuh `abk.impor`** (sesuai rencana E7), sedangkan `canImpor` di capabilities = read ∧ impor (UI).
+- Nomor: migrasi **091** (089 = R5H46, 090 = R5H47), skenario **x27**, entri ini **C28**.
 
 ### C27 — R5H47 SPIP: temuan dan penyimpangan (aturan kontrak no. 3)
 

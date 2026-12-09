@@ -2510,6 +2510,43 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
+## R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK) (2026-12-09, EXPRESS SAJA)
+
+Rancangan `docs/R5H48-BINFUNG-ABK.md` (A1–A12, K1–K15); deviasi **C28**; migrasi **091**; skenario **x27**. Menu ABK di frontend
+kini hanya menampilkan hasil impor; **endpoint lama tidak berubah** (`/subbagbinfung/registry` termasuk `kind=abk`, Engine B).
+Prefix baru `/api/v1/subbagbinfung/abk`, guard operasional **O**, strict (query/multipart/JSON asing → 400), id bukan UUID → 404,
+semua respons `no-store`. Hak: **R** = `subbagbinfung.abk.read`; **I** = `subbagbinfung.abk.impor`. Grant: op/staf/kasubbag R+I,
+kabagrenmin R.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canImpor (= read ∧ impor),maksUkuran:5242880,maksKesatuan:300,ambang:0.9,toleransiPersentase:0.005,tipe:['xlsx']}` |
+| GET | `/impor?tahun=&ditarik=1&page=&size=` | R | `{items,total,page,size}`; urut periode akhir terbaru |
+| POST | `/impor?mode=pratinjau[&sheet=]` | R + I | multipart `file` (.xlsx ≤ 5 MB) → 200 tanpa menulis apa pun |
+| POST | `/impor?mode=simpan&sidik=&harap=[&sheet=]` | R + I | berkas yang sama → 201 `{item}` |
+| GET | `/impor/:id` | R | `{item,ambang,kelompok:[{urut,nama,subtotal,baris:[…,kurang90]}],kurang90}`; snapshot dihapus tetap 200 |
+| GET | `/impor/:id/berkas` | R | Excel asli; attachment + octet-stream + nosniff + CSP sandbox; audit |
+| POST | `/impor/:id/hapus` | I | `{alasan?,version}` → `{ok:true}` (soft) |
+
+- **item snapshot**: `{id,judul,sheet,periodeTeks,periodeAwal,periodeAkhir,tahun,jumlahBaris,jumlahKelompok,jumlahPeringatan,jumlahKurang90,
+  total:{kesatuan,bebanKerja,jumlahWaktu,jumlahInput,dsp,persentase},filename,size,createdAt,createdByName,ditarik,ditarikAt,ditarikByName,
+  ditarikAlasan,version}`. Persentase pecahan (0.8696), `null` bila DSP 0.
+- **pratinjau**: `{sidik,harap,berkas:{filename,size},sheet,sheets,judul,periode:{teks,awal,akhir,tahun}|null,total,kelompok:[{urut,nama,jumlah,
+  subtotal}],baris:[{urut,kelompok,kelompokUrut,nomor,barisExcel,kesatuan,bebanKerja,jumlahWaktu,jumlahInput,dsp,persentase,persentaseHitung}],
+  kurang90,galat[≤200],galatTerpotong,peringatan[≤200],peringatanTerpotong,pembanding,kesatuanBaru[≤50],kesatuanHilang[≤50],duplikat,bisaDisimpan}`.
+  Galat/peringatan `{baris?,kolom?,kode,…}`: galat `sel_kosong, sel_galat_excel, angka_tidak_sah, angka_ambigu, angka_negatif, bukan_bulat,
+  teks_tidak_sah, teks_terlalu_panjang, kesatuan_ganda, total_ganda, total_tidak_ada, tidak_ada_baris, periode_kosong, periode_berbeda,
+  periode_tidak_sah, skala_persentase, terlalu_banyak_kelompok`; peringatan `persentase_tidak_cocok, persentase_kosong, dsp_nol,
+  total_tidak_cocok, periode_lintas_tahun, tahun_judul_berbeda, tanpa_kelompok, kelompok_kosong, periode_sudah_ada`.
+- **Urutan E3/E4**: hak (403) sebelum body → query strict → (simpan) `batas_snapshot` 409 → 413 `file_too_large` / 400 `one_file_required`,
+  `invalid_body` → nama .xlsx → (simpan) 409 `berkas_berubah` → tipe dari isi (400 `invalid_file_type`) → urai (400 `bukan_xlsx`,
+  `sheet_tidak_ditemukan {sheets}`, `kolom_wajib_hilang`, `kolom_ganda`; 413 `terlalu_banyak`) → simpan: 400 `berkas_bergalat`,
+  503 `evidence_encryption_unavailable`, lalu di bawah kunci 409 `sudah_diimpor` / `batas_snapshot` / `pratinjau_kedaluwarsa` → 201.
+- **Otorisasi**: PERMIT_SQL Binfung; hak baca (`abk.read`) diulang di WHERE daftar, detail (header + baris), unduh, dan query
+  duplikat/pembanding pratinjau. Audit `subbagbinfung.abk.{impor,hapus,berkas.download}`, metadata hanya `tahun,jumlah,version`.
+- **Object storage**: objek `bf-ab/`. **Rollback** ke image sebelumnya: `/abk/*` → 404, snapshot dan objek tetap.
+- Golden: n:127/128 berubah (2 permission, 7 grant).
+
 ## R5H47 — Subbagbinfung: SPIP (data dukung per tahun, organisasi, uraian, butir) (2026-12-08, EXPRESS SAJA)
 
 Rancangan `docs/R5H47-BINFUNG-SPIP.md` (S1–S12, D0–D8); deviasi **C27**; migrasi **090**; skenario **x26**. Menggantikan menu
