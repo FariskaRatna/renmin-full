@@ -1,6 +1,6 @@
 # R5H47 — Subbagbinfung: menu SPIP (data dukung per organisasi dan uraian)
 
-Status: **/implementasi selesai 2026-12-08, menunggu /verifikasi** (perlu "Izinkan migrasi" di DB dev). Worktree `D88/sdl-binfung`,
+Status: **/verifikasi lulus 2026-12-09, menunggu persetujuan UI lalu /review.** Worktree `D88/sdl-binfung`,
 branch `feat/r5h47-binfung-spip` (semula `feat/r5h46-binfung-spip`, diganti nama setelah D0), dibuat dari
 `feat/r5h45-binfung-perkap-sop` 31ee086. Nomor final (D0, disetujui pemilik 2026-12-08): **R5H47 · migrasi 090 · skenario x26 ·
 DEVIATIONS C27**; 089/x25/C26 milik R5H46 Kendaraan.
@@ -276,4 +276,21 @@ Belum: verify R5H47 + `npm run verify` di DB dev (butuh migrasi 090 + tukar cont
 - **`tahun` di body JSON wajib number**; query tetap teks 4 digit (temuan x26). Filter id di query bukan UUID → 400.
 - **Kode uraian** dibatasi huruf/angka/titik/strip/garis miring tanpa spasi; urut numerik hanya bila tiap bagian ≤ 6 digit.
 - **UI riwayat**: label "Hapus" dipakai untuk tarik (istilah pemilik 2026-12-07); server tetap `ditarik`.
+
+## /verifikasi (2026-12-09)
+
+Pemilik mengizinkan migrasi DB dev + tukar container ("oke lakukan ya dan /verifikasi juga"). DB dev saat itu sudah 089
+(R5H46 Kendaraan, container Kendaraan berjalan); cadangan `D88/_cadangan-db/sdl_root_dev-sebelum-090-r5h47-20261209.dump`,
+image Kendaraan ditandai `sdl-r5h46-kendaraan-cadangan-{api,frontend}`. `--migrate`: applied 1 (090), skipped 87.
+
+| Gerbang | Hasil | Catatan |
+|---|---|---|
+| `npm test` | lulus 132/132 | penjaga migrasi 090 + seed + test hak SPIP |
+| `npm run verify` | lulus | paritas email 16/16 |
+| verify R5H47 | **116/116** | mode s3 dev: 44 versi berkas, semuanya objek `bf-sp/` tanpa body |
+| verify regresi R5H45 / R5H41 / R5H38 | 81/81 · 121/121 · 140/140 | |
+| Suite keamanan | **46/46** | x26 lulus |
+| Build frontend | lulus | |
+| Golden compare | 299/301 cocok | beda hanya n:127/128 (permission SPIP + Kendaraan yang sudah ada di DB dev) → rekam ulang tugas pemilik; 130 kasus mutasi dilewati. DB dipulihkan dari cadangan sesudah 090 setelah `seed-docs` |
+| Browser Edge 1440/390 | lulus setelah perbaikan | unggah PDF+JPG lewat UI, `/subbagbinfung/rb` → `/spip`, menu urut Perkap/SOP/SPIP/ABK. Perbaikan eed6bda: kolom aksi terpotong di 1440, judul uraian huruf kapital, tombol Tutup ganda di 390 |
 
