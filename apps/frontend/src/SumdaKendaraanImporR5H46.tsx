@@ -28,6 +28,7 @@ const ERRORS: Record<string, string> = {
   sheet_tidak_ditemukan: 'Sheet itu tidak ada di berkas ini. Pilih sheet yang berisi daftar kendaraan.',
   kolom_wajib_hilang: 'Baris judul tidak ditemukan. Kolom NOMOR RANGKA dan JENIS harus ada di 10 baris pertama.',
   kolom_ganda: 'Ada judul kolom yang muncul dua kali. Hapus salah satunya lalu coba lagi.',
+  kolom_terlalu_banyak: 'Baris judul berisi terlalu banyak kolom (maks. 64). Hapus kolom kosong atau di luar format DATA R4 lalu coba lagi.',
   terlalu_banyak: 'Berkas berisi lebih dari 2.000 baris. Bagi menjadi beberapa berkas.',
   file_too_large: 'Berkas lebih dari 5 MB.',
   one_file_required: 'Pilih tepat satu berkas.',

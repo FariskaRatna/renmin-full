@@ -213,6 +213,12 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   status(await op.call('GET', `${V}/rekap?format=pdf`), 400, 'rekap format tak dikenal')
   status(await op.upload(`${V}/impor?mode=pratinjau&golongan=R6`, { filename: 'r4.xlsx', data: berkasR4([]) }), 400, 'impor golongan tak sah')
   status(await op.upload(`${V}/impor?mode=pratinjau&golongan=R4&x=1`, { filename: 'r4.xlsx', data: berkasR4([]) }), 400, 'impor kueri asing')
+  // Review R5H46 D1: judul ribuan kolom (NOMOR RANGKA di ujung, sub-judul di kiri) ditolak cepat, tidak memindai kuadratik.
+  const lebar = buildXlsx([{ name: 'Sheet1', rows: [[...Array(3000).fill(''), 'JENIS', 'NOMOR RANGKA'], Array(3000).fill('X')] }])
+  const mulaiLebar = Date.now()
+  const rLebar = await op.upload(`${V}/impor?mode=pratinjau&golongan=R4`, { filename: 'lebar.xlsx', data: lebar })
+  status(rLebar, 400, 'impor judul terlalu lebar'); contains(rLebar, 'kolom_terlalu_banyak', 'kode kolom_terlalu_banyak')
+  equal(Date.now() - mulaiLebar < 2000, true, 'judul lebar ditolak < 2 detik')
   equal(Object.getOwnPropertyNames(Object.prototype).filter((x) => !PROTO_ASLI.has(x)).join(','), '', 'prototipe Object tidak tercemar')
   for (const path of [V, `${V}/${k2.id}`, `${V}/jadwal`, `${V}/rekap`, `${V}/opsi`]) equal((await op.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path}`)
   const dl = await baca.call('GET', `${V}/${k2.id}/lampiran/${lid2}`)

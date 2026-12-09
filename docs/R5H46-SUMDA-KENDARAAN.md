@@ -1,6 +1,6 @@
 # R5H46 — Subbagsumda: Kendaraan Dinas (ruang kerja Logistik)
 
-Status: **`/verifikasi` lulus (2026-12-08); belum diuji di browser; siap `/review`.** K1–K4 diputuskan pemilik 2026-12-08; K5–K23
+Status: **`/verifikasi`, uji browser, dan `/review` selesai (2026-12-09); siap PR.** Review tanpa Wajib; D1/C2/D2 diperbaiki. K1–K4 diputuskan pemilik 2026-12-08; K5–K23
 disetujui ("oke kerjakan /rencana"); R1–R20 disetujui sesuai rekomendasi ("oke setuju sesuai rekomendasi"). Branch
 `feat/r5h46-sumda-kendaraan`, belum di-push. Suite keamanan Express **44/44** (x25 baru); uji mutasi x25 3/3 merah sesuai
 harapan. DB dev pada 089 (izin pemilik). Verify r5h46 **108/108**; regresi r5h31/32/34/37/39/40/42/r6c lulus; uji mutasi verify 4/4.
@@ -388,7 +388,7 @@ Mount spesifik ini tidak bertabrakan dengan `/subbagsumda/registry`. Di dalam ro
   - `GET /laporan/capabilities` mendapat `modul.kendaraan`;
   - `GET /laporan/ekspor/kendaraan` baru (21 modul).
 - **Dicatat di `apps/backend-express/docs/API-CONTRACT.md`,** bagian baru "## R5H46 — Subbagsumda: Kendaraan Dinas (… EXPRESS SAJA)" setelah § R5H42:
-  - tabel 17 rute `/api/v1/subbagsumda/kendaraan` (`/ringkas` dari rancangan dihapus, **R2**);
+  - tabel 16 rute `/api/v1/subbagsumda/kendaraan` (`/ringkas` dari rancangan dihapus, **R2**);
   - kode galat;
   - audit `subbagsumda.kendaraan.{create,update,perbaikan_status,aktifkan,usulkan_hapus,setujui_hapus,tolak_hapus,serah_terima,servis.add,lampiran.add,lampiran.delete,lampiran.download,export,impor,impor_create,impor_update}` dengan metadata daftar putih `{status,fields,version,golongan,jenis}` (K22);
   - catatan aditif di § R5H32 (laporan) dan § R6C (tabel ke-25 `sd-kd`);

@@ -32,6 +32,7 @@ const MAKS_BARIS = 2000
 const MAKS_GALAT = 1000
 const MAKS_PERINGATAN = 1000
 const MAKS_PERUBAHAN = 50
+const MAKS_KOLOM_JUDUL = 64
 const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.xlsx$/iu
 const KUERI = new Set(['mode', 'golongan', 'sheet', 'sidik', 'harap'])
 
@@ -63,16 +64,18 @@ function cariJudulDuaBaris(rows) {
   const kandidat = rows.get(hr + 1)
   const sub = kandidat && !kandidat.has(kolRangka) ? kandidat : null
   const kolom = [...new Set([...judul.keys(), ...(sub ? sub.keys() : [])])].sort((a, b) => a - b)
+  // Review R5H46 D1: judul DATA R4 ±20 kolom; batas ini mencegah berkas berjudul ribuan kolom menahan event loop.
+  if (kolom.length > MAKS_KOLOM_JUDUL) throw new HttpError(400, 'kolom_terlalu_banyak')
   const peta = new Map()
   const dikenali = []
   const diabaikan = []
+  let indukTerakhir // judul terdekat di kiri, dijaga sekali jalan (kolom terurut)
   for (const c of kolom) {
     let induk = judul.get(c)?.v
+    if (induk !== undefined) indukTerakhir = induk
     const anak = sub?.get(c)?.v
-    if (induk === undefined && anak !== undefined) {
-      // Sel gabungan: induk = judul terdekat di kiri.
-      for (let i = c - 1; i >= 1 && induk === undefined; i--) induk = judul.get(i)?.v
-    }
+    // Sel gabungan: induk = judul terdekat di kiri.
+    if (induk === undefined && anak !== undefined) induk = indukTerakhir
     const kunci = normJudul(induk) + normJudul(anak)
     const f = KOLOM[kunci]
     const label = [induk, anak].filter(Boolean).join(' / ')
@@ -244,7 +247,10 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
   const personel = new Map()
   for (const r of (await db.query(
     `SELECT id::text, btrim(nrp) AS nrp, btrim(nip) AS nip FROM sdl_sumda_personel
-      WHERE status='Aktif' AND deleted_at IS NULL AND (btrim(nrp) = ANY($1) OR btrim(nip) = ANY($1))`, [nomor])).rows) {
+      WHERE status='Aktif' AND deleted_at IS NULL AND (btrim(nrp) = ANY($1) OR btrim(nip) = ANY($1))
+      ORDER BY id${lock ? ' FOR SHARE' : ''}`, [nomor])).rows) {
+    // Review R5H46 C2: saat simpan, personel yang ditautkan dikunci FOR SHARE (sesudah kendaraan, urutan T24 seperti cekPemegang)
+    // supaya tidak terarsip/nonaktif di tengah transaksi.
     for (const n of [r.nrp, r.nip]) if (n && nomor.includes(n)) personel.set(n, [...(personel.get(n) ?? []), r.id])
   }
 
