@@ -109,6 +109,8 @@ Rincian di `docs/R5H48-BINFUNG-ABK.md` § Rencana Implementasi (T1–T9) dan § 
 - **Pembuat buku uji di `src/`** (`src/modules/subbagbinfung/abk-buku-contoh.js`): hanya `src/` yang ikut ketiga image (stage verify
   `npm test`, harness, security-test). Tidak dipasang di rute mana pun.
 - **Hapus snapshot hanya butuh `abk.impor`** (sesuai rencana E7), sedangkan `canImpor` di capabilities = read ∧ impor (UI).
+- **/verifikasi**: ekspor SI ABK asli memuat `xl/printerSettings/printerSettings1.bin` → `officeAman` menolaknya. Disetujui pemilik:
+  jalur persis `(xl|word|ppt)/printerSettings/printerSettingsN.bin` dikecualikan dari larangan `.bin` untuk semua unggahan Binfung.
 - Nomor: migrasi **091** (089 = R5H46, 090 = R5H47), skenario **x27**, entri ini **C28**.
 
 ### C27 — R5H47 SPIP: temuan dan penyimpangan (aturan kontrak no. 3)

@@ -1,6 +1,6 @@
 # R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK)
 
-Status: **/implementasi selesai 2026-12-09, menunggu /verifikasi** (perlu "Izinkan migrasi" 091 di DB dev). Rencana + K1–K15 disetujui pemilik ("lanjutkan ke /implementasi"). Worktree `D88/sdl-binfung`, branch
+Status: **/verifikasi lulus 2026-12-09, menunggu persetujuan UI lalu /review.** Rencana + K1–K15 disetujui pemilik ("lanjutkan ke /implementasi"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h48-binfung-abk`, dibuat dari `feat/r5h47-binfung-spip` 576fa10 (menu Binfung di `App.tsx` baru diubah di sana).
 Perkiraan: migrasi **091**, skenario keamanan **x27**, DEVIATIONS **C28** (089/x25/C26 = R5H46 Kendaraan, 090/x26/C27 = R5H47 SPIP).
 
@@ -290,4 +290,24 @@ Belum: verify R5H48 + `npm run verify` di DB dev (migrasi 091 + tukar container)
 - **Kunci komponen frontend** per tab (`abk:<tab>`), pilihan snapshot lewat `?id=`; tab riwayat `/subbagbinfung/abk/riwayat`.
 - **Persentase tampil dipotong dua desimal di semua tabel** (bukan hanya daftar < 90%, K12), agar baris bertanda < 90% tidak
   pernah tampil "90,00%".
+- **`berkas-aman.js` diubah** (rencana: tidak disentuh), disetujui pemilik 2026-12-09 saat /verifikasi: ekspor SI ABK asli
+  memuat `xl/printerSettings/printerSettings1.bin` dan ditolak larangan `.bin`. Hanya jalur persis
+  `(xl|word|ppt)/printerSettings/printerSettingsN.bin` yang dikecualikan (berlaku untuk semua unggahan Binfung); makro, ActiveX,
+  OLE, dan `.bin` lain tetap ditolak (`test/berkas-aman.test.js`, x27).
+
+## /verifikasi (2026-12-09)
+
+Izin pemilik: "lakukan /verifikasi ya". DB dev sudah 090 (container Kendaraan berjalan, image `sdl-r5h46-kendaraan-cadangan-*`);
+cadangan `D88/_cadangan-db/sdl_root_dev-sebelum-091-r5h48-20261209.dump`; `--migrate` applied 1 (091), skipped 88.
+
+| Gerbang | Hasil | Catatan |
+|---|---|---|
+| `npm test` | lulus 151/151 | + `berkas-aman.test.js` |
+| `npm run verify` | lulus | paritas email 16/16 |
+| verify R5H48 | **46/46** | 3 snapshot, semuanya objek `bf-ab/` |
+| regresi verify R5H47 / R5H45 / R5H41 / R5H38 | 116 · 81 · 121 · 140 | diulang setelah perubahan `berkas-aman.js` |
+| Suite keamanan | **47/47** | x27 lulus (+ printerSettings) |
+| Build frontend | lulus | |
+| Golden compare | 299/301 | beda hanya n:127/128 (permission ABK baru) → rekam ulang pemilik; DB dipulihkan sesudah `seed-docs` |
+| Browser Edge 1440/390 | lulus setelah perbaikan | **berkas DUMMY asli** ditolak `invalid_file_type` (printerSettings) → diperbaiki 95dfac5; lalu pratinjau 46 kesatuan / 4 kelompok / total 91,86% / 22 < 90% / 4 peringatan total, simpan, rekap per kelompok + daftar < 90%. Gaya baris total/kelompok dirapikan d02d5ae |
 
