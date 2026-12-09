@@ -44,7 +44,7 @@ import SumdaArsipR5H32 from './SumdaArsipR5H32'
 import SumdaLaporanR5H32 from './SumdaLaporanR5H32'
 import { SumdaLogistikR5H35 } from './SumdaRuangR5H35'
 import SumdaPengadaanR5H36, { type ViewPengadaan } from './SumdaPengadaanR5H36'
-import BinfungR5C from './BinfungR5C'
+import BinfungAbkR5H48 from './BinfungAbkR5H48'
 import BinfungPerkasatfungR5H38, { MENU_PERKAP, MENU_PERKASATFUNG, MENU_SOP, type MenuDokumen } from './BinfungPerkasatfungR5H38'
 import BinfungPeraturan, { MENU_DOKUMEN_HUKUM, MENU_PERPOL } from './BinfungPeraturan'
 import BinfungSpipR5H47 from './BinfungSpipR5H47'
@@ -214,7 +214,8 @@ const units: Unit[] = [
     {id:'sop',title:'SOP',icon:'clipboard',description:'Standar Operasional Prosedur: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     // R5H47 S1: menu RB & SPIP diganti SPIP (data dukung per tahun dan organisasi). Registry kind=rb tetap di database.
     {id:'spip',title:'SPIP',icon:'target',description:'Data dukung SPIP per tahun dan organisasi: uraian, butir, kegiatan, dan berkas berversi.',columns:['Uraian','Butir','Kegiatan','Berkas']},
-    {id:'abk',title:'Analisis Beban Kerja (ABK)',icon:'layers',description:'Volume kerja dan analisis kebutuhan organisasi.',columns:['Unit','Periode','Volume','Kebutuhan','Status']}
+    // R5H48 A10: ABK = rekap hasil impor SI ABK; register manual lama (kind=abk) tidak lagi ditampilkan, datanya tetap.
+    {id:'abk',title:'Analisis Beban Kerja (ABK)',icon:'layers',description:'Rekap ABK hasil impor SI ABK Presisi: total Densus 88, per kelompok, dan kesatuan di bawah 90%.',columns:['Kesatuan','Beban kerja','Penginputan','DSP','Persentase']}
   ]}
 ]
 
@@ -696,7 +697,7 @@ function App() {
             // key memuat id menu: pindah Perkap ↔ Perkasatfung ↔ SOP selalu memasang ulang halaman (state & capabilities per menu).
             return <BinfungPerkasatfungR5H38 menu={m} key={`${m.id}:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:m.id,recordID:o?.recordID,tab:o?.tab})} onBukaArsip={(sumber,id)=>navigate({view:'workspace',unit:'binfung',menu:sumber==='perpol'?'perpol':sumber==='perkap'?'perkap':'dokumen-hukum',recordID:id})}/>})()
           : unit.id==='binfung'&&chosenModule?.id==='spip' ? <BinfungSpipR5H47 tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'spip',tab:o?.tab,recordID:o?.recordID})}/>
-          : unit.id==='binfung'&&chosenModule?.id==='abk' ? <BinfungR5C key={chosenModule?.id} kind="abk" openFiles={recordID=>navigate({view:'workspace',unit:'binfung',menu:'__unitwork',recordID})}/>
+          : unit.id==='binfung'&&chosenModule?.id==='abk' ? <BinfungAbkR5H48 key={`abk:${effectiveScreen.tab??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'abk',tab:o?.tab,recordID:o?.recordID})}/>
           : workMenu==='__distribution-inbox' ? <InboxSaya me={{id:account.id,isKabagrenmin}} initialID={effectiveScreen.recordID} onOpen={t=>t.view==='surat-keluar'?navigate({view:'workspace',unit:'urmin',menu:'surat-keluar',recordID:t.recordID}):t.view==='persetujuan-surat'?navigate({view:'workspace',unit:'urmin',menu:'__persetujuan-surat',recordID:t.recordID}):navigate({view:t.view,recordID:t.recordID})}/>
           : unit.id==='urmin'&&workMenu==='__persetujuan-surat' ? <PersetujuanSuratR5H21 key={effectiveScreen.recordID??'list'} userId={account.id} initialID={effectiveScreen.recordID}/>
           : unit.id==='urmin'&&workMenu==='surat-masuk'&&activeTab==='antar-unit' ? <PersuratanR5H21 key="urmin-antar" unit="urmin" mode="masuk" userId={account.id}/>
