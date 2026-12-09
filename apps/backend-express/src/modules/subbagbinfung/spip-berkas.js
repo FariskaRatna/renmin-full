@@ -105,7 +105,7 @@ export function pasangRuteBerkasSpip(router, d) {
          VALUES($1::uuid,1,$2,$3,$4,$5,$6,$7,$8,$9)`, [bid, catatan, filename, tipe, blob.length, digest, s.body, s.storageKey, req.actor])
       await segarkan(c, id, req.actor)
       await riwayat(c, id, 'berkas_tambah', `Berkas diunggah: ${filename} (v1)`, req.actor, { berkasId: bid })
-      await audit(c, req.actor, 'berkas.add', id, { versi: 1, tipe })
+      await audit(c, req.actor, 'berkas.add', id, { versi: 1, tipe, berkas: bid })
       return { id: bid, versi: 1, tipe, sha256: digest }
     }))
     respond(res, 201, hasil)
@@ -129,7 +129,7 @@ export function pasangRuteBerkasSpip(router, d) {
          VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8,$9,$10)`, [bid, versi, catatan, filename, tipe, blob.length, digest, s.body, s.storageKey, req.actor])
       await segarkan(c, id, req.actor)
       await riwayat(c, id, 'berkas_versi', `Berkas diganti: ${filename} (v${versi})`, req.actor, { berkasId: bid })
-      await audit(c, req.actor, 'versi.add', id, { versi, tipe })
+      await audit(c, req.actor, 'versi.add', id, { versi, tipe, berkas: bid.toLowerCase() })
       return { versi, tipe, sha256: digest }
     }))
     respond(res, 201, hasil)
@@ -175,7 +175,7 @@ export function pasangRuteBerkasSpip(router, d) {
     // Nama bukaPdfDari warisan Sumda: membuka segel + memeriksa sha256 untuk isi apa pun, bukan hanya PDF.
     const plain = await bukaPdfDari(store, TABEL_VERSI, row, evidenceKey)
     pasangHeaderUnduh(res, row.filename)
-    await withTransaction(pool, (c) => audit(c, req.actor, 'berkas.download', id, { versi: row.versi }))
+    await withTransaction(pool, (c) => audit(c, req.actor, 'berkas.download', id, { versi: row.versi, berkas: bid.toLowerCase() }))
     res.status(200).end(plain)
   }))
 
@@ -194,7 +194,7 @@ export function pasangRuteBerkasSpip(router, d) {
       await segarkan(c, id, req.actor)
       await riwayat(c, id, 'berkas_tarik', `Berkas dihapus: ${f.filename ?? ''}`, req.actor,
         { berkasId: bid, detail: alasan ? { alasan: { lama: null, baru: alasan } } : {} })
-      await audit(c, req.actor, 'berkas.tarik', id, {})
+      await audit(c, req.actor, 'berkas.tarik', id, { berkas: bid.toLowerCase() })
     })
     respond(res, 200, { ok: true })
   }))

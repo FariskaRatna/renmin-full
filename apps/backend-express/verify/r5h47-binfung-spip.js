@@ -296,7 +296,7 @@ async function main() {
   log('\nJ. Audit daftar putih')
   const ids = [org1.id, org2.id, uA.id, uB.id, bA1.id, bA2.id, bB1.id, k1.id, k2.id, k3.id, ...dihapus]
   const au = (await sql.query(`SELECT event_key,metadata FROM sdl_audit_events WHERE subject_type='${SUBJ}' AND subject_id = ANY($1::text[])`, [ids])).rows
-  const kunciBoleh = new Set(['tahun', 'klasifikasi', 'jenis', 'aktif', 'versi', 'version', 'tipe'])
+  const kunciBoleh = new Set(['tahun', 'klasifikasi', 'jenis', 'aktif', 'versi', 'version', 'tipe', 'berkas'])
   check('audit tercatat untuk master, kegiatan, berkas, unduh', ['organisasi.create', 'organisasi.update', 'organisasi.delete', 'uraian.create', 'uraian.delete',
     'butir.create', 'butir.update', 'butir.delete', 'kegiatan.create', 'kegiatan.update', 'kegiatan.tarik', 'berkas.add', 'versi.add', 'berkas.tarik', 'berkas.download']
     .every((e) => au.some((a) => a.event_key === `${SUBJ}.${e}`)))

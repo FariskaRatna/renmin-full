@@ -2523,7 +2523,7 @@ Grant: op/staf R+M, kasubbag R+M+K, kabagrenmin R.
 |---|---|---|---|
 | GET | `/capabilities` | — | `{canRead,canManage,canMaster,klasifikasi[7],jenisOrganisasi[3],tipe[6],maksUkuran,maksBerkas:20,maksBerkasTotal:60,maksVersi:20,maksKegiatan:200,tahunMin,tahunMax,tahunBerjalan}` |
 | GET | `/tahun` | R | `{items:[2026,…]}` tahun yang punya kegiatan aktif |
-| GET | `/organisasi?nonaktif=1&tahun=` | RK | `{items:[{id,nama,jenis,jenisLabel,urutan,aktif,version,jumlahKegiatan?}]}` |
+| GET | `/organisasi?nonaktif=1&tahun=` | RK | `{items:[{id,nama,jenis,jenisLabel,urutan,aktif,version,jumlahKegiatan?}]}`; `jumlahKegiatan` hanya bila `tahun` diisi DAN pemanggil memegang read/manage |
 | POST · PATCH `/:id` · DELETE `/:id?version=` | `/organisasi` | K | `{nama(2–150),jenis,urutan?}`; 409 `nama_sudah_dipakai` / `version_conflict` / `master_terpakai` / `batas_master` |
 | GET | `/uraian?nonaktif=1` | RK | `{items:[{id,kode,judul,urutan,aktif,version,butir:[{id,nomor,teks,aktif,version}]}]}`; 1.2 sebelum 1.10 |
 | POST · PATCH `/:id` · DELETE `/:id?version=` | `/uraian` | K | `{kode(1–20),judul(3–500),urutan?}`; 409 `kode_sudah_dipakai`; DELETE hanya tanpa butir |
@@ -2547,7 +2547,15 @@ Grant: op/staf R+M, kasubbag R+M+K, kabagrenmin R.
 - **Urutan**: hak sebelum body (403 mendahului 413); batas jumlah dicek sebelum body dan diulang di bawah kunci (409 mendahului 413).
   `version` kegiatan naik di setiap mutasi termasuk berkas.
 - **Audit** `subbagbinfung.spip.{organisasi,uraian,butir}.{create,update,delete}`, `kegiatan.{create,update,tarik}`,
-  `berkas.add`, `versi.add`, `berkas.tarik`, `berkas.download`; metadata daftar putih `tahun,klasifikasi,jenis,aktif,versi,version,tipe`.
+  `berkas.add`, `versi.add`, `berkas.tarik`, `berkas.download`; metadata daftar putih `tahun,klasifikasi,jenis,aktif,versi,version,tipe,berkas`
+  (`berkas` = UUID berkas pada event berkas, review D3).
+- **Bentuk item** (dipakai frontend dan dashboard):
+  - kegiatan: `{id,tahun,organisasiId,organisasiNama,butirId,butirNomor,uraianId,uraianKode,nama,klasifikasi,klasifikasiLabel,jumlahBerkas,
+    ditarik,ditarikAt,ditarikAlasan,ditarikByName,version,createdAt,createdByName,updatedAt,updatedByName}`
+  - berkas (detail): `{id,ditarik,ditarikAt,ditarikAlasan,ditarikByName,createdAt,jumlahVersi,versiTerbaru:{versi,filename,tipe,size,catatan,uploadedAt,uploadedByName}}`
+  - versi: `{versi,filename,tipe,size,sha256,catatan,uploadedAt,uploadedByName}`; riwayat: `{peristiwa,ringkasan,detail,berkasId,oleh,pada}`
+  - ringkasan: `{tahun,organisasi:{id,nama,jenis,jenisLabel,aktif},uraian:[{id,kode,judul,aktif,butir:[{id,nomor,teks,aktif,jumlahKegiatan,jumlahBerkas}]}]}`
+  - unggah: 201 `{id,versi:1,tipe,sha256}` (berkas baru) / `{versi,tipe,sha256}` (versi baru); tarik/hapus: `{ok:true}`
 - **Object storage**: objek `bf-sp/` (tabel berkas ke-25 di branch ini; ke-26 setelah R5H46 Kendaraan bergabung).
 - **Rollback** ke image Express sebelumnya: `/spip/*` → 404 (frontend baru: "Modul SPIP tidak tersedia"); tabel dan
   permission SPIP tetap ada tanpa dipakai; objek `bf-sp/` tidak disentuh pembersih lama.

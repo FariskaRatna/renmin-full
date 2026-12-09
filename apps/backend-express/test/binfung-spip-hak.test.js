@@ -20,7 +20,7 @@ const BRK = '33333333-3333-4333-8333-333333333333'
 const ORG = '44444444-4444-4444-8444-444444444444'
 
 /** Pool tiruan: cek hak `permit` lolos kecuali yang ditolak; query lain direkam dan mengembalikan nol baris. */
-function poolTiruan(tolak = []) {
+function poolTiruan(tolak = [], baris = () => null) {
   const tercatat = []
   const hakDicek = []
   const pool = {
@@ -28,6 +28,8 @@ function poolTiruan(tolak = []) {
       const cekHak = sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
       if (cekHak) { hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] } }
       tercatat.push({ sql, params })
+      const x = baris(sql)
+      if (x) return { rowCount: 1, rows: [x] }
       if (sql.includes('count(*)::int AS n')) return { rowCount: 1, rows: [{ n: 0 }] }
       return { rowCount: 0, rows: [] }
     },
@@ -36,8 +38,8 @@ function poolTiruan(tolak = []) {
   return { pool, tercatat, hakDicek }
 }
 
-async function jalankan(path, { method = 'GET', tolak = [], body } = {}) {
-  const { pool, tercatat, hakDicek } = poolTiruan(tolak)
+async function jalankan(path, { method = 'GET', tolak = [], body, baris } = {}) {
+  const { pool, tercatat, hakDicek } = poolTiruan(tolak, baris)
   const app = express()
   app.use((req, _res, next) => { req.actor = AKTOR; next() })
   app.use('/spip', createSpipRouter({ pool, config: {}, files: {} }))
@@ -146,4 +148,25 @@ test('rute kegiatan dan berkas: tanpa spip.manage -> 403 tanpa query data', asyn
     assert.deepEqual(r.hakDicek, [P.manage], `${method} ${path} hanya memeriksa spip.manage`)
     assert.equal(r.tercatat.length, 0, `${method} ${path} tanpa query data`)
   }
+})
+
+test('review D1: riwayat — kedua query riwayat mengulang hak baca di WHERE (bukan hanya ambilKegiatan)', async () => {
+  // Kegiatan "ada" agar rute sampai ke query riwayat.
+  const r = await jalankan(`/kegiatan/${KEG}/riwayat`, { baris: (sql) => (sql.includes('FROM sdl_binfung_spip_kegiatan k') ? { id: KEG, ditarik_at: null } : null) })
+  assert.equal(r.status, 200)
+  const q = r.tercatat.filter((t) => t.sql.includes('sdl_binfung_spip_riwayat'))
+  assert.equal(q.length, 2, 'count + daftar riwayat')
+  for (const t of q) {
+    assert.ok(t.sql.slice(t.sql.indexOf('WHERE')).includes(hakBaca('$2', '$3')), 'hakBaca($2,$3) di WHERE riwayat')
+    assert.equal(t.params[1], AKTOR)
+    assert.deepEqual([...t.params[2]].sort(), [P.manage, P.read].sort())
+  }
+})
+
+test('review D2: jumlah kegiatan per organisasi hanya untuk pemegang read/manage (diputus di SQL)', async () => {
+  const r = await jalankan('/organisasi?tahun=2026')
+  assert.equal(r.status, 200)
+  const q = r.tercatat.find((t) => t.sql.includes('jumlah_kegiatan'))
+  assert.ok(q.sql.includes(`CASE WHEN ${hakBaca('$1', '$4')} THEN`), 'jumlah dibungkus CASE hak read/manage')
+  assert.deepEqual([...q.params[3]].sort(), [P.manage, P.read].sort(), '$4 = read/manage, bukan master')
 })

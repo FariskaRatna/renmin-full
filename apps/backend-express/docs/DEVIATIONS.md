@@ -93,6 +93,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C23 | **R5H43** Perpol Binfung (Express saja; C22 = R5H42 UKP) | **086** | prefix baru `/subbagbinfung/perpol` (12 rute, identik § R5H41); permission `subbagbinfung.perpol.read/.manage`; tabel berkas ke-24 (`bf-pp`); kode Dokumen Hukum dipindah ke cetakan `peraturan.js` tanpa beda perilaku | **Kode di branch R5H41 2026-12-08** · lihat `docs/R5H43-BINFUNG-PERPOL.md` |
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
 | C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
+| C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 
 ### C27 — R5H47 SPIP: temuan dan penyimpangan (aturan kontrak no. 3)
 
@@ -108,7 +109,13 @@ Rincian di `docs/R5H47-BINFUNG-SPIP.md` (S1–S12, D0–D8, § Menyimpang dari r
 - **Temuan x26 diperbaiki**: `tahun` berupa teks di body JSON semula diterima; kini hanya number (query tetap teks 4 digit).
 - Kode galat baru `batas_master` (batas jumlah organisasi/uraian/butir D2; rencana tidak menamainya).
 - Grant 8 baris (rencana menyebut 7): op/staf R+M, kasubbag R+M+K, kabag R.
+- **/review 2026-12-09** (tanpa Wajib kode): D1 query riwayat kini mengulang hak baca di WHERE; D2 `jumlahKegiatan` di
+  `GET /organisasi?tahun=` hanya untuk pemegang read/manage (master saja → tanpa kunci itu); D3 audit berkas/versi/unduh/tarik
+  membawa `metadata.berkas` (UUID); D4 x26 ditambah uji balapan batas berkas/versi/kegiatan/organisasi dan hapus/nonaktifkan
+  master ‖ kegiatan baru. Catatan di luar cakupan: `src/http/multipart.js:74` (`name in fields`) membiarkan field bernama
+  kunci prototipe (`constructor`) lolos tanpa 400 di semua modul — rilis terpisah.
 
+### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
 
 Rincian R1–R18 di `docs/R5H45-BINFUNG-PERKAP-SOP.md` § Rencana Implementasi 9.
 - **R1** `subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql` ("Lihat SOP dan regulasi") dan sudah diberikan seed ke

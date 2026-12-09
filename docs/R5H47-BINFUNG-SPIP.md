@@ -1,6 +1,6 @@
 # R5H47 — Subbagbinfung: menu SPIP (data dukung per organisasi dan uraian)
 
-Status: **/verifikasi lulus 2026-12-09, menunggu persetujuan UI lalu /review.** Worktree `D88/sdl-binfung`,
+Status: **/review selesai 2026-12-09 — tanpa temuan Wajib tersisa, siap PR** (belum di-push; deploy butuh "Izinkan migrasi"). Worktree `D88/sdl-binfung`,
 branch `feat/r5h47-binfung-spip` (semula `feat/r5h46-binfung-spip`, diganti nama setelah D0), dibuat dari
 `feat/r5h45-binfung-perkap-sop` 31ee086. Nomor final (D0, disetujui pemilik 2026-12-08): **R5H47 · migrasi 090 · skenario x26 ·
 DEVIATIONS C27**; 089/x25/C26 milik R5H46 Kendaraan.
@@ -222,7 +222,7 @@ pemilik). Tidak disentuh: Caddyfile, `unitwork/binfung.js`, `opsi-dropdown.js`, 
   mode s3 (`bf-sp/…`).
 - Skenario x26 (role terisolasi `br_r5h47_*`, snapshot tabel + audit): guard tanpa jejak; manage↔master terpisah; IDOR
   → 404 tanpa audit; berkas berbahaya; strict; 403/409 mendahului 413; pencabutan grant; CHECK DB di BEGIN…ROLLBACK.
-- Golden: hanya n:127/n:128 berubah (3 permission + 7 grant); n:38–42 tidak terdampak (`harness/registry.js:172`,
+- Golden: hanya n:127/n:128 berubah (3 permission + 8 grant); n:38–42 tidak terdampak (`harness/registry.js:172`,
   `harness/db.js:117`). Rekam ulang = tugas pemilik.
 - Browser 1440/390: menu SPIP, pengalihan `/rb`, alur unggah, tab master hanya Kasubbag, Kabag baca saja, keadaan kosong.
 
@@ -263,7 +263,7 @@ Temuan lain: CASCADE tidak ada di `FORBIDDEN` (`safety.js:132`) sehingga test 09
 | (docs) | API-CONTRACT § R5H47, DEVIATIONS C27, MIGRATION-PLAN, R2D5 x26, dokumen ini |
 
 Gerbang yang sudah dijalankan: `npm test` 132/132 · suite keamanan **46/46** (x26 lulus) · `npm run build` frontend lulus.
-Belum: verify R5H47 + `npm run verify` di DB dev (butuh migrasi 090 + tukar container), golden (n:127/128 berubah), browser 1440/390.
+Gerbang DB dev, golden, dan browser: lihat § /verifikasi (semua lulus; golden n:127/128 menunggu rekam ulang pemilik).
 
 ## Menyimpang dari rencana
 
@@ -293,4 +293,24 @@ image Kendaraan ditandai `sdl-r5h46-kendaraan-cadangan-{api,frontend}`. `--migra
 | Build frontend | lulus | |
 | Golden compare | 299/301 cocok | beda hanya n:127/128 (permission SPIP + Kendaraan yang sudah ada di DB dev) → rekam ulang tugas pemilik; 130 kasus mutasi dilewati. DB dipulihkan dari cadangan sesudah 090 setelah `seed-docs` |
 | Browser Edge 1440/390 | lulus setelah perbaikan | unggah PDF+JPG lewat UI, `/subbagbinfung/rb` → `/spip`, menu urut Perkap/SOP/SPIP/ABK. Perbaikan eed6bda: kolom aksi terpotong di 1440, judul uraian huruf kapital, tombol Tutup ganda di 390 |
+
+## /review (2026-12-09)
+
+`migration-guard` + `security-reviewer` atas `31ee086..HEAD`. Tidak ada pelanggaran aturan migrasi/kontrak dan tidak ada temuan
+keamanan Wajib.
+
+| # | Temuan | Tindakan |
+|---|---|---|
+| W1 | Judul C25 di DEVIATIONS tertimpa entri C27 (isi C25 terbaca sebagai C27); tabel ringkasan tanpa C27 | diperbaiki |
+| D1 | Query riwayat hanya mengandalkan `ambilKegiatan`, tidak mengulang hak di WHERE | `hakBaca` di kedua query + unit test |
+| D2 | Pemegang `spip.master` saja menerima `jumlahKegiatan` (data dukung) lewat `GET /organisasi?tahun=` | dibungkus `CASE WHEN hakBaca(read/manage)` + unit test + x26 |
+| D3 | Audit berkas/unduh tanpa id berkas | `metadata.berkas` (UUID) di 4 event + x26 |
+| D4 | Tidak ada uji balapan | x26: batas berkas/versi/kegiatan/organisasi paralel, hapus organisasi ‖ kegiatan baru (3×), nonaktifkan butir ‖ kegiatan baru, pindah ke organisasi tidak ada / butir di uraian nonaktif |
+| D5 | Bentuk item belum di API-CONTRACT | ditambahkan |
+| D6 | "7 grant", status basi di dokumen ini | dirapikan |
+| D7 | Angka CLAUDE.md | ditunda sampai R5H46 + R5H47 di main (persetujuan pemilik) |
+
+Catatan dibiarkan: field multipart bernama kunci prototipe lolos (bawaan `src/http/multipart.js:74`, semua modul, rilis
+terpisah); "Hapus" tidak menyembunyikan dari pembaca (rancangan); JSON body diparse sebelum hak (413 sebelum 403, pola modul
+lain). Sesudah perbaikan: `npm test` 134/134, suite keamanan 46/46, verify R5H47 116/116 di DB dev (image API dibangun ulang).
 

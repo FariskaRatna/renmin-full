@@ -330,6 +330,70 @@ export async function verifyR5H47BinfungSpip({ env }) {
     status(await bS.call('GET', `${K0}/berkas/${lS.id}/versi/1/berkas`), 404, 's3: rantai salah unduh')
   } finally { await appS.close() }
 
+  // ---- 9b. Review R5H47: balapan batas & master (D4), jumlah kegiatan master saja (D2), audit berkas (D3), pindah (D3 rencana) ----
+  const urut = (rs) => rs.map((r) => r.status).sort((a, b) => a - b).join(',')
+  const oleh = users.kelola_r5h47.id
+  // Batas berkas aktif: 19 aktif + dua unggahan paralel → tepat satu 201.
+  const kR = item(await buatKeg(kelola, 'Kegiatan balapan berkas'))
+  await env.pool.query('INSERT INTO sdl_binfung_spip_berkas(kegiatan_id,created_by) SELECT $1::uuid,$2::uuid FROM generate_series(1,19)', [kR.id, oleh])
+  const rB = await Promise.all([1, 2].map((i) => kelola.upload(`${B}/kegiatan/${kR.id}/berkas`, { filename: `r${i}.pdf`, data: pdf(`r${i}`) })))
+  equal(urut(rB), '201,409', 'balapan batas berkas: satu 201, satu 409')
+  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_binfung_spip_berkas WHERE kegiatan_id=$1 AND ditarik_at IS NULL', [kR.id])).rows[0].n, 20, 'balapan batas berkas: tepat 20 aktif')
+  // Batas versi: berkas v1..v19 + dua versi paralel → tepat satu 201, tanpa 500 dari unique versi.
+  const fR = json(await kelola.upload(`${B}/kegiatan/${k0.id}/berkas`, { filename: 'versi.pdf', data: pdf('v1') }))
+  await env.pool.query(`INSERT INTO sdl_binfung_spip_berkas_versi(berkas_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
+    SELECT berkas_id,g,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by FROM sdl_binfung_spip_berkas_versi, generate_series(2,19) g
+     WHERE berkas_id=$1::uuid AND versi=1`, [fR.id])
+  const rV = await Promise.all([1, 2].map((i) => kelola.upload(`${K0}/berkas/${fR.id}/versi`, { filename: 'versi.pdf', data: pdf(`v20-${i}`) })))
+  equal(urut(rV), '201,409', 'balapan batas versi: satu 201, satu 409')
+  // Batas kegiatan per tahun+organisasi+butir: 199 + dua POST paralel.
+  await env.pool.query(`INSERT INTO sdl_binfung_spip_kegiatan(tahun,organisasi_id,butir_id,nama,klasifikasi,created_by,updated_by)
+    SELECT 2030,$1::uuid,$2::uuid,'Isi batas '||g,'sprin',$3::uuid,$3::uuid FROM generate_series(1,199) g`, [org.id, bt.id, oleh])
+  const rK = await Promise.all([1, 2].map((i) => kelola.call('POST', `${B}/kegiatan`, { tahun: 2030, organisasiId: org.id, butirId: bt.id, nama: `Balapan ${i}`, klasifikasi: 'sprin' }, true)))
+  equal(urut(rK), '201,409', 'balapan batas kegiatan: satu 201, satu 409')
+  // Hapus organisasi ‖ kegiatan baru ke organisasi itu: (200 + 400) atau (409 master_terpakai + 201); tidak pernah 500 atau yatim.
+  for (let i = 0; i < 3; i++) {
+    const oR = item(await master.call('POST', `${B}/organisasi`, { nama: `Organisasi balapan ${i}`, jenis: 'dit' }, true))
+    const [hapus, baru] = await Promise.all([
+      master.call('DELETE', `${B}/organisasi/${oR.id}?version=1`, null, true),
+      kelola.call('POST', `${B}/kegiatan`, { tahun: 2026, organisasiId: oR.id, butirId: bt.id, nama: `Balapan hapus ${i}`, klasifikasi: 'sprin' }, true),
+    ])
+    truthy((hapus.status === 200 && baru.status === 400) || (hapus.status === 409 && hapus.text.includes('master_terpakai') && baru.status === 201),
+      `balapan hapus organisasi ‖ kegiatan baru (${hapus.status} + ${baru.status})`)
+  }
+  // Nonaktifkan butir ‖ kegiatan baru: tanpa 500; bila kegiatan 201 maka ia dibuat sebelum butir nonaktif.
+  const bR = item(await master.call('POST', `${B}/uraian/${ur.id}/butir`, { nomor: 50, teks: 'Butir balapan' }, true))
+  const [nonaktif, kBaru] = await Promise.all([
+    master.call('PATCH', `${B}/butir/${bR.id}`, { aktif: false, version: 1 }, true),
+    kelola.call('POST', `${B}/kegiatan`, { tahun: 2026, organisasiId: org.id, butirId: bR.id, nama: 'Balapan nonaktif', klasifikasi: 'sprin' }, true),
+  ])
+  truthy(nonaktif.status === 200 && [201, 409].includes(kBaru.status), `balapan nonaktifkan butir ‖ kegiatan baru (${nonaktif.status} + ${kBaru.status})`)
+  // Batas master: isi organisasi sampai 199, dua POST paralel.
+  const nOrg = (await env.pool.query('SELECT count(*)::int AS n FROM sdl_binfung_spip_organisasi')).rows[0].n
+  await env.pool.query(`INSERT INTO sdl_binfung_spip_organisasi(nama,jenis,created_by,updated_by)
+    SELECT 'Isi batas organisasi '||g,'bag',$2::uuid,$2::uuid FROM generate_series(1,$1::int) g`, [199 - nOrg, users.master_r5h47.id])
+  const rM = await Promise.all([1, 2].map((i) => master.call('POST', `${B}/organisasi`, { nama: `Organisasi ke-200 ${i}`, jenis: 'bag' }, true)))
+  equal(urut(rM), '201,409', 'balapan batas organisasi: satu 201, satu 409')
+  contains(rM.find((r) => r.status === 409), 'batas_master', 'balapan batas organisasi: kode batas_master')
+  // D2: pemegang master saja tidak menerima jumlah kegiatan; kelola menerimanya.
+  equal(json(await master.call('GET', `${B}/organisasi?tahun=2026`)).items.some((o) => Object.hasOwn(o, 'jumlahKegiatan')), false, 'master saja: tanpa jumlahKegiatan')
+  truthy(json(await kelola.call('GET', `${B}/organisasi?tahun=2026`)).items.every((o) => Number.isInteger(o.jumlahKegiatan)), 'kelola: jumlahKegiatan ada')
+  // D3: audit unduh mencatat id berkas.
+  status(await baca.call('GET', `${K0}/berkas/${fR.id}/versi/1/berkas`), 200, 'unduh berkas kedua')
+  status(await baca.call('GET', `${F0}/versi/1/berkas`), 200, 'unduh berkas pertama')
+  const auBerkas = (await env.pool.query(`SELECT DISTINCT metadata->>'berkas' AS b FROM sdl_audit_events
+    WHERE event_key='subbagbinfung.spip.berkas.download' AND subject_id=$1`, [k0.id.toLowerCase()])).rows.map((r) => r.b)
+  truthy(auBerkas.includes(f0.id.toLowerCase()) && auBerkas.includes(fR.id.toLowerCase()), 'audit unduh membawa id berkas yang berbeda')
+  // Pindah kegiatan: organisasi tidak ada → 400 tanpa jejak; butir aktif di bawah uraian nonaktif → 409.
+  const kP = item(await buatKeg(kelola, 'Kegiatan dipindah'))
+  const sebelumPindah = await hitung(env)
+  status(await kelola.call('PATCH', `${B}/kegiatan/${kP.id}`, { organisasiId: PALSU, version: kP.version }, true), 400, 'pindah ke organisasi tidak ada')
+  equal(await hitung(env), sebelumPindah, 'pindah gagal tanpa jejak')
+  const urN = item(await master.call('POST', `${B}/uraian`, { kode: '7.7', judul: 'Uraian akan nonaktif' }, true))
+  const btN = item(await master.call('POST', `${B}/uraian/${urN.id}/butir`, { nomor: 1, teks: 'Butir aktif di uraian nonaktif' }, true))
+  status(await master.call('PATCH', `${B}/uraian/${urN.id}`, { aktif: false, version: 1 }, true), 200, 'nonaktifkan uraian')
+  contains(await kelola.call('PATCH', `${B}/kegiatan/${kP.id}`, { butirId: btN.id, version: kP.version }, true), 'master_nonaktif', 'pindah ke butir di uraian nonaktif → 409')
+
   // ---- 10. Pencabutan ----
   for (const [nama, sesi, role, path] of [['kelola_r5h47', kelola, 'br_r5h47_kelola', `${B}/kegiatan?tahun=2026`], ['master_r5h47', master, 'br_r5h47_master', `${B}/organisasi`]]) {
     const id = users[nama].id

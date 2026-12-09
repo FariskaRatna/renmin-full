@@ -138,7 +138,7 @@ function bendera(query, nama) {
 
 const mapOrganisasi = (r) => ({
   id: r.id, nama: r.nama, jenis: r.jenis, jenisLabel: LABEL_JENIS[r.jenis] ?? r.jenis, urutan: r.urutan, aktif: r.aktif,
-  version: r.version, ...(r.jumlah_kegiatan === undefined ? {} : { jumlahKegiatan: r.jumlah_kegiatan }),
+  version: r.version, ...(r.jumlah_kegiatan == null ? {} : { jumlahKegiatan: r.jumlah_kegiatan }),
 })
 
 const mapButir = (r) => ({ id: r.id, nomor: r.nomor, teks: r.teks, aktif: r.aktif, version: r.version })
@@ -189,7 +189,7 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
   /** S11: audit tanpa teks bebas (nama, judul, teks, catatan, alasan): hanya kunci daftar putih. subject_id huruf kecil. */
   async function audit(c, actor, event, subject, meta = {}) {
     const out = {}
-    for (const k of ['tahun', 'klasifikasi', 'jenis', 'aktif', 'versi', 'version', 'tipe']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
+    for (const k of ['tahun', 'klasifikasi', 'jenis', 'aktif', 'versi', 'version', 'tipe', 'berkas']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
     await c.query(
       'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
       [actor, `${SUBJEK}.${event}`, SUBJEK, String(subject).toLowerCase(), out])
@@ -286,8 +286,10 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     const args = argHakMaster(req.actor)
     let jumlah = ''
     if (tahun !== null) {
-      args.push(tahun)
-      jumlah = `,(SELECT count(*)::int FROM sdl_binfung_spip_kegiatan k WHERE k.organisasi_id=o.id AND k.tahun=$3 AND k.ditarik_at IS NULL) AS jumlah_kegiatan`
+      // Review D2: jumlah kegiatan = data dukung, jadi hanya untuk pemegang read/manage (bukan master saja), diputus di SQL.
+      args.push(tahun, [P.read, P.manage])
+      jumlah = `,CASE WHEN ${hakBaca('$1', '$4')} THEN (SELECT count(*)::int FROM sdl_binfung_spip_kegiatan k
+        WHERE k.organisasi_id=o.id AND k.tahun=$3 AND k.ditarik_at IS NULL) END AS jumlah_kegiatan`
     }
     const r = await pool.query(
       `SELECT o.id::text,o.nama,o.jenis,o.urutan,o.aktif,o.version${jumlah}
@@ -651,11 +653,14 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     cekQuery(req.query, ['page', 'size'])
     const { page, size } = halaman(req.query)
     await ambilKegiatan(pool, id, req.actor)
-    const total = (await pool.query('SELECT count(*)::int AS n FROM sdl_binfung_spip_riwayat WHERE kegiatan_id=$1::uuid', [id])).rows[0].n
+    // Review D1: hak baca juga diulang di WHERE kedua query riwayat (bukan hanya lewat ambilKegiatan).
+    const args = [id, ...argHak(req.actor)]
+    const total = (await pool.query(
+      `SELECT count(*)::int AS n FROM sdl_binfung_spip_riwayat h WHERE h.kegiatan_id=$1::uuid AND ${hakBaca('$2', '$3')}`, args)).rows[0].n
     const rows = (await pool.query(
-      `SELECT h.peristiwa,h.ringkasan,h.detail,h.berkas_id::text,u.display_name,h.pada
-         FROM sdl_binfung_spip_riwayat h LEFT JOIN sdl_users u ON u.id=h.oleh
-        WHERE h.kegiatan_id=$1::uuid ORDER BY h.id DESC LIMIT ${size} OFFSET ${(page - 1) * size}`, [id])).rows
+      `SELECT h.peristiwa,h.ringkasan,h.detail,h.berkas_id::text,ou.display_name,h.pada
+         FROM sdl_binfung_spip_riwayat h LEFT JOIN sdl_users ou ON ou.id=h.oleh
+        WHERE h.kegiatan_id=$1::uuid AND ${hakBaca('$2', '$3')} ORDER BY h.id DESC LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
     respond(res, 200, {
       items: rows.map((h) => ({ peristiwa: h.peristiwa, ringkasan: h.ringkasan, detail: h.detail, berkasId: h.berkas_id, oleh: h.display_name ?? '', pada: h.pada })),
       total, page, size,
