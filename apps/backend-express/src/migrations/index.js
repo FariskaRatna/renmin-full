@@ -152,6 +152,8 @@ export const MANIFEST = [
   'sql/093_sumda_belanja_rutin.sql',
   // R5H51: referensi REN + penanggung jawab Paket Almatsus boleh kosong (memperlebar CHECK saja).
   'sql/094_sumda_pengadaan_opsional.sql',
+  // R5H51 bagian B: isian tahap Persiapan (SPH, spektek, HPS, durasi), versi berkas, tahap selesai.
+  'sql/095_sumda_pengadaan_persiapan.sql',
 ]
 
 /**

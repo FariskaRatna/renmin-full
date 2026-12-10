@@ -54,6 +54,7 @@ export const FILE_TABLES_SESUDAH_074 = [
   ['sdl_binfung_abk_impor', 'body'],
   ['sdl_binfung_peta_proses_versi', 'body'],
   ['sdl_sumda_rutin_item', 'body'],
+  ['sdl_sumda_pengadaan_berkas', 'body'],
 ]
 
 const r6cStatements = R6C_FILE_TABLES.map(([table, col]) => {

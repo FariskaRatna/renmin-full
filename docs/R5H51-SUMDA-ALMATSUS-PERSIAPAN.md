@@ -1,0 +1,147 @@
+# R5H51 — Subbagsumda Belanja Modal Almatsus: paket dirampingkan + isian tahap Persiapan
+
+Status: **disetujui pemilik 2026-12-10 ("oke deh aku setuju", termasuk U1–U5); bagian B sedang dibangun.** Bagian A sudah selesai di `feat/r5h51-sumda-almatsus`
+(8b1bbfa tampilan, dfe24c5 migrasi 094; belum di-push). Bagian B menunggu persetujuan pemilik atas dokumen ini
+dan usulan U1–U5.
+
+Ruang kerja: **Pengadaan → Belanja Modal Almatsus (akun 532111)**, alur paket R5H36. R5H50 memisahkan menu ini dan
+menjanjikan bahwa perubahan alur Almatsus menyusul dari pemilik; rilis ini adalah rangkaian pertamanya.
+
+## A. Sudah selesai: paket dirampingkan (C31, migrasi 094)
+
+- Halaman Paket Almatsus tanpa judul kecil/penjelasan modul, tanpa baris nomor/REN di kepala detail, tanpa
+  "Informasi paket", tanpa tab Tahapan (diagram 5 langkah di Ringkasan dan tombol Update progres tetap).
+- Referensi REN opsional; penanggung jawab dan penyedia tidak lagi diisi (data lama tetap tersimpan dan ikut CSV).
+
+## B. Isian tahap Persiapan
+
+### Kebutuhan (kata pemilik)
+
+> "sewaktu kita pencet tahap tertentu, misalkan persiapan dibawahnya ada muncul semacam tabel yang memuat soal
+> 1. sph (surat penawaran Harga) -> biasanya lebih dari satu (3 umumnya) -> free ditambah saja
+> 2. dokumen spektek/spesifikasi teknis 3. hps (Harga perkiraan sendiri) 4. durasi pengadaan"
+
+> "kayaknya aku mau yang A deh, untuk SPH dibuat tiga gitu isinya udah oke, tapi salah satu jadi pemenang belum tahu
+> intinya dia list gitu, tapi bisa ga cuma 3 lho ya, bisa aja nanti nambah, terus yang spesifikasi teknis kayaknya
+> cukup dokumen aja deh, untuk hps aku setuju, kayaknya ga perlu peringatan deh, itu nanti aja, lalu durasi
+> pengadaannya dibuat untuk tanggal mulai-selesai saja, semua update ada versioningnya untuk dokumennya, kalau
+> misalkan target 4 tadi ada progress barnya jadi 20%, nanti kamu tinggal estimasi jumlah progressnya setiap satu
+> kelar, dan untuk tahap selanjutnya tidak bisa mulai kalau itu tidak dipencet selesai, cuma misal udah pencet
+> selesai dia masih bisa tetep edit"
+
+### Keputusan
+
+| # | Keputusan | Sumber |
+|---|---|---|
+| K-P1 | Tampilan **arah A**: kartu tahap di Ringkasan bisa diklik; isian tahap terbuka di bawahnya sebagai lembar terbuka (tabel SPH + baris spektek, HPS, durasi) | pemilik |
+| K-P2 | **SPH** = daftar bebas: penyedia, nomor surat, tanggal, nilai penawaran, PDF. Formulir awal menyiapkan 3 baris; bisa ditambah tanpa batas praktis (maks 50). **Tidak ada pemenang** untuk sekarang | pemilik |
+| K-P3 | **Spesifikasi teknis** = satu dokumen PDF saja (tanpa nomor/tanggal) | pemilik |
+| K-P4 | **HPS** = nilai rupiah + PDF; **tanpa** peringatan HPS > nilai paket / SPH > HPS (menyusul) | pemilik |
+| K-P5 | **Durasi pengadaan** = tanggal mulai–selesai (selesai ≥ mulai); tidak terhubung ke Target penyelesaian paket | pemilik |
+| K-P6 | **Versi dokumen**: setiap ganti PDF (SPH, spektek, HPS) membuat versi baru; versi lama tetap bisa diunduh, tidak pernah ditimpa | pemilik |
+| K-P7 | **Progres otomatis** menggantikan Progres fisik manual: 5 tahap × 20%. Persiapan 4 butir × 5%. Tahap lain (belum punya butir) bernilai 20% saat ditandai selesai. Serah terima = 100% | pemilik (AskUser) |
+| K-P8 | Tombol **"Tandai Persiapan selesai"** hanya aktif bila 4 butir lengkap; bila belum, tombol terkunci dengan daftar yang kurang | pemilik (AskUser) |
+| K-P9 | **SPH lengkap** bila ≥ 3 SPH, masing-masing ber-PDF | pemilik (AskUser) + usulan PDF wajib |
+| K-P10 | **Tahap maju hanya lewat "Tandai selesai"**; pilihan Tahap aktif dan Progres fisik dihapus dari Update progres (Status Berjalan/Tertunda/Dibatalkan + catatan tetap) | pemilik (AskUser) |
+| K-P11 | Setelah tahap ditandai selesai, isiannya **tetap bisa diedit**; tahap tidak bisa "dibuka kembali" | pemilik |
+
+### Usulan yang perlu disetujui pemilik
+
+| # | Usulan | Alasan |
+|---|---|---|
+| U1 | Setelah Persiapan selesai, perubahan yang membuat butir **tidak lengkap lagi** ditolak (mis. menghapus SPH sampai tersisa 2, mengosongkan HPS). Mengganti isi/PDF tetap boleh | Tanpa ini paket bisa berada di tahap Pemilihan dengan Persiapan "belum lengkap", dan progres turun mundur |
+| U2 | **Paket lama** (sebelum rilis ini): tahap sebelum tahap aktifnya dianggap sudah selesai. Progres fisik manual lama **tidak lagi ditampilkan**; diganti angka hitungan (mis. paket di tahap Kontrak = 40%). Paket lama di tahap Persiapan mulai dari 0% sampai butirnya diisi | Satu rumus untuk semua paket; tidak perlu migrasi yang mengubah data |
+| U3 | Tahap **Pemilihan, Kontrak, Pelaksanaan** untuk sementara punya tombol "Tandai selesai" **tanpa syarat** (belum ada butir). Butirnya ditambahkan nanti seperti Persiapan | Supaya paket tetap bisa berjalan sampai serah terima |
+| U4 | **Serah terima** mensyaratkan tahap Pelaksanaan sudah ditandai selesai (pengganti syarat "progres fisik 100%"); BAST ber-PDF tetap wajib | Syarat lama bergantung pada isian manual yang dihapus |
+| U5 | Perubahan data (nilai HPS, tanggal durasi, isi baris SPH) **tidak** diberi versi; cukup tercatat di Riwayat paket (siapa, kapan, apa). Versi hanya untuk berkas PDF | "versioningnya untuk dokumennya" |
+
+### Alur
+
+```
+Persiapan (tahap 0)                                     progres
+  SPH ≥ 3, semua ber-PDF ............................... +5%
+  Spesifikasi teknis (PDF) ............................. +5%
+  HPS (nilai + PDF) .................................... +5%
+  Durasi (mulai–selesai) ............................... +5%
+  [Tandai Persiapan selesai]  → tahap 1  .............. = 20%
+Pemilihan → [Tandai selesai] → tahap 2 ................ = 40%
+Kontrak   → [Tandai selesai] → tahap 3 ................ = 60%
+Pelaksanaan → [Tandai selesai] → siap serah terima .... = 80%
+Serah terima (BAST + tanggal, alur lama) → Selesai .... = 100%
+```
+
+Status Tertunda/Dibatalkan tidak mengubah tahap; paket Dibatalkan tidak bisa ditandai selesai atau diubah isiannya
+(sama seperti aturan R5H36 untuk dokumen). Rumus progres dihitung **di server** dari tahap + kelengkapan butir dan
+ditulis ke kolom `fisik` pada setiap perubahan, sehingga dashboard, filter, rekap, dan CSV tetap bekerja.
+
+### Backend yang melayani
+
+Express saja (`/api/*` → api-express sejak R6A). Modul `src/modules/subbagsumda/pengadaan.js` + berkas baru
+`pengadaan-persiapan.js` yang dipasang di router yang sama.
+
+### Endpoint baru/berubah (prefix `/api/v1/subbagsumda/pengadaan`)
+
+| Metode | Path | Isi |
+|---|---|---|
+| GET | `/:id` | **berubah (aditif)**: tambah `persiapan: {sph[], spektek, hps, durasi, lengkap{…}, bisaSelesai}` |
+| POST | `/:id/sph` | tambah SPH `{penyedia, nomor, tanggal, nilai}` |
+| PATCH | `/:id/sph/:sphId` | ubah isi SPH (+ `version`) |
+| DELETE | `/:id/sph/:sphId` | hapus SPH (tunduk U1) |
+| POST | `/:id/berkas` | multipart PDF, `butir` ∈ {sph, spektek, hps} (+ `sphId` untuk sph) → versi baru |
+| GET | `/:id/berkas/:berkasId` | unduh satu versi |
+| PUT | `/:id/hps` | `{nilai, version}` |
+| PUT | `/:id/durasi` | `{mulai, selesai, version}` |
+| POST | `/:id/tahap-selesai` | `{tahap, version}`; `tahap` harus = tahap aktif; Persiapan wajib lengkap (409 `persiapan_belum_lengkap` + daftar) |
+| POST | `/:id/progres` | **berubah**: kunci `tahap` dan `fisik` dihapus (dikirim → 400 `invalid_body`); hanya `status`, `catatan`, `version` |
+| POST | `/:id/serah-terima` | **berubah**: syarat `fisik_belum_100` diganti `tahap_belum_selesai` (U4) |
+
+Semua mutasi memakai `version` paket (409 `version_conflict`), mengunci baris paket lebih dulu, mencatat Riwayat dan
+audit tanpa nama penyedia/nilai di metadata (pola R5H36).
+
+### Migrasi
+
+**095** `095_sumda_pengadaan_persiapan.sql`, hanya CREATE TABLE/INDEX (tanpa ALTER, tanpa UPDATE):
+- `sdl_sumda_pengadaan_sph` (id, paket_id FK RESTRICT, penyedia 2–200, nomor 0–100, tanggal, nilai NUMERIC ≥ 0,
+  urut, created/updated by/at).
+- `sdl_sumda_pengadaan_persiapan` (paket_id PK FK RESTRICT, hps_nilai NULL, durasi_mulai/selesai NULL dengan CHECK
+  selesai ≥ mulai dan keduanya terisi bersamaan).
+- `sdl_sumda_pengadaan_berkas` (id, paket_id, butir CHECK ∈ {sph, spektek, hps}, sph_id FK NULL (wajib hanya untuk
+  sph), versi ≥ 1, UNIQUE (paket_id, butir, sph_id, versi), filename, size_bytes, sha256, body/storage_key ala R6C).
+- Didaftarkan di `src/storage/tabel.js` (prefix `sd-pb`, segel evidence) → 30 tabel berkas.
+- Baris MANIFEST + test penjaga (pola 093).
+
+### Otorisasi
+
+Sama dengan R5H36: `subbagsumda.pengadaan.manage` untuk semua mutasi, `.read` (atau manage) untuk baca/unduh, lewat
+PERMIT_SQL di `umum.js`. Tidak ada permission baru. Guard `AuthorizeOperational` (Superadmin ditolak, CSRF, strict
+body). Berkas diambil hanya SETELAH query berhak mengembalikan baris (R6C).
+
+### Tampilan (arah A)
+
+- Diagram 5 langkah di tab Ringkasan menjadi tombol (`aria-pressed`); tahap aktif terpilih otomatis.
+- Di bawahnya lembar tahap: judul + "x dari 4 lengkap" + progres; tabel SPH (Penyedia · No. surat · Tanggal · Nilai ·
+  PDF · versi) dengan "+ Tambah SPH"; baris Spesifikasi teknis, HPS, Durasi dengan tombol Unggah/Ganti/Ubah; tautan
+  "versi sebelumnya" per berkas.
+- Tombol "Tandai Persiapan selesai" (terkunci + alasan bila belum lengkap); setelah selesai: lencana "Selesai
+  · tanggal · oleh", isian tetap bisa diedit.
+- Tahap lain: lembar kosong "Belum ada isian untuk tahap ini" + tombol Tandai selesai (U3).
+- Pengguna baca-saja melihat semua, tanpa tombol ubah.
+- Bar progres di daftar dan detail memakai angka hitungan; isian Progres fisik dan Tahap aktif dihapus dari
+  Update progres.
+
+### Rencana uji
+
+- `npm test`: test penjaga 095 (hanya CREATE, FK RESTRICT, tidak menyentuh tabel lain).
+- `verify/r5h51-sumda-almatsus-persiapan.js`: tambah/ubah/hapus SPH; versi berkas naik dan versi lama terunduh; HPS dan
+  durasi (selesai < mulai → 400); hitungan progres 0→5→…→20%; tahap-selesai ditolak saat belum lengkap dan saat
+  `tahap` ≠ tahap aktif; edit setelah selesai boleh, U1 ditolak; progres tanpa tahap/fisik; serah terima syarat baru;
+  paket lama (U2).
+- `verify/r5h36-*`: disesuaikan dengan Update progres baru dan syarat serah terima.
+- Suite keamanan: skenario **x30** (guard tanpa jejak, matriks manage/read/unit lain, CSRF/strict, berkas non-PDF dan
+  berkas paket lain lewat id silang → 404, balapan tahap-selesai ganda, evidence key kosong → 503); x15 disesuaikan.
+- Harness golden: bentuk detail paket berubah (aditif) → rekam ulang oleh pemilik.
+
+### Di luar cakupan
+
+Pemenang SPH, peringatan HPS, butir tahap Pemilihan/Kontrak/Pelaksanaan, keterkaitan durasi dengan Target
+penyelesaian, membuka kembali tahap yang sudah selesai, RPD per bulan Almatsus, item per paket, integrasi Logistik.

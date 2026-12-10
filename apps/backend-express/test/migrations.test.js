@@ -646,3 +646,20 @@ test('R5H51 094: tepat dua ALTER yang memperlebar CHECK REN dan penanggung jawab
     'ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_referensi_ren_check;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
   assert.notEqual(migrationSafetyIssue('sql/093_sumda_belanja_rutin.sql', R5H51_SQL[0] + ';'), '')
 })
+
+test('R5H51 095: hanya CREATE TABLE/INDEX Persiapan, FK paket RESTRICT, tanpa CASCADE/ALTER/permission', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/095_sumda_pengadaan_persiapan.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  for (const s of stmts) assert.match(s, /^CREATE (TABLE|(UNIQUE )?INDEX) SDL_SUMDA_PENGADAAN_(SPH|PERSIAPAN|BERKAS|TAHAP_SELESAI)/)
+  assert.equal(stmts.filter((s) => s.startsWith('CREATE TABLE')).length, 4)
+  for (const k of ['UPDATE ', 'DELETE FROM', 'DROP ', 'ALTER ', 'INSERT INTO', 'CASCADE', 'SDL_PERMISSIONS']) assert.ok(!stmts.some((s) => s.includes(k)), k)
+  for (const s of stmts.filter((x) => x.startsWith('CREATE TABLE'))) assert.ok(s.includes('REFERENCES SDL_SUMDA_PENGADAAN(ID) ON DELETE RESTRICT'), s.slice(0, 60))
+  const berkas = stmts.find((s) => s.startsWith('CREATE TABLE SDL_SUMDA_PENGADAAN_BERKAS '))
+  for (const k of ["DECODE('53444C31', 'HEX')", 'SDL_SUMDA_PENGADAAN_BERKAS_PAYLOAD_CHECK', "BUTIR IN ('SPH','SPEKTEK','HPS')"]) assert.ok(berkas.includes(k), k)
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_PENGADAAN_BERKAS_STORAGE_KEY_UQ')))
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan ADD COLUMN hps TEXT;', 'DELETE FROM sdl_sumda_pengadaan_berkas;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
