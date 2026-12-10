@@ -313,9 +313,9 @@ pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah p
 | # | Pertanyaan | Jawaban pemilik |
 |---|---|---|
 | B1 | Siapa yang melihat | **Semua akun operasional** BagRenmin (keempat unit + Kabagrenmin), tanpa hak khusus; Superadmin tidak |
-| B2 | Isi kotak | **4 peta terbaru + pratinjau**; "Lihat semua" membuka daftar lengkap baca-saja dengan pencarian |
+| B2 | Isi | Daftar lengkap baca-saja (cari, paginasi) → klik → pratinjau besar |
 | B3 | Unduh | **Boleh lihat dan unduh**; tercatat di audit |
-| B4 | Tata letak | **Tiga kolom**: Peta Proses Bisnis · Kalender · SOP & Peraturan (bertumpuk di HP) |
+| B4 | Tata letak | **Ralat pemilik:** bukan kotak di bawah, tetapi **tombol baru di baris "Unit & Layanan"** (URMIN · SUBBAGREN · SUBBAGSUMDA · SUBBAGBINFUNG · SPIP · **PETA PROSES** · KALENDER), di kiri KALENDER |
 
 ### Rencana
 
@@ -331,10 +331,12 @@ pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah p
   - `GET /api/v1/beranda/peta-proses/:id/berkas` → versi **terbaru** saja, header unduh sama (octet-stream + attachment + nosniff +
     CSP sandbox + no-store); peta dihapus / id tak dikenal → 404 sebelum object storage; audit
     `subbagbinfung.peta_proses.beranda.download` (metadata `versi`).
-- **Frontend:** bagian bawah beranda (`PortalV3R5F21.tsx`, `.sdlv3__bottom`) menjadi tiga kolom dengan kotak baru
-  **"Peta Proses Bisnis"** paling kiri (pola tampilan kotak Kalender/SOP): 4 peta terbaru, klik → pratinjau besar (penampil gambar
-  perbesar/geser atau penampil PDF), "Lihat semua →" membuka dialog daftar lengkap (cari, paginasi, Unduh). Kotak tidak tampil untuk
-  Superadmin. Halaman menu Subbagbinfung tidak berubah.
+- **Frontend:** di baris **"Unit & Layanan"** beranda (`PortalV3R5F21.tsx`, `.sdlv3__launch`) ditambah tombol **PETA PROSES**
+  ("Proses bisnis", ikon `flow`) di antara SPIP dan KALENDER; grid 6 → 7 kolom di layar lebar (≤ 980 px tetap 3 kolom, baris
+  berikutnya). Seperti SPIP, tombol nonaktif untuk Superadmin. Klik → halaman baca-saja di dalam portal: pencarian judul, daftar
+  (judul, format, ukuran, tanggal), paginasi, klik baris → pratinjau besar (penampil gambar perbesar/geser atau penampil PDF) + Unduh.
+  Tidak ada tombol tambah/ubah/hapus; teks kecil "Pengelolaan di menu Subbagbinfung". Bagian bawah beranda dan halaman menu
+  Subbagbinfung tidak berubah.
 - **Pengujian:** unit test (predikat beranda di WHERE kedua rute, tanpa hak tambahan); x28 diperluas — akun unit lain bisa melihat &
   mengunduh, Superadmin/`must_change_password`/tanpa grant aktif/grant dicabut → 403, peta dihapus tidak tampil & tidak terunduh
   (404 tanpa audit), versi lama tidak terjangkau, respons tanpa nama pengunggah/kunci objek; verify r5h49 bagian O (akun Subbagsumda);
