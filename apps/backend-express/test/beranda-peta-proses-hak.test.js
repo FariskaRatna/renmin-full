@@ -13,7 +13,7 @@ const AKTOR = '11111111-1111-4111-8111-111111111111'
 const PETA = '22222222-2222-4222-8222-222222222222'
 const GERBANG = `SELECT ${hakBeranda('$1')} AS ok`
 
-async function jalankan(path, { boleh = true, baris = [] } = {}) {
+async function jalankan(path, { boleh = true, baris = [], method = 'GET' } = {}) {
   const tercatat = []
   const pool = {
     async query(sql, params = []) {
@@ -29,15 +29,15 @@ async function jalankan(path, { boleh = true, baris = [] } = {}) {
   app.use('/b', createPetaProsesBerandaRouter({ pool, config: {}, files: {} }))
   const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
   try {
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/b${path}`)
-    return { status: res.status, json: await res.json().catch(() => null), tercatat }
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/b${path}`, { method })
+    return { status: res.status, json: method === 'HEAD' ? null : await res.json().catch(() => null), tercatat, allow: res.headers.get('allow') }
   } finally { await new Promise((resolve) => server.close(resolve)) }
 }
 
 test('predikat beranda: grant aktif di unit yang diikuti, role aktif non-superadmin, akun aktif tanpa must_change_password', () => {
   const p = hakBeranda('$1')
   for (const f of ['g.revoked_at IS NULL', 'g.expires_at>now()', 'r.is_active', "r.role_key<>'superadmin'", 'u.is_active',
-    'NOT u.must_change_password', "sr.role_key='superadmin'", 'g.unit_key=uu.unit_key', 'u.id::text=$1']) assert.ok(p.includes(f), f)
+    'NOT u.must_change_password', "sr.role_key='superadmin'", 'g.unit_key=uu.unit_key', 'u.id::text=$1', 'ou.is_active']) assert.ok(p.includes(f), f)
 })
 
 test('tanpa hak: 403 di daftar dan unduh, tanpa query data', async () => {
@@ -73,6 +73,12 @@ test('unduh: hakBeranda($2) + aktif di WHERE; tak ada baris = 404 tanpa storage/
   const t = r.tercatat[0]
   assert.ok(t.sql.includes(hakBeranda('$2')) && t.sql.includes('p.dihapus_at IS NULL'))
   assert.deepEqual(t.params, [PETA, AKTOR])
-  const x = await jalankan('/bukan-uuid/berkas'); assert.ok([400, 404].includes(x.status)); assert.equal(x.tercatat.length, 0)
+  const x = await jalankan('/bukan-uuid/berkas'); assert.equal(x.status, 404); assert.equal(x.tercatat.length, 0)
   const v = await jalankan(`/${PETA}/versi/1/berkas`); assert.equal(v.status, 404, 'versi lama tidak terjangkau'); assert.equal(v.tercatat.length, 0)
 })
+
+test('review D2: HEAD unduh → 405 tanpa query data (tidak membuka berkas, tidak menulis audit)', async () => {
+  const r = await jalankan(`/${PETA}/berkas`, { method: 'HEAD', baris: [{ versi: 1, filename: 'a.png', sha256: 'x', body: null, storage_key: 'bf-pb/x' }] })
+  assert.equal(r.status, 405); assert.equal(r.allow, 'GET'); assert.equal(r.tercatat.length, 0)
+})
+

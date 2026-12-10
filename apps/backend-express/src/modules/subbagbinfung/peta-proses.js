@@ -342,7 +342,8 @@ export function createPetaProsesRouter({ pool, config, files: store = createFile
  * R5H49b: Peta Proses Bisnis di BERANDA — baca-saja untuk SEMUA akun operasional BagRenmin (keputusan pemilik B1–B4).
  * Dipasang di /api/v1/beranda/peta-proses di belakang guard operasional. Bukan perluasan hak Subbagbinfung: predikat sendiri
  * (`hakBeranda`) DIULANG di WHERE setiap query — pengguna aktif, tanpa must_change_password, bukan Superadmin, dan memegang minimal
- * satu grant aktif (belum dicabut/kedaluwarsa, role aktif non-superadmin) di unit yang ia ikuti. Tanpa permission/migrasi baru.
+ * satu grant aktif (belum dicabut/kedaluwarsa, role aktif non-superadmin) di unit AKTIF yang ia ikuti (review R5H49b D1). Tidak
+ * menuntut permission apa pun (keputusan B1: semua akun operasional; review D3 dicatat). Tanpa permission/migrasi baru.
  * Hanya peta AKTIF dan versi TERBARU; tanpa nama pengunggah, alasan hapus, riwayat, versi lama, atau kunci objek.
  *
  *   GET /?q=&page=&size=      GET /:id/berkas
@@ -352,6 +353,7 @@ export const hakBeranda = (a) => `EXISTS(
     JOIN sdl_user_units uu ON uu.user_id=u.id
     JOIN sdl_access_grants g ON g.user_id=u.id AND g.unit_key=uu.unit_key
          AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
+    JOIN sdl_org_units ou ON ou.unit_key=g.unit_key AND ou.is_active
     JOIN sdl_roles r ON r.role_key=g.role_key AND r.is_active AND r.role_key<>'superadmin'
    WHERE u.id::text=${a} AND u.is_active AND NOT u.must_change_password
      AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sr WHERE sr.user_id=u.id AND sr.role_key='superadmin'))`
@@ -388,6 +390,8 @@ export function createPetaProsesBerandaRouter({ pool, config, files: store = cre
 
   /** Versi terbaru peta aktif. Hak + dihapus_at di WHERE SEBELUM object storage disentuh (tak ada baris = 404, tanpa audit). */
   router.get('/:id/berkas', handle(async (req, res) => {
+    // Review R5H49b D2: Express melayani HEAD lewat GET — tanpa ini HEAD membuka/mendekripsi berkas dan menulis audit "diunduh".
+    if (req.method === 'HEAD') { res.set('Allow', 'GET'); throw new HttpError(405, 'method_not_allowed') }
     const id = idParam(req.params.id)
     cekQuery(req.query, [])
     const r = await pool.query(

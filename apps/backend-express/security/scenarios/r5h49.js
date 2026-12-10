@@ -285,6 +285,8 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   equal(uB.headers.get('content-type'), 'application/octet-stream', 'beranda: octet-stream')
   truthy(/^attachment/.test(uB.headers.get('content-disposition') ?? ''), 'beranda: attachment')
   equal(uB.headers.get('x-content-type-options'), 'nosniff', 'beranda: nosniff')
+  truthy(/sandbox/.test(uB.headers.get('content-security-policy') ?? ''), 'beranda: CSP sandbox')
+  truthy(/no-store/.test(uB.headers.get('cache-control') ?? ''), 'beranda: no-store')
   equal(await auditBeranda(), aB0 + 1, 'beranda: unduhan tercatat di audit')
   for (const [label, path] of [['peta dihapus', `${BR}/${p0.id}/berkas`], ['id tak dikenal', `${BR}/${PALSU}/berkas`], ['versi lama', `${BR}/${p1.id}/versi/1/berkas`]]) {
     status(await sUr.call('GET', path), 404, `beranda: ${label} → 404`)
@@ -294,9 +296,9 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   status(await sUr.call('GET', `${B}/${p1.id}/versi/1/berkas`), 403, 'beranda tidak membuka versi lama lewat menu Subbagbinfung')
   status(await sUr.call('GET', `${BR}/?dihapus=1`), 400, 'beranda: query asing')
   const hB = await hitung(env)
-  for (const [m, path] of [['POST', `${BR}/`], ['PATCH', `${BR}/${p1.id}`], ['POST', `${BR}/${p1.id}/hapus`]]) {
-    const r = await sUr.call(m, path, { judul: 'Bajak', version: 1 }, true)
-    truthy(r.status >= 400, `beranda baca-saja: ${m} ${path.slice(BR.length) || '/'} ditolak (${r.status})`)
+  for (const [m, path] of [['POST', `${BR}/`], ['PATCH', `${BR}/${p1.id}`], ['POST', `${BR}/${p1.id}/hapus`], ['PUT', `${BR}/`], ['DELETE', `${BR}/`],
+    ['PUT', `${BR}/${p1.id}/berkas`], ['DELETE', `${BR}/${p1.id}/berkas`], ['POST', `${BR}/${p1.id}/berkas`]]) {
+    status(await sUr.call(m, path, { judul: 'Bajak', version: 1 }, true), 404, `beranda baca-saja: ${m} ${path.slice(BR.length) || '/'} tanpa rute`)
   }
   equal(await hitung(env), hB, 'beranda: mutasi tanpa jejak')
   status(await anon.call('GET', `${BR}/`), 401, 'beranda: anonim')
@@ -308,6 +310,62 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   try { status(await sUr.call('GET', `${BR}/`), 403, 'beranda: must_change_password') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [uUr.id]) }
   await env.pool.query('UPDATE sdl_roles SET is_active=FALSE WHERE role_key=$1', ['br_r5h49_urmin'])
   try { status(await sUr.call('GET', `${BR}/`), 403, 'beranda: role nonaktif') } finally { await env.pool.query('UPDATE sdl_roles SET is_active=TRUE WHERE role_key=$1', ['br_r5h49_urmin']) }
+  // Review R5H49b D6: HEAD, pencarian/paginasi, versi terbaru, klausul Superadmin predikat, grant role superadmin, kedaluwarsa,
+  // akun nonaktif, unit nonaktif.
+  const aH = await auditBeranda()
+  const hd = await sUr.call('HEAD', `${BR}/${p1.id}/berkas`, null, true)
+  status(hd, 405, 'beranda: HEAD unduh → 405'); equal(await auditBeranda(), aH, 'beranda: HEAD tanpa audit')
+  for (const [label, qs] of [['%', 'q=%25'], ['_', 'q=_']]) {
+    const r = await sUr.call('GET', `${BR}/?${qs}`); status(r, 200, `beranda: cari ${label}`); equal(json(r).total, 0, `beranda: cari ${label} bukan wildcard`)
+  }
+  for (const [label, qs] of [['q 101 karakter', `q=${'a'.repeat(101)}`], ['q ganda', 'q=a&q=b'], ['page 0', 'page=0'], ['page 100001', 'page=100001'], ['size 7', 'size=7']]) {
+    const r = await sUr.call('GET', `${BR}/?${qs}`); status(r, 400, `beranda: ${label}`); contains(r, 'invalid_input', `beranda: ${label} kode`)
+  }
+  const p2 = item(await tambah(kelola, PNG, { judul: 'Peta beranda versi' }))
+  status(await ganti(kelola, p2.id, JPG, { filename: 'v2.jpg' }), 201, 'peta beranda: versi 2')
+  const d2 = json(await sUr.call('GET', `${BR}/?q=${encodeURIComponent('Peta beranda versi')}`)).items.find((x) => x.id === p2.id)
+  equal(d2?.berkas.versi, 2, 'beranda: daftar menunjukkan versi terbaru'); equal(d2?.berkas.tipe, 'jpg', 'beranda: tipe versi terbaru')
+  const u2 = await sUr.call('GET', `${BR}/${p2.id}/berkas`)
+  truthy(u2.status === 200 && u2.body.equals(JPG), 'beranda: unduh = byte versi 2')
+  equal((await env.pool.query("SELECT metadata->>'versi' AS v FROM sdl_audit_events WHERE event_key='subbagbinfung.peta_proses.beranda.download' AND subject_id=$1 ORDER BY created_at DESC LIMIT 1", [p2.id])).rows[0]?.v, '2', 'beranda: audit {versi:2}')
+  const { hakBeranda } = await import('../../src/modules/subbagbinfung/peta-proses.js')
+  const hak = async (uid) => (await env.pool.query(`SELECT ${hakBeranda('$1')} AS ok`, [String(uid)])).rows[0].ok
+  equal(await hak(uUr.id), true, 'predikat beranda: akun Urmin')
+  const saId = env.users.get('sa_r2d5').id
+  await env.pool.query("INSERT INTO sdl_user_units(user_id,unit_key) VALUES($1,'urmin') ON CONFLICT DO NOTHING", [saId])
+  await env.grant(saId, 'br_r5h49_urmin', 'urmin', 'unit', { reason: 'Isolated R5H49b superadmin probe' })
+  try {
+    equal(await hak(saId), false, 'predikat beranda: Superadmin ber-grant tetap ditolak')
+    const demoB = await appLain(env, { demoSuperadminWorkspace: true })
+    try {
+      const b = await new Browser(demoB.base).bootstrap()
+      const { challenge, code } = await env.setOTPChallenge(env.users.get('sa_r2d5'))
+      status(await b.call('POST', '/api/v1/auth/verify-otp', { challenge, code }, true), 200, 'login Superadmin demo (beranda)')
+      status(await b.call('GET', `${BR}/`), 403, 'beranda: Superadmin demo ber-grant daftar')
+      status(await b.call('GET', `${BR}/${p1.id}/berkas`), 403, 'beranda: Superadmin demo ber-grant unduh')
+    } finally { await demoB.close() }
+  } finally {
+    await env.revokeGrants(saId, 'br_r5h49_urmin')
+    await env.pool.query("DELETE FROM sdl_user_units WHERE user_id=$1 AND unit_key='urmin'", [saId])
+  }
+  let grantSa = true
+  try { await env.grant(uTg.id, 'superadmin', 'urmin', 'unit', { reason: 'Isolated R5H49b superadmin-role probe' }) } catch { grantSa = false }
+  if (grantSa) {
+    try { status(await sTg.call('GET', `${BR}/`), 403, 'beranda: grant ber-role superadmin tidak dihitung') } finally { await env.revokeGrants(uTg.id, 'superadmin') }
+  } else truthy(true, 'beranda: grant ber-role superadmin ditolak DB')
+  await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [uUr.id])
+  try { status(await sUr.call('GET', `${BR}/`), 403, 'beranda: grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [uUr.id]) }
+  await env.pool.query("UPDATE sdl_org_units SET is_active=FALSE WHERE unit_key='urmin'")
+  try {
+    status(await sUr.call('GET', `${BR}/`), 403, 'beranda: unit nonaktif')
+    equal(await hak(uUr.id), false, 'predikat beranda: unit nonaktif')
+  } finally { await env.pool.query("UPDATE sdl_org_units SET is_active=TRUE WHERE unit_key='urmin'") }
+  status(await sUr.call('GET', `${BR}/`), 200, 'beranda: akun pulih')
+  await env.pool.query('UPDATE sdl_users SET is_active=FALSE WHERE id=$1', [uUr.id])
+  try {
+    status(await sUr.call('GET', `${BR}/`), 401, 'beranda: akun nonaktif daftar (sesi ditolak)')
+    status(await sUr.call('GET', `${BR}/${p1.id}/berkas`), 401, 'beranda: akun nonaktif unduh (sesi ditolak)')
+  } finally { await env.pool.query('UPDATE sdl_users SET is_active=TRUE WHERE id=$1', [uUr.id]) }
   await env.revokeGrants(uUr.id, 'br_r5h49_urmin')
   status(await sUr.call('GET', `${BR}/`), 403, 'beranda: grant dicabut')
 
