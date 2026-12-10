@@ -119,6 +119,9 @@ Rincian di `docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md` § Rencana Implementasi 10
 - **R5H49b (beranda)**: `/api/v1/beranda/peta-proses` baca-saja untuk semua akun operasional (keputusan pemilik). Predikat sendiri
   `hakBeranda` (bukan PERMIT_SQL Binfung, bukan Engine A/B): grant aktif di unit yang diikuti, tanpa permission baru → tanpa migrasi
   dan golden tidak berubah. Hanya peta aktif + versi terbaru. Diuji x28 bagian 12, verify bagian O, test unit.
+  /review R5H49b: unit harus aktif (D1); `HEAD` unduh → 405 tanpa membuka berkas/audit (D2, Express melayani HEAD lewat GET);
+  predikat **tidak** menuntut permission (D3, sesuai B1) — role tanpa permission tetap melihat; tutup akses = cabut grant /
+  nonaktifkan role, akun, atau unit. Tanpa batas laju unduh (±13 akun, berkas ≤ 10 MB) — diterima.
 - Nomor: migrasi **092**, skenario **x28**, entri ini **C29**.
 
 ### C28 — R5H48 ABK: temuan dan penyimpangan (aturan kontrak no. 3)

@@ -2543,24 +2543,28 @@ baru `/api/v1/subbagbinfung/peta-proses`, guard operasional **O**, strict, id bu
   JPEG COM/APPn, WEBP ICCP/EXIF/XMP) dan 4 KB pertama tidak boleh memuat penanda `%PDF-`, `<html`, `<script`, `<svg`, `<iframe`,
   `<?php`, atau tanda ZIP → 400 `invalid_file_type`. Berkas asli disimpan utuh (tidak di-encode ulang).
 
-#### R5H49b — Peta Proses Bisnis di beranda (`/api/v1/beranda/peta-proses`, baca-saja)
-
-Guard operasional; tanpa permission/migrasi baru. Hak = predikat `hakBeranda` (aktif, tanpa `must_change_password`, bukan
-Superadmin, minimal satu grant aktif di unit yang diikuti, role aktif non-superadmin) — diperiksa di gerbang (403 `access_denied`)
-dan **diulang di WHERE** setiap query. Bukan perluasan hak Subbagbinfung (`/subbagbinfung/peta-proses` tetap menolak divisi lain).
-
-| Metode | Path | Respons |
-|---|---|---|
-| GET | `/?q=&page=&size=` | `{items:[{id,judul,updatedAt,berkas:{versi,filename,tipe,tipeLabel,size}}],total,page,size,maksUkuran}` — hanya peta **aktif**, urut terbaru diubah; query lain → 400 |
-| GET | `/:id/berkas` | versi **terbaru** peta aktif; header unduh sama dengan menu (octet-stream, attachment, nosniff, CSP sandbox, no-store); dihapus/tak dikenal → 404 tanpa audit; audit `subbagbinfung.peta_proses.beranda.download` `{versi}` |
-
-Tanpa nama pengunggah, alasan hapus, riwayat, versi lama, sha256, atau kunci objek. Tidak ada rute mutasi.
 - **WEBP** dikenali hanya di pemeriksa Binfung (`berkas-aman.js` `webpSah`): RIFF/WEBP utuh tanpa byte buntut, VP8/VP8L/VP8X, tanpa animasi.
   `detectFileType` tidak berubah → `/unit-work` dan menu Binfung lain tetap menolak WEBP.
 - **Otorisasi**: PERMIT_SQL Binfung; hak baca diulang di WHERE daftar, detail, versi, unduh, kedua query riwayat. Audit
   `subbagbinfung.peta_proses.{create,update,versi.add,berkas.download,hapus}`, metadata `versi,version,tipe`.
 - **Object storage** `bf-pb/`. **Rollback** ke image sebelumnya: `/peta-proses/*` → 404, data dan objek tetap.
 - Golden: n:127/128 berubah (2 permission, 7 grant).
+
+#### R5H49b — Peta Proses Bisnis di beranda (`/api/v1/beranda/peta-proses`, baca-saja)
+
+Guard operasional; tanpa permission/migrasi baru. Hak = predikat `hakBeranda` (aktif, tanpa `must_change_password`, bukan
+Superadmin, minimal satu grant aktif di unit **aktif** yang diikuti, role aktif non-superadmin; **tidak** menuntut permission apa pun —
+role tanpa permission tetap melihat, penutupan akses = cabut grant / nonaktifkan role, akun, atau unit) — diperiksa di gerbang (403 `access_denied`)
+dan **diulang di WHERE** setiap query. Bukan perluasan hak Subbagbinfung (`/subbagbinfung/peta-proses` tetap menolak divisi lain).
+
+| Metode | Path | Respons |
+|---|---|---|
+| GET | `/?q=&page=&size=` | `{items:[{id,judul,updatedAt,berkas:{versi,filename,tipe,tipeLabel,size}}],total,page,size,maksUkuran}` — hanya peta **aktif**, urut terbaru diubah; query asing, `q` > 100 karakter/ganda, `page` ∉ 1–100000, `size` ∉ {10,25,50,100} → 400 `invalid_input`; JSON `no-store` |
+| GET | `/:id/berkas` | versi **terbaru** peta aktif; header unduh sama dengan menu (octet-stream, attachment, nosniff, CSP sandbox, no-store); dihapus/tak dikenal/id bukan UUID → 404 tanpa audit; `HEAD` → 405 tanpa membuka berkas/audit; audit `subbagbinfung.peta_proses.beranda.download` `{versi}` |
+
+Tanpa nama pengunggah, alasan hapus, riwayat, versi lama, sha256, atau kunci objek. Tidak ada rute mutasi (metode lain → 404). Pratinjau di frontend = unduhan, jadi setiap pratinjau tercatat di audit.
+**Rollback** ke image sebelum R5H49b: `/beranda/peta-proses` → 404 (frontend menampilkan "belum tersedia"); tanpa data hilang (tanpa
+migrasi/tabel); baris audit `beranda.download` yang sudah ada tetap. Golden tidak berubah.
 
 ## R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK) (2026-12-09, EXPRESS SAJA)
 

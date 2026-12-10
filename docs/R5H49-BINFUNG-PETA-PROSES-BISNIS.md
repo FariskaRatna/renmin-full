@@ -1,6 +1,6 @@
 # R5H49 — Subbagbinfung: Peta Proses Bisnis (unggah flowchart)
 
-Status: **R5H49b (tombol PETA PROSES di beranda) selesai 2026-12-10 — menunggu persetujuan UI pemilik.** Inti R5H49 lulus /review (1895a03). Belum di-push; deploy butuh "Izinkan migrasi" 090 + 091 + 092 (R5H49b tanpa migrasi).
+Status: **R5H49b /review selesai 2026-12-10 — W1 + D1–D6 diperbaiki; siap PR** (belum di-push). Deploy butuh "Izinkan migrasi" 090 + 091 + 092 (R5H49b tanpa migrasi).
 `feat/r5h49-binfung-peta-proses`, dibuat dari `feat/r5h48-binfung-abk` 81b7923 (R5H47 SPIP + R5H48 ABK, belum di `main`;
 menu Binfung di `App.tsx` diubah di sana).
 Perkiraan: migrasi **092**, skenario keamanan **x28**, DEVIATIONS **C29** (089 = R5H46, 090 = R5H47, 091 = R5H48).
@@ -321,12 +321,13 @@ pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah p
 
 - **Hak akses — jalur baca baru, bukan perluasan hak Subbagbinfung.** PERMIT_SQL Binfung menuntut keanggotaan unit
   `subbagbinfung`, jadi divisi lain tidak bisa memakai rute `/subbagbinfung/peta-proses`. Dibuat prefix baca-saja
-  **`/api/v1/beranda/peta-proses`** di belakang guard operasional (Superadmin, `must_change_password`, akun nonaktif → 403).
-  Predikat SQL `PERMIT_BERANDA` diulang di WHERE setiap query: pengguna aktif, bukan Superadmin, tanpa `must_change_password`, dan
-  punya **minimal satu grant aktif** (belum dicabut/kedaluwarsa, role aktif non-superadmin) di unit mana pun. Tanpa permission baru
-  → **tanpa migrasi**, golden tidak berubah. Menambah/mengubah/menghapus tetap hanya lewat menu Subbagbinfung.
+  **`/api/v1/beranda/peta-proses`** di belakang guard operasional (Superadmin, `must_change_password`, akun nonaktif ditolak).
+  Predikat SQL **`hakBeranda`** (peta-proses.js) diperiksa di gerbang dan diulang di WHERE setiap query: pengguna aktif, bukan
+  Superadmin, tanpa `must_change_password`, dan punya **minimal satu grant aktif** (belum dicabut/kedaluwarsa, role aktif
+  non-superadmin) **di unit aktif yang ia ikuti**. Tidak menuntut permission apa pun. Tanpa permission baru → **tanpa migrasi**,
+  golden tidak berubah. Menambah/mengubah/menghapus tetap hanya lewat menu Subbagbinfung.
 - **Endpoint (GET saja):**
-  - `GET /api/v1/beranda/peta-proses?q=&page=&size=` → `{items:[{id,judul,berkas:{versi,tipe,tipeLabel,size,filename},updatedAt}],total,page,size}`;
+  - `GET /api/v1/beranda/peta-proses?q=&page=&size=` → `{items:[{id,judul,berkas:{versi,tipe,tipeLabel,size,filename},updatedAt}],total,page,size,maksUkuran}`;
     **hanya peta yang tidak dihapus**, urut terbaru diubah; tanpa nama pengunggah, alasan hapus, riwayat, atau versi lama.
   - `GET /api/v1/beranda/peta-proses/:id/berkas` → versi **terbaru** saja, header unduh sama (octet-stream + attachment + nosniff +
     CSP sandbox + no-store); peta dihapus / id tak dikenal → 404 sebelum object storage; audit
@@ -355,4 +356,18 @@ pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah p
 - Browser Edge sebagai Kasubbagsumda: 1440 (7 tombol sebaris, daftar, pratinjau PNG) dan 390 (3 kolom, kartu daftar). Konsol hanya galat
   lama (avatar 404, executive 403).
 - Tanpa migrasi, tanpa permission baru; golden tidak berubah oleh R5H49b.
+
+### /review R5H49b (2026-12-10)
+
+| # | Temuan | Tindakan |
+|---|---|---|
+| W1 | Blok kontrak R5H49b terselip di tengah butir R5H49 (terbaca memakai PERMIT_SQL Binfung + mengubah golden) | blok dipindah ke sesudah butir "Golden" |
+| D1 | `hakBeranda` tidak mengecek unit aktif | `JOIN sdl_org_units ou … AND ou.is_active` |
+| D2 | `HEAD` unduh membuka berkas + menulis audit | 405 `method_not_allowed` (`Allow: GET`) sebelum query |
+| D3 | Predikat tidak menuntut permission | dibiarkan sesuai B1; dicatat di kontrak + C29 |
+| D4 | Kontrak kurang: rollback, kode galat, id bukan UUID, pratinjau = unduhan | API-CONTRACT dilengkapi |
+| D5 | Dokumen rencana menyebut `PERMIT_BERANDA` / "unit mana pun" | diselaraskan (`hakBeranda`, unit aktif yang diikuti, `maksUkuran`) |
+| D6 | Kasus uji kurang | x28 bagian 12: HEAD 405 tanpa audit, `%`/`_` bukan wildcard, q/page/size tidak sah 400, versi terbaru (daftar, byte, audit), Superadmin ber-grant ditolak predikat + mode demo, grant ber-role superadmin, kedaluwarsa, unit nonaktif, akun nonaktif (401), PUT/DELETE/POST tepat 404, header CSP sandbox + no-store; test unit 404 dikunci + HEAD |
+
+Sesudah perbaikan: `npm test` 171/171, suite keamanan 49/49.
 
