@@ -1,6 +1,7 @@
 import { inflateSync } from 'node:zlib'
 
 import { PDFDocument } from 'pdf-lib'
+import sharp from 'sharp'
 
 import { detectFileType } from '../../http/multipart.js'
 import { readZip, zipNames } from '../subbagren/myinterest-xlsx.js'
@@ -211,8 +212,96 @@ export async function tipeBerkasDariIsi(blob, ext) {
   }
   if (tipe === 'jpg') return detectFileType(blob) === 'image/jpeg' ? 'jpg' : ''
   if (tipe === 'png') return detectFileType(blob) === 'image/png' ? 'png' : ''
+  // R5H49: WEBP hanya dikenali di sini (bukan di detectFileType, T2 — /unit-work menerima tipe apa pun dari sana).
+  if (tipe === 'webp') return webpSah(blob) && !zipNames(blob) && !ekorZip(blob) ? 'webp' : ''
+  // R5H49 T3: ekstensi tak dikenal tidak lagi jatuh ke cabang Office (perilaku sama: '').
+  if (!Object.hasOwn(INTI_OFFICE, tipe)) return ''
   // ZIP utuh, [Content_Types].xml + berkas inti, lalu review K15–K20 S2: tanpa konten aktif/tautan eksternal.
   const names = zipNames(blob)
   const ok = Boolean(names) && names.has('[Content_Types].xml') && names.has(INTI_OFFICE[tipe]) && officeAman(blob)
   return ok ? tipe : ''
 }
+
+/**
+ * R5H49: pengenal WEBP ketat tanpa pustaka. Mengembalikan {lebar, tinggi} atau null. Syarat: RIFF/WEBP, panjang RIFF tepat
+ * = ukuran − 8 (tanpa byte buntut: tidak ada polyglot tempelan), chunk ditelusuri sampai TEPAT di ujung (≤ 16 chunk), chunk
+ * pertama VP8/VP8L/VP8X yang valid, animasi (flag VP8X atau ANIM/ANMF) dan chunk tak dikenal ditolak.
+ */
+export function webpSah(buf) {
+  const len = buf.length
+  if (len < 30 || len % 2 !== 0) return null
+  if (buf.toString('latin1', 0, 4) !== 'RIFF' || buf.toString('latin1', 8, 12) !== 'WEBP') return null
+  if (buf.readUInt32LE(4) !== len - 8) return null
+  const chunk = []
+  let p = 12
+  while (p < len) {
+    if (chunk.length >= 16 || p + 8 > len) return null
+    const fourcc = buf.toString('latin1', p, p + 4)
+    const size = buf.readUInt32LE(p + 4)
+    const akhir = p + 8 + size + (size % 2)
+    if (akhir > len) return null
+    chunk.push({ fourcc, data: buf.subarray(p + 8, p + 8 + size) })
+    p = akhir
+  }
+  if (p !== len || chunk.length === 0) return null
+  const vp8 = (d) => {
+    if (d.length < 10 || (d[0] & 1) !== 0 || d[3] !== 0x9d || d[4] !== 0x01 || d[5] !== 0x2a) return null
+    const w = d.readUInt16LE(6) & 0x3fff; const h = d.readUInt16LE(8) & 0x3fff
+    return w > 0 && h > 0 ? { lebar: w, tinggi: h } : null
+  }
+  const vp8l = (d) => {
+    if (d.length < 5 || d[0] !== 0x2f) return null
+    const bits = d.readUInt32LE(1)
+    if ((bits >>> 29) !== 0) return null
+    return { lebar: (bits & 0x3fff) + 1, tinggi: ((bits >>> 14) & 0x3fff) + 1 }
+  }
+  const gambar = (c) => (c.fourcc === 'VP8 ' ? vp8(c.data) : c.fourcc === 'VP8L' ? vp8l(c.data) : null)
+  const [c0, ...sisa] = chunk
+  if (c0.fourcc === 'VP8 ' || c0.fourcc === 'VP8L') return sisa.length === 0 ? gambar(c0) : null
+  if (c0.fourcc !== 'VP8X' || c0.data.length !== 10) return null
+  const flag = c0.data[0]
+  if ((flag & 0xc1) !== 0 || c0.data[1] !== 0 || c0.data[2] !== 0 || c0.data[3] !== 0) return null
+  if (flag & 0x02) return null // animasi
+  const lebar = c0.data.readUIntLE(4, 3) + 1; const tinggi = c0.data.readUIntLE(7, 3) + 1
+  let i = 0
+  if (sisa[i]?.fourcc === 'ICCP') { if (!(flag & 0x20)) return null; i++ }
+  if (sisa[i]?.fourcc === 'ALPH') i++
+  const g = sisa[i] ? gambar(sisa[i]) : null
+  if (!g || g.lebar !== lebar || g.tinggi !== tinggi) return null
+  i++
+  const lihat = new Set()
+  for (; i < sisa.length; i++) {
+    const f = sisa[i].fourcc
+    if ((f !== 'EXIF' && f !== 'XMP ') || lihat.has(f)) return null
+    lihat.add(f)
+  }
+  return { lebar, tinggi }
+}
+
+/**
+ * R5H49 (K10): gambar peta proses — `sharp` membaca header saja: format cocok, satu halaman/bingkai, sisi ≤ maksSisi, piksel ≤
+ * maksPiksel, dan bukan polyglot ZIP. Hanya dipakai menu Peta Proses Bisnis (menu lain tidak berubah).
+ */
+export async function gambarAman(blob, tipe, { maksPiksel = 40_000_000, maksSisi = 16384 } = {}) {
+  const format = { png: 'png', jpg: 'jpeg', webp: 'webp' }[tipe]
+  if (!format || zipNames(blob) || ekorZip(blob)) return false
+  try {
+    const m = await sharp(blob, { limitInputPixels: maksPiksel }).metadata()
+    if (m.format !== format || (m.pages ?? 1) > 1) return false
+    if (!(m.width > 0 && m.height > 0) || m.width > maksSisi || m.height > maksSisi) return false
+    return m.width * m.height <= maksPiksel
+  } catch { return false }
+}
+
+/**
+ * R5H49: polyglot gambar + ZIP tempelan — ZIP dibaca dari EKOR (End Of Central Directory), jadi `zipNames` (yang menuntut
+ * header ZIP di awal) tidak menangkapnya. EOCD dianggap ada bila tanda 0x06054b50 di 64 KB terakhir berakhir TEPAT di ujung
+ * berkas (22 byte + panjang komentar) — pola acak di data terkompresi hampir mustahil memenuhi itu.
+ */
+export function ekorZip(buf) {
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
+    if (buf.readUInt32LE(i) === 0x06054b50 && i + 22 + buf.readUInt16LE(i + 20) === buf.length) return true
+  }
+  return false
+}
+
