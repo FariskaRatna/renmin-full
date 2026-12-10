@@ -146,6 +146,8 @@ export const MANIFEST = [
   'sql/090_binfung_spip.sql',
   // R5H48: ABK Subbagbinfung (impor Rekapitulasi SI ABK).
   'sql/091_binfung_abk.sql',
+  // R5H49: Peta Proses Bisnis Subbagbinfung (flowchart berversi).
+  'sql/092_binfung_peta_proses.sql',
 ]
 
 /**

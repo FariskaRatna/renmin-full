@@ -464,6 +464,43 @@ test('R5H48: seed-bagrenmin membawa grant ABK yang sama dengan 091', async () =>
   assert.deepEqual(abk('br_kabagrenmin'), ['subbagbinfung.abk.read'])
 })
 
+test('R5H49 092: hanya CREATE TABLE/INDEX peta proses dan seed permission, tanpa CASCADE, tanpa ALTER', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/092_binfung_peta_proses.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(CREATE TABLE SDL_BINFUNG_PETA_PROSES|CREATE (UNIQUE )?INDEX SDL_BINFUNG_PETA_PROSES_|INSERT INTO SDL_PERMISSIONS\(|INSERT INTO SDL_ROLE_PERMISSIONS\()/
+  for (const s of stmts) assert.match(s, boleh)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(BINFUNG_PETA_PROSES[A-Z_]*|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  assert.equal(stmts.filter((s) => s.startsWith('CREATE TABLE')).length, 3)
+  for (const k of ['CASCADE', 'UPDATE ', 'DELETE FROM', 'DROP ', 'ALTER ', 'SDL_BINFUNG_REGISTRY']) assert.ok(!stmts.some((s) => s.includes(k)), k)
+  assert.ok(stmts.some((s) => s.includes('SDL_BINFUNG_PETA_PROSES_VERSI_PAYLOAD_CHECK')))
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_BINFUNG_PETA_PROSES_VERSI_STORAGE_KEY_UQ')))
+  const kunci = (s) => [...s.matchAll(/'(SUBBAGBINFUNG\.[A-Z_.]+)'/g)].map((m) => m[1].toLowerCase())
+  const izin = stmts.find((s) => s.startsWith('INSERT INTO SDL_PERMISSIONS('))
+  assert.deepEqual(kunci(izin).sort(), ['subbagbinfung.peta_proses.manage', 'subbagbinfung.peta_proses.read'])
+  const grant = stmts.find((s) => s.startsWith('INSERT INTO SDL_ROLE_PERMISSIONS('))
+  const pasangan = [...grant.matchAll(/\('(BR_[A-Z_]+)', '(SUBBAGBINFUNG\.[A-Z_.]+)'\)/g)].map((m) => `${m[1]} ${m[2]}`.toLowerCase()).sort()
+  const harap = []
+  for (const r of ['br_op_subbagbinfung', 'br_staf_subbagbinfung', 'br_kasubbagbinfung']) for (const h of ['read', 'manage']) harap.push(`${r} subbagbinfung.peta_proses.${h}`)
+  harap.push('br_kabagrenmin subbagbinfung.peta_proses.read')
+  assert.deepEqual(pasangan, harap.sort())
+  for (const x of ['ALTER TABLE sdl_binfung_registry ADD COLUMN x TEXT;',
+    'CREATE TABLE sdl_binfung_peta_proses_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);',
+    'ALTER TABLE sdl_binfung_peta_proses DROP COLUMN judul;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
+test('R5H49: seed-bagrenmin membawa grant peta proses yang sama dengan 092', async () => {
+  const { ROLES } = await import('../src/cli/seed-bagrenmin.js')
+  const pp = (k) => ROLES.find((r) => r.key === k).permissions.filter((p) => p.startsWith('subbagbinfung.peta_proses.')).sort()
+  for (const r of ['br_op_subbagbinfung', 'br_staf_subbagbinfung', 'br_kasubbagbinfung']) assert.deepEqual(pp(r), ['subbagbinfung.peta_proses.manage', 'subbagbinfung.peta_proses.read'])
+  assert.deepEqual(pp('br_kabagrenmin'), ['subbagbinfung.peta_proses.read'])
+})
+
 test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))

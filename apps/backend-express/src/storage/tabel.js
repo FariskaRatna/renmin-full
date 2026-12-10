@@ -46,6 +46,8 @@ export const FILE_TABLES = Object.freeze({
   sdl_binfung_spip_berkas_versi: { prefix: 'bf-sp', column: 'body', segel: 'evidence' },
   // R5H48: Excel asli snapshot impor ABK (tidak pernah diubah atau dihapus).
   sdl_binfung_abk_impor: { prefix: 'bf-ab', column: 'body', segel: 'evidence' },
+  // R5H49: versi berkas Peta Proses Bisnis (versi hanya ditambah, tidak pernah dihapus).
+  sdl_binfung_peta_proses_versi: { prefix: 'bf-pb', column: 'body', segel: 'evidence' },
 })
 
 /** Pola kunci objek yang sah (dipakai sebelum GET/DELETE agar kunci asing tidak pernah diteruskan). */
