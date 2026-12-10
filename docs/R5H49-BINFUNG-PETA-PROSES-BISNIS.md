@@ -1,6 +1,6 @@
 # R5H49 — Subbagbinfung: Peta Proses Bisnis (unggah flowchart)
 
-Status: **/fitur selesai 2026-12-10, menunggu /rencana.** Belum ada kode. Worktree `D88/sdl-binfung`, branch
+Status: **/rencana selesai 2026-12-10, menunggu persetujuan pemilik (K1–K14, R3).** Belum ada kode. Worktree `D88/sdl-binfung`, branch
 `feat/r5h49-binfung-peta-proses`, dibuat dari `feat/r5h48-binfung-abk` 81b7923 (R5H47 SPIP + R5H48 ABK, belum di `main`;
 menu Binfung di `App.tsx` diubah di sana).
 Perkiraan: migrasi **092**, skenario keamanan **x28**, DEVIATIONS **C29** (089 = R5H46, 090 = R5H47, 091 = R5H48).
@@ -115,3 +115,136 @@ pemeriksa bersama, menu Binfung lain tetap menolak WEBP karena daftar tipe per m
   (`subbagbinfung/berkas-aman.js`) belum punya WEBP. Perlu pengenal RIFF `....WEBP` (+ chunk VP8/VP8L/VP8X) secara aditif.
 - **T2** Unduhan Binfung selalu `application/octet-stream` + attachment; pratinjau gambar dilakukan frontend dari blob
   (`fetch` → `URL.createObjectURL` dengan tipe yang diketahui dari metadata), bukan dengan melonggarkan header unduh.
+
+## Rencana Implementasi
+
+Nomor: migrasi **092**, skenario **x28**, DEVIATIONS **C29**, tabel berkas R6C `sdl_binfung_peta_proses_versi` prefix **`bf-pb`**.
+
+### 0. Arsitektur: modul baru ringkas (bukan memperumum cetakan peraturan)
+
+Modul baru `peta-proses.js` (pola `spip.js`/`abk.js`). R5H41/R5H43 (Dokumen Hukum, Perpol) tidak disentuh sehingga x20/x22,
+verify, dan golden-nya tetap sah; API pas untuk satu peta = satu berkas berversi (tanpa tingkat "lampiran"), buat = satu POST
+multipart. Memperumum `jenisPeraturan()` butuh percabangan di banyak titik dan menyentuh modul produksi.
+
+### 1. Backend dan rollback
+
+Express saja: mount `/subbagbinfung/peta-proses` di `src/app.js` sesudah SOP. Caddyfile/compose/vite tidak berubah. Rollback = image
+sebelumnya: tabel, ledger 092, permission tetap; `/peta-proses/*` → 404; frontend baru + backend lama → "Modul Peta Proses Bisnis
+tidak tersedia"; objek `bf-pb/` tidak disapu pembersih lama. Ke Go tidak didukung sejak R6A.
+
+### 2. Kontrak API (`/api/v1/subbagbinfung/peta-proses`, guard operasional)
+
+| # | Method & path | Hak | Ringkas |
+|---|---|---|---|
+| E1 | `GET /capabilities` | — | `{canRead,canManage,tipe:['pdf','png','jpg','webp'],maksUkuran,maksVersi:20,maksPeta:1000,maksJudul:300,maksPiksel}` |
+| E2 | `GET /?q=&dihapus=1&page=&size=` | R | `{items:[Peta],total,page,size}` urut terbaru diubah; cari judul |
+| E3 | `POST /` | M | multipart `judul` (3–300) + satu `file` → 201 `{item}` (v1) |
+| E4 | `GET /:id` | R | `{item}`; peta dihapus tetap 200 `dihapus:true` (`?dihapus=1` dari /fitur dihapus, T10) |
+| E5 | `PATCH /:id` | M | `{judul,version}` |
+| E6 | `POST /:id/versi` | M | multipart `file` + `catatan?` → 201 `{versi,tipe,sha256,item}` |
+| E7 | `GET /:id/versi` | R | daftar versi |
+| E8 | `GET /:id/versi/:n/berkas` | R | `terbaru`/1–20; octet-stream + attachment + nosniff + CSP sandbox + no-store; audit |
+| E9 | `GET /:id/riwayat` | R | catatan perubahan |
+| E10 | `POST /:id/hapus` | M | `{alasan?,version}` (soft) |
+
+`Peta = {id,judul,berkas:{versi,filename,tipe,tipeLabel,size,catatan,uploadedAt,uploadedByName},dihapus…,version,created…,updated…}`.
+Urutan: guard → hak SQL **sebelum body** → id/query strict → (E3) batas peta 409 / (E6) peta ada, tidak dihapus, versi < 20 →
+body (413, `one_file_required`, field strict) → judul → nama berkas → tipe dari isi → `gambarAman` → segel → simpan objek
+sebelum transaksi → transaksi (kunci, cek ulang, INSERT, riwayat, audit). Kode: 400 `invalid_input/invalid_body/invalid_file_type/
+one_file_required`, 403, 404, 409 `version_conflict/sudah_dihapus/batas_peta/batas_versi`, 413, 503.
+
+### 3. Migrasi 092 `db/migrations/092_binfung_peta_proses.sql`
+
+Aditif (CREATE TABLE/INDEX + INSERT permission/grant), FK RESTRICT, tanpa ALTER/CASCADE/`UPDATE `/registry.
+- `sdl_binfung_peta_proses`: judul (3–300), `dihapus_*`, created/updated, version; index daftar aktif.
+- `sdl_binfung_peta_proses_versi`: peta_id, versi 1–20, catatan ≤ 500, filename, tipe ∈ {pdf,png,jpg,webp}, size ≤ 10 MB (K1),
+  sha256 hex, body (SDL1) XOR storage_key; UNIQUE (peta_id, versi); UNIQUE storage_key.
+- `sdl_binfung_peta_proses_riwayat`: peristiwa ∈ {buat,ubah,versi,hapus}, ringkasan, detail JSONB, oleh, pada.
+- Permission `subbagbinfung.peta_proses.read/.manage`; 7 grant (op/staf/kasubbag R+M, kabag R); seed sama.
+- MANIFEST + `'sql/092_binfung_peta_proses.sql'`; `FILE_TABLES_SESUDAH_074` + `storage/tabel.js` (`bf-pb`, urutan sama); test 092
+  (pola 090/091) + test seed.
+
+### 4. Otorisasi
+
+PERMIT_SQL Binfung (bukan Engine A/B), tanpa scope/klasifikasi. `hakBaca` (read ∨ manage) diulang di WHERE: E2 (count + daftar),
+E4, E7, E8 (sebelum object storage; rantai peta→versi di WHERE, IDOR = 404 tanpa audit), E9 (kedua query). Mutasi: `need(manage)`
+sebelum body + `FOR UPDATE`. Audit `subbagbinfung.peta_proses.*` metadata `versi, version, tipe`; setiap pratinjau = satu unduhan
+teraudit (disengaja).
+
+### 5. Struktur kode
+
+- **Backend** `peta-proses.js` (±350–400 baris) memakai ulang `umum.js`, `peraturan.js` (`cekQuery`, `bacaDihapus`), `lampiran.js`,
+  `sealEvidence`, `readSingleFile` tanpa mengubahnya.
+- **WEBP** hanya di `berkas-aman.js` (aditif): `webpSah(buf)` murni — RIFF/WEBP, panjang RIFF = ukuran−8 (tanpa byte buntut),
+  chunk ditelusuri sampai tepat ujung (≤ 16), VP8/VP8L/VP8X divalidasi, animasi dan chunk asing ditolak; `tipeBerkasDariIsi` dapat
+  cabang `webp` + penjaga tipe Office (T3). `gambarAman(blob,tipe)` pakai `sharp` yang sudah ada: format cocok, 1 halaman, sisi
+  ≤ 16384, piksel ≤ batas (K10), bukan polyglot ZIP — hanya dipakai menu ini. **`detectFileType` tidak disentuh** (T2: membuka
+  WEBP di `/unit-work`). Menu Binfung lain tetap menolak WEBP (regex nama per menu).
+- **Frontend** `BinfungPetaProsesR5H49.tsx/.css` (daftar Judul · Format · Versi · Diubah · Aksi; cari; tampilkan dihapus; form
+  judul + berkas; edit = ubah judul + ganti berkas + catatan versi; riwayat; hapus) + `PenampilGambarR5H49.tsx/.css` (blob → object
+  URL bertipe metadata; perbesar/perkecil tombol & roda, geser pointer, cubit di HP, sesuaikan layar/100%, keyboard, Esc, fokus
+  terperangkap, Unduh dari object URL tanpa fetch kedua). PDF memakai `LampiranPreviewR5F15` (K8). `BinfungBersama.tsx` +`webp`
+  di `TIPE`. `App.tsx`: ikon baru `flow`, modul `peta-proses` sesudah SOP, cabang render, deskripsi unit. Dashboard tidak diubah (K11).
+
+### 6. Berkas
+
+Baru: migrasi 092, `peta-proses.js`, `test/binfung-peta-proses-hak.test.js`, `test/berkas-webp.test.js`,
+`verify/r5h49-binfung-peta-proses.js`, `security/scenarios/r5h49.js`, `BinfungPetaProsesR5H49.tsx/.css`,
+`PenampilGambarR5H49.tsx/.css`. Diubah: `app.js`, MANIFEST, `safety.js`, `storage/tabel.js`, seed, `berkas-aman.js` (aditif),
+`multipart.js` (aditif, hanya bila R3), `migrations.test.js`, `security/index.js`, API-CONTRACT, DEVIATIONS C29, MIGRATION-PLAN,
+R2D5, `App.tsx`, `BinfungBersama.tsx`, dokumen ini, CLAUDE.md (persetujuan pemilik). Tidak disentuh: Go, Caddyfile/compose/vite,
+`detectFileType` + pemanggilnya, modul peraturan/SPIP/ABK/Perkasatfung, `umum.js`, `lampiran.js`, `LampiranPreviewR5F15.tsx`,
+`SmartUnitDashboard.tsx`, harness, migrasi 001–091.
+
+### 7. Pengujian
+
+- `npm test`: migrasi 092 + seed; registri; `berkas-webp.test.js` (lossy/lossless/VP8X diterima; WAVE, panjang palsu, buntut ZIP,
+  animasi, chunk asing, dll. ditolak; **regresi `detectFileType(webp) === ''`**; `gambarAman`); hak di WHERE (pool tiruan).
+- `verify/r5h49` A–N: capabilities; tambah 5 varian; validasi judul; isi tidak cocok (PNG.webp, SVG, HTML, PDF terenkripsi, polyglot,
+  animasi, terlalu besar); ganti berkas byte-identik; ubah judul + riwayat; cari/urut/paginasi; hapus soft; batas versi sebelum body;
+  audit; Kabag baca saja; s3 `bf-pb/`; **regresi: Dokumen Hukum/SPIP menolak .webp, `/unit-work` menolak WEBP**.
+- x28: guard tanpa jejak; read vs manage (403 sebelum body); CSRF/Origin; strict; berkas berbahaya; IDOR; header unduh; batas +
+  balapan; peta dihapus; CHECK DB; kunci evidence kosong; s3; pencabutan. Suite 48/48 → **49/49**.
+- Golden: n:127/128 (2 permission + 7 grant), rekam ulang sekali bersama 090/091.
+- Browser 1440/390: daftar, 4 format, penampil (tombol/roda/geser/cubit/keyboard/Esc), PDF, ganti berkas, riwayat, hapus, Kabag, menu & ikon.
+
+### 8. Urutan commit
+
+rencana + C29 · migrasi 092 + registri + seed + test · pengenal WEBP + test · router + mount + test hak · verify + x28 ·
+API-CONTRACT/R2D5/MIGRATION-PLAN · frontend · hasil /verifikasi (+ CLAUDE.md setelah disetujui).
+
+### 9. Risiko dan keputusan pemilik
+
+| # | Hal | Usulan |
+|---|---|---|
+| K1 | Batas ukuran berkas | **10 MB** (sama dengan lampiran Binfung); diputus sebelum migrasi karena tertanam di CHECK |
+| K2 | Jumlah peta | ≤ 1000 total (termasuk dihapus) |
+| K3 | Versi | ≤ 20 per peta |
+| K4 | Pencarian | judul saja, tanpa membedakan huruf besar |
+| K5 | Urutan daftar | terbaru diubah dulu |
+| K6 | Ganti versi dengan format berbeda | **boleh** (PDF → PNG); kolom Format mengikuti versi terbaru |
+| K7 | Catatan versi | opsional saat ganti berkas saja |
+| K8 | Pratinjau PDF | penampil PDF yang sudah ada (gulir halaman, tanpa perbesar); Unduh di baris tabel |
+| K9 | WEBP | statis (lossy/lossless/transparan) diterima; **animasi ditolak** |
+| K10 | Dimensi gambar | ≤ 40 megapiksel dan sisi ≤ 16.384 px (A2 300 dpi ≈ 35 MP) |
+| K11 | Dashboard Binfung | tidak ikut (Dokumen Hukum/Perpol juga tidak tampil) |
+| K12 | Judul sama | diizinkan |
+| K13 | Pulihkan peta terhapus | di luar cakupan |
+| K14 | Ikon menu | ikon baru "bagan alir" |
+| R3 | Field multipart ganda (`judul` dua kali; pembaca menyimpan yang pertama diam-diam) | tolak 400 lewat hitungan field aditif di `multipart.js` |
+| R1/R2 | WEBP membuka menu lain / gambar berbahaya | hanya di `berkas-aman.js` + regex per menu; `webpSah` ketat + `sharp` header + tolak ZIP; unduhan tetap aman |
+| R4 | Edit gagal sebagian (judul tersimpan, berkas gagal) | toast + muat ulang (pola peraturan) |
+| R5 | Setiap pratinjau tercatat sebagai unduhan | disengaja, dicatat di kontrak |
+
+### 10. Temuan (masuk C29)
+
+- **T2** `unitwork/work.js:499-503` menerima tipe apa pun dari `detectFileType` (`multipart.js:209-221`) → WEBP tidak dipasang di sana.
+- **T3** `berkas-aman.js:214-217` ekstensi tak dikenal jatuh ke cabang Office → penjaga eksplisit (tanpa perubahan perilaku).
+- **T4** `peraturan.js:250-255` riwayat Dokumen Hukum/Perpol tidak mengulang `hakBaca` di WHERE (SPIP sudah diperbaiki) → rilis terpisah.
+- **T5** `LampiranPreviewR5F15.tsx:8` hanya mengenal jpg/png dari nama, tanpa perbesar/Unduh → penampil gambar baru.
+- **T6** `BinfungBersama.tsx:140` `bisaPratinjau` hanya PDF dan dipakai menu lain → tidak diubah.
+- **T7** `SmartUnitDashboard.tsx:30-38` dashboard Binfung tanpa Dokumen Hukum/Perpol → preseden K11.
+- **T8** `App.tsx:210-211` komentar masih "RB & SPIP", deskripsi unit belum memuat menu baru.
+- **T9** `sharp` sudah dependensi (`package.json:34`, `subbagren/budget.js:164-169`) → tanpa pustaka baru.
+- **T10** `GET /:id?dihapus=1` tidak bermakna → dihapus dari kontrak.
+
