@@ -146,8 +146,9 @@ async function main() {
 
   log('\nI. Batas versi sebelum body')
   const pw = ids['WEBP lossy']
+  // Versi pengisi tanpa objek (storage_key unik di mode s3): body = envelope kosong "SDL1" — tidak pernah diunduh di uji ini.
   await sql.query(`INSERT INTO sdl_binfung_peta_proses_versi(peta_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
-    SELECT peta_id,g,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by FROM sdl_binfung_peta_proses_versi, generate_series(2,20) g
+    SELECT peta_id,g,catatan,filename,tipe,size_bytes,sha256,decode('53444c31','hex'),NULL,uploaded_by FROM sdl_binfung_peta_proses_versi, generate_series(2,20) g
      WHERE peta_id=$1::uuid AND versi=1`, [pw.id])
   check('versi ke-21 berukuran 11 MB → 409 batas_versi', (await kirim(op, `${B}/${pw.id}/versi`, Buffer.alloc(11 << 20, 1), 'a.png')).body?.error === 'batas_versi')
 
