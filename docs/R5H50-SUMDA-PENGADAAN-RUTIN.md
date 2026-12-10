@@ -1,7 +1,8 @@
 # R5H50 — Subbagsumda Pengadaan: Belanja Rutin (RPD) + menu Belanja Modal Almatsus
 
-Status: **sedang diimplementasikan (2026-12-10)** di `feat/r5h50-sumda-belanja-rutin` (tag `pre-r5h50`). Dokumen rilis
-disetujui ("oke deh aman"), rencana dan K-R1–K-R6 disetujui sesuai rekomendasi.
+Status: **backend + uji selesai (2026-12-10)** di `feat/r5h50-sumda-belanja-rutin` (tag `pre-r5h50`, belum di-push):
+migrasi 093, 14 rute, `npm test` hijau, verify r5h50 lulus (105 OK), suite keamanan **50/50** (x29). Frontend menyusul di
+branch yang sama. Dokumen rilis disetujui ("oke deh aman"), rencana dan K-R1–K-R6 disetujui sesuai rekomendasi.
 
 Ruang kerja: **Pengadaan** Subbagsumda (R5H35/R5H36). Rilis ini memecah ruang kerja itu menjadi dua menu kerja,
 **Belanja Rutin** (baru) dan **Belanja Modal Almatsus** (alur paket R5H36 yang sudah ada), dengan satu dashboard
@@ -552,3 +553,16 @@ Risiko:
 | T13 | Prefix `sd-rt` sah dan tidak bertabrakan | `tabel.js:54` | — |
 | T14 | `pg` mengembalikan `numeric` sebagai string | `db.js` | Agregat dihitung di SQL |
 | T15 | `sel()` CSV memberi awalan `'` pada string berawalan `-` | `csv.js:13,21-24` | Rupiah dikirim sebagai `BigInt` |
+
+## Menyimpang dari rencana
+
+Penyimpangan kecil, semuanya tidak mengubah keputusan K/K-R; dicatat juga di DEVIATIONS C30.
+
+| # | Rencana | Kenyataan | Alasan |
+|---|---|---|---|
+| M1 | Router dan impor dua commit | Satu commit (20a8920) | Router memasang rute impor; terpisah, commit pertama tidak lulus test hak |
+| M2 | Kode galat kolom judul | Tambahan `kolom_terlalu_banyak` (> 64 kolom judul) | Batas kerja pemindai judul; ditolak 400 sebelum membaca baris |
+| M3 | `HEAD /:id/kontrak` → 405 | 405 hanya bila token CSRF terkirim; tanpa CSRF guard operasional menjawab 403 lebih dulu | Guard memperlakukan HEAD sebagai mutasi (perilaku lama, aman); keduanya tanpa audit |
+| M4 | Verify memakai tahun 2099 | Tahun 2098 (manual), 2099 (impor), 2097 (sekali pakai) | Agar bagian manual dan impor tidak saling mengganggu; dibersihkan di awal dan akhir |
+| M5 | Nama berkas `../a.pdf` ditolak | busboy memangkas path → tersimpan `a.pdf` (201) | `preservePath=false` di pengurai multipart bersama; hasilnya aman, diuji x29 |
+

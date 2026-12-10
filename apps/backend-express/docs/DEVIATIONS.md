@@ -97,6 +97,23 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 | C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+| C30 | **R5H50** Belanja Rutin Pengadaan Subbagsumda (Express saja) | **093** | prefix baru `/subbagsumda/pengadaan/rutin` (14 rute) di-mount sebelum paket R5H36; tanpa permission baru (`pengadaan.read/.manage`); tabel berkas ke-29 `sd-rt`; endpoint paket tidak berubah | rollback image: `/pengadaan/rutin` 404, data tetap |
+
+### C30 — R5H50 Belanja Rutin: temuan dan penyimpangan (aturan kontrak no. 3)
+
+Rincian di `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` § Rencana Implementasi 10 (T1–T15) dan § Menyimpang dari rencana.
+- **T1** Sebelum rilis ini `GET /pengadaan/rutin` dijawab `/:id` paket: 404 `not_found` (pemegang R) atau 403 — bukan 400 seperti di dokumen
+  rilis. Router rutin kini dipasang lebih dulu dan diakhiri `notFound` (T2).
+- **K-R1** Opsi rutin di endpoint baru `/rutin/opsi`, bukan di `/pengadaan/capabilities` (menyimpang dari § Endpoint dokumen rilis) supaya
+  kontrak paket tetap beku dan `capabilities` tetap tanpa query data.
+- **T9** Unduh berkas paket R5H36 masih menerima `HEAD` (Express memetakan HEAD ke GET) dan menulis audit unduhan tanpa isi terkirim. Tidak
+  diubah di rilis ini (alur Almatsus tidak disentuh); rutin memakai 405. Catatan: guard operasional memperlakukan `HEAD` sebagai non-GET,
+  jadi tanpa token CSRF guard sudah menjawab 403 — celahnya hanya untuk klien yang mengirim CSRF.
+- **T15** Penangkal formula CSV memberi awalan `'` pada **string** berawalan `-`; sisa pagu negatif dikirim sebagai `BigInt`.
+- **Nama berkas ber-path**: busboy (`preservePath=false`) memangkas `../b.pdf` menjadi `b.pdf` sebelum validasi nama — yang tersimpan
+  hanya nama dasar. Diuji x29.
+- **Excel acuan**: kolom SISA PAGU berisi 0 (rumus Excel berbeda dari K6 pagu − Total RPD) → peringatan `sisa_pagu_beda`, tidak memblokir.
+- Nomor: migrasi **093**, skenario **x29**, entri ini **C30**.
 
 ### C29 — R5H49 Peta Proses Bisnis: temuan dan penyimpangan (aturan kontrak no. 3)
 

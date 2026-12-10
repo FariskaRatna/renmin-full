@@ -2511,6 +2511,52 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
+## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
+
+Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru
+`/api/v1/subbagsumda/pengadaan/rutin`, di-mount **sebelum** router paket R5H36 dan diakhiri `notFound` (path `/rutin/...` tak dikenal →
+plain 404, tidak pernah ke `/:id` paket). Guard operasional **O**, strict (kunci body asing → 400 `invalid_body`, kueri asing → 400
+`invalid_input`), id bukan UUID → 404, semua respons `no-store`. Hak memakai permission R5H36 (tanpa permission baru): **R** =
+`subbagsumda.pengadaan.read` ∨ `.manage`; **M** = `.manage`. Endpoint paket R5H36 (termasuk `/capabilities`) **tidak berubah**.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/opsi` | — | `{canRead,canManage,canExport,kategori:[{kode,label}×5],tahun:[…],tahunBerjalan,tahunBawaan,maksItem:500,maksPdf}`; tanpa R `tahun:[]` |
+| GET | `/?tahun=&kategori=&q=` | R | `{tahun,items:[Item],subtotal:Subtotal,jumlah}`; satu tahun (bawaan K-R2), urut `urut, uraian`, `q` cari uraian/no kontrak (ILIKE ter-escape); subtotal mengikuti filter |
+| GET | `/ringkasan?tahun=` | R | `{tahun,tahunTersedia,tahunBerjalan,jumlahItem,pagu,totalRpd,totalRealisasi,sisaPagu,penyerapan,melebihiPagu,perBulan:[{bulan,rencana,realisasi}×12],perKategori:[{kode,label,jumlah,pagu,totalRpd,totalRealisasi}×5]}` |
+| GET | `/ekspor.csv?tahun=&kategori=&q=` | R | CSV BOM `;`: NO…SATUAN, PAGU RKAKL, NILAI KONTRAK, 12 rencana, TOTAL RPD, SISA PAGU, 12 realisasi, TOTAL REALISASI, PENYERAPAN %, baris SUBTOTAL; audit lebih dulu (gagal → 503) |
+| POST | `/impor/pratinjau?tahun=&sheet=` | M | multipart `file` .xlsx ≤ 5 MB, tanpa field lain; **tidak menulis**. → `{sidik,harap,tahun,tahunJudul,sheet,sheets,kolom:{dikenali,diabaikan},ringkasan:{baris,baru,ubah,sama,galat,peringatan},itemTersimpan,baris:[…],peringatan:[{barisExcel,kode}]}` |
+| POST | `/impor/terapkan?tahun=&sheet=&sidik=&harap=` | M | berkas yang sama + field `koreksi` opsional (JSON `{"<barisExcel>":"<KATEGORI>"}`, hanya baris `baru`, sekali) → `{tahun,baru,ubah,sama}` |
+| POST | `/` | M | `{tahun,kategori,uraian,noKontrak?,volume?,satuan?,pagu,nilaiKontrak?,catatan?,urut?}` → 201 `{item}` (12 bulan bernilai 0) |
+| GET | `/:id` | R | `{item}` |
+| PATCH | `/:id` | M | isian POST **tanpa `tahun`** + `version` → `{item}` |
+| PUT | `/:id/bulan` | M | `{version,bulan:[{bulan,rencana,realisasi}×12]}` (tepat 12, bulan 1–12 unik) → `{item}` |
+| DELETE | `/:id?version=` | M | `{ok:true}`; 409 `ada_realisasi` bila ada realisasi > 0 (K13) |
+| POST | `/:id/kontrak` | M | multipart PDF ≤ 5 MB (pemeriksa `bacaPdf`), mengganti yang lama → 201 `{item}` |
+| GET | `/:id/kontrak` | R | octet-stream + attachment + nosniff + CSP sandbox + no-store; audit. `HEAD` → 405 `method_not_allowed` tanpa query/audit (tanpa CSRF, guard menjawab 403 lebih dulu) |
+| DELETE | `/:id/kontrak` | M | → `{item}`; 404 bila tidak ada kontrak |
+
+- `Item = {id,tahun,urut,kategori,kategoriLabel,uraian,noKontrak,volume,satuan,pagu,nilaiKontrak,catatan,bulan:[{bulan,rencana,realisasi}×12],
+  totalRpd,totalRealisasi,sisaPagu,melebihiPagu,penyerapan,kontrak:{filename,size,uploadedAt,uploadedByName}|null,version,createdAt,
+  createdByName,updatedAt,updatedByName}`. Rupiah = string digit (< 10^15); `sisaPagu` boleh negatif; `penyerapan` = string 2 desimal
+  atau `null` bila pagu 0; `volume` string desimal (≤ 3 angka di belakang titik) atau `null`.
+- **Rumus (K6)**: Total RPD = Σ rencana; sisa pagu = pagu − Total RPD; melebihi = Total RPD > pagu (tidak ditolak, K7). Dihitung SQL.
+- **Impor**: tabel dicari lewat judul berawalan `I. BELANJA RUTIN`; kolom menurut teks judul; berhenti di SUBTOTAL/JUMLAH/TOTAL atau
+  judul `II.` (tabel II tidak dibaca); bulan Excel = **rencana**; realisasi tidak pernah ditulis impor (K9); cocok = (tahun, `lower(uraian)`);
+  kosong di berkas tidak menghapus no kontrak/volume/nilai kontrak (K-R3); kategori & urut item lama tetap (K-R5). Tahun = `?tahun` atau
+  judul `T.A. NNNN`.
+- **Kode galat baru**: `uraian_ganda` (409), `ada_realisasi` (409), `batas_item` (409, > 500 item/tahun), `tahun_wajib`, `kategori_wajib`,
+  `berkas_bergalat`, `tabel_rutin_tidak_ditemukan`, `kolom_wajib_hilang`, `kolom_ganda`, `kolom_terlalu_banyak` (400),
+  `berkas_berubah`, `pratinjau_kedaluwarsa` (409), `method_not_allowed` (405). Galat per baris pratinjau: `uraian_tidak_sah`,
+  `nilai_tidak_sah`, `pagu_kosong`, `volume_tidak_sah`, `satuan_tidak_sah`, `uraian_ganda_berkas`. Peringatan: `tahun_judul_beda`,
+  `subtotal_tidak_ditemukan`, `baris_tanpa_nilai`, `total_rpd_beda`, `sisa_pagu_beda`, `melebihi_pagu`.
+- **Otorisasi**: PERMIT_SQL Subbagsumda (bukan Engine A/B), hak diputus sebelum query data dan sebelum body dibaca. Audit
+  `subbagsumda.pengadaan.rutin.{create,update,bulan,delete,impor,impor_create,impor_update,kontrak.add,kontrak.delete,kontrak.download,export}`,
+  metadata hanya `tahun,kategori,version,jumlah,baru,ubah,sama,filter`.
+- **Object storage** `sd-rt/` (tabel berkas ke-29). **Rollback** ke image sebelumnya: `GET /pengadaan/rutin` → 404 `not_found` (pemegang R,
+  ditangkap `/:id` paket) atau 403; path lebih dalam → plain 404; data dan objek tetap. Rollback ke Go tidak didukung.
+- Golden: tidak berubah (tanpa permission/grant baru; pengadaan di luar harness).
+
 ## R5H49 — Subbagbinfung: Peta Proses Bisnis (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md` (P1–P11, K1–K14, R3); deviasi **C29**; migrasi **092**; skenario **x28**. Prefix
