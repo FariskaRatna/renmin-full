@@ -25,6 +25,8 @@ export const TIPE: Record<string, { label: string; ext: string[]; mime: string }
   docx: { label: 'Word', ext: ['.docx'], mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
   xlsx: { label: 'Excel', ext: ['.xlsx'], mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   pptx: { label: 'PowerPoint', ext: ['.pptx'], mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
+  // R5H49: hanya dipakai menu yang capabilities-nya menyebut webp (Peta Proses Bisnis).
+  webp: { label: 'WEBP', ext: ['.webp'], mime: 'image/webp' },
 }
 export const labelTipe = (tipe: string[]) => tipe.map(t => TIPE[t]?.label ?? t).join(', ')
 export const acceptTipe = (tipe: string[]) => tipe.flatMap(t => [TIPE[t]?.mime, ...(TIPE[t]?.ext ?? [])]).filter(Boolean).join(',')

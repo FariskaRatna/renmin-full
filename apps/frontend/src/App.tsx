@@ -49,6 +49,7 @@ import BinfungAbkR5H48 from './BinfungAbkR5H48'
 import BinfungPerkasatfungR5H38, { MENU_PERKAP, MENU_PERKASATFUNG, MENU_SOP, type MenuDokumen } from './BinfungPerkasatfungR5H38'
 import BinfungPeraturan, { MENU_DOKUMEN_HUKUM, MENU_PERPOL } from './BinfungPeraturan'
 import BinfungSpipR5H47 from './BinfungSpipR5H47'
+import BinfungPetaProsesR5H49 from './BinfungPetaProsesR5H49'
 import UrminR5D from './UrminR5D'
 import SmartUnitDashboard from './SmartUnitDashboard'
 import UrminCommandDashboard from './UrminCommandDashboard'
@@ -60,7 +61,7 @@ type Theme = 'light' | 'dark'
 // Server menolak proof CAPTCHA (captcha_invalid): kedaluwarsa atau sudah dipakai.
 class CaptchaRejected extends Error { constructor(){ super('CAPTCHA kedaluwarsa atau sudah dipakai. Verifikasi lagi.') } }
 type Screen = { view: 'portal' | 'executive' | 'arahan' | 'executive' | 'inbox' | 'tasks' | 'workspace' | 'roadmap' | 'security' | 'roles' | 'users' | 'master' | 'delegations' | 'profile' | 'login-preview'; unit?: UnitKey; menu?: string; tab?: string; recordID?: string; create?: boolean; sub?: RenSub }
-type IconName = 'grid'|'inbox'|'send'|'clipboard'|'calendar'|'archive'|'chart'|'users'|'book'|'file'|'fileCheck'|'layers'|'target'|'shield'|'folder'|'package'|'wrench'|'graduation'|'search'|'arrow'|'back'|'chevron'|'menu'|'x'|'sun'|'moon'|'bell'|'user'|'lock'|'clock'|'check'|'refresh'|'activity'|'database'|'settings'|'eye'|'list'|'info'|'external'|'key'|'mail'|'plus'|'handshake'|'truck'
+type IconName = 'grid'|'inbox'|'send'|'clipboard'|'calendar'|'archive'|'chart'|'users'|'book'|'file'|'fileCheck'|'layers'|'target'|'shield'|'folder'|'package'|'wrench'|'graduation'|'search'|'arrow'|'back'|'chevron'|'menu'|'x'|'sun'|'moon'|'bell'|'user'|'lock'|'clock'|'check'|'refresh'|'activity'|'database'|'settings'|'eye'|'list'|'info'|'external'|'key'|'mail'|'plus'|'handshake'|'truck'|'flow'
 /** R5H33 K14 (notulen "hide dulu"): menu Sumda yang disembunyikan. Data, endpoint, dan cabang render tetap ada. */
 const SUMDA_TERSEMBUNYI=['kesejahteraan','kinerja']
 type UnitKey = 'urmin' | 'ren' | 'sumda' | 'binfung'
@@ -108,6 +109,8 @@ const icons: Record<IconName, ReactNode> = {
   fileCheck:<><path d="M6 2h8l4 4v16H6zM14 2v5h4"/><path d="m9 14 2 2 4-4"/></>,
   layers:<><path d="m12 2 9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/></>,
   target:<><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,
+  // R5H49: bagan alir (dua kotak + belah ketupat tersambung) untuk Peta Proses Bisnis.
+  flow:<><rect x="3" y="3" width="7" height="5" rx="1"/><path d="M6.5 8v3.5M6.5 11.5 10 15l-3.5 3.5L3 15z"/><path d="M10 15h4"/><rect x="14" y="12.5" width="7" height="5" rx="1"/></>,
   shield:<><path d="m12 2 9 4v6c0 6-4 9-9 11-5-2-9-5-9-11V6z"/><path d="m9 12 2 2 4-4"/></>,
   folder:<path d="M3 5h7l2 2h9v13H3z"/>,
   package:<><path d="m12 2 9 5-9 5-9-5zM3 7v10l9 5 9-5V7M12 12v10"/></>,
@@ -207,8 +210,8 @@ const units: Unit[] = [
     {id:'arsip',title:'Persuratan & Arsip',icon:'archive',description:'Register arsip dokumen Subbagsumda (SK, nota dinas, surat eksternal, berita acara): lokasi simpan, retensi, dan tautan Surat Masuk/Keluar.',columns:['Dokumen','Jenis','Tanggal','Lokasi','Retensi','Status']},
     {id:'laporan',title:'Laporan & Analitik',icon:'chart',description:'Ringkasan dan grafik lintas modul Subbagsumda, ringkasan register, cetak, dan unduh data CSV.',columns:['Modul','Jumlah','Diproses']}
   ]},
-  {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Dokumen Hukum, Perpol, Perkap, Perkasatfung (Perkadensus), SOP, SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
-    // Pemilik 2026-12-08 (R5H45): urutan Dokumen Hukum → Perpol → Perkap → Perkasatfung → SOP → RB & SPIP → ABK, ikon berbeda
+  {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Dokumen Hukum, Perpol, Perkap, Perkasatfung (Perkadensus), SOP, Peta Proses Bisnis, SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
+    // Pemilik 2026-12-08 (R5H45) + R5H47/R5H49: urutan Dokumen Hukum → Perpol → Perkap → Perkasatfung → SOP → Peta Proses Bisnis → SPIP → ABK, ikon berbeda
     // per menu. Menu PID, Program Pembinaan Fungsi, dan Pembinaan & Evaluasi Organisasi dihapus (tidak dipakai); data registry-nya
     // tetap di database. Perkap/Perkasatfung/SOP satu halaman dan satu tabel, dipisah hierarki; registry lama kind=sop tetap tersembunyi.
     {id:'dokumen-hukum',title:'Dokumen Hukum',icon:'archive',description:'Peraturan dan dokumen hukum: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
@@ -216,6 +219,7 @@ const units: Unit[] = [
     {id:'perkap',title:'Perkap',icon:'fileCheck',description:'Peraturan Kapolri: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'perkasatfung',title:'Perkasatfung',icon:'book',description:'Peraturan Satuan Fungsi lingkup Densus (Perkadensus): identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'sop',title:'SOP',icon:'clipboard',description:'Standar Operasional Prosedur: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
+    {id:'peta-proses',title:'Peta Proses Bisnis',icon:'flow',description:'Peta proses bisnis (flowchart): judul dan satu berkas PDF/PNG/JPG/WEBP berversi, pratinjau perbesar.',columns:['Judul','Format','Versi','Diubah']},
     // R5H47 S1: menu RB & SPIP diganti SPIP (data dukung per tahun dan organisasi). Registry kind=rb tetap di database.
     {id:'spip',title:'SPIP',icon:'target',description:'Data dukung SPIP per tahun dan organisasi: uraian, butir, kegiatan, dan berkas berversi.',columns:['Uraian','Butir','Kegiatan','Berkas']},
     // R5H48 A10: ABK = rekap hasil impor SI ABK; register manual lama (kind=abk) tidak lagi ditampilkan, datanya tetap.
@@ -701,6 +705,7 @@ function App() {
           : unit.id==='binfung'&&MENU_DOKUMEN_BERTAHAP[chosenModule?.id??''] ? (()=>{const m=MENU_DOKUMEN_BERTAHAP[chosenModule!.id]!
             // key memuat id menu: pindah Perkap ↔ Perkasatfung ↔ SOP selalu memasang ulang halaman (state & capabilities per menu).
             return <BinfungPerkasatfungR5H38 menu={m} key={`${m.id}:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:m.id,recordID:o?.recordID,tab:o?.tab})} onBukaArsip={(sumber,id)=>navigate({view:'workspace',unit:'binfung',menu:sumber==='perpol'?'perpol':sumber==='perkap'?'perkap':'dokumen-hukum',recordID:id})}/>})()
+          : unit.id==='binfung'&&chosenModule?.id==='peta-proses' ? <BinfungPetaProsesR5H49 key={`pp:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'peta-proses',recordID:o?.recordID})}/>
           : unit.id==='binfung'&&chosenModule?.id==='spip' ? <BinfungSpipR5H47 tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'spip',tab:o?.tab,recordID:o?.recordID})}/>
           : unit.id==='binfung'&&chosenModule?.id==='abk' ? <BinfungAbkR5H48 key={`abk:${effectiveScreen.tab??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'abk',tab:o?.tab,recordID:o?.recordID})}/>
           : workMenu==='__distribution-inbox' ? <InboxSaya me={{id:account.id,isKabagrenmin}} initialID={effectiveScreen.recordID} onOpen={t=>t.view==='surat-keluar'?navigate({view:'workspace',unit:'urmin',menu:'surat-keluar',recordID:t.recordID}):t.view==='persetujuan-surat'?navigate({view:'workspace',unit:'urmin',menu:'__persetujuan-surat',recordID:t.recordID}):navigate({view:t.view,recordID:t.recordID})}/>
