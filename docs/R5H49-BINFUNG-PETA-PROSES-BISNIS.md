@@ -1,6 +1,6 @@
 # R5H49 — Subbagbinfung: Peta Proses Bisnis (unggah flowchart)
 
-Status: **/review selesai 2026-12-10 — tanpa temuan Wajib, D1–D7 diperbaiki; siap PR** (belum di-push; deploy butuh "Izinkan migrasi" 090 + 091 + 092). Rencana + K1–K14 + R3 disetujui pemilik ("lanjutkan ke implementasi"). Worktree `D88/sdl-binfung`, branch
+Status: **Tambahan beranda (R5H49b) — rencana menunggu persetujuan pemilik.** Bagian inti R5H49 sudah lulus /review (1895a03).
 `feat/r5h49-binfung-peta-proses`, dibuat dari `feat/r5h48-binfung-abk` 81b7923 (R5H47 SPIP + R5H48 ABK, belum di `main`;
 menu Binfung di `App.tsx` diubah di sana).
 Perkiraan: migrasi **092**, skenario keamanan **x28**, DEVIATIONS **C29** (089 = R5H46, 090 = R5H47, 091 = R5H48).
@@ -302,4 +302,43 @@ applied 1 (092), skipped 90. Stack dev memakai image R5H49 (`sdl-r5h49-api/front
 
 Catatan dibiarkan: PNG 40 MP berukuran kecil lolos (K10) dan berat dipratinjau di HP; `sharp` sebaiknya dipin (rilis terpisah);
 pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah perbaikan: `npm test` 165/165, suite keamanan 49/49, verify R5H49 51/51 + R5H47 116 + R5H41 121 di DB dev (image API dibangun ulang), `npm run verify` lulus.
+
+## Tambahan: Peta Proses Bisnis di beranda (R5H49b, sebelum rilis)
+
+### Kebutuhan (kata pemilik, 2026-12-10)
+
+> "sebelum rilis ke prod, sekalian aja dibagian menu peta bisnis itu buatin di beranda, samping kiri kalender, cuma dia buat lihat
+> aja, jadi biar divisi lain bisa lihat, tapi buat nambahinnya tetap dari menu subbagbinfung"
+
+| # | Pertanyaan | Jawaban pemilik |
+|---|---|---|
+| B1 | Siapa yang melihat | **Semua akun operasional** BagRenmin (keempat unit + Kabagrenmin), tanpa hak khusus; Superadmin tidak |
+| B2 | Isi kotak | **4 peta terbaru + pratinjau**; "Lihat semua" membuka daftar lengkap baca-saja dengan pencarian |
+| B3 | Unduh | **Boleh lihat dan unduh**; tercatat di audit |
+| B4 | Tata letak | **Tiga kolom**: Peta Proses Bisnis · Kalender · SOP & Peraturan (bertumpuk di HP) |
+
+### Rencana
+
+- **Hak akses — jalur baca baru, bukan perluasan hak Subbagbinfung.** PERMIT_SQL Binfung menuntut keanggotaan unit
+  `subbagbinfung`, jadi divisi lain tidak bisa memakai rute `/subbagbinfung/peta-proses`. Dibuat prefix baca-saja
+  **`/api/v1/beranda/peta-proses`** di belakang guard operasional (Superadmin, `must_change_password`, akun nonaktif → 403).
+  Predikat SQL `PERMIT_BERANDA` diulang di WHERE setiap query: pengguna aktif, bukan Superadmin, tanpa `must_change_password`, dan
+  punya **minimal satu grant aktif** (belum dicabut/kedaluwarsa, role aktif non-superadmin) di unit mana pun. Tanpa permission baru
+  → **tanpa migrasi**, golden tidak berubah. Menambah/mengubah/menghapus tetap hanya lewat menu Subbagbinfung.
+- **Endpoint (GET saja):**
+  - `GET /api/v1/beranda/peta-proses?q=&page=&size=` → `{items:[{id,judul,berkas:{versi,tipe,tipeLabel,size,filename},updatedAt}],total,page,size}`;
+    **hanya peta yang tidak dihapus**, urut terbaru diubah; tanpa nama pengunggah, alasan hapus, riwayat, atau versi lama.
+  - `GET /api/v1/beranda/peta-proses/:id/berkas` → versi **terbaru** saja, header unduh sama (octet-stream + attachment + nosniff +
+    CSP sandbox + no-store); peta dihapus / id tak dikenal → 404 sebelum object storage; audit
+    `subbagbinfung.peta_proses.beranda.download` (metadata `versi`).
+- **Frontend:** bagian bawah beranda (`PortalV3R5F21.tsx`, `.sdlv3__bottom`) menjadi tiga kolom dengan kotak baru
+  **"Peta Proses Bisnis"** paling kiri (pola tampilan kotak Kalender/SOP): 4 peta terbaru, klik → pratinjau besar (penampil gambar
+  perbesar/geser atau penampil PDF), "Lihat semua →" membuka dialog daftar lengkap (cari, paginasi, Unduh). Kotak tidak tampil untuk
+  Superadmin. Halaman menu Subbagbinfung tidak berubah.
+- **Pengujian:** unit test (predikat beranda di WHERE kedua rute, tanpa hak tambahan); x28 diperluas — akun unit lain bisa melihat &
+  mengunduh, Superadmin/`must_change_password`/tanpa grant aktif/grant dicabut → 403, peta dihapus tidak tampil & tidak terunduh
+  (404 tanpa audit), versi lama tidak terjangkau, respons tanpa nama pengunggah/kunci objek; verify r5h49 bagian O (akun Subbagsumda);
+  browser 1440/390.
+- **Kontrak & dokumen:** API-CONTRACT § R5H49 (sub-bagian beranda), DEVIATIONS C29.
+- **Risiko:** semua akun operasional dapat melihat seluruh peta aktif (keputusan B1); pembatasan per unit di luar cakupan.
 
