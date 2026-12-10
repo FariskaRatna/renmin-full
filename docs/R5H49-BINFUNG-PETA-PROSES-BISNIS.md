@@ -1,6 +1,6 @@
 # R5H49 — Subbagbinfung: Peta Proses Bisnis (unggah flowchart)
 
-Status: **Tambahan beranda (R5H49b) — rencana menunggu persetujuan pemilik.** Bagian inti R5H49 sudah lulus /review (1895a03).
+Status: **R5H49b (tombol PETA PROSES di beranda) selesai 2026-12-10 — menunggu persetujuan UI pemilik.** Inti R5H49 lulus /review (1895a03). Belum di-push; deploy butuh "Izinkan migrasi" 090 + 091 + 092 (R5H49b tanpa migrasi).
 `feat/r5h49-binfung-peta-proses`, dibuat dari `feat/r5h48-binfung-abk` 81b7923 (R5H47 SPIP + R5H48 ABK, belum di `main`;
 menu Binfung di `App.tsx` diubah di sana).
 Perkiraan: migrasi **092**, skenario keamanan **x28**, DEVIATIONS **C29** (089 = R5H46, 090 = R5H47, 091 = R5H48).
@@ -343,4 +343,16 @@ pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah p
   browser 1440/390.
 - **Kontrak & dokumen:** API-CONTRACT § R5H49 (sub-bagian beranda), DEVIATIONS C29.
 - **Risiko:** semua akun operasional dapat melihat seluruh peta aktif (keputusan B1); pembatasan per unit di luar cakupan.
+
+### Hasil R5H49b (2026-12-10)
+
+- Backend `createPetaProsesBerandaRouter` (peta-proses.js) di `/api/v1/beranda/peta-proses`; frontend tombol **PETA PROSES** (ikon
+  flow) di antara SPIP dan KALENDER + `PetaProsesBerandaR5H49.tsx` (cari, daftar, Lihat/Unduh, pratinjau perbesar/geser atau PDF).
+- `npm test` 170/170 (test baru `beranda-peta-proses-hak.test.js`), suite keamanan **49/49** (x28 bagian 12: Urmin tanpa hak peta bisa
+  lihat/unduh, peta dihapus/versi lama 404 tanpa audit, menu Subbagbinfung tetap 403, mutasi tanpa jejak, anonim 401, Superadmin/tanpa
+  grant/grant di unit lain/`must_change_password`/role nonaktif/grant dicabut 403), verify R5H49 **58/58** (bagian O: Kasubbagsumda),
+  `npm run build` frontend lulus.
+- Browser Edge sebagai Kasubbagsumda: 1440 (7 tombol sebaris, daftar, pratinjau PNG) dan 390 (3 kolom, kartu daftar). Konsol hanya galat
+  lama (avatar 404, executive 403).
+- Tanpa migrasi, tanpa permission baru; golden tidak berubah oleh R5H49b.
 
