@@ -36,7 +36,7 @@ import { createDokumenHukumRouter } from './modules/subbagbinfung/dokumen-hukum.
 import { createPerpolRouter } from './modules/subbagbinfung/perpol.js'
 import { createSpipRouter } from './modules/subbagbinfung/spip.js'
 import { createAbkRouter } from './modules/subbagbinfung/abk.js'
-import { createPetaProsesRouter } from './modules/subbagbinfung/peta-proses.js'
+import { createPetaProsesBerandaRouter, createPetaProsesRouter } from './modules/subbagbinfung/peta-proses.js'
 import { createSumdaAnimoRouter } from './modules/subbagsumda/animo.js'
 import { createSumdaUkpRouter } from './modules/subbagsumda/ukp.js'
 import { createSumdaKgbRouter } from './modules/subbagsumda/kgb.js'
@@ -135,6 +135,8 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagbinfung/sop', operational, createSopRouter({ pool, config, files }))
   // R5H49: Peta Proses Bisnis Subbagbinfung (migrasi 092, Express saja).
   v1.use('/subbagbinfung/peta-proses', operational, createPetaProsesRouter({ pool, config, files }))
+  // R5H49b: Peta Proses Bisnis baca-saja di beranda untuk semua akun operasional (predikat hakBeranda di SQL).
+  v1.use('/beranda/peta-proses', operational, createPetaProsesBerandaRouter({ pool, config, files }))
   // R5H41: Dokumen Hukum (migrasi 084, Express saja).
   v1.use('/subbagbinfung/dokumen-hukum', operational, createDokumenHukumRouter({ pool, config, files }))
   // R5H43: Perpol Subbagbinfung (cetakan yang sama dengan Dokumen Hukum, tabel dan hak sendiri).

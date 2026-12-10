@@ -337,3 +337,71 @@ export function createPetaProsesRouter({ pool, config, files: store = createFile
 
   return router
 }
+
+/**
+ * R5H49b: Peta Proses Bisnis di BERANDA — baca-saja untuk SEMUA akun operasional BagRenmin (keputusan pemilik B1–B4).
+ * Dipasang di /api/v1/beranda/peta-proses di belakang guard operasional. Bukan perluasan hak Subbagbinfung: predikat sendiri
+ * (`hakBeranda`) DIULANG di WHERE setiap query — pengguna aktif, tanpa must_change_password, bukan Superadmin, dan memegang minimal
+ * satu grant aktif (belum dicabut/kedaluwarsa, role aktif non-superadmin) di unit yang ia ikuti. Tanpa permission/migrasi baru.
+ * Hanya peta AKTIF dan versi TERBARU; tanpa nama pengunggah, alasan hapus, riwayat, versi lama, atau kunci objek.
+ *
+ *   GET /?q=&page=&size=      GET /:id/berkas
+ */
+export const hakBeranda = (a) => `EXISTS(
+  SELECT 1 FROM sdl_users u
+    JOIN sdl_user_units uu ON uu.user_id=u.id
+    JOIN sdl_access_grants g ON g.user_id=u.id AND g.unit_key=uu.unit_key
+         AND g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>now())
+    JOIN sdl_roles r ON r.role_key=g.role_key AND r.is_active AND r.role_key<>'superadmin'
+   WHERE u.id::text=${a} AND u.is_active AND NOT u.must_change_password
+     AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sr WHERE sr.user_id=u.id AND sr.role_key='superadmin'))`
+
+export function createPetaProsesBerandaRouter({ pool, config, files: store = createFileStore(config) }) {
+  const evidenceKey = config?.evidenceKey
+  const handle = makeHandle({})
+  const router = Router()
+  // Gerbang awal (403 jelas); predikat yang sama tetap diulang di WHERE setiap query.
+  router.use((req, res, next) => handle(async () => {
+    if (!(await pool.query(`SELECT ${hakBeranda('$1')} AS ok`, [String(req.actor)])).rows[0].ok) throw new HttpError(403, 'access_denied')
+    next()
+  })(req, res))
+
+  router.get('/', handle(async (req, res) => {
+    cekQuery(req.query, ['q', 'page', 'size'])
+    const { page, size } = halaman(req.query)
+    const q = teks(req.query.q ?? '', 0, 100)
+    const args = [String(req.actor)]
+    const where = [hakBeranda('$1'), 'p.dihapus_at IS NULL']
+    if (q !== '') { args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`); where.push(`p.judul ILIKE $${args.length}`) }
+    const w = where.join(' AND ')
+    const total = (await pool.query(`SELECT count(*)::int AS n FROM sdl_binfung_peta_proses p WHERE ${w}`, args)).rows[0].n
+    const rows = (await pool.query(
+      `SELECT p.id::text,p.judul,p.updated_at,v.versi,v.filename,v.tipe,v.size_bytes FROM sdl_binfung_peta_proses p
+         JOIN LATERAL (SELECT x.versi,x.filename,x.tipe,x.size_bytes FROM ${TABEL_VERSI} x WHERE x.peta_id=p.id ORDER BY x.versi DESC LIMIT 1) v ON TRUE
+        WHERE ${w} ORDER BY p.updated_at DESC, p.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
+    respond(res, 200, {
+      items: rows.map((r) => ({ id: r.id, judul: r.judul, updatedAt: r.updated_at,
+        berkas: { versi: r.versi, filename: r.filename, tipe: r.tipe, tipeLabel: LABEL_TIPE[r.tipe] ?? r.tipe, size: r.size_bytes } })),
+      total, page, size, maksUkuran: MAKS_BERKAS,
+    })
+  }))
+
+  /** Versi terbaru peta aktif. Hak + dihapus_at di WHERE SEBELUM object storage disentuh (tak ada baris = 404, tanpa audit). */
+  router.get('/:id/berkas', handle(async (req, res) => {
+    const id = idParam(req.params.id)
+    cekQuery(req.query, [])
+    const r = await pool.query(
+      `SELECT v.versi,v.filename,v.sha256,v.body,v.storage_key FROM ${TABEL_VERSI} v JOIN sdl_binfung_peta_proses p ON p.id=v.peta_id
+        WHERE p.id=$1::uuid AND p.dihapus_at IS NULL AND ${hakBeranda('$2')} ORDER BY v.versi DESC LIMIT 1`, [id, String(req.actor)])
+    if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
+    const row = r.rows[0]
+    const plain = await bukaPdfDari(store, TABEL_VERSI, row, evidenceKey)
+    pasangHeaderUnduh(res, row.filename)
+    await withTransaction(pool, (c) => c.query(
+      'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
+      [req.actor, `${SUBJEK}.beranda.download`, SUBJEK, id.toLowerCase(), { versi: row.versi }]))
+    res.status(200).end(plain)
+  }))
+
+  return router
+}

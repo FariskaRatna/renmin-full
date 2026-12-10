@@ -265,6 +265,52 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   equal(detectFileType(WEBP), '', '/unit-work (detectFileType) tidak mengenali WEBP')
   equal(await tipeBerkasDariIsi(WEBP, 'png'), '', 'WEBP tidak lolos sebagai PNG di menu lain')
 
+  // ---- 12. Beranda (R5H49b): baca-saja untuk semua akun operasional; bukan perluasan hak Subbagbinfung ----
+  const BR = '/api/v1/beranda/peta-proses'
+  await env.createRole('br_r5h49_urmin', 'br_r5h49_urmin')
+  const uUr = await env.createUser('urmin_r5h49'); await env.attachUnit(uUr.id, 'urmin')
+  await env.grant(uUr.id, 'br_r5h49_urmin', 'urmin', 'unit', { reason: 'Isolated R5H49b grant only' })
+  const uTg = await env.createUser('tanpagrant_r5h49'); await env.attachUnit(uTg.id, 'urmin')
+  const [sUr, sTg] = await Promise.all([env.newSession('urmin_r5h49'), env.newSession('tanpagrant_r5h49')])
+  const auditBeranda = async () => (await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE event_key='subbagbinfung.peta_proses.beranda.download'")).rows[0].n
+  const dB = await sUr.call('GET', `${BR}/?size=100`)
+  status(dB, 200, 'beranda: akun Urmin tanpa hak peta melihat daftar')
+  const jB = json(dB)
+  truthy(jB.items.some((x) => x.id === p1.id), 'beranda: peta aktif tampil')
+  truthy(!jB.items.some((x) => x.id === p0.id), 'beranda: peta dihapus tidak tampil')
+  for (const k of ['uploadedByName', 'createdByName', 'dihapus', 'dihapusAlasan', 'catatan', 'storage_key', 'bf-pb/', 'sha256']) truthy(!dB.text.includes(k), `beranda: respons tanpa ${k}`)
+  const aB0 = await auditBeranda()
+  const uB = await sUr.call('GET', `${BR}/${p1.id}/berkas`)
+  status(uB, 200, 'beranda: unduh versi terbaru')
+  equal(uB.headers.get('content-type'), 'application/octet-stream', 'beranda: octet-stream')
+  truthy(/^attachment/.test(uB.headers.get('content-disposition') ?? ''), 'beranda: attachment')
+  equal(uB.headers.get('x-content-type-options'), 'nosniff', 'beranda: nosniff')
+  equal(await auditBeranda(), aB0 + 1, 'beranda: unduhan tercatat di audit')
+  for (const [label, path] of [['peta dihapus', `${BR}/${p0.id}/berkas`], ['id tak dikenal', `${BR}/${PALSU}/berkas`], ['versi lama', `${BR}/${p1.id}/versi/1/berkas`]]) {
+    status(await sUr.call('GET', path), 404, `beranda: ${label} → 404`)
+  }
+  equal(await auditBeranda(), aB0 + 1, 'beranda: 404 tanpa audit')
+  status(await sUr.call('GET', `${B}/`), 403, 'beranda tidak membuka menu Subbagbinfung')
+  status(await sUr.call('GET', `${B}/${p1.id}/versi/1/berkas`), 403, 'beranda tidak membuka versi lama lewat menu Subbagbinfung')
+  status(await sUr.call('GET', `${BR}/?dihapus=1`), 400, 'beranda: query asing')
+  const hB = await hitung(env)
+  for (const [m, path] of [['POST', `${BR}/`], ['PATCH', `${BR}/${p1.id}`], ['POST', `${BR}/${p1.id}/hapus`]]) {
+    const r = await sUr.call(m, path, { judul: 'Bajak', version: 1 }, true)
+    truthy(r.status >= 400, `beranda baca-saja: ${m} ${path.slice(BR.length) || '/'} ditolak (${r.status})`)
+  }
+  equal(await hitung(env), hB, 'beranda: mutasi tanpa jejak')
+  status(await anon.call('GET', `${BR}/`), 401, 'beranda: anonim')
+  status(await sa.call('GET', `${BR}/`), 403, 'beranda: Superadmin')
+  status(await sTg.call('GET', `${BR}/`), 403, 'beranda: anggota unit tanpa grant')
+  status(await sTanpaUnit.call('GET', `${BR}/`), 403, 'beranda: grant di unit yang tidak diikuti')
+  status(await sTg.call('GET', `${BR}/${p1.id}/berkas`), 403, 'beranda: unduh tanpa grant')
+  await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [uUr.id])
+  try { status(await sUr.call('GET', `${BR}/`), 403, 'beranda: must_change_password') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [uUr.id]) }
+  await env.pool.query('UPDATE sdl_roles SET is_active=FALSE WHERE role_key=$1', ['br_r5h49_urmin'])
+  try { status(await sUr.call('GET', `${BR}/`), 403, 'beranda: role nonaktif') } finally { await env.pool.query('UPDATE sdl_roles SET is_active=TRUE WHERE role_key=$1', ['br_r5h49_urmin']) }
+  await env.revokeGrants(uUr.id, 'br_r5h49_urmin')
+  status(await sUr.call('GET', `${BR}/`), 403, 'beranda: grant dicabut')
+
   // ---- 11. Pencabutan ----
   const id = users.kelola_r5h49.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
