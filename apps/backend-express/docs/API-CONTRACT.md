@@ -2519,16 +2519,16 @@ baru `/api/v1/subbagbinfung/peta-proses`, guard operasional **O**, strict, id bu
 
 | Method | Path | Hak | Ringkas |
 |---|---|---|---|
-| GET | `/capabilities` | — | `{canRead,canManage,tipe:['pdf','png','jpg','webp'],maksUkuran:10485760,maksVersi:20,maksPeta:1000,maksJudul:300,maksPiksel:40000000}` |
+| GET | `/capabilities` | — | `{canRead,canManage,tipe:['pdf','png','jpg','webp'],maksUkuran:10485760,maksVersi:20,maksPeta:1000,maksPetaTotal:3000,maksJudul:300,maksPiksel:40000000}` |
 | GET | `/?q=&dihapus=1&page=&size=` | R | `{items:[Peta],total,page,size}` urut `updated_at DESC`; cari judul (ILIKE, `% _ \` literal) |
 | POST | `/` | M | multipart `judul` (3–300) + satu `file` → 201 `{item}` (v1) |
 | GET | `/:id` | R | `{item}`; peta dihapus tetap 200 (`dihapus:true`); query apa pun → 400 |
-| PATCH | `/:id` | M | `{judul,version}` → `{item}`; tanpa perubahan → tanpa riwayat |
+| PATCH | `/:id` | M | `{judul,version}` → `{item}`; tanpa perubahan → tanpa riwayat; 409 `sudah_dihapus` / `version_conflict` |
 | POST | `/:id/versi` | M | multipart `file` + `catatan?` (≤ 500) → 201 `{versi,tipe,sha256,item}`; format boleh berbeda dari versi sebelumnya |
 | GET | `/:id/versi` | R | `{items:[{versi,filename,tipe,tipeLabel,size,sha256,catatan,uploadedAt,uploadedByName}]}` |
 | GET | `/:id/versi/:n/berkas` | R | `:n` 1–20 / `terbaru`; octet-stream + attachment + nosniff + CSP sandbox + no-store; audit (pratinjau = unduhan) |
 | GET | `/:id/riwayat?page=&size=` | R | `{items:[{peristiwa∈{buat,ubah,versi,hapus},ringkasan,detail,oleh,pada}],total,page,size}` |
-| POST | `/:id/hapus` | M | `{alasan?,version}` → `{ok:true}` (soft) |
+| POST | `/:id/hapus` | M | `{alasan?,version}` → `{ok:true}` (soft); 409 `sudah_dihapus` / `version_conflict` |
 
 - `Peta = {id,judul,berkas:{versi,filename,tipe,tipeLabel,size,catatan,uploadedAt,uploadedByName},dihapus,dihapusAt,dihapusByName,dihapusAlasan,
   version,createdAt,createdByName,updatedAt,updatedByName}`.
@@ -2536,6 +2536,12 @@ baru `/api/v1/subbagbinfung/peta-proses`, guard operasional **O**, strict, id bu
   `file_too_large` / 400 `one_file_required` → field multipart hanya `judul` (atau `catatan`), masing-masing sekali (ganda/asing → 400
   `invalid_body`) → judul → nama `.pdf|.png|.jpg|.jpeg|.webp` → tipe dari isi → gambar: format cocok, 1 bingkai, sisi ≤ 16384, ≤ 40 MP, bukan
   ZIP tempelan (400 `invalid_file_type`) → segel (503) → objek sebelum transaksi → kunci, cek ulang → 201.
+- **Batas (review)**: 409 `batas_peta` bila peta **aktif** ≥ 1000 atau total termasuk yang dihapus ≥ 3000. Bagian multipart yang dibuang
+  pengurai karena batas (field ke-21 dst., berkas di field lain) → 400 `invalid_body`.
+- **Pemeriksaan gambar (review)**: PNG ditelusuri chunk sampai `IEND` tepat di ujung (APNG `acTL/fcTL/fdAT` ditolak); JPEG ditelusuri
+  segmen sampai `EOI` tepat di ujung; WEBP struktur RIFF tepat dengan flag VP8X cocok dengan chunk yang ada. Metadata (PNG teks/ICC,
+  JPEG COM/APPn, WEBP ICCP/EXIF/XMP) dan 4 KB pertama tidak boleh memuat penanda `%PDF-`, `<html`, `<script`, `<svg`, `<iframe`,
+  `<?php`, atau tanda ZIP → 400 `invalid_file_type`. Berkas asli disimpan utuh (tidak di-encode ulang).
 - **WEBP** dikenali hanya di pemeriksa Binfung (`berkas-aman.js` `webpSah`): RIFF/WEBP utuh tanpa byte buntut, VP8/VP8L/VP8X, tanpa animasi.
   `detectFileType` tidak berubah → `/unit-work` dan menu Binfung lain tetap menolak WEBP.
 - **Otorisasi**: PERMIT_SQL Binfung; hak baca diulang di WHERE daftar, detail, versi, unduh, kedua query riwayat. Audit

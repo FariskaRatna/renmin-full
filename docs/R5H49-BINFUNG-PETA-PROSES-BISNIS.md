@@ -1,6 +1,6 @@
 # R5H49 — Subbagbinfung: Peta Proses Bisnis (unggah flowchart)
 
-Status: **/verifikasi lulus 2026-12-10, menunggu persetujuan UI lalu /review.** Rencana + K1–K14 + R3 disetujui pemilik ("lanjutkan ke implementasi"). Worktree `D88/sdl-binfung`, branch
+Status: **/review selesai 2026-12-10 — tanpa temuan Wajib, D1–D7 diperbaiki; siap PR** (belum di-push; deploy butuh "Izinkan migrasi" 090 + 091 + 092). Rencana + K1–K14 + R3 disetujui pemilik ("lanjutkan ke implementasi"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h49-binfung-peta-proses`, dibuat dari `feat/r5h48-binfung-abk` 81b7923 (R5H47 SPIP + R5H48 ABK, belum di `main`;
 menu Binfung di `App.tsx` diubah di sana).
 Perkiraan: migrasi **092**, skenario keamanan **x28**, DEVIATIONS **C29** (089 = R5H46, 090 = R5H47, 091 = R5H48).
@@ -285,4 +285,21 @@ applied 1 (092), skipped 90. Stack dev memakai image R5H49 (`sdl-r5h49-api/front
 | Build frontend | lulus | |
 | Golden compare | 299/301 | beda hanya n:127/128 (permission baru) → rekam ulang pemilik; DB dipulihkan sesudah `seed-docs` |
 | Browser Edge 1440/390 | lulus | tambah PNG + WEBP lewat UI; daftar; penampil gambar: sesuaikan layar 74% → perbesar 115% + geser; 390: penampil layar penuh, sesuaikan 24% |
+
+## /review (2026-12-10)
+
+`migration-guard` + `security-reviewer` atas `81b7923..HEAD`: tanpa temuan Wajib.
+
+| # | Temuan | Tindakan |
+|---|---|---|
+| D1 | `ekorZip` dilewati dengan 1 byte tempelan (PNG/JPG + ZIP + `x`, PNG + HTML di ekor lolos) | `pngStruktur`/`jpgStruktur`: berkas harus berakhir tepat di `IEND`/`EOI` |
+| D2 | APNG lolos (sharp tidak melaporkan halaman PNG) | chunk `acTL/fcTL/fdAT` ditolak |
+| D3 | Muatan bebas di metadata (PNG `tEXt` berisi `%PDF`) | metadata + 4 KB pertama bebas penanda berkas/markup lain; flag VP8X harus cocok, ALPH hanya dengan VP8 |
+| D4 | Kuota menghitung peta dihapus | aktif ≤ 1000, total ≤ 3000 |
+| D5 | Field ke-21 dibuang diam-diam | `readSingleFile` menandai `kelebihan` (aditif) → 400 `invalid_body` |
+| D6 | Kontrak belum mencatat 409 PATCH/hapus dan kuota | API-CONTRACT § R5H49 dilengkapi |
+| D7 | Kasus uji kurang | x28: field ganda, berkas di field lain, 21 field, sisi 16385, > 40 MP, WEBP chunk raksasa, polyglot ekor/metadata, APNG; test unit |
+
+Catatan dibiarkan: PNG 40 MP berukuran kecil lolos (K10) dan berat dipratinjau di HP; `sharp` sebaiknya dipin (rilis terpisah);
+pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah perbaikan: `npm test` 165/165, suite keamanan 49/49.
 

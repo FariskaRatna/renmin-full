@@ -111,6 +111,11 @@ Rincian di `docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md` § Rencana Implementasi 10
 - **R3** `readSingleFile` kini juga mengembalikan `jumlahField` (Map, termasuk nama seperti `constructor`); pemanggil lama tidak berubah.
 - **Polyglot ZIP tempelan** (gambar + ZIP di ekor) tidak tertangkap `zipNames` (menuntut header ZIP di awal) → `ekorZip` (EOCD tepat
   di ujung) untuk WEBP dan `gambarAman`.
+- **/review 2026-12-10** (tanpa Wajib): D1 `ekorZip` bisa dilewati dengan 1 byte tempelan → struktur PNG/JPEG ditelusuri sampai ujung
+  (`pngStruktur`, `jpgStruktur`); D2 APNG lolos (sharp tidak melaporkan halaman PNG) → chunk animasi ditolak; D3 metadata/4 KB pertama
+  bebas penanda berkas lain + flag VP8X ketat; D4 kuota aktif 1000 / total 3000; D5 `readSingleFile` menandai `kelebihan` bila busboy
+  membuang bagian (aditif). Catatan: gambar 40 MP berukuran kecil tetap lolos (sesuai K10) dan bisa berat dipratinjau di HP; `sharp`
+  disarankan dipin ke versi persis (rilis terpisah).
 - Nomor: migrasi **092**, skenario **x28**, entri ini **C29**.
 
 ### C28 — R5H48 ABK: temuan dan penyimpangan (aturan kontrak no. 3)
