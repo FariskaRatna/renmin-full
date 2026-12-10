@@ -78,6 +78,10 @@ export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, max
       jumlahField.set(name, (jumlahField.get(name) ?? 0) + 1)
     })
 
+    // R5H49 review D5 (aditif): bagian yang dibuang busboy karena batas ditandai `kelebihan`; pemanggil lama mengabaikannya.
+    let kelebihan = false
+    for (const ev of ['fieldsLimit', 'filesLimit', 'partsLimit']) parser.on(ev, () => { kelebihan = true })
+
     parser.on('file', (name, stream, info) => {
       if (name !== fieldName) {
         jumlahField.set(`file:${name}`, (jumlahField.get(`file:${name}`) ?? 0) + 1)
@@ -100,15 +104,15 @@ export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, max
 
     parser.on('close', () => {
       if (!received) {
-        finish({ error: 'missing', fields, fileCount, jumlahField })
+        finish({ error: 'missing', fields, fileCount, jumlahField, kelebihan })
         return
       }
       const buffer = Buffer.concat(chunks)
       if (truncated || buffer.length > maxFileBytes || buffer.length === 0) {
-        finish({ error: 'too_large', fields, fileCount, jumlahField })
+        finish({ error: 'too_large', fields, fileCount, jumlahField, kelebihan })
         return
       }
-      finish({ file: { buffer, filename }, fields, fileCount, jumlahField })
+      finish({ file: { buffer, filename }, fields, fileCount, jumlahField, kelebihan })
     })
 
     parser.on('error', () => finish({ error: 'missing' }))

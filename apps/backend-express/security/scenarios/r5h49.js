@@ -141,6 +141,33 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
     // CRLF di nama memutus header bagian multipart: ditolak lebih awal oleh pengurai (one_file_required).
     contains(r, label === 'nama CRLF' ? 'one_file_required' : 'invalid_file_type', `berkas: ${label} kode`)
   }
+  // Review R5H49 D1–D3/D5/D7: multipart mentah (field ganda, berkas di field lain, > 20 field), dimensi, WEBP rusak, polyglot ekor/metadata.
+  const BATAS = 'sdlR5h49Batas'
+  const mentah = (s, path, bagian) => s.call('POST', path, Buffer.concat([...bagian.map(([nama, isi, fn]) => Buffer.concat([
+    Buffer.from(`--${BATAS}\r\nContent-Disposition: form-data; name="${nama}"${fn ? `; filename="${fn}"` : ''}\r\n${fn ? 'Content-Type: application/octet-stream\r\n' : ''}\r\n`),
+    Buffer.isBuffer(isi) ? isi : Buffer.from(isi), Buffer.from('\r\n')])), Buffer.from(`--${BATAS}--\r\n`)]), true, { contentType: `multipart/form-data; boundary=${BATAS}` })
+  for (const [label, bagian, path] of [
+    ['judul ganda', [['judul', 'Peta satu'], ['judul', 'Peta dua'], ['file', PNG, 'a.png']], `${B}/`],
+    ['catatan ganda', [['catatan', 'a'], ['catatan', 'b'], ['file', pdf('c'), 'a.pdf']], `${P0}/versi`],
+    ['berkas di field lain', [['judul', 'Peta lain'], ['lampiran', PNG, 'b.png'], ['file', PNG, 'a.png']], `${B}/`],
+    ['21 field', [...Array.from({ length: 21 }, () => ['judul', 'Peta']), ['file', PNG, 'a.png']], `${B}/`],
+  ]) { const r = await mentah(kelola, path, bagian); status(r, 400, `multipart: ${label}`); contains(r, 'invalid_body', `multipart: ${label} kode`) }
+  const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+  const crc = (b) => { let x = 0xffffffff; for (const v of b) x = crcT[(x ^ v) & 0xff] ^ (x >>> 8); return (x ^ 0xffffffff) >>> 0 }
+  const chunkPng = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]) }
+  const sisip = (b, i, x) => Buffer.concat([b.subarray(0, i), x, b.subarray(i)])
+  const acTL = Buffer.alloc(8); acTL.writeUInt32BE(2, 0)
+  const zipKecil = zip([{ name: 'a.txt', text: 'x' }])
+  const sisiBesar = await sharp({ create: { width: 16385, height: 1, channels: 3, background: '#fff' } }).png().toBuffer()
+  const pikselBesar = await sharp({ create: { width: 6400, height: 6400, channels: 3, background: '#fff' } }).png({ compressionLevel: 9 }).toBuffer()
+  const webpChunkRaksasa = (() => { const x = Buffer.from(WEBP); x.writeUInt32LE(0xffffffff, 16); return x })()
+  for (const [label, data, filename] of [
+    ['PNG + ZIP + 1 byte', Buffer.concat([PNG, zipKecil, raw('x')]), 'a.png'], ['JPG + ZIP + 1 byte', Buffer.concat([JPG, zipKecil, raw('x')]), 'a.jpg'],
+    ['PNG + HTML di ekor', Buffer.concat([PNG, raw('<html><script>alert(1)</script>')]), 'a.png'],
+    ['APNG', sisip(PNG, PNG.indexOf(Buffer.from('IDAT')) - 4, chunkPng('acTL', acTL)), 'a.png'],
+    ['PNG tEXt %PDF', sisip(PNG, 33, chunkPng('tEXt', Buffer.from('a\0%PDF-1.4 %%EOF', 'latin1'))), 'a.png'],
+    ['PNG sisi 16385', sisiBesar, 'a.png'], ['PNG > 40 MP', pikselBesar, 'a.png'], ['WEBP chunk 0xFFFFFFFF', webpChunkRaksasa, 'a.webp'],
+  ]) { const r = await tambah(kelola, data, { filename }); status(r, 400, `berkas: ${label}`); contains(r, 'invalid_file_type', `berkas: ${label} kode`) }
   equal(await hitung(env), b0, 'penolakan bentuk/berkas tanpa jejak')
 
   // ---- 4. Ganti berkas (format lain), unduh, IDOR ----

@@ -35,7 +35,11 @@ export const SUBJEK = 'subbagbinfung.peta_proses'
 export const TABEL_VERSI = 'sdl_binfung_peta_proses_versi'
 export const MAKS_BERKAS = 10 << 20
 export const MAKS_VERSI = 20
+/** Review R5H49 D4: ≤ 1000 peta AKTIF dan ≤ 3000 total termasuk yang dihapus (siklus buat→hapus tidak mengunci menu). */
 export const MAKS_PETA = 1000
+export const MAKS_PETA_TOTAL = 3000
+const KUOTA_SQL = 'SELECT count(*) FILTER (WHERE dihapus_at IS NULL)::int AS aktif, count(*)::int AS semua FROM sdl_binfung_peta_proses'
+const penuh = (q) => q.aktif >= MAKS_PETA || q.semua >= MAKS_PETA_TOTAL
 export const MAKS_JUDUL = 300
 export const MAKS_PIKSEL = 40_000_000
 export const MAKS_SISI = 16384
@@ -131,6 +135,8 @@ export function createPetaProsesRouter({ pool, config, files: store = createFile
     const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: MAKS_BERKAS + 65536, maxFileBytes: MAKS_BERKAS, maxFiles: 2 })
     if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
     if (up.fileCount !== 1 || !up.file) throw new HttpError(400, 'one_file_required')
+    // Review D5: bagian yang dibuang pengurai karena batas (field ke-21 dst.) = bentuk tidak sah.
+    if (up.kelebihan) throw new HttpError(400, 'invalid_body')
     for (const [k, n] of up.jumlahField ?? new Map()) if (!boleh.includes(k) || n !== 1) throw new HttpError(400, 'invalid_body')
     const fields = up.fields ?? {}
     const blob = up.file.buffer
@@ -153,7 +159,7 @@ export function createPetaProsesRouter({ pool, config, files: store = createFile
     cekQuery(req.query, [])
     const [read, manage] = await Promise.all([P.read, P.manage].map((k) => can(req.actor, k)))
     respond(res, 200, {
-      canRead: read || manage, canManage: manage, tipe: TIPE, maksUkuran: MAKS_BERKAS, maksVersi: MAKS_VERSI, maksPeta: MAKS_PETA,
+      canRead: read || manage, canManage: manage, tipe: TIPE, maksUkuran: MAKS_BERKAS, maksVersi: MAKS_VERSI, maksPeta: MAKS_PETA, maksPetaTotal: MAKS_PETA_TOTAL,
       maksJudul: MAKS_JUDUL, maksPiksel: MAKS_PIKSEL,
     })
   }))
@@ -179,13 +185,13 @@ export function createPetaProsesRouter({ pool, config, files: store = createFile
     await need(req, P.manage)
     cekQuery(req.query, [])
     // K2: pra-cek sebelum body (409 mendahului 413); diulang di bawah kunci.
-    if ((await pool.query('SELECT count(*)::int AS n FROM sdl_binfung_peta_proses')).rows[0].n >= MAKS_PETA) throw new HttpError(409, 'batas_peta')
+    if (penuh((await pool.query(KUOTA_SQL)).rows[0])) throw new HttpError(409, 'batas_peta')
     const { blob, filename, fields } = await bacaBerkas(req, ['judul'])
     const judul = teks(fields.judul, 3, MAKS_JUDUL)
     const { tipe, sealed, digest } = await periksaIsi(blob, filename)
     const item = await simpanLampiran(store, TABEL_VERSI, sealed, (s) => withTransaction(pool, async (c) => {
       await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_binfung_peta_proses'))")
-      if ((await c.query('SELECT count(*)::int AS n FROM sdl_binfung_peta_proses')).rows[0].n >= MAKS_PETA) throw new HttpError(409, 'batas_peta')
+      if (penuh((await c.query(KUOTA_SQL)).rows[0])) throw new HttpError(409, 'batas_peta')
       const id = (await c.query(
         'INSERT INTO sdl_binfung_peta_proses(judul,created_by,updated_by) VALUES($1,$2,$2) RETURNING id::text', [judul, req.actor])).rows[0].id
       await c.query(

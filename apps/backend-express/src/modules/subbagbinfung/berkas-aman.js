@@ -264,8 +264,13 @@ export function webpSah(buf) {
   if (flag & 0x02) return null // animasi
   const lebar = c0.data.readUIntLE(4, 3) + 1; const tinggi = c0.data.readUIntLE(7, 3) + 1
   let i = 0
-  if (sisa[i]?.fourcc === 'ICCP') { if (!(flag & 0x20)) return null; i++ }
-  if (sisa[i]?.fourcc === 'ALPH') i++
+  const meta = []
+  if (sisa[i]?.fourcc === 'ICCP') { meta.push(sisa[i].data); i++ }
+  // Review R5H49 D3: flag VP8X harus cocok dengan chunk yang ada; ALPH hanya bersama VP8 (lossy).
+  if (Boolean(flag & 0x20) !== (i === 1)) return null
+  let alph = false
+  if (sisa[i]?.fourcc === 'ALPH') { alph = true; i++ }
+  if (alph && (!(flag & 0x10) || sisa[i]?.fourcc !== 'VP8 ')) return null
   const g = sisa[i] ? gambar(sisa[i]) : null
   if (!g || g.lebar !== lebar || g.tinggi !== tinggi) return null
   i++
@@ -273,9 +278,10 @@ export function webpSah(buf) {
   for (; i < sisa.length; i++) {
     const f = sisa[i].fourcc
     if ((f !== 'EXIF' && f !== 'XMP ') || lihat.has(f)) return null
-    lihat.add(f)
+    lihat.add(f); meta.push(sisa[i].data)
   }
-  return { lebar, tinggi }
+  if (Boolean(flag & 0x08) !== lihat.has('EXIF') || Boolean(flag & 0x04) !== lihat.has('XMP ')) return null
+  return Object.defineProperty({ lebar, tinggi }, 'meta', { value: meta, enumerable: false })
 }
 
 /**
@@ -285,6 +291,10 @@ export function webpSah(buf) {
 export async function gambarAman(blob, tipe, { maksPiksel = 40_000_000, maksSisi = 16384 } = {}) {
   const format = { png: 'png', jpg: 'jpeg', webp: 'webp' }[tipe]
   if (!format || zipNames(blob) || ekorZip(blob)) return false
+  // Review R5H49 D1–D3: struktur ditelusuri sampai TEPAT di ujung (tanpa tempelan apa pun), animasi PNG ditolak, dan metadata +
+  // 4 KB pertama tidak boleh memuat penanda berkas lain (PDF/HTML/SVG/ZIP/skrip).
+  const struktur = tipe === 'png' ? pngStruktur(blob) : tipe === 'jpg' ? jpgStruktur(blob) : webpSah(blob)
+  if (!struktur || muatanAsing([blob.subarray(0, 4096), ...(struktur.meta ?? [])])) return false
   try {
     const m = await sharp(blob, { limitInputPixels: maksPiksel }).metadata()
     if (m.format !== format || (m.pages ?? 1) > 1) return false
@@ -303,5 +313,66 @@ export function ekorZip(buf) {
     if (buf.readUInt32LE(i) === 0x06054b50 && i + 22 + buf.readUInt16LE(i + 20) === buf.length) return true
   }
   return false
+}
+
+const SIG_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const PNG_TEKS = new Set(['tEXt', 'iTXt', 'zTXt', 'eXIf', 'iCCP'])
+const PNG_ANIMASI = new Set(['acTL', 'fcTL', 'fdAT'])
+
+/**
+ * Review R5H49 D1/D2: PNG ditelusuri chunk demi chunk (panjang + tipe + CRC), IHDR pertama, IEND harus berakhir TEPAT di ujung
+ * berkas (tanpa byte tempelan), chunk animasi (APNG) ditolak, ≤ 100000 chunk. Mengembalikan {meta: [isi chunk teks/ICC]} atau null.
+ */
+export function pngStruktur(buf) {
+  if (buf.length < 8 + 25 + 12 || !buf.subarray(0, 8).equals(SIG_PNG)) return null
+  const meta = []
+  let p = 8; let n = 0
+  while (p + 12 <= buf.length) {
+    if (++n > 100000) return null
+    const len = buf.readUInt32BE(p)
+    const tipe = buf.toString('latin1', p + 4, p + 8)
+    if (!/^[A-Za-z]{4}$/.test(tipe) || len > buf.length - p - 12) return null
+    if (n === 1 && tipe !== 'IHDR') return null
+    if (PNG_ANIMASI.has(tipe)) return null
+    if (PNG_TEKS.has(tipe)) meta.push(buf.subarray(p + 8, p + 8 + len))
+    p += 12 + len
+    if (tipe === 'IEND') return p === buf.length ? Object.defineProperty({}, 'meta', { value: meta, enumerable: false }) : null
+  }
+  return null
+}
+
+/**
+ * Review R5H49 D1: JPEG ditelusuri segmen demi segmen: SOI, segmen bermarker panjang, data entropi sesudah SOS (FF00 / RST
+ * dilewati), dan EOI harus berakhir TEPAT di ujung berkas. Mengembalikan {meta: [isi COM/APPn]} atau null.
+ */
+export function jpgStruktur(buf) {
+  if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null
+  const meta = []
+  let p = 2; let n = 0
+  while (p < buf.length) {
+    if (++n > 100000 || buf[p] !== 0xff) return null
+    while (buf[p] === 0xff && p < buf.length) p++ // pengisi FF
+    if (p >= buf.length) return null
+    const m = buf[p++]
+    if (m === 0xd9) return p === buf.length ? Object.defineProperty({}, 'meta', { value: meta, enumerable: false }) : null
+    if ((m >= 0xd0 && m <= 0xd7) || m === 0x01) continue
+    if (p + 2 > buf.length) return null
+    const len = buf.readUInt16BE(p)
+    if (len < 2 || p + len > buf.length) return null
+    if (m === 0xfe || (m >= 0xe0 && m <= 0xef)) meta.push(buf.subarray(p + 2, p + len))
+    p += len
+    if (m === 0xda) {
+      // Data entropi: berhenti di FF yang diikuti marker sungguhan (bukan 00, bukan RST D0–D7).
+      while (p + 1 < buf.length && !(buf[p] === 0xff && buf[p + 1] !== 0x00 && !(buf[p + 1] >= 0xd0 && buf[p + 1] <= 0xd7))) p++
+      if (p + 1 >= buf.length) return null
+    }
+  }
+  return null
+}
+
+const PENANDA_ASING = [/%PDF-/, /<\s*html/i, /<\s*script/i, /<\s*svg/i, /<\s*iframe/i, /<\?php/i, /PK\x03\x04/, /PK\x05\x06/]
+/** Review R5H49 D3: penanda berkas/markup lain di potongan metadata (latin1 agar byte apa pun terbaca). */
+export function muatanAsing(potongan) {
+  return potongan.some((b) => { const t = b.toString('latin1'); return PENANDA_ASING.some((re) => re.test(t)) })
 }
 

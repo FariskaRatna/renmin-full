@@ -9,7 +9,7 @@ import { crc32 } from 'node:zlib'
 import sharp from 'sharp'
 
 import { detectFileType } from '../src/http/multipart.js'
-import { gambarAman, tipeBerkasDariIsi, webpSah } from '../src/modules/subbagbinfung/berkas-aman.js'
+import { gambarAman, jpgStruktur, pngStruktur, tipeBerkasDariIsi, webpSah } from '../src/modules/subbagbinfung/berkas-aman.js'
 
 const warna = (w, h, alpha = false) => sharp({ create: { width: w, height: h, channels: alpha ? 4 : 3, background: alpha ? { r: 10, g: 80, b: 160, alpha: 0.5 } : { r: 10, g: 80, b: 160 } } })
 const lossy = () => warna(40, 30).webp({ quality: 80 }).toBuffer()
@@ -92,3 +92,34 @@ test('gambarAman: format cocok, batas piksel/sisi, bukan polyglot ZIP', async ()
   assert.equal(await gambarAman(await png(), 'png', { maksSisi: 39 }), false, 'sisi di atas batas')
   assert.equal(await gambarAman(Buffer.concat([await png(), zip()]), 'png'), false, 'PNG + ZIP')
 })
+
+const crcT = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0 })
+const crc = (b) => { let x = 0xffffffff; for (const v of b) x = crcT[(x ^ v) & 0xff] ^ (x >>> 8); return (x ^ 0xffffffff) >>> 0 }
+const chunkPng = (t, d) => { const l = Buffer.alloc(4); l.writeUInt32BE(d.length); const td = Buffer.concat([Buffer.from(t, 'latin1'), d]); const c = Buffer.alloc(4); c.writeUInt32BE(crc(td)); return Buffer.concat([l, td, c]) }
+const sisip = (b, posisi, x) => Buffer.concat([b.subarray(0, posisi), x, b.subarray(posisi)])
+
+test('review D1–D3: struktur sampai ujung, APNG ditolak, metadata tanpa penanda berkas lain; berkas sah tetap lolos', async () => {
+  const p = await png(); const j = await jpg()
+  const jExif = await warna(40, 30).jpeg().withMetadata({ exif: { IFD0: { Copyright: 'Densus 88' } } }).toBuffer()
+  assert.ok(pngStruktur(p) && jpgStruktur(j) && jpgStruktur(jExif), 'PNG/JPG sharp sah')
+  assert.equal(await gambarAman(jExif, 'jpg'), true, 'JPG ber-EXIF sah')
+  const ac = Buffer.alloc(8); ac.writeUInt32BE(2, 0)
+  const idat = p.indexOf(Buffer.from('IDAT')) - 4
+  const kasus = {
+    'PNG + ZIP + 1 byte': [Buffer.concat([p, zip(), Buffer.from('x')]), 'png'],
+    'JPG + ZIP + 1 byte': [Buffer.concat([j, zip(), Buffer.from('x')]), 'jpg'],
+    'PNG + HTML di ekor': [Buffer.concat([p, Buffer.from('<html><script>alert(1)</script>')]), 'png'],
+    'JPG + FFD9 tempelan sesudah ZIP': [Buffer.concat([j, zip(), Buffer.from([0xff, 0xd9])]), 'jpg'],
+    'APNG (acTL)': [sisip(p, idat, chunkPng('acTL', ac)), 'png'],
+    'PNG tEXt berisi %PDF': [sisip(p, 33, chunkPng('tEXt', Buffer.from('a\0%PDF-1.4 %%EOF', 'latin1'))), 'png'],
+    'PNG tEXt berisi <svg': [sisip(p, 33, chunkPng('tEXt', Buffer.from('a\0<svg onload=x>', 'latin1'))), 'png'],
+    'JPG COM berisi <script': [sisip(j, 2, Buffer.concat([Buffer.from([0xff, 0xfe, 0x00, 0x12]), Buffer.from('<script>x</script')])), 'jpg'],
+    'PNG terpotong (tanpa IEND)': [p.subarray(0, p.length - 12), 'png'],
+  }
+  for (const [nama, [b, t]] of Object.entries(kasus)) assert.equal(await gambarAman(b, t), false, nama)
+  // WEBP: flag VP8X harus cocok dengan chunk yang ada.
+  const w = await alpha()
+  const flagSalah = Buffer.from(w); flagSalah[20] |= 0x08 // klaim EXIF tanpa chunk EXIF
+  assert.equal(webpSah(flagSalah), null, 'flag EXIF tanpa chunk')
+})
+
