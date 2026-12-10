@@ -607,3 +607,27 @@ test('R5H42 085: satu ALTER personel berisi lima ADD COLUMN, selebihnya CREATE T
   assert.notEqual(migrationSafetyIssue(nama,
     'CREATE TABLE sdl_sumda_ukp_berkas_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);'), '')
 })
+
+test('R5H50 093: hanya CREATE TABLE/INDEX belanja rutin, tanpa permission baru, CASCADE hanya FK bulan', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/093_sumda_belanja_rutin.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  for (const s of stmts) assert.match(s, /^(CREATE TABLE SDL_SUMDA_RUTIN_|CREATE (UNIQUE )?INDEX SDL_SUMDA_RUTIN_)/)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g)) {
+    assert.match(t, /^SDL_(SUMDA_RUTIN_[A-Z_]*|USERS)$/, t)
+  }
+  assert.equal(stmts.filter((s) => s.startsWith('CREATE TABLE')).length, 2)
+  for (const k of ['UPDATE ', 'DELETE FROM', 'DROP ', 'ALTER ', 'INSERT INTO', 'SDL_SUMDA_PENGADAAN']) assert.ok(!stmts.some((s) => s.includes(k)), k)
+  assert.equal(stmts.join(' ').split('CASCADE').length - 1, 1)
+  assert.ok(stmts.find((s) => s.startsWith('CREATE TABLE SDL_SUMDA_RUTIN_BULAN')).includes('REFERENCES SDL_SUMDA_RUTIN_ITEM(ID) ON DELETE CASCADE'))
+  const item = stmts.find((s) => s.startsWith('CREATE TABLE SDL_SUMDA_RUTIN_ITEM '))
+  for (const k of ['SDL_SUMDA_RUTIN_ITEM_PAYLOAD_CHECK', 'SDL_SUMDA_RUTIN_ITEM_BERKAS_CHECK', 'SDL_SUMDA_RUTIN_ITEM_URAIAN_UQ UNIQUE (TAHUN, URAIAN_NORM)',
+    'GENERATED ALWAYS AS (LOWER(URAIAN)) STORED', "'PEMELIHARAAN','SEWA','ATK','KONSUMSI_TAHANAN','BAHAN'"]) assert.ok(item.includes(k), k)
+  assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_RUTIN_ITEM_STORAGE_KEY_UQ')))
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan ADD COLUMN jenis_belanja TEXT;',
+    'CREATE TABLE sdl_sumda_rutin_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);',
+    'ALTER TABLE sdl_sumda_rutin_item DROP COLUMN uraian;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})

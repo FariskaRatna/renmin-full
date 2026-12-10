@@ -148,6 +148,8 @@ export const MANIFEST = [
   'sql/091_binfung_abk.sql',
   // R5H49: Peta Proses Bisnis Subbagbinfung (flowchart berversi).
   'sql/092_binfung_peta_proses.sql',
+  // R5H50: Belanja Rutin Pengadaan Subbagsumda (RPD per item, rencana/realisasi bulanan).
+  'sql/093_sumda_belanja_rutin.sql',
 ]
 
 /**
