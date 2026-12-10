@@ -673,7 +673,8 @@ function App() {
       </aside>
       <main className="work-main"><div className="content-wrap">
         <div className="breadcrumb"><button onClick={()=>navigate({view:'portal'})}>Portal</button><Icon name="chevron" size={13}/><button onClick={()=>navigate({view:'workspace',unit:unit.id})}>{unit.title}</button>{renSubInfo&&<><Icon name="chevron" size={13}/>{(chosenModule||workMenu)?<button onClick={()=>navigate({view:'workspace',unit:unit.id,sub:renSubInfo.id})}>{renSubInfo.title}</button>:<strong>{renSubInfo.title}</strong>}</>}{(chosenModule||workMenu)&&<><Icon name="chevron" size={13}/><strong>{workTitle}</strong></>}</div>
-        <div className="section-heading sdl-consistent-heading"><div><span className="eyebrow">{unit.title}{renSubInfo?` · ${renSubInfo.title}`:''}</span><h1>{workTitle}</h1><p>{workSubtitle}</p></div></div>
+        {/* R5H51 (pemilik 2026-12-10): halaman Paket Almatsus tanpa judul kecil unit dan kalimat penjelasan. */}
+        <div className="section-heading sdl-consistent-heading"><div>{!(unit.id==='sumda'&&chosenModule?.id==='paket')&&<span className="eyebrow">{unit.title}{renSubInfo?` · ${renSubInfo.title}`:''}</span>}<h1>{workTitle}</h1>{!(unit.id==='sumda'&&chosenModule?.id==='paket')&&<p>{workSubtitle}</p>}</div></div>
         {sumdaPersuratan && <nav className="sdl-r5f5-tabs" aria-label="Bagian Persuratan & Arsip">
           {([['arsip','Arsip Dokumen'],['__surat-masuk','Surat Masuk'],['__surat-keluar','Surat Keluar']] as const).map(([id,label])=><button type="button" key={id} className={`sdl-r5f5-tab ${workMenu===id?'is-active':''}`} aria-current={workMenu===id?'page':undefined} onClick={()=>navigate({view:'workspace',unit:'sumda',menu:id,sub:sumdaRuang})}>{label}{id==='__surat-masuk'&&suratBadge>0?` (${suratBadge})`:''}</button>)}
         </nav>}

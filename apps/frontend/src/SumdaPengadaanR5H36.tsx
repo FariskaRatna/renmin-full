@@ -271,7 +271,8 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
 
 /* ------------------------------------------------------------------------------------- detail */
 
-const TAB_DETAIL = [['ringkasan', 'Ringkasan'], ['tahapan', 'Tahapan'], ['dokumen', 'Dokumen'], ['hasil', 'Hasil & Serah Terima'], ['riwayat', 'Riwayat Aktivitas']] as const
+// R5H51 (pemilik 2026-12-10): tab Tahapan dihapus; tahap tetap diubah lewat "Update progres" dan diagram tetap di Ringkasan.
+const TAB_DETAIL = [['ringkasan', 'Ringkasan'], ['dokumen', 'Dokumen'], ['hasil', 'Hasil & Serah Terima'], ['riwayat', 'Riwayat Aktivitas']] as const
 type TabDetail = typeof TAB_DETAIL[number][0]
 
 function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: Caps; tab?: string; onNavigate: NavPengadaan; onLost: () => void }) {
@@ -301,7 +302,7 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
   return <section className="sdl-sumda">
     {kembali}
     <div className="sdl-r5h36__head">
-      <div><span className="sdl-progar__eyebrow">{p.nomor} / {p.referensiRen}</span><h2>{p.nama}</h2>
+      <div><h2>{p.nama}</h2>
         <p><StatusPaket s={p.status} /><span>{p.jenis}</span><span>· diperbarui {waktu(p.updatedAt)}{p.updatedByName && ` oleh ${p.updatedByName}`}</span></p></div>
       {kelola && <div className="sdl-r5h36__aksi">
         <button type="button" className="btn" onClick={() => setDialog('ubah')}>Edit paket</button>
@@ -320,19 +321,7 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
     {aktif === 'ringkasan' && <>
       <Langkah tahap={p.tahap} selesai={p.status === 'Selesai'} />
       <p className="sdl-sumda__rule">Progres fisik dan tahap administrasi dicatat terpisah. Progres 100% tidak otomatis berarti serah terima selesai.</p>
-      <section className="panel sdl-sumda__block" aria-label="Informasi paket"><header><h2>Informasi paket</h2></header>
-        <dl className="sdl-sumda__detail">
-          <div><dt>Referensi REN</dt><dd className="sdl-sumda__mono">{p.referensiRen}</dd></div><div><dt>Jenis pengadaan</dt><dd>{p.jenis}</dd></div>
-          <div><dt>Penanggung jawab</dt><dd>{p.penanggungJawab}</dd></div><div><dt>Tanggal mulai</dt><dd>{p.tanggalMulai ? tgl(p.tanggalMulai) : '—'}</dd></div>
-          <div><dt>Status</dt><dd>{p.status}</dd></div><div><dt>Dicatat oleh</dt><dd>{p.createdByName || '—'}</dd></div>
-        </dl>
-        {p.catatan && <div className="sdl-sumda__catatan"><strong>Catatan</strong><p>{p.catatan}</p></div>}
-      </section></>}
-    {aktif === 'tahapan' && <section className="panel sdl-sumda__block" aria-label="Tahapan pengadaan">
-      <header><h2>Tahapan pengadaan</h2>{kelola && <button type="button" className="btn primary" onClick={() => setDialog('progres')}>Update tahap</button>}</header>
-      <Langkah tahap={p.tahap} selesai={p.status === 'Selesai'} />
-      <p className="sdl-sumda__rule">Tahapan ini pemetaan kerja internal, bukan pengganti metode maupun keputusan pengadaan resmi. Tahap Serah Terima tercapai lewat pencatatan hasil.</p>
-    </section>}
+    </>}
     {aktif === 'dokumen' && <section className="panel sdl-sumda__block" aria-label="Dokumen paket">
       <header><h2>Dokumen paket</h2>{kelola && <button type="button" className="btn primary" onClick={() => setDialog('dokumen')}>Tambah dokumen</button>}</header>
       {d.dokumen.length === 0 ? <p className="sdl-sumda__muted">Belum ada dokumen. Tambahkan dokumen yang terkait paket ini.</p>
