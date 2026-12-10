@@ -2511,6 +2511,38 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
+## R5H49 — Subbagbinfung: Peta Proses Bisnis (2026-12-10, EXPRESS SAJA)
+
+Rancangan `docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md` (P1–P11, K1–K14, R3); deviasi **C29**; migrasi **092**; skenario **x28**. Prefix
+baru `/api/v1/subbagbinfung/peta-proses`, guard operasional **O**, strict, id bukan UUID → 404, semua respons `no-store`. Hak: **R** =
+`subbagbinfung.peta_proses.read` ∨ `.manage`; **M** = `.manage`. Grant: op/staf/kasubbag R+M, kabagrenmin read.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,tipe:['pdf','png','jpg','webp'],maksUkuran:10485760,maksVersi:20,maksPeta:1000,maksJudul:300,maksPiksel:40000000}` |
+| GET | `/?q=&dihapus=1&page=&size=` | R | `{items:[Peta],total,page,size}` urut `updated_at DESC`; cari judul (ILIKE, `% _ \` literal) |
+| POST | `/` | M | multipart `judul` (3–300) + satu `file` → 201 `{item}` (v1) |
+| GET | `/:id` | R | `{item}`; peta dihapus tetap 200 (`dihapus:true`); query apa pun → 400 |
+| PATCH | `/:id` | M | `{judul,version}` → `{item}`; tanpa perubahan → tanpa riwayat |
+| POST | `/:id/versi` | M | multipart `file` + `catatan?` (≤ 500) → 201 `{versi,tipe,sha256,item}`; format boleh berbeda dari versi sebelumnya |
+| GET | `/:id/versi` | R | `{items:[{versi,filename,tipe,tipeLabel,size,sha256,catatan,uploadedAt,uploadedByName}]}` |
+| GET | `/:id/versi/:n/berkas` | R | `:n` 1–20 / `terbaru`; octet-stream + attachment + nosniff + CSP sandbox + no-store; audit (pratinjau = unduhan) |
+| GET | `/:id/riwayat?page=&size=` | R | `{items:[{peristiwa∈{buat,ubah,versi,hapus},ringkasan,detail,oleh,pada}],total,page,size}` |
+| POST | `/:id/hapus` | M | `{alasan?,version}` → `{ok:true}` (soft) |
+
+- `Peta = {id,judul,berkas:{versi,filename,tipe,tipeLabel,size,catatan,uploadedAt,uploadedByName},dihapus,dihapusAt,dihapusByName,dihapusAlasan,
+  version,createdAt,createdByName,updatedAt,updatedByName}`.
+- **Urutan**: hak (403) sebelum body → (POST `/`) `batas_peta` 409 / (POST `/versi`) 404, `sudah_dihapus` 409, `batas_versi` 409 → 413
+  `file_too_large` / 400 `one_file_required` → field multipart hanya `judul` (atau `catatan`), masing-masing sekali (ganda/asing → 400
+  `invalid_body`) → judul → nama `.pdf|.png|.jpg|.jpeg|.webp` → tipe dari isi → gambar: format cocok, 1 bingkai, sisi ≤ 16384, ≤ 40 MP, bukan
+  ZIP tempelan (400 `invalid_file_type`) → segel (503) → objek sebelum transaksi → kunci, cek ulang → 201.
+- **WEBP** dikenali hanya di pemeriksa Binfung (`berkas-aman.js` `webpSah`): RIFF/WEBP utuh tanpa byte buntut, VP8/VP8L/VP8X, tanpa animasi.
+  `detectFileType` tidak berubah → `/unit-work` dan menu Binfung lain tetap menolak WEBP.
+- **Otorisasi**: PERMIT_SQL Binfung; hak baca diulang di WHERE daftar, detail, versi, unduh, kedua query riwayat. Audit
+  `subbagbinfung.peta_proses.{create,update,versi.add,berkas.download,hapus}`, metadata `versi,version,tipe`.
+- **Object storage** `bf-pb/`. **Rollback** ke image sebelumnya: `/peta-proses/*` → 404, data dan objek tetap.
+- Golden: n:127/128 berubah (2 permission, 7 grant).
+
 ## R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK) (2026-12-09, EXPRESS SAJA)
 
 Rancangan `docs/R5H48-BINFUNG-ABK.md` (A1–A12, K1–K15); deviasi **C28**; migrasi **091**; skenario **x27**. Menu ABK di frontend
@@ -2650,7 +2682,7 @@ Objek `sd-kd/` tidak disentuh pembersih lama. Hal terbuka: arti RANJEN (kolom `b
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`; 25 sejak R5H46: `sdl_sumda_kendaraan_lampiran`, prefix `sd-kd/`; 26 sejak R5H47: `sdl_binfung_spip_berkas_versi`, prefix `bf-sp/`; 27 sejak R5H48: `sdl_binfung_abk_impor`, prefix `bf-ab/`)
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`; 25 sejak R5H46: `sdl_sumda_kendaraan_lampiran`, prefix `sd-kd/`; 26 sejak R5H47: `sdl_binfung_spip_berkas_versi`, prefix `bf-sp/`; 27 sejak R5H48: `sdl_binfung_abk_impor`, prefix `bf-ab/`; 28 sejak R5H49: `sdl_binfung_peta_proses_versi`, prefix `bf-pb/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:

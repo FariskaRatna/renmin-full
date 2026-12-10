@@ -96,6 +96,22 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C26 | **R5H46** Kendaraan Dinas, ruang kerja Logistik Subbagsumda (Express saja; C24 = R5H44, C25 = R5H45) | **089** | prefix baru `/subbagsumda/kendaraan` (16 rute); permission `subbagsumda.kendaraan.read/.manage/.approve`; tabel berkas ke-25 (`sd-kd`); modul ekspor `kendaraan` (20 → 21); kunci aditif `kendaraan` di `/laporan/ringkasan` + `modul.kendaraan` di `/laporan/capabilities` | **Kode di branch R5H46** (suite keamanan 44/44) · lihat `docs/R5H46-SUMDA-KENDARAAN.md` |
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
+| C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+
+### C29 — R5H49 Peta Proses Bisnis: temuan dan penyimpangan (aturan kontrak no. 3)
+
+Rincian di `docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md` § Rencana Implementasi 10 (T2–T10).
+- **T2** `unitwork/work.js:499-503` menerima tipe apa pun dari `detectFileType`; WEBP sengaja TIDAK ditambahkan di `multipart.js`
+  (akan membuka `/unit-work`), hanya di `berkas-aman.js` (`webpSah`). Regresi diuji (`npm test`, x28, verify N).
+- **T3** `tipeBerkasDariIsi`: ekstensi tak dikenal tidak lagi jatuh ke cabang Office (perilaku sama, `''`).
+- **T4** riwayat Dokumen Hukum/Perpol (`peraturan.js:250-255`) belum mengulang `hakBaca` di WHERE — rilis terpisah.
+- **T5/T6** `LampiranPreviewR5F15` hanya mengenal jpg/png tanpa perbesar; `bisaPratinjau` hanya PDF → penampil gambar baru
+  `PenampilGambarR5H49.tsx`, komponen bersama tidak diubah.
+- **T10** `GET /:id?dihapus=1` dari /fitur dihapus (satu peta = satu berkas).
+- **R3** `readSingleFile` kini juga mengembalikan `jumlahField` (Map, termasuk nama seperti `constructor`); pemanggil lama tidak berubah.
+- **Polyglot ZIP tempelan** (gambar + ZIP di ekor) tidak tertangkap `zipNames` (menuntut header ZIP di awal) → `ekorZip` (EOCD tepat
+  di ujung) untuk WEBP dan `gambarAman`.
+- Nomor: migrasi **092**, skenario **x28**, entri ini **C29**.
 
 ### C28 — R5H48 ABK: temuan dan penyimpangan (aturan kontrak no. 3)
 

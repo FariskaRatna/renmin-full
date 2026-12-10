@@ -1,6 +1,6 @@
 # R5H49 — Subbagbinfung: Peta Proses Bisnis (unggah flowchart)
 
-Status: **/rencana selesai 2026-12-10, menunggu persetujuan pemilik (K1–K14, R3).** Belum ada kode. Worktree `D88/sdl-binfung`, branch
+Status: **/implementasi selesai 2026-12-10, menunggu /verifikasi** (perlu "Izinkan migrasi" 092 di DB dev). Rencana + K1–K14 + R3 disetujui pemilik ("lanjutkan ke implementasi"). Worktree `D88/sdl-binfung`, branch
 `feat/r5h49-binfung-peta-proses`, dibuat dari `feat/r5h48-binfung-abk` 81b7923 (R5H47 SPIP + R5H48 ABK, belum di `main`;
 menu Binfung di `App.tsx` diubah di sana).
 Perkiraan: migrasi **092**, skenario keamanan **x28**, DEVIATIONS **C29** (089 = R5H46, 090 = R5H47, 091 = R5H48).
@@ -247,4 +247,26 @@ API-CONTRACT/R2D5/MIGRATION-PLAN · frontend · hasil /verifikasi (+ CLAUDE.md s
 - **T8** `App.tsx:210-211` komentar masih "RB & SPIP", deskripsi unit belum memuat menu baru.
 - **T9** `sharp` sudah dependensi (`package.json:34`, `subbagren/budget.js:164-169`) → tanpa pustaka baru.
 - **T10** `GET /:id?dihapus=1` tidak bermakna → dihapus dari kontrak.
+
+## Hasil implementasi (2026-12-10)
+
+| Commit | Isi |
+|---|---|
+| 482790f | migrasi 092, MANIFEST, registri berkas `bf-pb`, seed, test 092 + seed |
+| f66d04c | `webpSah`, `gambarAman`, `ekorZip`, penjaga T3 di `berkas-aman.js`; `jumlahField` di `readSingleFile`; `test/berkas-webp.test.js` |
+| 14995c6 | `peta-proses.js` (10 rute), mount `app.js`, `test/binfung-peta-proses-hak.test.js` (uji mutasi: hakBaca dibuang dari unduh → merah) |
+| 85126ec | skenario keamanan x28 |
+| 45ed549 | `verify/r5h49-binfung-peta-proses.js` A–N |
+| (frontend) | `BinfungPetaProsesR5H49.tsx/.css`, `PenampilGambarR5H49.tsx/.css`, `App.tsx` (menu sesudah SOP, ikon `flow`), `BinfungBersama.tsx` (+webp) |
+| (docs) | API-CONTRACT § R5H49, DEVIATIONS C29, MIGRATION-PLAN, R2D5 x28, dokumen ini |
+
+Gerbang: `npm test` 164/164 · suite keamanan **49/49** (x28 lulus) · `npm run build` frontend lulus.
+Belum: verify R5H49 + `npm run verify` di DB dev (migrasi 092 + tukar container), golden n:127/128, browser 1440/390.
+
+## Menyimpang dari rencana
+
+- **Polyglot ZIP tempelan**: `zipNames` hanya mengenali ZIP berheader di awal; gambar + ZIP di ekor lolos. Ditambahkan `ekorZip`
+  (EOCD berakhir tepat di ujung berkas) untuk WEBP dan `gambarAman` (ditemukan oleh test unit).
+- **Nama berkas ber-CRLF** ditolak lebih awal oleh pengurai multipart (400 `one_file_required`, bukan `invalid_file_type`).
+- **Edit**: judul tersimpan walau ganti berkas gagal (R4) — toast menjelaskan, daftar dimuat ulang.
 
