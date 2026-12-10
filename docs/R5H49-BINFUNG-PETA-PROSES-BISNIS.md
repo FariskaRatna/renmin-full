@@ -369,5 +369,5 @@ pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah p
 | D5 | Dokumen rencana menyebut `PERMIT_BERANDA` / "unit mana pun" | diselaraskan (`hakBeranda`, unit aktif yang diikuti, `maksUkuran`) |
 | D6 | Kasus uji kurang | x28 bagian 12: HEAD 405 tanpa audit, `%`/`_` bukan wildcard, q/page/size tidak sah 400, versi terbaru (daftar, byte, audit), Superadmin ber-grant ditolak predikat + mode demo, grant ber-role superadmin, kedaluwarsa, unit nonaktif, akun nonaktif (401), PUT/DELETE/POST tepat 404, header CSP sandbox + no-store; test unit 404 dikunci + HEAD |
 
-Sesudah perbaikan: `npm test` 171/171, suite keamanan 49/49.
+Sesudah perbaikan: `npm test` 171/171, suite keamanan 49/49, verify R5H49 58/58 di DB dev (image API dibangun ulang), `npm run verify` lulus.
 
