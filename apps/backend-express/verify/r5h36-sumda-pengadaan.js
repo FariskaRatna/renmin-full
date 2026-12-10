@@ -104,8 +104,8 @@ async function main() {
   log('\n3. Validasi')
   for (const [lbl, o] of [
     ['target < mulai', { targetSelesai: tambah(hari, -40) }], ['tanpa target', { targetSelesai: '' }], ['nama 2 huruf', { nama: 'ab' }],
-    ['referensi kosong (mockup wajib)', { referensiRen: '' }], ['jenis asing', { jenis: 'Konstruksi' }], ['nilai negatif', { nilai: '-1' }],
-    ['nilai pecahan', { nilai: '1.5' }], ['nilai ≥ 10^15', { nilai: '1000000000000000' }], ['PJ kosong', { penanggungJawab: '' }],
+    ['referensi 1 huruf', { referensiRen: 'X' }], ['jenis asing', { jenis: 'Konstruksi' }], ['nilai negatif', { nilai: '-1' }],
+    ['nilai pecahan', { nilai: '1.5' }], ['nilai ≥ 10^15', { nilai: '1000000000000000' }], ['PJ 1 huruf', { penanggungJawab: 'X' }],
     ['karakter kendali', { nama: `${PREFIX}a\u0007b` }], ['RTL override', { nama: `${PREFIX}‮abc` }],
   ]) check(`${lbl} → 400`, (await buat(op, o)).status === 400)
   check('field asing → 400 invalid_body', (await call(op, 'POST', B, { ...isi(), asing: 1 })).body?.error === 'invalid_body')
@@ -239,6 +239,23 @@ async function main() {
   const keys = new Set(ev.map((e) => e.event_key.replace('subbagsumda.pengadaan.', '')))
   check('event audit tercatat', ['create', 'update', 'progres', 'batal', 'serah_terima', 'dokumen.add', 'dokumen.delete', 'berkas.add', 'berkas.download', 'export'].every((k) => keys.has(k)), [...keys].join(','))
   check('metadata audit tanpa nama/nilai/penyedia', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('185000000') && !e.m.includes('Penyedia A')))
+
+  log('\n9. R5H51: REN opsional, penanggung jawab/penyedia tidak lagi diisi')
+  const kosong = { nama: `${PREFIX}Tanpa REN`, jenis: 'Jasa', nilai: '1000', tanggalMulai: '', targetSelesai: tambah(hari, 10), catatan: '' }
+  const t1 = await call(op, 'POST', B, kosong)
+  check('registrasi tanpa REN/PJ/penyedia → 201', t1.status === 201, short(t1))
+  check('REN/PJ/penyedia tersimpan kosong', t1.body?.item?.referensiRen === '' && t1.body.item.penanggungJawab === '' && t1.body.item.penyedia === '', JSON.stringify(t1.body?.item ?? {}).slice(0, 160))
+  check('REN 1 karakter → 400', (await call(op, 'POST', B, { ...kosong, referensiRen: 'X' })).status === 400)
+  check('PJ 1 karakter (klien lama) → 400', (await call(op, 'POST', B, { ...kosong, penanggungJawab: 'X' })).status === 400)
+  const lama = (await buat(op, { nama: `${PREFIX}Paket Lama` })).body.item
+  const ub = await call(op, 'PATCH', `${B}/${lama.id}`, { ...kosong, nama: `${PREFIX}Paket Lama`, referensiRen: '', version: lama.version })
+  check('ubah tanpa kunci PJ/penyedia → 200', ub.status === 200, short(ub))
+  check('ubah tanpa kunci PJ/penyedia mempertahankan isi lama; REN boleh dikosongkan',
+    ub.body?.item?.penanggungJawab === 'Staf ADA' && ub.body.item.penyedia === 'Penyedia A' && ub.body.item.referensiRen === '', JSON.stringify(ub.body?.item ?? {}).slice(0, 200))
+  const ub2 = await call(op, 'PATCH', `${B}/${lama.id}`, { ...kosong, nama: `${PREFIX}Paket Lama`, penanggungJawab: '', penyedia: '', version: ub.body.item.version })
+  check('klien yang mengirim PJ/penyedia kosong mengosongkannya', ub2.status === 200 && ub2.body.item.penanggungJawab === '' && ub2.body.item.penyedia === '', short(ub2))
+  const csv9 = await call(kabag, 'GET', `${B}/ekspor.csv?q=${encodeURIComponent('Tanpa REN')}`)
+  check('ekspor tetap 200 untuk paket tanpa REN/PJ', csv9.status === 200, short(csv9))
 
   await bersihkan()
 }

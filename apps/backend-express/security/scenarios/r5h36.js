@@ -136,7 +136,7 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   status(await penuh.call('POST', P, { ...isi(), x: 1 }, true), 400, 'field asing')
   status(await penuh.call('POST', P, raw('{"__proto__":{"polluted":1},"nama":"Paket"}'), true), 400, 'kunci __proto__')
   status(await penuh.call('POST', P, isi({ nilai: 1.5 }), true), 400, 'nilai pecahan')
-  status(await penuh.call('POST', P, isi({ referensiRen: '' }), true), 400, 'referensi REN wajib')
+  status(await penuh.call('POST', P, isi({ referensiRen: 'X' }), true), 400, 'referensi REN 1 karakter (R5H51: kosong boleh)')
   status(await penuh.call('POST', P, isi({ catatan: 'x'.repeat(33000) }), true), 400, 'body JSON > 32 KB')
   for (const qs of ['size=7', 'page=0', 'status=Aktif', 'tahap=9', 'bulan=2026-13', 'perhatian=true', 'x=1', 'q=a&q=b']) status(await penuh.call('GET', `${P}?${qs}`), 400, `query daftar ${qs}`)
   status(await penuh.call('GET', `${P}/ringkasan?x=1`), 400, 'query ringkasan')

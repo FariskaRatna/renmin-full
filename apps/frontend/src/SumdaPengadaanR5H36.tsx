@@ -238,7 +238,7 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
     <p className="sdl-sumda__rule">Paket Belanja Modal Almatsus (akun 532111). Kelola paket berdasarkan penugasan atau referensi REN. Pencatatan di sini bukan pengajuan kebutuhan baru.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari paket</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nomor, nama paket, referensi REN, penyedia…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nomor, nama paket, referensi REN…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{caps.opsi.jenis.map(s => <option key={s}>{s}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Tahap</span><select value={tahap} onChange={e => setTahap(e.target.value)}><option value="">Semua tahap</option>{TAHAP.map((t, i) => <option key={t} value={String(i)}>{t}</option>)}</select></label>
@@ -256,7 +256,7 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
           : data.items.length === 0 ? <tr><td colSpan={6} className="sdl-sumda__empty"><strong>Tidak ada paket.</strong> Coba filter atau kata kunci lain.</td></tr>
             : data.items.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => onNavigate('paket', { recordID: p.id })}>
               <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nomor} · {p.jenis}</span></div></td>
-              <td className="sdl-sumda__mono">{p.referensiRen}</td>
+              <td className="sdl-sumda__mono">{p.referensiRen || <span className="sdl-sumda__muted">—</span>}</td>
               <td className="is-num sdl-sumda__mono">{rupiah(p.nilai)}</td>
               <td>{p.tahapLabel}<small className="sdl-sumda__sub">Target {tgl(p.targetSelesai)}{p.perhatian && <> · <span className="sdl-r5h36__alasan">{p.status === 'Tertunda' ? 'tertunda' : sisaTeks(p.sisaHari)}</span></>}</small></td>
               <td><Fisik n={p.fisik} /></td>
@@ -312,7 +312,6 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
       <div><dt>Nilai paket</dt><dd className="sdl-sumda__mono" style={{ fontSize: 18 }}>{rupiah(p.nilai)}</dd></div>
       <div className={p.perhatian ? 'is-attention' : ''}><dt>Target selesai</dt><dd style={{ fontSize: 18 }}>{tgl(p.targetSelesai)}</dd>
         {!['Selesai', 'Dibatalkan'].includes(p.status) && <small>{sisaTeks(p.sisaHari)}</small>}</div>
-      <div><dt>Penyedia</dt><dd style={{ fontSize: 15 }}>{p.penyedia || 'Belum ditetapkan'}</dd></div>
       <div><dt>Progres fisik</dt><dd>{p.fisik}%</dd></div>
     </dl>
     <nav className="sdl-sumda__tabs" aria-label="Bagian paket">
@@ -397,7 +396,7 @@ function Field({ label, wajib, wide, children, hint }: { label: string; wajib?: 
 function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket | null; onClose: () => void; onSaved: (p: Paket) => void }) {
   const [v, setV] = useState({
     nama: item?.nama ?? '', referensiRen: item?.referensiRen ?? '', jenis: item?.jenis ?? 'Barang', nilai: item?.nilai ?? '',
-    penanggungJawab: item?.penanggungJawab ?? '', penyedia: item?.penyedia ?? '', tanggalMulai: item ? item.tanggalMulai : hariIniWib(),
+    tanggalMulai: item ? item.tanggalMulai : hariIniWib(),
     targetSelesai: item?.targetSelesai ?? '', catatan: item?.catatan ?? '',
   })
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
@@ -417,15 +416,13 @@ function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket |
   return <Shade onClose={onClose} label={item ? 'Edit paket Almatsus' : 'Registrasi paket Almatsus'} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
       <header><span className="sdl-progar__eyebrow">BELANJA MODAL ALMATSUS · 532111</span><h2>{item ? 'Edit paket Almatsus' : 'Registrasi paket Almatsus'}</h2>
-        <p>Catat pelaksanaan paket. Referensi REN merupakan identitas penghubung, bukan pengajuan baru.{!item && ' Nomor paket dibuat otomatis.'}</p></header>
+        <p>Catat pelaksanaan paket. Referensi REN boleh dikosongkan.{!item && ' Nomor paket dibuat otomatis.'}</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <Field label="Nama paket" wajib wide><input value={v.nama} maxLength={200} autoFocus onChange={set('nama')} /></Field>
-        <Field label="Referensi REN / penugasan" wajib><input value={v.referensiRen} maxLength={200} placeholder="mis. REN-2026-014" onChange={set('referensiRen')} /></Field>
+        <Field label="Referensi REN / penugasan" hint="Opsional."><input value={v.referensiRen} maxLength={200} placeholder="mis. REN-2026-014" onChange={set('referensiRen')} /></Field>
         <Field label="Jenis" wajib><select value={v.jenis} onChange={set('jenis')}>{caps.opsi.jenis.map(j => <option key={j}>{j}</option>)}</select></Field>
         <Field label="Nilai paket (Rp)" wajib hint={v.nilai.replace(/\D/g, '') ? rupiah(v.nilai.replace(/\D/g, '')) : undefined}>
           <input inputMode="numeric" value={v.nilai} maxLength={20} placeholder="185000000" onChange={set('nilai')} /></Field>
-        <Field label="Petugas penanggung jawab" wajib><input value={v.penanggungJawab} maxLength={200} onChange={set('penanggungJawab')} /></Field>
-        <Field label="Penyedia" hint="Kosongkan bila belum ditetapkan."><input value={v.penyedia} maxLength={200} onChange={set('penyedia')} /></Field>
         <Field label="Tanggal mulai"><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalMulai} onChange={set('tanggalMulai')} /></Field>
         <Field label="Target penyelesaian" wajib><input type="date" min={v.tanggalMulai || '2000-01-01'} max="2100-12-31" value={v.targetSelesai} onChange={set('targetSelesai')} /></Field>
         <Field label="Catatan" wide><textarea rows={3} maxLength={2000} value={v.catatan} onChange={set('catatan')} /></Field>
@@ -627,10 +624,10 @@ function Rekap({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPengad
     <section className="panel sdl-sumda__block" aria-labelledby="rk-sr-h"><header><h2 id="rk-sr-h">Serah terima</h2><span className="sdl-sumda__muted">Paket selesai beserta tanggal serah terima</span></header>
       {selesai === null ? <p className="sdl-sumda__muted">Memuat…</p> : selesai.length === 0 ? <p className="sdl-sumda__muted">Belum ada paket selesai.</p>
         : <div className="table-scroll"><table className="data-table sdl-sumda__table">
-          <thead><tr><th>Paket</th><th>Penyedia</th><th className="is-num">Nilai</th><th className="is-num">Target</th><th className="is-num">Serah terima</th><th>Ketepatan</th></tr></thead>
+          <thead><tr><th>Paket</th><th className="is-num">Nilai</th><th className="is-num">Target</th><th className="is-num">Serah terima</th><th>Ketepatan</th></tr></thead>
           <tbody>{selesai.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => onNavigate('paket', { recordID: p.id, tab: 'hasil' })}>
             <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nomor}</span></div></td>
-            <td>{p.penyedia || '—'}</td><td className="is-num sdl-sumda__mono">{rupiah(p.nilai)}</td>
+            <td className="is-num sdl-sumda__mono">{rupiah(p.nilai)}</td>
             <td className="is-num sdl-sumda__mono">{tgl(p.targetSelesai)}</td><td className="is-num sdl-sumda__mono">{tgl(p.tanggalSerahTerima)}</td>
             <td>{p.tanggalSerahTerima <= p.targetSelesai ? 'Tepat waktu' : <span className="sdl-r5h36__alasan">Terlambat</span>}</td></tr>)}</tbody>
         </table></div>}

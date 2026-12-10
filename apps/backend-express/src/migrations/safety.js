@@ -111,6 +111,16 @@ export const R5H45_SQL = [
 ]
 export const R5H45_STATEMENTS = R5H45_SQL.map((x) => pernyataanTernormal(x)[0])
 
+/**
+ * R5H51 (2026-12-10): Paket Almatsus — referensi REN opsional, penanggung jawab tidak lagi diisi. Dua ALTER persis
+ * (diuji) yang HANYA memperlebar CHECK supaya '' diterima; tidak ada pengubahan/penghapusan data atau kolom.
+ */
+export const R5H51_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_referensi_ren_check, ADD CONSTRAINT sdl_sumda_pengadaan_referensi_ren_check CHECK (referensi_ren = '' OR length(btrim(referensi_ren)) BETWEEN 2 AND 200)",
+  "ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_penanggung_jawab_check, ADD CONSTRAINT sdl_sumda_pengadaan_penanggung_jawab_check CHECK (penanggung_jawab = '' OR length(btrim(penanggung_jawab)) BETWEEN 2 AND 200)",
+]
+export const R5H51_STATEMENTS = R5H51_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -122,6 +132,8 @@ const REVIEWED_STATEMENTS = {
   'sql/078_sumda_personel_nrp_nip.sql': R5H37_NOMOR_STATEMENTS,
   // R5H45: menu Perkap dan SOP (lihat R5H45_STATEMENTS).
   'sql/088_binfung_perkap_sop.sql': R5H45_STATEMENTS,
+  // R5H51: REN/penanggung jawab Paket Almatsus boleh kosong (lihat R5H51_STATEMENTS).
+  'sql/094_sumda_pengadaan_opsional.sql': R5H51_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.

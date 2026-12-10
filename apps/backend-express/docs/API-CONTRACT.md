@@ -2511,6 +2511,15 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
+## R5H51 — Subbagsumda: Paket Almatsus, isian dirampingkan (2026-12-10, EXPRESS SAJA)
+
+Deviasi **C31**; migrasi **094** (hanya memperlebar dua CHECK `sdl_sumda_pengadaan`). Rute R5H36 tidak bertambah/berkurang.
+- `POST /pengadaan` dan `PATCH /pengadaan/:id`: `referensiRen` **opsional** (`''` atau 2–200 karakter; 1 karakter → 400 `invalid_input`).
+- `penanggungJawab` dan `penyedia` tidak lagi diisi dari UI, tetapi kuncinya tetap **diterima** (klien lama): `''` atau 2–200 (PJ) /
+  0–200 (penyedia). Kunci **tidak dikirim** → `POST` menyimpan `''`, `PATCH` **mempertahankan** isi lama; kunci dikirim `''` → dikosongkan.
+- Respons, CSV ekspor, dan pencarian `q` tidak berubah (kolom PJ/penyedia tetap ada, bisa kosong).
+- **Rollback** image ke sebelum R5H51: paket ber-REN/PJ kosong tetap terbaca, tetapi `PATCH`-nya ditolak 400 sampai REN dan PJ diisi.
+
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru

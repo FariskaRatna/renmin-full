@@ -126,15 +126,28 @@ function nilaiRupiah(v) {
 
 const FIELD_PAKET = ['nama', 'referensiRen', 'jenis', 'nilai', 'penanggungJawab', 'penyedia', 'tanggalMulai', 'targetSelesai', 'catatan']
 
-/** Isian paket (mockup packageForm): nama, referensi REN, jenis, nilai, PJ, target wajib; penyedia, mulai, catatan opsional. */
+/** Teks opsional: '' boleh; bila diisi, minimal `min` karakter (CHECK 094). */
+function opsional(v, min, max) {
+  const t = teks(v, 0, max)
+  if (t && [...t].length < min) throw new HttpError(400, 'invalid_input')
+  return t
+}
+
+/**
+ * Isian paket: nama, jenis, nilai, target wajib; mulai dan catatan opsional.
+ * R5H51 (pemilik 2026-12-10): referensi REN opsional; penanggung jawab dan penyedia tidak lagi diisi dari UI. Keduanya
+ * tetap diterima (klien lama); bila kuncinya TIDAK dikirim, nilainya null = buat '' / ubah: pertahankan isi lama.
+ */
 function nilaiPaket(b) {
   const mulai = tanggal(b.tanggalMulai, 2000, 2100)
   const target = tanggal(b.targetSelesai, 2000, 2100)
   if (!target) throw new HttpError(400, 'invalid_input')
   if (mulai && target < mulai) throw new HttpError(400, 'target_sebelum_mulai')
   return {
-    nama: teks(b.nama, 3, 200), referensiRen: teks(b.referensiRen, 2, 200), jenis: pilihan(b.jenis, JENIS_PAKET),
-    nilai: nilaiRupiah(b.nilai), penanggungJawab: teks(b.penanggungJawab, 2, 200), penyedia: teks(b.penyedia, 0, 200),
+    nama: teks(b.nama, 3, 200), referensiRen: opsional(b.referensiRen, 2, 200), jenis: pilihan(b.jenis, JENIS_PAKET),
+    nilai: nilaiRupiah(b.nilai),
+    penanggungJawab: b.penanggungJawab === undefined ? null : opsional(b.penanggungJawab, 2, 200),
+    penyedia: b.penyedia === undefined ? null : teks(b.penyedia, 0, 200),
     mulai, target, catatan: teks(b.catatan, 0, 2000, { multiline: true }),
   }
 }
@@ -350,7 +363,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
         `INSERT INTO sdl_sumda_pengadaan(tahun,urut,nomor,nama,jenis,referensi_ren,nilai,penanggung_jawab,penyedia,tanggal_mulai,
                                          target_selesai,catatan,created_by,updated_by)
          VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10,$11,$12,$13,$13) RETURNING id::text`,
-        [tahun, urut, nomor, v.nama, v.jenis, v.referensiRen, v.nilai, v.penanggungJawab, v.penyedia, v.mulai, v.target, v.catatan, req.actor])).rows[0].id
+        [tahun, urut, nomor, v.nama, v.jenis, v.referensiRen, v.nilai, v.penanggungJawab ?? '', v.penyedia ?? '', v.mulai, v.target, v.catatan, req.actor])).rows[0].id
       await riwayat(c, id, 'registrasi', 'Paket pengadaan diregistrasikan', '', req.actor)
       await audit(c, req.actor, 'subbagsumda.pengadaan.create', id, { status: 'Persiapan', jenis: v.jenis })
       return ambil(c, id)
@@ -394,7 +407,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
       if (k.status === 'Dibatalkan' && [...v.catatan].length < 3) throw new HttpError(400, 'alasan_wajib')
       await c.query(
-        `UPDATE sdl_sumda_pengadaan SET nama=$2,jenis=$3,referensi_ren=$4,nilai=$5::numeric,penanggung_jawab=$6,penyedia=$7,
+        `UPDATE sdl_sumda_pengadaan SET nama=$2,jenis=$3,referensi_ren=$4,nilai=$5::numeric,penanggung_jawab=coalesce($6,penanggung_jawab),penyedia=coalesce($7,penyedia),
                 tanggal_mulai=$8,target_selesai=$9,catatan=$10,updated_by=$11,updated_at=now(),version=version+1 WHERE id=$1::uuid`,
         [id, v.nama, v.jenis, v.referensiRen, v.nilai, v.penanggungJawab, v.penyedia, v.mulai, v.target, v.catatan, req.actor])
       await riwayat(c, id, 'ubah', 'Data paket diperbarui', '', req.actor)

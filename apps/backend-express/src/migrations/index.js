@@ -150,6 +150,8 @@ export const MANIFEST = [
   'sql/092_binfung_peta_proses.sql',
   // R5H50: Belanja Rutin Pengadaan Subbagsumda (RPD per item, rencana/realisasi bulanan).
   'sql/093_sumda_belanja_rutin.sql',
+  // R5H51: referensi REN + penanggung jawab Paket Almatsus boleh kosong (memperlebar CHECK saja).
+  'sql/094_sumda_pengadaan_opsional.sql',
 ]
 
 /**

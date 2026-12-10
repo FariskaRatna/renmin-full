@@ -97,7 +97,19 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 | C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+| C31 | **R5H51** Paket Almatsus dirampingkan (Express saja) | **094** | `referensiRen` opsional; PJ/penyedia tidak dikirim = pertahankan; CHECK 076 diperlebar | rollback image: PATCH paket ber-REN/PJ kosong 400 |
 | C30 | **R5H50** Belanja Rutin Pengadaan Subbagsumda (Express saja) | **093** | prefix baru `/subbagsumda/pengadaan/rutin` (14 rute) di-mount sebelum paket R5H36; tanpa permission baru (`pengadaan.read/.manage`); tabel berkas ke-29 `sd-rt`; endpoint paket tidak berubah | rollback image: `/pengadaan/rutin` 404, data tetap |
+
+### C31 — R5H51 Paket Almatsus: REN opsional, penanggung jawab/penyedia dihapus dari UI (aturan kontrak no. 3)
+
+Permintaan pemilik 2026-12-10 (langsung, tanpa dokumen rilis tersendiri; rangkaian perubahan Almatsus yang dijanjikan di R5H50 K2).
+- Migrasi **094**: dua ALTER persis (`R5H51_STATEMENTS`, diuji `npm test`) yang hanya memperlebar CHECK `referensi_ren` dan
+  `penanggung_jawab` agar `''` diterima. Kolom tidak dihapus: data lama tetap ada dan tetap ikut CSV.
+- Kunci PJ/penyedia yang tidak dikirim = pertahankan isi lama (`coalesce`), supaya mengedit paket lama dari UI baru tidak menghapus
+  data tanpa sengaja.
+- Tampilan: halaman Paket Almatsus tanpa judul kecil/penjelasan, baris nomor/REN di detail, "Informasi paket", tab Tahapan, ubin
+  Penyedia, kolom Penyedia di rekap serah terima.
+- Uji: verify r5h36 bagian 9 (+ dua cek lama "REN/PJ wajib" diganti "1 karakter → 400"), x15 disesuaikan; suite 50/50.
 
 ### C30 — R5H50 Belanja Rutin: temuan dan penyimpangan (aturan kontrak no. 3)
 

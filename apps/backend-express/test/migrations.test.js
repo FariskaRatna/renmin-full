@@ -631,3 +631,18 @@ test('R5H50 093: hanya CREATE TABLE/INDEX belanja rutin, tanpa permission baru, 
     'CREATE TABLE sdl_sumda_rutin_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);',
     'ALTER TABLE sdl_sumda_rutin_item DROP COLUMN uraian;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
+
+test('R5H51 094: tepat dua ALTER yang memperlebar CHECK REN dan penanggung jawab Paket Almatsus', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H51_STATEMENTS, R5H51_SQL } = await import('../src/migrations/safety.js')
+  const nama = 'sql/094_sumda_pengadaan_opsional.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  assert.deepEqual(pernyataanTernormal(isi), R5H51_STATEMENTS)
+  for (const x of R5H51_SQL) assert.match(x, /CHECK \((referensi_ren|penanggung_jawab) = '' OR length\(btrim\(\1\)\) BETWEEN 2 AND 200\)$/)
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_nama_check;',
+    'ALTER TABLE sdl_sumda_pengadaan DROP COLUMN penyedia;',
+    "UPDATE sdl_sumda_pengadaan SET penanggung_jawab = '';",
+    'ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_referensi_ren_check;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+  assert.notEqual(migrationSafetyIssue('sql/093_sumda_belanja_rutin.sql', R5H51_SQL[0] + ';'), '')
+})
