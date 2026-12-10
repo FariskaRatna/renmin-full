@@ -301,5 +301,5 @@ applied 1 (092), skipped 90. Stack dev memakai image R5H49 (`sdl-r5h49-api/front
 | D7 | Kasus uji kurang | x28: field ganda, berkas di field lain, 21 field, sisi 16385, > 40 MP, WEBP chunk raksasa, polyglot ekor/metadata, APNG; test unit |
 
 Catatan dibiarkan: PNG 40 MP berukuran kecil lolos (K10) dan berat dipratinjau di HP; `sharp` sebaiknya dipin (rilis terpisah);
-pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah perbaikan: `npm test` 165/165, suite keamanan 49/49.
+pemegang baca melihat peta terhapus (konsisten dengan menu peraturan). Sesudah perbaikan: `npm test` 165/165, suite keamanan 49/49, verify R5H49 51/51 + R5H47 116 + R5H41 121 di DB dev (image API dibangun ulang), `npm run verify` lulus.
 
