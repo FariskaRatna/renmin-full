@@ -185,6 +185,24 @@ async function main() {
     await sql.query("DELETE FROM sdl_audit_events WHERE subject_type='subbagbinfung.dokumen_hukum' AND subject_id=$1", [idDh])
   } else check('Dokumen Hukum tersedia untuk uji regresi', false, short(dh))
 
+  log('\nO. Beranda (R5H49b): baca-saja untuk semua akun operasional')
+  const BR = '/api/v1/beranda/peta-proses'
+  const pb = await tambah(op, PNG, 'beranda.png', `${PREFIX}Peta beranda`)
+  check('peta beranda dibuat', pb.status === 201, short(pb))
+  const idB = pb.body?.item?.id
+  const dS = await call(sumda, 'GET', `${BR}/?q=${encodeURIComponent(`${PREFIX}Peta beranda`)}`)
+  check('Kasubbagsumda melihat peta di beranda', dS.status === 200 && dS.body.items.some((x) => x.id === idB), short(dS))
+  check('respons beranda tanpa nama/alasan/kunci objek', dS.status === 200 && !/uploadedByName|dihapus|storage_key|bf-pb\/|sha256/.test(dS.text))
+  const uS = await call(sumda, 'GET', `${BR}/${idB}/berkas`)
+  check('Kasubbagsumda mengunduh, isi sama', uS.status === 200 && Buffer.compare(uS.bytes, PNG) === 0, `HTTP ${uS.status}`)
+  check('Kasubbagsumda tetap ditolak di menu Subbagbinfung', (await call(sumda, 'GET', `${B}/`)).status === 403)
+  check('Superadmin ditolak di beranda', (await call(sa, 'GET', `${BR}/`)).status === 403)
+  const dB = await call(op, 'GET', `${B}/${idB}`)
+  await call(op, 'POST', `${B}/${idB}/hapus`, { version: dB.body?.item?.version })
+  const dS2 = await call(sumda, 'GET', `${BR}/?q=${encodeURIComponent(`${PREFIX}Peta beranda`)}`)
+  check('peta dihapus hilang dari beranda dan tidak terunduh', dS2.status === 200 && !dS2.body.items.some((x) => x.id === idB) &&
+    (await call(sumda, 'GET', `${BR}/${idB}/berkas`)).status === 404)
+
   await bersihkan()
   log(fail ? `\nGAGAL: ${fail} pemeriksaan.` : '\nLULUS: semua pemeriksaan R5H49.')
 }
