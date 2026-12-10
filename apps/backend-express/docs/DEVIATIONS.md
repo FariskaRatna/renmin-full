@@ -94,36 +94,78 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C24 | **R5H44** Rujukan Perkasatfung multi-entri (Express saja) | **087** | `rujukan` string → array butir di GET/POST; PATCH menolak `rujukan`; daftar memakai `jumlahRujukan`; rute baru `GET /rujukan/cari`, `PUT /:id/rujukan`; kode galat `rujukan_tidak_ditemukan`, `rujukan_ganda`; body Perkasatfung 32 → 128 KB; tanpa permission baru | **Kode di branch R5H44 2026-12-08** · lihat `docs/R5H44-PERKASATFUNG-RUJUKAN.md` |
 | C25 | **R5H45** Menu Perkap dan SOP (Express saja) | **088** | Rute baru `/subbagbinfung/perkap/*` dan `/sop/*` (bentuk Perkasatfung); `/perkasatfung/*` dipersempit ke `hierarki=perkadensus` (id jenis lain → 404); sumber rujukan `perkap`; audit `metadata.sumber.perkap`; 5 permission baru + `sop.read` lama | **Kode di branch R5H45 2026-12-08** · lihat `docs/R5H45-BINFUNG-PERKAP-SOP.md` |
 | C26 | **R5H46** Kendaraan Dinas, ruang kerja Logistik Subbagsumda (Express saja; C24 = R5H44, C25 = R5H45) | **089** | prefix baru `/subbagsumda/kendaraan` (16 rute); permission `subbagsumda.kendaraan.read/.manage/.approve`; tabel berkas ke-25 (`sd-kd`); modul ekspor `kendaraan` (20 → 21); kunci aditif `kendaraan` di `/laporan/ringkasan` + `modul.kendaraan` di `/laporan/capabilities` | **Kode di branch R5H46** (suite keamanan 44/44) · lihat `docs/R5H46-SUMDA-KENDARAAN.md` |
+| C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
+| C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
+| C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
 
-### C24 — R5H44: temuan sebelum kode (aturan kontrak no. 3)
+### C29 — R5H49 Peta Proses Bisnis: temuan dan penyimpangan (aturan kontrak no. 3)
 
-Rincian R1–R17 di `docs/R5H44-PERKASATFUNG-RUJUKAN.md` § Rencana Implementasi 9. Yang mengubah kontrak atau kebiasaan:
-- **Bentuk lama berubah** (diizinkan aturan kontrak no. 1 sejak R6A): `rujukan` string menjadi array di Perkasatfung. Klien
-  satu-satunya adalah frontend repo ini, diperbarui di rilis yang sama.
-- **R1** Kolom lama `rujukan` dibatasi CHECK 4000 (080) dan tidak bisa diubah (safety.js melarang ALTER/DROP CONSTRAINT);
-  tulisan ulang J12 dipotong 3999 + `…`. Data utuh ada di tabel butir.
-- **R2/R3** Bentuk butir `{butir}` di PUT (di luar tabel endpoint dokumen rilis): pengisi tanpa hak baca sumber tidak menerima
-  id sumber (J6), dan butir lama > 500 karakter/multi-baris (J7) tidak lolos validasi `{teks}`; tanpa `{butir}` keduanya tidak
-  bisa menyimpan ulang daftar.
-- **R4** Dokumen rilis semula menyebut "Engine B"; yang dipakai PERMIT_SQL Binfung (bukan A maupun B), seperti R5H38/R5H41.
-- **R5** Pemecahan data lama butuh Postgres: diuji di x23 (`BEGIN … ROLLBACK`), bukan `npm test`.
-- **R7** `BODY_LIMITS.SUMDA` (32 KB) tidak cukup untuk 30 × 500 karakter UTF-8; Perkasatfung memakai `BINFUNG_DOKUMEN` (128 KB).
-- **R9** Cari per kata, bukan frasa utuh ("uu 2 2002" harus menemukan "UU No. 2 Tahun 2002").
-- Nomor: migrasi **087** (085 = R5H42), skenario **x23** (x21 = R5H42, x22 = R5H43), entri ini **C24** (C22 = R5H42).
+Rincian di `docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md` § Rencana Implementasi 10 (T2–T10).
+- **T2** `unitwork/work.js:499-503` menerima tipe apa pun dari `detectFileType`; WEBP sengaja TIDAK ditambahkan di `multipart.js`
+  (akan membuka `/unit-work`), hanya di `berkas-aman.js` (`webpSah`). Regresi diuji (`npm test`, x28, verify N).
+- **T3** `tipeBerkasDariIsi`: ekstensi tak dikenal tidak lagi jatuh ke cabang Office (perilaku sama, `''`).
+- **T4** riwayat Dokumen Hukum/Perpol (`peraturan.js:250-255`) belum mengulang `hakBaca` di WHERE — rilis terpisah.
+- **T5/T6** `LampiranPreviewR5F15` hanya mengenal jpg/png tanpa perbesar; `bisaPratinjau` hanya PDF → penampil gambar baru
+  `PenampilGambarR5H49.tsx`, komponen bersama tidak diubah.
+- **T10** `GET /:id?dihapus=1` dari /fitur dihapus (satu peta = satu berkas).
+- **R3** `readSingleFile` kini juga mengembalikan `jumlahField` (Map, termasuk nama seperti `constructor`); pemanggil lama tidak berubah.
+- **Polyglot ZIP tempelan** (gambar + ZIP di ekor) tidak tertangkap `zipNames` (menuntut header ZIP di awal) → `ekorZip` (EOCD tepat
+  di ujung) untuk WEBP dan `gambarAman`.
+- **/review 2026-12-10** (tanpa Wajib): D1 `ekorZip` bisa dilewati dengan 1 byte tempelan → struktur PNG/JPEG ditelusuri sampai ujung
+  (`pngStruktur`, `jpgStruktur`); D2 APNG lolos (sharp tidak melaporkan halaman PNG) → chunk animasi ditolak; D3 metadata/4 KB pertama
+  bebas penanda berkas lain + flag VP8X ketat; D4 kuota aktif 1000 / total 3000; D5 `readSingleFile` menandai `kelebihan` bila busboy
+  membuang bagian (aditif). Catatan: gambar 40 MP berukuran kecil tetap lolos (sesuai K10) dan bisa berat dipratinjau di HP; `sharp`
+  disarankan dipin ke versi persis (rilis terpisah).
+- **R5H49b (beranda)**: `/api/v1/beranda/peta-proses` baca-saja untuk semua akun operasional (keputusan pemilik). Predikat sendiri
+  `hakBeranda` (bukan PERMIT_SQL Binfung, bukan Engine A/B): grant aktif di unit yang diikuti, tanpa permission baru → tanpa migrasi
+  dan golden tidak berubah. Hanya peta aktif + versi terbaru. Diuji x28 bagian 12, verify bagian O, test unit.
+  /review R5H49b: unit harus aktif (D1); `HEAD` unduh → 405 tanpa membuka berkas/audit (D2, Express melayani HEAD lewat GET);
+  predikat **tidak** menuntut permission (D3, sesuai B1) — role tanpa permission tetap melihat; tutup akses = cabut grant /
+  nonaktifkan role, akun, atau unit. Tanpa batas laju unduh (±13 akun, berkas ≤ 10 MB) — diterima.
+- Nomor: migrasi **092**, skenario **x28**, entri ini **C29**.
 
-### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
+### C28 — R5H48 ABK: temuan dan penyimpangan (aturan kontrak no. 3)
 
-Rincian R1–R18 di `docs/R5H45-BINFUNG-PERKAP-SOP.md` § Rencana Implementasi 9.
-- **R1** `subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql` ("Lihat SOP dan regulasi") dan sudah diberikan seed ke
-  empat role BagRenmin; dipakai ulang sebagai hak baca menu SOP baru. `sop.create/.update/.approve` lama (registry, Engine B,
-  tidak memakai `permission_key`) dibiarkan dan **tidak** membuka menu baru (R11, diuji x24).
-- **L8/R6** Perkap merujuk dirinya tidak tercapai lewat API (hanya Perkap Sah yang bisa dirujuk, dan Sah terkunci 409 lebih
-  dulu); dijaga CHECK `…_perkap_diri_check` + predikat SQL, diuji langsung di DB.
-- **R2** Image R5H44 tidak mengenal sumber `perkap` (detail 500). Deploy R5H44 dan R5H45 bersama.
-- **R3** Image sebelum R5H45 tidak menyaring `hierarki`: selama rollback Perkap/SOP tampil di Perkasatfung.
-- Impor melingkar `perkasatfung.js` ↔ `perkasatfung-rujukan.js`: konfigurasi menu dipindah ke modul daun
-  `perkasatfung-menu.js`.
-- Nomor: migrasi **088**, skenario **x24**, entri ini **C25**.
+Rincian di `docs/R5H48-BINFUNG-ABK.md` § Rencana Implementasi (T1–T9) dan § Menyimpang dari rencana.
+- **T1** `xlsx-baca.js` memilih sheet hanya menurut nama; pengurai ABK mencoba ≤ 10 sheet berdasarkan header (daftar nama dari
+  `sheet_tidak_ditemukan`). Pembaca bersama tidak diubah.
+- **T2** Sel tanpa atribut `r` / rumus tanpa nilai cache dilewati pembaca. Berkas DUMMY asli dibaca utuh (53 baris, angka sebagai
+  sel angka) saat /fitur dan di uji pengurai.
+- **T3** Dashboard Binfung semula membaca `registry/?kind=abk`; kini membaca snapshot impor (K8).
+- **T5** `officeAman` menolak `externalLinks/`; pesan UI meminta simpan ulang tanpa tautan eksternal.
+- **T8** Register lama memakai Engine B, modul baru PERMIT_SQL — sengaja tidak disatukan.
+- **Pembuat buku uji di `src/`** (`src/modules/subbagbinfung/abk-buku-contoh.js`): hanya `src/` yang ikut ketiga image (stage verify
+  `npm test`, harness, security-test). Tidak dipasang di rute mana pun.
+- **Hapus snapshot hanya butuh `abk.impor`** (sesuai rencana E7), sedangkan `canImpor` di capabilities = read ∧ impor (UI).
+- **/verifikasi**: ekspor SI ABK asli memuat `xl/printerSettings/printerSettings1.bin` → `officeAman` menolaknya. Disetujui pemilik:
+  jalur persis `(xl|word|ppt)/printerSettings/printerSettingsN.bin` dikecualikan dari larangan `.bin` untuk semua unggahan Binfung.
+- **/review 2026-12-09**: W1 DoS (sampai 10 sheet dibaca ulang dengan anggaran inflate baru tiap panggilan; 12,25 s per permintaan)
+  → `xlsx-baca` mendapat opsi `budget` bersama + `daftarSheet` (aditif; bawaan modul lain tidak berubah), ABK 16 MB per permintaan,
+  sheet bertarget sama dicoba sekali (21 ms). D1 nama sheet tidak sah → 400 `sheet_tidak_sah`. D2 hapus butuh read + impor. D3 kuota:
+  aktif ≤ 300 dan total ≤ 1000 (siklus impor→hapus tidak lagi mengunci fitur). D5 printerSettings ≤ 64 KB dan relasi wajib bertipe
+  printerSettings. W2 API-CONTRACT § R38/R41/R48 mencatat pengecualian. Di luar cakupan (rilis terpisah): `officeAman` belum menolak
+  `xl/connections.xml`, `queryTables/`, `macrosheet` di luar folder (celah lama, semua menu).
+- Nomor: migrasi **091** (089 = R5H46, 090 = R5H47), skenario **x27**, entri ini **C28**.
+
+### C27 — R5H47 SPIP: temuan dan penyimpangan (aturan kontrak no. 3)
+
+Rincian di `docs/R5H47-BINFUNG-SPIP.md` (S1–S12, D0–D8, § Menyimpang dari rencana).
+- **D0** Nomor: R5H46 Kendaraan (branch lain) sudah memakai R5H46, migrasi 089, C26, x25, dan tabel berkas ke-25. SPIP memakai
+  **R5H47 · 090 · C27 · x26**; 089 dibiarkan kosong di branch ini (runner hanya menuntut kesamaan dengan MANIFEST, preseden 079).
+  Saat keduanya bergabung: MANIFEST, `FILE_TABLES_SESUDAH_074`/`storage/tabel.js` (urutan diuji `deepEqual`), `security/index.js`,
+  dan `seed-bagrenmin.js` perlu digabung manual.
+- **Menu lama tidak dihapus dari API**: "RB & SPIP" hanya diganti di frontend; registry `kind=rb` dan pilihan `rb-status`
+  tetap (S1, D6). Alamat lama `/subbagbinfung/rb` dialihkan ke `/subbagbinfung/spip`.
+- **CASCADE** tidak ada di `FORBIDDEN` safety.js; larangannya ditegakkan test per berkas (test 090 menambahkannya).
+- **`makeHandle` memetakan FK 23503 ke 400**: hapus master yang terpakai diperiksa eksplisit di bawah kunci → 409 `master_terpakai`.
+- **Temuan x26 diperbaiki**: `tahun` berupa teks di body JSON semula diterima; kini hanya number (query tetap teks 4 digit).
+- Kode galat baru `batas_master` (batas jumlah organisasi/uraian/butir D2; rencana tidak menamainya).
+- Grant 8 baris (rencana menyebut 7): op/staf R+M, kasubbag R+M+K, kabag R.
+- **/review 2026-12-09** (tanpa Wajib kode): D1 query riwayat kini mengulang hak baca di WHERE; D2 `jumlahKegiatan` di
+  `GET /organisasi?tahun=` hanya untuk pemegang read/manage (master saja → tanpa kunci itu); D3 audit berkas/versi/unduh/tarik
+  membawa `metadata.berkas` (UUID); D4 x26 ditambah uji balapan batas berkas/versi/kegiatan/organisasi dan hapus/nonaktifkan
+  master ‖ kegiatan baru. Catatan di luar cakupan: `src/http/multipart.js:74` (`name in fields`) membiarkan field bernama
+  kunci prototipe (`constructor`) lolos tanpa 400 di semua modul — rilis terpisah.
 
 ### C26 — R5H46: temuan yang menggeser rancangan (dicatat sebelum kode, aturan kontrak no. 3)
 
@@ -174,6 +216,36 @@ Yang mengubah rancangan `/fitur` atau kebiasaan modul lain:
 - **`/review` (2026-12-09):** tanpa temuan Wajib. Diperbaiki: (D1) pencarian judul induk impor kini sekali jalan dan baris
   judul > 64 kolom → 400 `kolom_terlalu_banyak` (sebelumnya kuadratik, ±1 detik event loop per berkas berjudul ribuan
   kolom; uji x25); (C2) personel yang ditautkan impor dikunci `FOR SHARE` saat simpan (urutan T24); jumlah rute 16.
+
+### C25 — R5H45: temuan sebelum kode (aturan kontrak no. 3)
+
+Rincian R1–R18 di `docs/R5H45-BINFUNG-PERKAP-SOP.md` § Rencana Implementasi 9.
+- **R1** `subbagbinfung.sop.read` sudah ada sejak `003_role_editor.sql` ("Lihat SOP dan regulasi") dan sudah diberikan seed ke
+  empat role BagRenmin; dipakai ulang sebagai hak baca menu SOP baru. `sop.create/.update/.approve` lama (registry, Engine B,
+  tidak memakai `permission_key`) dibiarkan dan **tidak** membuka menu baru (R11, diuji x24).
+- **L8/R6** Perkap merujuk dirinya tidak tercapai lewat API (hanya Perkap Sah yang bisa dirujuk, dan Sah terkunci 409 lebih
+  dulu); dijaga CHECK `…_perkap_diri_check` + predikat SQL, diuji langsung di DB.
+- **R2** Image R5H44 tidak mengenal sumber `perkap` (detail 500). Deploy R5H44 dan R5H45 bersama.
+- **R3** Image sebelum R5H45 tidak menyaring `hierarki`: selama rollback Perkap/SOP tampil di Perkasatfung.
+- Impor melingkar `perkasatfung.js` ↔ `perkasatfung-rujukan.js`: konfigurasi menu dipindah ke modul daun
+  `perkasatfung-menu.js`.
+- Nomor: migrasi **088**, skenario **x24**, entri ini **C25**.
+
+### C24 — R5H44: temuan sebelum kode (aturan kontrak no. 3)
+
+Rincian R1–R17 di `docs/R5H44-PERKASATFUNG-RUJUKAN.md` § Rencana Implementasi 9. Yang mengubah kontrak atau kebiasaan:
+- **Bentuk lama berubah** (diizinkan aturan kontrak no. 1 sejak R6A): `rujukan` string menjadi array di Perkasatfung. Klien
+  satu-satunya adalah frontend repo ini, diperbarui di rilis yang sama.
+- **R1** Kolom lama `rujukan` dibatasi CHECK 4000 (080) dan tidak bisa diubah (safety.js melarang ALTER/DROP CONSTRAINT);
+  tulisan ulang J12 dipotong 3999 + `…`. Data utuh ada di tabel butir.
+- **R2/R3** Bentuk butir `{butir}` di PUT (di luar tabel endpoint dokumen rilis): pengisi tanpa hak baca sumber tidak menerima
+  id sumber (J6), dan butir lama > 500 karakter/multi-baris (J7) tidak lolos validasi `{teks}`; tanpa `{butir}` keduanya tidak
+  bisa menyimpan ulang daftar.
+- **R4** Dokumen rilis semula menyebut "Engine B"; yang dipakai PERMIT_SQL Binfung (bukan A maupun B), seperti R5H38/R5H41.
+- **R5** Pemecahan data lama butuh Postgres: diuji di x23 (`BEGIN … ROLLBACK`), bukan `npm test`.
+- **R7** `BODY_LIMITS.SUMDA` (32 KB) tidak cukup untuk 30 × 500 karakter UTF-8; Perkasatfung memakai `BINFUNG_DOKUMEN` (128 KB).
+- **R9** Cari per kata, bukan frasa utuh ("uu 2 2002" harus menemukan "UU No. 2 Tahun 2002").
+- Nomor: migrasi **087** (085 = R5H42), skenario **x23** (x21 = R5H42, x22 = R5H43), entri ini **C24** (C22 = R5H42).
 
 ### C23 — R5H43: temuan dan penyimpangan (aturan kontrak no. 3)
 

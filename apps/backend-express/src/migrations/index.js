@@ -142,6 +142,12 @@ export const MANIFEST = [
   'sql/088_binfung_perkap_sop.sql',
   // R5H46: Kendaraan Dinas Subbagsumda (ruang kerja Logistik).
   'sql/089_sumda_kendaraan.sql',
+  // R5H47: SPIP Subbagbinfung (data dukung per tahun, organisasi, uraian, butir).
+  'sql/090_binfung_spip.sql',
+  // R5H48: ABK Subbagbinfung (impor Rekapitulasi SI ABK).
+  'sql/091_binfung_abk.sql',
+  // R5H49: Peta Proses Bisnis Subbagbinfung (flowchart berversi).
+  'sql/092_binfung_peta_proses.sql',
 ]
 
 /**

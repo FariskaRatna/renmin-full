@@ -2356,7 +2356,7 @@ grant `subbagbinfung` (PERMIT_SQL `subbagbinfung/umum.js`; Superadmin 403). Vali
 | POST | `/:id/tahapan` | M | `{jenis∈{rapat,naskah},nama(3–200),tanggal,catatan?(≤4000)}` → 201 `{item:{id}}`; ≤ 200 per dokumen termasuk yang ditarik (409 `batas_tahapan`). `isian` belum diterima (diisi `{}`) |
 | PATCH | `/:id/tahapan/:tahapId` | M | `{nama?,tanggal?,catatan?,version(tahap)}` → `{item:{id,version}}`; `jenis` → 400; ditarik → 409 `sudah_ditarik` |
 | POST | `/:id/tahapan/:tahapId/tarik` | M | `{alasan?(≤500),version(tahap)}` → `{ok:true}`; tahapan disembunyikan, tidak dihapus |
-| POST | `/:id/tahapan/:tahapId/lampiran` | M | multipart `file` (≤ 10 MB) + `jenis` + `catatan?` (≤ 500; field lain → 400) → 201 `{id,jenis,versi:1,tipe,sha256}`. **K15:** tahapan `rapat` wajib `jenis∈{sprin,undangan,materi,absen,foto,notulen,rujukan}` (400 `jenis_lampiran_wajib`); tahapan `naskah` tanpa `jenis` (ada → 400 `invalid_body`, disimpan `umum`). **K18:** tipe diputus dari isi (PDF/JPG/PNG magic bytes; DOCX/XLSX/PPTX = ZIP + berkas inti) dan harus cocok ekstensi (400 `invalid_file_type`). Juga `invalid_file_type` (review K15–K20 S1/S2): PDF yang stream ObjStm/XRef-nya memakai filter selain satu FlateDecode atau mengembang > 32 MB per stream / 64 MB total; Office berisi VBA/ActiveX/OLE/lembar makro/`externalLinks`/`customUI`, entri program (`.bin`, `.exe`, …), tertanam selain OOXML/gambar, `[Content_Types].xml` bermakro, atau relasi `TargetMode="External"` selain hyperlink; tipe per jenis: sprin/undangan/absen/notulen/foto = pdf,jpg,png; materi/rujukan = pdf,jpg,png,docx,xlsx,pptx; umum (naskah) = pdf,docx (lain → 400 `tipe_tidak_sesuai_jenis`). Hak diperiksa **sebelum** body dibaca; jenis/tipe ditolak sebelum objek disimpan; ≤ 10 lampiran aktif **dan** ≤ 30 total termasuk yang ditarik per tahapan (409 `batas_lampiran`, diperiksa sebelum body dibaca dan diulang di bawah kunci) |
+| POST | `/:id/tahapan/:tahapId/lampiran` | M | multipart `file` (≤ 10 MB) + `jenis` + `catatan?` (≤ 500; field lain → 400) → 201 `{id,jenis,versi:1,tipe,sha256}`. **K15:** tahapan `rapat` wajib `jenis∈{sprin,undangan,materi,absen,foto,notulen,rujukan}` (400 `jenis_lampiran_wajib`); tahapan `naskah` tanpa `jenis` (ada → 400 `invalid_body`, disimpan `umum`). **K18:** tipe diputus dari isi (PDF/JPG/PNG magic bytes; DOCX/XLSX/PPTX = ZIP + berkas inti) dan harus cocok ekstensi (400 `invalid_file_type`). Juga `invalid_file_type` (review K15–K20 S1/S2): PDF yang stream ObjStm/XRef-nya memakai filter selain satu FlateDecode atau mengembang > 32 MB per stream / 64 MB total; Office berisi VBA/ActiveX/OLE/lembar makro/`externalLinks`/`customUI`, entri program (`.bin`, `.exe`, …; kecuali `(xl|word|ppt)/printerSettings/printerSettingsN.bin` ≤ 64 KB yang relasinya bertipe `…/printerSettings`, R5H48/C28), tertanam selain OOXML/gambar, `[Content_Types].xml` bermakro, atau relasi `TargetMode="External"` selain hyperlink; tipe per jenis: sprin/undangan/absen/notulen/foto = pdf,jpg,png; materi/rujukan = pdf,jpg,png,docx,xlsx,pptx; umum (naskah) = pdf,docx (lain → 400 `tipe_tidak_sesuai_jenis`). Hak diperiksa **sebelum** body dibaca; jenis/tipe ditolak sebelum objek disimpan; ≤ 10 lampiran aktif **dan** ≤ 30 total termasuk yang ditarik per tahapan (409 `batas_lampiran`, diperiksa sebelum body dibaca dan diulang di bawah kunci) |
 | POST | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | M | Sama tanpa `jenis` (ada → 400; jenis melekat pada lampiran, tipe dibatasi jenis itu) → 201 `{versi,tipe,sha256}` (versi berikutnya; versi lama tidak pernah ditimpa); > 20 → 409 `batas_versi` (sebelum body dibaca); lampiran/tahapan ditarik → 409 `sudah_ditarik` |
 | GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi` | R | `{items:[{versi,filename,tipe,size,sha256,catatan,uploadedAt,uploadedByName}]}`, terbaru dulu |
 | GET | `/:id/tahapan/:tahapId/lampiran/:lampId/versi/:versi/berkas` | R | `:versi` = `1`–`20` atau `terbaru` (lainnya 404). Tipe apa pun selalu `application/octet-stream` + `attachment` (CSP sandbox, nosniff); objek diambil setelah query ber-rantai; juga untuk yang ditarik dan sesudah Sah. Audit `.berkas.download` |
@@ -2405,7 +2405,7 @@ Validasi strict (kunci asing body/query/multipart → 400); semua respons `no-st
 | GET | `/:id/riwayat` | R | `page,size` → `{items:[{peristiwa∈{buat,ubah,hapus,lamp_tambah,lamp_versi,lamp_hapus},ringkasan,detail:{field:{lama,baru}},lampiranId,oleh,pada}],total,page,size}`, terbaru dulu; `detail.materiPokok` menyimpan nilai lama dan baru utuh (R6) |
 | PATCH | `/:id` | M | Parsial `{judul?,tentang?,materiPokok?,version}`; `materiPokok` `null`/`''` mengosongkan; tanpa perubahan → 200 tanpa riwayat. 409 `version_conflict`/`sudah_dihapus` |
 | POST | `/:id/hapus` | M | `{alasan?(≤500),version}` → `{ok:true}`; disembunyikan (soft), tidak ada pulihkan. 409 `sudah_dihapus`/`version_conflict` |
-| POST | `/:id/lampiran` | M | multipart `file` (≤ 10 MB) + `catatan?` (≤ 500; field lain → 400 `invalid_body`) → 201 `{id,versi:1,tipe,sha256}`. Tipe diputus dari **isi** (`tipeBerkasDariIsi`, satu sumber dengan Perkasatfung): hanya PDF (≥ 1 halaman, tidak terenkripsi, tanpa bom ObjStm) dan DOCX (tanpa makro/ActiveX/OLE/tautan eksternal selain hyperlink), cocok dengan ekstensi `.pdf`/`.docx` → selain itu 400 `invalid_file_type`. Hak diperiksa **sebelum** body dibaca (403 mendahului 413); ≤ 10 berkas aktif **dan** ≤ 30 total termasuk yang dihapus (409 `batas_lampiran`, sebelum body dibaca dan diulang di bawah kunci); dokumen dihapus → 409 `sudah_dihapus`; > 10 MB → 413 `file_too_large` |
+| POST | `/:id/lampiran` | M | multipart `file` (≤ 10 MB) + `catatan?` (≤ 500; field lain → 400 `invalid_body`) → 201 `{id,versi:1,tipe,sha256}`. Tipe diputus dari **isi** (`tipeBerkasDariIsi`, satu sumber dengan Perkasatfung): hanya PDF (≥ 1 halaman, tidak terenkripsi, tanpa bom ObjStm) dan DOCX (tanpa makro/ActiveX/OLE/tautan eksternal selain hyperlink; `printerSettings` bawaan Office diterima sejak R5H48/C28), cocok dengan ekstensi `.pdf`/`.docx` → selain itu 400 `invalid_file_type`. Hak diperiksa **sebelum** body dibaca (403 mendahului 413); ≤ 10 berkas aktif **dan** ≤ 30 total termasuk yang dihapus (409 `batas_lampiran`, sebelum body dibaca dan diulang di bawah kunci); dokumen dihapus → 409 `sudah_dihapus`; > 10 MB → 413 `file_too_large` |
 | POST | `/:id/lampiran/:lampId/versi` | M | Sama → 201 `{versi,tipe,sha256}` (versi berikutnya; versi lama tidak pernah ditimpa); > 20 → 409 `batas_versi` (sebelum body dibaca); berkas/dokumen dihapus → 409 `sudah_dihapus` |
 | GET | `/:id/lampiran/:lampId/versi` | R | `{items:[{versi,filename,tipe,size,sha256,catatan,uploadedAt,uploadedByName}]}`, terbaru dulu; juga untuk berkas yang dihapus |
 | GET | `/:id/lampiran/:lampId/versi/:versi/berkas` | R | `:versi` = `1`–`20` atau `terbaru` (lainnya 404). Selalu `application/octet-stream` + `attachment` (CSP sandbox, nosniff); objek diambil setelah query ber-rantai dan ber-hak; juga untuk berkas/dokumen yang dihapus. Audit `.berkas.download` |
@@ -2511,6 +2511,155 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
+## R5H49 — Subbagbinfung: Peta Proses Bisnis (2026-12-10, EXPRESS SAJA)
+
+Rancangan `docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md` (P1–P11, K1–K14, R3); deviasi **C29**; migrasi **092**; skenario **x28**. Prefix
+baru `/api/v1/subbagbinfung/peta-proses`, guard operasional **O**, strict, id bukan UUID → 404, semua respons `no-store`. Hak: **R** =
+`subbagbinfung.peta_proses.read` ∨ `.manage`; **M** = `.manage`. Grant: op/staf/kasubbag R+M, kabagrenmin read.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,tipe:['pdf','png','jpg','webp'],maksUkuran:10485760,maksVersi:20,maksPeta:1000,maksPetaTotal:3000,maksJudul:300,maksPiksel:40000000}` |
+| GET | `/?q=&dihapus=1&page=&size=` | R | `{items:[Peta],total,page,size}` urut `updated_at DESC`; cari judul (ILIKE, `% _ \` literal) |
+| POST | `/` | M | multipart `judul` (3–300) + satu `file` → 201 `{item}` (v1) |
+| GET | `/:id` | R | `{item}`; peta dihapus tetap 200 (`dihapus:true`); query apa pun → 400 |
+| PATCH | `/:id` | M | `{judul,version}` → `{item}`; tanpa perubahan → tanpa riwayat; 409 `sudah_dihapus` / `version_conflict` |
+| POST | `/:id/versi` | M | multipart `file` + `catatan?` (≤ 500) → 201 `{versi,tipe,sha256,item}`; format boleh berbeda dari versi sebelumnya |
+| GET | `/:id/versi` | R | `{items:[{versi,filename,tipe,tipeLabel,size,sha256,catatan,uploadedAt,uploadedByName}]}` |
+| GET | `/:id/versi/:n/berkas` | R | `:n` 1–20 / `terbaru`; octet-stream + attachment + nosniff + CSP sandbox + no-store; audit (pratinjau = unduhan) |
+| GET | `/:id/riwayat?page=&size=` | R | `{items:[{peristiwa∈{buat,ubah,versi,hapus},ringkasan,detail,oleh,pada}],total,page,size}` |
+| POST | `/:id/hapus` | M | `{alasan?,version}` → `{ok:true}` (soft); 409 `sudah_dihapus` / `version_conflict` |
+
+- `Peta = {id,judul,berkas:{versi,filename,tipe,tipeLabel,size,catatan,uploadedAt,uploadedByName},dihapus,dihapusAt,dihapusByName,dihapusAlasan,
+  version,createdAt,createdByName,updatedAt,updatedByName}`.
+- **Urutan**: hak (403) sebelum body → (POST `/`) `batas_peta` 409 / (POST `/versi`) 404, `sudah_dihapus` 409, `batas_versi` 409 → 413
+  `file_too_large` / 400 `one_file_required` → field multipart hanya `judul` (atau `catatan`), masing-masing sekali (ganda/asing → 400
+  `invalid_body`) → judul → nama `.pdf|.png|.jpg|.jpeg|.webp` → tipe dari isi → gambar: format cocok, 1 bingkai, sisi ≤ 16384, ≤ 40 MP, bukan
+  ZIP tempelan (400 `invalid_file_type`) → segel (503) → objek sebelum transaksi → kunci, cek ulang → 201.
+- **Batas (review)**: 409 `batas_peta` bila peta **aktif** ≥ 1000 atau total termasuk yang dihapus ≥ 3000. Bagian multipart yang dibuang
+  pengurai karena batas (field ke-21 dst., berkas di field lain) → 400 `invalid_body`.
+- **Pemeriksaan gambar (review)**: PNG ditelusuri chunk sampai `IEND` tepat di ujung (APNG `acTL/fcTL/fdAT` ditolak); JPEG ditelusuri
+  segmen sampai `EOI` tepat di ujung; WEBP struktur RIFF tepat dengan flag VP8X cocok dengan chunk yang ada. Metadata (PNG teks/ICC,
+  JPEG COM/APPn, WEBP ICCP/EXIF/XMP) dan 4 KB pertama tidak boleh memuat penanda `%PDF-`, `<html`, `<script`, `<svg`, `<iframe`,
+  `<?php`, atau tanda ZIP → 400 `invalid_file_type`. Berkas asli disimpan utuh (tidak di-encode ulang).
+
+- **WEBP** dikenali hanya di pemeriksa Binfung (`berkas-aman.js` `webpSah`): RIFF/WEBP utuh tanpa byte buntut, VP8/VP8L/VP8X, tanpa animasi.
+  `detectFileType` tidak berubah → `/unit-work` dan menu Binfung lain tetap menolak WEBP.
+- **Otorisasi**: PERMIT_SQL Binfung; hak baca diulang di WHERE daftar, detail, versi, unduh, kedua query riwayat. Audit
+  `subbagbinfung.peta_proses.{create,update,versi.add,berkas.download,hapus}`, metadata `versi,version,tipe`.
+- **Object storage** `bf-pb/`. **Rollback** ke image sebelumnya: `/peta-proses/*` → 404, data dan objek tetap.
+- Golden: n:127/128 berubah (2 permission, 7 grant).
+
+#### R5H49b — Peta Proses Bisnis di beranda (`/api/v1/beranda/peta-proses`, baca-saja)
+
+Guard operasional; tanpa permission/migrasi baru. Hak = predikat `hakBeranda` (aktif, tanpa `must_change_password`, bukan
+Superadmin, minimal satu grant aktif di unit **aktif** yang diikuti, role aktif non-superadmin; **tidak** menuntut permission apa pun —
+role tanpa permission tetap melihat, penutupan akses = cabut grant / nonaktifkan role, akun, atau unit) — diperiksa di gerbang (403 `access_denied`)
+dan **diulang di WHERE** setiap query. Bukan perluasan hak Subbagbinfung (`/subbagbinfung/peta-proses` tetap menolak divisi lain).
+
+| Metode | Path | Respons |
+|---|---|---|
+| GET | `/?q=&page=&size=` | `{items:[{id,judul,updatedAt,berkas:{versi,filename,tipe,tipeLabel,size}}],total,page,size,maksUkuran}` — hanya peta **aktif**, urut terbaru diubah; query asing, `q` > 100 karakter/ganda, `page` ∉ 1–100000, `size` ∉ {10,25,50,100} → 400 `invalid_input`; JSON `no-store` |
+| GET | `/:id/berkas` | versi **terbaru** peta aktif; header unduh sama dengan menu (octet-stream, attachment, nosniff, CSP sandbox, no-store); dihapus/tak dikenal/id bukan UUID → 404 tanpa audit; `HEAD` → 405 tanpa membuka berkas/audit; audit `subbagbinfung.peta_proses.beranda.download` `{versi}` |
+
+Tanpa nama pengunggah, alasan hapus, riwayat, versi lama, sha256, atau kunci objek. Tidak ada rute mutasi (metode lain → 404). Pratinjau di frontend = unduhan, jadi setiap pratinjau tercatat di audit.
+**Rollback** ke image sebelum R5H49b: `/beranda/peta-proses` → 404 (frontend menampilkan "belum tersedia"); tanpa data hilang (tanpa
+migrasi/tabel); baris audit `beranda.download` yang sudah ada tetap. Golden tidak berubah.
+
+## R5H48 — Subbagbinfung: ABK (impor Rekapitulasi SI ABK) (2026-12-09, EXPRESS SAJA)
+
+Rancangan `docs/R5H48-BINFUNG-ABK.md` (A1–A12, K1–K15); deviasi **C28**; migrasi **091**; skenario **x27**. Menu ABK di frontend
+kini hanya menampilkan hasil impor; **endpoint lama tidak berubah** (`/subbagbinfung/registry` termasuk `kind=abk`, Engine B).
+Prefix baru `/api/v1/subbagbinfung/abk`, guard operasional **O**, strict (query/multipart/JSON asing → 400), id bukan UUID → 404,
+semua respons `no-store`. Hak: **R** = `subbagbinfung.abk.read`; **I** = `subbagbinfung.abk.impor`. Grant: op/staf/kasubbag R+I,
+kabagrenmin R.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canImpor (= read ∧ impor),maksUkuran:5242880,maksKesatuan:300,ambang:0.9,toleransiPersentase:0.005,tipe:['xlsx']}` |
+| GET | `/impor?tahun=&ditarik=1&page=&size=` | R | `{items,total,page,size}`; urut periode akhir terbaru |
+| POST | `/impor?mode=pratinjau[&sheet=]` | R + I | multipart `file` (.xlsx ≤ 5 MB) → 200 tanpa menulis apa pun |
+| POST | `/impor?mode=simpan&sidik=&harap=[&sheet=]` | R + I | berkas yang sama → 201 `{item}` |
+| GET | `/impor/:id` | R | `{item,ambang,kelompok:[{urut,nama,subtotal,baris:[…,kurang90]}],kurang90}`; snapshot dihapus tetap 200 |
+| GET | `/impor/:id/berkas` | R | Excel asli; attachment + octet-stream + nosniff + CSP sandbox; audit |
+| POST | `/impor/:id/hapus` | R + I | `{alasan?,version}` → `{ok:true}` (soft) |
+
+- **item snapshot**: `{id,judul,sheet,periodeTeks,periodeAwal,periodeAkhir,tahun,jumlahBaris,jumlahKelompok,jumlahPeringatan,jumlahKurang90,
+  total:{kesatuan,bebanKerja,jumlahWaktu,jumlahInput,dsp,persentase},filename,size,createdAt,createdByName,ditarik,ditarikAt,ditarikByName,
+  ditarikAlasan,version}`. Persentase pecahan (0.8696), `null` bila DSP 0.
+- **pratinjau**: `{sidik,harap,berkas:{filename,size},sheet,sheets,judul,periode:{teks,awal,akhir,tahun}|null,total,kelompok:[{urut,nama,jumlah,
+  subtotal}],baris:[{urut,kelompok,kelompokUrut,nomor,barisExcel,kesatuan,bebanKerja,jumlahWaktu,jumlahInput,dsp,persentase,persentaseHitung}],
+  kurang90,galat[≤200],galatTerpotong,peringatan[≤200],peringatanTerpotong,pembanding,kesatuanBaru[≤50],kesatuanHilang[≤50],duplikat,bisaDisimpan}`.
+  Galat/peringatan `{baris?,kolom?,kode,…}`: galat `sel_kosong, sel_galat_excel, angka_tidak_sah, angka_ambigu, angka_negatif, bukan_bulat,
+  teks_tidak_sah, teks_terlalu_panjang, kesatuan_ganda, total_ganda, total_tidak_ada, tidak_ada_baris, periode_kosong, periode_berbeda,
+  periode_tidak_sah, skala_persentase, terlalu_banyak_kelompok`; peringatan `persentase_tidak_cocok, persentase_kosong, dsp_nol,
+  total_tidak_cocok, periode_lintas_tahun, tahun_judul_berbeda, tanpa_kelompok, kelompok_kosong, periode_sudah_ada`.
+- **Urutan E3/E4**: hak (403) sebelum body → query strict → (simpan) `batas_snapshot` 409 → 413 `file_too_large` / 400 `one_file_required`,
+  `invalid_body` → nama .xlsx → (simpan) 409 `berkas_berubah` → tipe dari isi (400 `invalid_file_type`) → urai (400 `bukan_xlsx`,
+  `sheet_tidak_ditemukan {sheets}`, `kolom_wajib_hilang`, `kolom_ganda`; 413 `terlalu_banyak`) → simpan: 400 `berkas_bergalat`,
+  503 `evidence_encryption_unavailable`, lalu di bawah kunci 409 `sudah_diimpor` / `batas_snapshot` / `pratinjau_kedaluwarsa` → 201.
+- **Otorisasi**: PERMIT_SQL Binfung; hak baca (`abk.read`) diulang di WHERE daftar, detail (header + baris), unduh, dan query
+  duplikat/pembanding pratinjau. Audit `subbagbinfung.abk.{impor,hapus,berkas.download}`, metadata hanya `tahun,jumlah,version`.
+- **Batas (review)**: total inflate per permintaan impor 16 MB (workbook + sharedStrings + sheet yang dicoba; sheet bertarget sama
+  dicoba sekali) → melebihi = 400 `bukan_xlsx`; nama sheet kendali/> 31/kosong → 400 `sheet_tidak_sah`; kuota 409 `batas_snapshot` bila
+  snapshot **aktif** ≥ 300 atau total termasuk yang dihapus ≥ 1000.
+- **Pemeriksa paket Office Binfung (berlaku semua menu)**: sejak R5H48 menerima `(xl|word|ppt)/printerSettings/printerSettingsN.bin`
+  (≤ 64 KB, relasi wajib bertipe `…/printerSettings`) — dipakai Perkasatfung/Perkap/SOP, Dokumen Hukum/Perpol, SPIP, ABK. `.bin` lain,
+  makro, ActiveX, OLE tetap 400 `invalid_file_type`.
+- **Object storage**: objek `bf-ab/`. **Rollback** ke image sebelumnya: `/abk/*` → 404, snapshot dan objek tetap; pengecualian
+  printerSettings ikut hilang (unggahan Office berpengaturan printer di menu Binfung lain kembali 400; berkas tersimpan tetap terbaca).
+- Golden: n:127/128 berubah (2 permission, 7 grant).
+
+## R5H47 — Subbagbinfung: SPIP (data dukung per tahun, organisasi, uraian, butir) (2026-12-08, EXPRESS SAJA)
+
+Rancangan `docs/R5H47-BINFUNG-SPIP.md` (S1–S12, D0–D8); deviasi **C27**; migrasi **090**; skenario **x26**. Menggantikan menu
+"Reformasi Birokrasi & SPIP" di frontend; **endpoint lama tidak berubah** (`/subbagbinfung/registry` termasuk `kind=rb`,
+`opsi-dropdown rb-status`). Prefix baru `/api/v1/subbagbinfung/spip`, guard operasional **O**, body/query/multipart strict
+(kunci asing → 400), id URL bukan UUID → 404, id di body/filter query bukan UUID → 400, body JSON ≤ 32 KB, semua respons
+`no-store`. Hak: **R** = `subbagbinfung.spip.read` ∨ `.manage`; **M** = `.manage`; **K** = `.master`; **RK** = R ∨ K.
+Grant: op/staf R+M, kasubbag R+M+K, kabagrenmin R.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead,canManage,canMaster,klasifikasi[7],jenisOrganisasi[3],tipe[6],maksUkuran,maksBerkas:20,maksBerkasTotal:60,maksVersi:20,maksKegiatan:200,tahunMin,tahunMax,tahunBerjalan}` |
+| GET | `/tahun` | R | `{items:[2026,…]}` tahun yang punya kegiatan aktif |
+| GET | `/organisasi?nonaktif=1&tahun=` | RK | `{items:[{id,nama,jenis,jenisLabel,urutan,aktif,version,jumlahKegiatan?}]}`; `jumlahKegiatan` hanya bila `tahun` diisi DAN pemanggil memegang read/manage |
+| POST · PATCH `/:id` · DELETE `/:id?version=` | `/organisasi` | K | `{nama(2–150),jenis,urutan?}`; 409 `nama_sudah_dipakai` / `version_conflict` / `master_terpakai` / `batas_master` |
+| GET | `/uraian?nonaktif=1` | RK | `{items:[{id,kode,judul,urutan,aktif,version,butir:[{id,nomor,teks,aktif,version}]}]}`; 1.2 sebelum 1.10 |
+| POST · PATCH `/:id` · DELETE `/:id?version=` | `/uraian` | K | `{kode(1–20),judul(3–500),urutan?}`; 409 `kode_sudah_dipakai`; DELETE hanya tanpa butir |
+| POST | `/uraian/:id/butir` | K | `{nomor(1–999),teks(3–1000)}`; 409 `nomor_sudah_dipakai` / `master_nonaktif` |
+| PATCH · DELETE `?version=` | `/butir/:id` | K | DELETE hanya tanpa kegiatan (termasuk yang ditarik) → selain itu 409 `master_terpakai` |
+| GET | `/ringkasan?tahun=&organisasi=` | R | pohon uraian → butir `{jumlahKegiatan,jumlahBerkas}` tanpa yang ditarik; master nonaktif ikut hanya bila punya kegiatan |
+| GET | `/kegiatan?tahun=&organisasi=&butir=&q=&ditarik=1&page=&size=` | R | `tahun` wajib; `{items,total,page,size}` |
+| POST | `/kegiatan` | M | `{tahun(number),organisasiId,butirId,nama(3–300),klasifikasi}` → 201; 400 master tidak ada; 409 `master_nonaktif` / `batas_kegiatan` |
+| GET | `/kegiatan/:id?ditarik=1` | R | `{item,berkas:[…versiTerbaru]}`; kegiatan ditarik tetap 200 |
+| PATCH | `/kegiatan/:id` | M | `{nama?,klasifikasi?,tahun?,organisasiId?,butirId?,version}` (pindah hanya ke master aktif, D3) |
+| POST | `/kegiatan/:id/tarik` | M | `{alasan?,version}`; mutasi berikutnya 409 `sudah_ditarik` |
+| GET | `/kegiatan/:id/riwayat?page=&size=` | R | peristiwa `buat,ubah,tarik,berkas_tambah,berkas_versi,berkas_tarik` |
+| POST | `/kegiatan/:id/berkas` | M | multipart `file` ≤ 10 MB (+`catatan`); pdf/jpg/png/docx/xlsx/pptx dari isi; 409 `batas_berkas` (20 aktif / 60 total) |
+| POST | `/kegiatan/:id/berkas/:bid/versi` | M | versi baru; 409 `batas_versi` (20) |
+| GET | `/kegiatan/:id/berkas/:bid/versi` | R | daftar versi |
+| GET | `/kegiatan/:id/berkas/:bid/versi/:n/berkas` | R | `:n` 1–20 / `terbaru`; attachment octet-stream + nosniff + CSP sandbox; audit `berkas.download` |
+| POST | `/kegiatan/:id/berkas/:bid/tarik` | M | `{alasan?}`; semua versi tetap tersimpan dan terunduh |
+
+- **Otorisasi**: PERMIT_SQL Binfung (bukan Engine A/B); hak baca diulang di WHERE setiap query baca termasuk unduh (versi ⋈
+  berkas ⋈ kegiatan + hak dalam satu query, 404 sebelum object storage dan audit). Tanpa scope per organisasi.
+- **Urutan**: hak sebelum body (403 mendahului 413); batas jumlah dicek sebelum body dan diulang di bawah kunci (409 mendahului 413).
+  `version` kegiatan naik di setiap mutasi termasuk berkas.
+- **Audit** `subbagbinfung.spip.{organisasi,uraian,butir}.{create,update,delete}`, `kegiatan.{create,update,tarik}`,
+  `berkas.add`, `versi.add`, `berkas.tarik`, `berkas.download`; metadata daftar putih `tahun,klasifikasi,jenis,aktif,versi,version,tipe,berkas`
+  (`berkas` = UUID berkas pada event berkas, review D3).
+- **Bentuk item** (dipakai frontend dan dashboard):
+  - kegiatan: `{id,tahun,organisasiId,organisasiNama,butirId,butirNomor,uraianId,uraianKode,nama,klasifikasi,klasifikasiLabel,jumlahBerkas,
+    ditarik,ditarikAt,ditarikAlasan,ditarikByName,version,createdAt,createdByName,updatedAt,updatedByName}`
+  - berkas (detail): `{id,ditarik,ditarikAt,ditarikAlasan,ditarikByName,createdAt,jumlahVersi,versiTerbaru:{versi,filename,tipe,size,catatan,uploadedAt,uploadedByName}}`
+  - versi: `{versi,filename,tipe,size,sha256,catatan,uploadedAt,uploadedByName}`; riwayat: `{peristiwa,ringkasan,detail,berkasId,oleh,pada}`
+  - ringkasan: `{tahun,organisasi:{id,nama,jenis,jenisLabel,aktif},uraian:[{id,kode,judul,aktif,butir:[{id,nomor,teks,aktif,jumlahKegiatan,jumlahBerkas}]}]}`
+  - unggah: 201 `{id,versi:1,tipe,sha256}` (berkas baru) / `{versi,tipe,sha256}` (versi baru); tarik/hapus: `{ok:true}`
+- **Object storage**: objek `bf-sp/` (tabel berkas ke-25 di branch ini; ke-26 setelah R5H46 Kendaraan bergabung).
+- **Rollback** ke image Express sebelumnya: `/spip/*` → 404 (frontend baru: "Modul SPIP tidak tersedia"); tabel dan
+  permission SPIP tetap ada tanpa dipakai; objek `bf-sp/` tidak disentuh pembersih lama.
+- Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (3 permission, 8 grant) → rekam ulang.
 ## R5H46 — Subbagsumda: Kendaraan Dinas (ruang kerja Logistik) (2026-12-08, EXPRESS SAJA)
 
 Migrasi `089_sumda_kendaraan.sql` (tabel `sdl_sumda_kendaraan`, `…_lampiran`, `…_pemegang`, `…_servis`, `…_riwayat`;
@@ -2556,7 +2705,7 @@ Objek `sd-kd/` tidak disentuh pembersih lama. Hal terbuka: arti RANJEN (kolom `b
 
 Rinci: `docs/R6C-OBJECT-STORAGE-RUSTFS.md`. **Tidak ada endpoint baru dan tidak ada endpoint yang berubah bentuk.**
 Field, status sukses, nama berkas, `Content-Type`, dan `Content-Disposition` identik; `storage_key` tidak pernah
-masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`; 25 sejak R5H46: `sdl_sumda_kendaraan_lampiran`, prefix `sd-kd/`)
+masuk respons. Yang berubah hanya tempat byte disimpan: bila `SDL_FILE_STORAGE=s3`, isi lampiran baru di 20 tabel (21 sejak R5H36: `sdl_sumda_pengadaan_dokumen`, prefix `sd-pg/`; 22 sejak R5H38: `sdl_binfung_perkasatfung_lampiran_versi`, prefix `bf-ps/`; 23 sejak R5H41: `sdl_binfung_dokumen_hukum_lampiran_versi`, prefix `bf-dh/`; 24 sejak R5H43: `sdl_binfung_perpol_lampiran_versi`, prefix `bf-pp/`; 25 sejak R5H46: `sdl_sumda_kendaraan_lampiran`, prefix `sd-kd/`; 26 sejak R5H47: `sdl_binfung_spip_berkas_versi`, prefix `bf-sp/`; 27 sejak R5H48: `sdl_binfung_abk_impor`, prefix `bf-ab/`; 28 sejak R5H49: `sdl_binfung_peta_proses_versi`, prefix `bf-pb/`)
 berkas disimpan di RustFS (tersegel `SDL1`), baris lama tetap dibaca dari kolom lamanya.
 
 Satu kode galat BARU, bentuk `{"error":"file_storage_unavailable"}` dengan status **503**, pada:

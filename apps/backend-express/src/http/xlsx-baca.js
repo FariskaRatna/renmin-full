@@ -78,12 +78,30 @@ function colIndex(letters) {
 }
 
 /**
+ * R5H48 review W1/D1: daftar sheet {name, target} dari workbook.xml + rels SAJA (sharedStrings dan sheet tidak di-inflate).
+ * Target dinormalkan ke `xl/worksheets/<nama>.xml`; target lain -> null. `budget` dibagi dengan bacaXlsx berikutnya.
+ */
+export function daftarSheet(buf, { budget = { sisa: MAX_TOTAL } } = {}) {
+  const z = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']), budget)
+  const wb = z.get('xl/workbook.xml') ?? fail('bukan_xlsx')
+  const rels = [...elemen(z.get('xl/_rels/workbook.xml.rels') ?? '', 'Relationship')]
+  return [...elemen(wb, 'sheet')].map((e) => {
+    const rid = atribut(e.attrs, 'r:id') ?? ''
+    const rel = rid && rels.find((x) => atribut(x.attrs, 'Id') === rid)
+    let target = (rel && atribut(rel.attrs, 'Target')) || ''
+    target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
+    return { name: unxml(atribut(e.attrs, 'name') ?? ''), target: /^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target) ? target : null }
+  })
+}
+
+/**
  * Baca satu sheet berdasarkan nama. Hasil: `{sheets, sheet, date1904, rows}` dengan rows = Map(nomorBaris ->
  * Map(nomorKolom -> {v: string, num: boolean, galat: boolean})). Nilai teks di-trim; sel kosong tidak dimasukkan.
  * Sheet tidak ada -> BacaError('sheet_tidak_ditemukan', {sheets}).
  */
-export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity } = {}) {
-  const budget = { sisa: MAX_TOTAL }
+export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity, budget = { sisa: MAX_TOTAL } } = {}) {
+  // R5H48 review W1: `budget` boleh dibagi beberapa panggilan dalam SATU permintaan (pembaca beberapa sheet), sehingga
+  // total inflate dibatasi per permintaan, bukan per panggilan. Bawaan = perilaku lama (40 MB per panggilan).
   const first = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']), budget)
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
   const pr = pertama(wb, 'workbookPr')

@@ -1,0 +1,28 @@
+/* R5H48: ABK Binfung. Tabel rekap per kelompok; emas hanya untuk tab aktif dan penanda tipis baris < 90%;
+   angka tabular (DESIGN-BRIEF). */
+.sdl-abk__tabs{display:flex;gap:4px;border-bottom:1px solid var(--border);margin-bottom:12px}
+.sdl-abk__tabs button{background:none;border:0;border-bottom:2px solid transparent;padding:8px 12px;font:inherit;font-size:13px;font-weight:650;color:var(--muted);cursor:pointer;margin-bottom:-1px}
+.sdl-abk__tabs button:hover{color:var(--ink)}
+.sdl-abk__tabs button.is-aktif{color:var(--ink);border-bottom-color:var(--gold,#c9a227)}
+.sdl-abk__tabs button:focus-visible{outline:2px solid var(--gold,#c9a227);outline-offset:2px}
+.sdl-abk__pemilih{align-items:end;gap:16px;flex-wrap:wrap}
+.sdl-abk__pemilih label{display:grid;gap:4px;font-size:12px;font-weight:650;color:var(--muted)}
+.sdl-abk__pemilih select{min-height:36px;min-width:300px;max-width:100%}
+.sdl-abk__meta{margin:0 0 10px;font-size:13px;color:var(--ink)}
+.sdl-abk__tabel{font-variant-numeric:tabular-nums}
+.sdl-abk__tabel td.is-num,.sdl-abk__tabel th.is-num{white-space:nowrap}
+.sdl-abk__tabel tr.sdl-abk__total th,.sdl-abk__tabel tr.sdl-abk__total td{font-weight:750;color:var(--ink);border-bottom:2px solid var(--border)}
+.sdl-abk__tabel tr.sdl-abk__kelompok th,.sdl-abk__tabel tr.sdl-abk__kelompok td{background:var(--subtle);font-weight:700;color:var(--ink);text-transform:none;letter-spacing:normal;text-align:left}
+.sdl-abk__tabel tr.sdl-abk__kelompok td.is-num{text-align:right}
+.sdl-abk__tabel tr.is-kurang td:first-child{box-shadow:inset 3px 0 0 var(--gold,#c9a227)}
+.sdl-abk__tabel tr.is-kurang td:last-child{font-weight:700}
+.sdl-abk__pratinjau{display:grid;gap:10px;margin-top:8px}
+.sdl-abk__masalah{font-size:12.5px;border:1px solid var(--border);border-radius:8px;padding:8px 12px}
+.sdl-abk__masalah ul{margin:6px 0 0;padding-left:18px;max-height:220px;overflow:auto}
+.sdl-abk__masalah.is-galat{border-color:#e3b1ab;color:#7d241c}
+.sdl-abk__masalah summary{cursor:pointer;font-weight:650}
+@media (max-width:900px){.sdl-abk__pemilih select{min-width:0;width:100%}.sdl-abk__pemilih label{flex:1 1 100%}}
+@media (prefers-reduced-motion:no-preference){.sdl-abk__tabs button{transition:color .15s,border-color .15s}}
+/* th di dalam tbody (total, kelompok) bukan header kolom: tanpa huruf kapital kecil dan latar header. */
+.sdl-abk__tabel tbody th{background:none;text-transform:none;letter-spacing:normal;font-size:13px;color:var(--ink);text-align:left;white-space:normal}
+.sdl-abk__tabel tbody tr.sdl-abk__kelompok th{background:var(--subtle)}

@@ -34,6 +34,9 @@ import { createSumdaPengadaanRouter } from './modules/subbagsumda/pengadaan.js'
 import { createPerkapRouter, createPerkasatfungRouter, createSopRouter } from './modules/subbagbinfung/perkasatfung.js'
 import { createDokumenHukumRouter } from './modules/subbagbinfung/dokumen-hukum.js'
 import { createPerpolRouter } from './modules/subbagbinfung/perpol.js'
+import { createSpipRouter } from './modules/subbagbinfung/spip.js'
+import { createAbkRouter } from './modules/subbagbinfung/abk.js'
+import { createPetaProsesBerandaRouter, createPetaProsesRouter } from './modules/subbagbinfung/peta-proses.js'
 import { createSumdaAnimoRouter } from './modules/subbagsumda/animo.js'
 import { createSumdaUkpRouter } from './modules/subbagsumda/ukp.js'
 import { createSumdaKgbRouter } from './modules/subbagsumda/kgb.js'
@@ -130,10 +133,18 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagbinfung/perkap', operational, createPerkapRouter({ pool, config, files }))
   v1.use('/subbagbinfung/perkasatfung', operational, createPerkasatfungRouter({ pool, config, files }))
   v1.use('/subbagbinfung/sop', operational, createSopRouter({ pool, config, files }))
+  // R5H49: Peta Proses Bisnis Subbagbinfung (migrasi 092, Express saja).
+  v1.use('/subbagbinfung/peta-proses', operational, createPetaProsesRouter({ pool, config, files }))
+  // R5H49b: Peta Proses Bisnis baca-saja di beranda untuk semua akun operasional (predikat hakBeranda di SQL).
+  v1.use('/beranda/peta-proses', operational, createPetaProsesBerandaRouter({ pool, config, files }))
   // R5H41: Dokumen Hukum (migrasi 084, Express saja).
   v1.use('/subbagbinfung/dokumen-hukum', operational, createDokumenHukumRouter({ pool, config, files }))
   // R5H43: Perpol Subbagbinfung (cetakan yang sama dengan Dokumen Hukum, tabel dan hak sendiri).
   v1.use('/subbagbinfung/perpol', operational, createPerpolRouter({ pool, config, files }))
+  // R5H47: SPIP Subbagbinfung (migrasi 090, Express saja). Menggantikan menu RB & SPIP; registry kind=rb tidak disentuh.
+  v1.use('/subbagbinfung/spip', operational, createSpipRouter({ pool, config, files }))
+  // R5H48: ABK Subbagbinfung (migrasi 091, Express saja): snapshot impor SI ABK. Registry kind=abk tidak disentuh.
+  v1.use('/subbagbinfung/abk', operational, createAbkRouter({ pool, config, files }))
   // R5H27: Master Personel + Monitoring Pensiun + Dashboard Sumda (migrasi 068, Express saja).
   // Tiga mount spesifik, bukan satu '/subbagsumda', supaya request registry/opsi-dropdown
   // tidak menjalankan guard dua kali. Semuanya di bawah pola Caddy /api/v1/subbagsumda/*.
