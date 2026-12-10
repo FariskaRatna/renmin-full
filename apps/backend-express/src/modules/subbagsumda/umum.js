@@ -46,7 +46,7 @@ const PERMIT_SQL = `SELECT EXISTS(
      AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sr WHERE sr.user_id=u.id AND sr.role_key='superadmin')
 ) AS ok`
 
-const EXTRA_GALAT = ['id', 'sheets'] // R5H33: sheet_tidak_ditemukan membawa daftar sheet
+const EXTRA_GALAT = ['id', 'sheets', 'kurang'] // R5H33: sheet_tidak_ditemukan membawa daftar sheet; R5H51: butir Persiapan yang kurang
 
 /**
  * Review R5H30 S2: syarat maker-checker "pernah mengubah" — pemutus tidak boleh pernah mengubah isian atau

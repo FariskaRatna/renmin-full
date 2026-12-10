@@ -1,0 +1,212 @@
+/**
+ * Verifikasi R5H51 bagian B: isian tahap Persiapan Paket Almatsus (migrasi 095). EXPRESS SAJA:
+ *
+ *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.rustfs.yaml -f infra/compose.harness.yaml --profile harness"
+ *   docker compose $CLI run --rm --build --entrypoint node harness verify/r5h51-sumda-almatsus-persiapan.js
+ *
+ * SPH (tambah/ubah/hapus lunak, batas, IDOR) · versi berkas (naik, versi lama terunduh byte-identik, tersegel) · HPS ·
+ * durasi · progres hitungan 0→5→…→20 % · tahap-selesai (belum lengkap + daftar kurang, tahap salah, versi usang,
+ * balapan ganda) · edit setelah selesai boleh, U1 ditolak · paket Dibatalkan terkunci · paket lama (U2) · hak baca-saja ·
+ * audit tanpa nama/nilai.
+ *
+ * MENULIS KE DATABASE (paket berawalan UJI-R5H51-, dihapus di awal dan di akhir). Hanya untuk database pengembangan.
+ */
+import pg from 'pg'
+
+import { HttpClient } from '../harness/client.js'
+import { loadConfig } from '../harness/config.js'
+import { HarnessDb } from '../harness/db.js'
+
+const config = loadConfig()
+const db = new HarnessDb(config.databaseUrl)
+const sql = new pg.Pool({ connectionString: config.databaseUrl, max: 2, options: '-c timezone=UTC' })
+let fail = 0
+const log = (...p) => console.log(...p)
+const check = (label, ok, detail = '') => { if (!ok) fail++; log(`${ok ? '  OK    ' : '  GAGAL '} ${label}${detail ? ` — ${detail}` : ''}`) }
+const B = '/api/v1/subbagsumda/pengadaan'
+const PREFIX = 'UJI-R5H51-'
+const pdf = (tag) => Buffer.from(`%PDF-1.4\n% ${tag}\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n`, 'latin1')
+
+async function actorFor(username) {
+  const id = await db.userIdByUsername(username)
+  const client = new HttpClient({ ...config })
+  client.setCookie('sdl_session', await db.mintSession(id))
+  await client.ensureCsrf()
+  return { id, username, client }
+}
+async function call(a, method, path, body, extra = {}) {
+  const res = await a.client.request(method, path, { withCsrf: method !== 'GET', ...(body !== undefined ? { body } : {}), ...extra })
+  const bytes = Buffer.from(res.bytes)
+  const text = bytes.toString('utf8')
+  let json = null; try { json = JSON.parse(text) } catch {}
+  return { status: res.status, body: json, text, bytes, headers: res.headers }
+}
+const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 180)}`
+const unggah = (a, id, butir, { sphId, bytes = pdf(butir), filename = `${butir}.pdf`, extra = [] } = {}) =>
+  call(a, 'POST', `${B}/${id}/berkas`, undefined, { multipart: [
+    { name: 'butir', value: butir }, ...(sphId ? [{ name: 'sphId', value: sphId }] : []), ...extra,
+    { name: 'file', filename, contentType: 'application/pdf', bytes }] })
+
+async function bersihkan() {
+  const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_pengadaan WHERE nama LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  for (const t of ['sdl_sumda_pengadaan_berkas', 'sdl_sumda_pengadaan_sph', 'sdl_sumda_pengadaan_persiapan', 'sdl_sumda_pengadaan_tahap_selesai', 'sdl_sumda_pengadaan_dokumen']) {
+    await sql.query(`DELETE FROM ${t} WHERE paket_id = ANY($1::uuid[])`, [ids])
+  }
+  await sql.query('DELETE FROM sdl_sumda_pengadaan WHERE id = ANY($1::uuid[])', [ids])
+  await sql.query("DELETE FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND subject_id = ANY($1::text[])", [ids])
+}
+
+async function main() {
+  await db.ping()
+  log(`\nBackend: ${config.apiBase}`)
+  const [op, staf, kabag, kaur] = await Promise.all(['op-subbagsumda', 'staf-subbagsumda', 'kabagrenmin', 'ka-urmin'].map(actorFor))
+  await bersihkan()
+  const hari = (await sql.query("SELECT ((now() AT TIME ZONE 'Asia/Jakarta')::date)::text AS d")).rows[0].d
+  const buat = async (nama) => (await call(op, 'POST', B, { nama: `${PREFIX}${nama}`, jenis: 'Barang', nilai: '5000000', targetSelesai: hari })).body.item
+  const detail = async (id, a = kabag) => (await call(a, 'GET', `${B}/${id}`)).body
+  const sph = (a, id, o = {}) => call(a, 'POST', `${B}/${id}/sph`, { penyedia: 'CV Maju Jaya', nomor: '012/SPH/XII', tanggal: hari, nilai: '95000000', ...o })
+
+  log('\n1. Detail paket baru')
+  let p = await buat('Persiapan')
+  let d = await detail(p.id)
+  check('detail memuat persiapan kosong + 4 tahapSelesai', d.persiapan && d.persiapan.sph.length === 0 && d.persiapan.jumlahLengkap === 0 &&
+    d.persiapan.minSph === 3 && d.persiapan.bisaSelesai === false && d.tahapSelesai.length === 4 && d.tahapSelesai.every((t) => !t.selesai), JSON.stringify(d.persiapan ?? {}).slice(0, 160))
+  check('progres 0%', d.item.fisik === 0)
+
+  log('\n2. SPH')
+  const s1 = await sph(op, p.id)
+  check('tambah SPH → 201', s1.status === 201 && s1.body.id, short(s1))
+  check('SPH penyedia 1 huruf → 400', (await sph(op, p.id, { penyedia: 'X' })).status === 400)
+  check('SPH tanpa tanggal → 400', (await sph(op, p.id, { tanggal: '' })).status === 400)
+  check('SPH nilai pecahan → 400', (await sph(op, p.id, { nilai: '1.5' })).status === 400)
+  check('SPH field asing → 400 invalid_body', (await sph(op, p.id, { pemenang: true })).body?.error === 'invalid_body')
+  check('kabag tambah SPH → 403', (await sph(kabag, p.id)).status === 403)
+  check('ka-urmin baca detail → 403', (await call(kaur, 'GET', `${B}/${p.id}`)).status === 403)
+  const s2 = (await sph(staf, p.id, { penyedia: 'PT Sinar Abadi', nilai: '92500000' })).body
+  const s3 = (await sph(op, p.id, { penyedia: 'CV Karya Mandiri', nomor: '', nilai: '98000000' })).body
+  const s4 = (await sph(op, p.id, { penyedia: 'CV Keempat', nilai: '99000000' })).body
+  p = (await detail(p.id)).item
+  const ub = await call(op, 'PATCH', `${B}/${p.id}/sph/${s1.body.id}`, { penyedia: 'CV Maju Jaya Abadi', nomor: '012', tanggal: hari, nilai: '94000000', version: p.version })
+  check('ubah SPH → 200', ub.status === 200, short(ub))
+  check('ubah SPH versi usang → 409', (await call(op, 'PATCH', `${B}/${p.id}/sph/${s1.body.id}`, { penyedia: 'CV X', nomor: '', tanggal: hari, nilai: '1', version: p.version })).status === 409)
+  const lain = await buat('Lain')
+  check('IDOR: SPH paket lain lewat path paket lain → 404 (ubah/hapus/unggah)',
+    (await call(op, 'PATCH', `${B}/${lain.id}/sph/${s1.body.id}`, { penyedia: 'CV X', nomor: '', tanggal: hari, nilai: '1', version: lain.version })).status === 404 &&
+    (await call(op, 'DELETE', `${B}/${lain.id}/sph/${s1.body.id}`)).status === 404 &&
+    (await unggah(op, lain.id, 'sph', { sphId: s1.body.id })).status === 404)
+  const hapus4 = await call(op, 'DELETE', `${B}/${p.id}/sph/${s4.id}`)
+  check('hapus SPH (sebelum selesai) → 200, hapus lunak', hapus4.status === 200 &&
+    (await sql.query('SELECT dihapus_at IS NOT NULL AS h FROM sdl_sumda_pengadaan_sph WHERE id=$1::uuid', [s4.id])).rows[0].h)
+  check('hapus SPH dua kali → 404', (await call(op, 'DELETE', `${B}/${p.id}/sph/${s4.id}`)).status === 404)
+  d = await detail(p.id)
+  check('daftar SPH = 3 aktif, urut input, nilai string', d.persiapan.sph.map((x) => x.penyedia).join('|') === 'CV Maju Jaya Abadi|PT Sinar Abadi|CV Karya Mandiri' && d.persiapan.sph[1].nilai === '92500000')
+
+  log('\n3. Berkas + versi')
+  check('SPH tanpa PDF belum lengkap', d.persiapan.lengkap.sph === false && d.item.fisik === 0)
+  const b1 = await unggah(op, p.id, 'sph', { sphId: s1.body.id, bytes: pdf('sph1-v1') })
+  check('unggah PDF SPH → 201 versi 1', b1.status === 201 && b1.body.versi === 1, short(b1))
+  const b1v2 = await unggah(staf, p.id, 'sph', { sphId: s1.body.id, bytes: pdf('sph1-v2') })
+  check('unggah ulang → versi 2', b1v2.body?.versi === 2, short(b1v2))
+  const v1 = await call(kabag, 'GET', `${B}/${p.id}/berkas/${b1.body.id}`)
+  check('versi lama tetap terunduh byte-identik (kabag)', v1.status === 200 && v1.bytes.equals(pdf('sph1-v1')) && /attachment/.test(v1.headers.get?.('content-disposition') ?? v1.headers['content-disposition'] ?? ''), short(v1))
+  const row = (await sql.query("SELECT substring(body FROM 1 FOR 4) AS head, position('%PDF'::bytea IN body) AS pos, storage_key FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid", [b1.body.id])).rows[0]
+  check('tersimpan tersegel (SDL1) atau objek RustFS', row.storage_key ? row.head === null : row.head?.toString('latin1') === 'SDL1' && row.pos === 0)
+  check('IDOR unduh: berkas lewat paket lain → 404', (await call(kabag, 'GET', `${B}/${lain.id}/berkas/${b1.body.id}`)).status === 404)
+  check('butir asing → 400', (await unggah(op, p.id, 'kontrak')).status === 400)
+  check('sph tanpa sphId → 400', (await unggah(op, p.id, 'sph')).status === 400)
+  check('spektek dengan sphId → 400', (await unggah(op, p.id, 'spektek', { sphId: s1.body.id })).status === 400)
+  check('field multipart asing → 400', (await unggah(op, p.id, 'spektek', { extra: [{ name: 'versi', value: '9' }] })).status === 400)
+  check('PDF palsu → 400', (await unggah(op, p.id, 'spektek', { bytes: Buffer.from('bukan pdf') })).status === 400)
+  check('nama .exe → 400', (await unggah(op, p.id, 'spektek', { filename: 'x.exe' })).status === 400)
+  check('kabag unggah → 403', (await unggah(kabag, p.id, 'spektek')).status === 403)
+  check('unggah ke paket tidak ada → 404', (await unggah(op, '00000000-0000-4000-8000-000000000000', 'spektek')).status === 404)
+  await unggah(op, p.id, 'sph', { sphId: s2.id })
+  d = await detail(p.id)
+  check('2 SPH ber-PDF: SPH belum lengkap, progres 0%', d.persiapan.lengkap.sph === false && d.item.fisik === 0)
+  await unggah(op, p.id, 'sph', { sphId: s3.id })
+  d = await detail(p.id)
+  check('3 SPH ber-PDF: lengkap, progres 5%', d.persiapan.lengkap.sph === true && d.item.fisik === 5 && d.persiapan.jumlahLengkap === 1, `${d.item.fisik}`)
+  check('versi SPH 1 terkini = 2 di urutan pertama', d.persiapan.sph[0].versi.map((x) => x.versi).join(',') === '2,1')
+  await unggah(op, p.id, 'spektek'); await unggah(op, p.id, 'spektek')
+  d = await detail(p.id)
+  check('spektek 2 versi, progres 10%', d.persiapan.spektek.versi.length === 2 && d.item.fisik === 10)
+
+  log('\n4. HPS & durasi')
+  p = d.item
+  await unggah(op, p.id, 'hps')
+  d = await detail(p.id)
+  check('PDF HPS tanpa nilai belum lengkap (10%)', d.persiapan.lengkap.hps === false && d.item.fisik === 10)
+  p = d.item
+  check('HPS nilai negatif → 400', (await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '-1', version: p.version })).status === 400)
+  check('HPS kosong → 400', (await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '', version: p.version })).status === 400)
+  let h = await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '96000000', version: p.version })
+  check('HPS → 200, progres 15%', h.status === 200 && h.body.item.fisik === 15, short(h)); p = h.body.item
+  check('HPS versi usang → 409', (await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '1', version: p.version - 1 })).status === 409)
+  check('durasi selesai < mulai → 400 durasi_terbalik', (await call(op, 'PUT', `${B}/${p.id}/durasi`, { mulai: hari, selesai: '2000-01-01', version: p.version })).body?.error === 'durasi_terbalik')
+  check('durasi tanpa selesai → 400', (await call(op, 'PUT', `${B}/${p.id}/durasi`, { mulai: hari, selesai: '', version: p.version })).status === 400)
+  check('kabag ubah HPS → 403', (await call(kabag, 'PUT', `${B}/${p.id}/hps`, { nilai: '1', version: p.version })).status === 403)
+  h = await call(op, 'PUT', `${B}/${p.id}/durasi`, { mulai: '2026-12-05', selesai: '2027-01-18', version: p.version })
+  check('durasi → 200, progres 20%', h.status === 200 && h.body.item.fisik === 20, short(h)); p = h.body.item
+  d = await detail(p.id)
+  check('detail: HPS + durasi + bisaSelesai', d.persiapan.hps.nilai === '96000000' && d.persiapan.durasi?.mulai === '2026-12-05' && d.persiapan.durasi.selesai === '2027-01-18' && d.persiapan.bisaSelesai === true)
+
+  log('\n5. Tandai selesai')
+  const kosong = await buat('Kosong')
+  const tk = await call(op, 'POST', `${B}/${kosong.id}/tahap-selesai`, { tahap: 0, version: kosong.version })
+  check('Persiapan belum lengkap → 409 + daftar kurang', tk.status === 409 && tk.body?.error === 'persiapan_belum_lengkap' && tk.body.kurang?.join(',') === 'sph,spektek,hps,durasi', short(tk))
+  check('tahap ≠ tahap aktif → 409 tahap_tidak_sesuai', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 1, version: p.version })).body?.error === 'tahap_tidak_sesuai')
+  check('tahap 4 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: p.version })).status === 400)
+  check('kabag tandai selesai → 403', (await call(kabag, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 0, version: p.version })).status === 403)
+  const [r1, r2] = await Promise.all([
+    call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 0, version: p.version }),
+    call(staf, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 0, version: p.version })])
+  check('balapan tandai selesai ganda: tepat satu 200, satu 409', [r1.status, r2.status].sort().join(',') === '200,409', `${r1.status},${r2.status}`)
+  d = await detail(p.id)
+  p = d.item
+  check('tahap 1, status Berjalan, progres 20%, tahap 0 selesai bertanda oleh/pada', p.tahap === 1 && p.status === 'Berjalan' && p.fisik === 20 &&
+    d.tahapSelesai[0].selesai && d.tahapSelesai[0].oleh !== '' && d.tahapSelesai[0].pada && !d.tahapSelesai[0].dataLama && d.persiapan.bisaSelesai === false)
+  check('riwayat memuat "Tahap Persiapan ditandai selesai"', d.riwayat.some((x) => x.ringkasan === 'Tahap Persiapan ditandai selesai'))
+
+  log('\n6. Setelah selesai: edit boleh, U1')
+  const e = await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '97000000', version: p.version })
+  check('ubah HPS setelah selesai → 200, progres tetap 20%', e.status === 200 && e.body.item.fisik === 20, short(e)); p = e.body.item
+  check('PDF versi baru setelah selesai → 201', (await unggah(op, p.id, 'spektek')).status === 201)
+  const s5 = (await sph(op, p.id, { penyedia: 'CV Kelima' })).body
+  check('SPH baru tanpa PDF setelah selesai → 201, tidak merusak kelengkapan', s5?.id && (await detail(p.id)).persiapan.lengkap.sph === true)
+  check('hapus SPH tanpa PDF setelah selesai → 200', (await call(op, 'DELETE', `${B}/${p.id}/sph/${s5.id}`)).status === 200)
+  const u1 = await call(op, 'DELETE', `${B}/${p.id}/sph/${s3.id}`)
+  check('U1: hapus SPH ber-PDF sampai < 3 → 409 persiapan_terkunci, SPH tetap aktif', u1.body?.error === 'persiapan_terkunci' &&
+    (await sql.query('SELECT dihapus_at IS NULL AS a FROM sdl_sumda_pengadaan_sph WHERE id=$1::uuid', [s3.id])).rows[0].a, short(u1))
+  p = (await detail(p.id)).item
+  let t = p
+  for (let i = 0; i < 3; i++) t = (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: t.tahap, version: t.version })).body.item
+  check('Pemilihan/Kontrak/Pelaksanaan tanpa syarat → tahap 4, progres 80%', t.tahap === 4 && t.fisik === 80, JSON.stringify({ t: t.tahap, f: t.fisik }))
+  check('tahap-selesai di tahap 4 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: t.version })).status === 400)
+
+  log('\n7. Paket Dibatalkan & paket lama')
+  const bt = await buat('Batal')
+  const bb = (await call(op, 'POST', `${B}/${bt.id}/progres`, { status: 'Dibatalkan', catatan: 'Anggaran dialihkan', version: bt.version })).body.item
+  check('paket Dibatalkan: SPH/HPS/berkas/tahap-selesai → 409', (await sph(op, bt.id)).status === 409 &&
+    (await call(op, 'PUT', `${B}/${bt.id}/hps`, { nilai: '1', version: bb.version })).status === 409 &&
+    (await unggah(op, bt.id, 'spektek')).status === 409 &&
+    (await call(op, 'POST', `${B}/${bt.id}/tahap-selesai`, { tahap: 0, version: bb.version })).status === 409)
+  const lama = await buat('Lama')
+  await sql.query('UPDATE sdl_sumda_pengadaan SET tahap=2,fisik=73,status=$2 WHERE id=$1::uuid', [lama.id, 'Berjalan'])
+  d = await detail(lama.id)
+  check('U2: paket lama tahap Kontrak → progres 40% (bukan 73), tahap 0–1 selesai data lama', d.item.fisik === 40 &&
+    d.tahapSelesai[0].dataLama && d.tahapSelesai[1].dataLama && !d.tahapSelesai[2].selesai, JSON.stringify(d.tahapSelesai))
+  const daftar = (await call(kabag, 'GET', `${B}?q=${encodeURIComponent(`${PREFIX}Lama`)}`)).body
+  const rk = (await call(kabag, 'GET', `${B}/ringkasan`)).body
+  check('daftar + ringkasan memakai progres hitungan', daftar.items[0]?.fisik === 40 && rk.tindakLanjut.every((x) => x.id !== lama.id || x.fisik === 40))
+
+  log('\n8. Audit')
+  const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_pengadaan WHERE nama LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND subject_id = ANY($1::text[])", [ids])).rows
+  const keys = new Set(ev.map((x) => x.event_key.replace('subbagsumda.pengadaan.', '')))
+  check('event audit Persiapan tercatat', ['persiapan.sph.add', 'persiapan.sph.update', 'persiapan.sph.delete', 'persiapan.berkas.add', 'persiapan.berkas.download',
+    'persiapan.hps', 'persiapan.durasi', 'tahap_selesai'].every((k) => keys.has(k)), [...keys].join(','))
+  check('metadata audit tanpa penyedia/nilai/nama berkas', ev.every((x) => !x.m.includes('CV ') && !x.m.includes('96000000') && !x.m.includes('.pdf')))
+  await bersihkan()
+}
+
+main().catch((e) => { console.error(e); fail++ }).finally(async () => { await sql.end(); await db.close(); process.exit(fail ? 1 : 0) })
