@@ -1,8 +1,17 @@
 # R5H51 — Subbagsumda Belanja Modal Almatsus: paket dirampingkan + isian tahap Persiapan
 
-Status: **disetujui pemilik 2026-12-10 ("oke deh aku setuju", termasuk U1–U5); bagian B sedang dibangun.** Bagian A sudah selesai di `feat/r5h51-sumda-almatsus`
-(8b1bbfa tampilan, dfe24c5 migrasi 094; belum di-push). Bagian B menunggu persetujuan pemilik atas dokumen ini
-dan usulan U1–U5.
+Status: **bagian A dan B terimplementasi (2026-12-10)** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094 + 095,
+8 rute baru, `npm test` hijau, verify r5h51 62 OK, verify r5h36 99 OK, suite keamanan **51/51** (x30), frontend arah A
+(`SumdaAlmatsusPersiapanR5H51.tsx`) dicoba di Edge 1440/390 dengan akun kelola dan baca-saja. Disetujui pemilik 2026-12-10
+("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–095.
+
+### Menyimpang dari rencana
+
+- M1: hanya `PATCH sph`, `PUT hps`, `PUT durasi`, dan `tahap-selesai` memakai `version` paket; `POST sph`, unggah berkas, dan `DELETE sph`
+  tidak (pola dokumen R5H36: menambah/menghapus satu baris tidak menimpa isian orang lain). Paket tetap dikunci dan versinya naik.
+- M2: SPH dihapus lunak, dan riwayat memakai peristiwa lama (`ubah`/`berkas_unggah`/`progres`), lihat DEVIATIONS C32.
+- M3: SPH "lengkap" = minimal 3 SPH yang punya PDF; SPH tambahan tanpa PDF tidak membatalkan kelengkapan (konsisten dengan U1).
+- M4: baris tahap selesai disimpan di tabel keempat `sdl_sumda_pengadaan_tahap_selesai` (siapa/kapan untuk lencana "Selesai").
 
 Ruang kerja: **Pengadaan → Belanja Modal Almatsus (akun 532111)**, alur paket R5H36. R5H50 memisahkan menu ini dan
 menjanjikan bahwa perubahan alur Almatsus menyusul dari pemilik; rilis ini adalah rangkaian pertamanya.

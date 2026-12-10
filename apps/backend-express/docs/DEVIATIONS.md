@@ -97,8 +97,23 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 | C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+| C32 | **R5H51** isian tahap Persiapan Paket Almatsus (Express saja) | **095** | 8 rute baru; `fisik` dihitung; progres tanpa `tahap`/`fisik`; serah terima `tahap_belum_selesai` | rollback image: progres manual kembali, isian Persiapan tidak terbaca |
 | C31 | **R5H51** Paket Almatsus dirampingkan (Express saja) | **094** | `referensiRen` opsional; PJ/penyedia tidak dikirim = pertahankan; CHECK 076 diperlebar | rollback image: PATCH paket ber-REN/PJ kosong 400 |
 | C30 | **R5H50** Belanja Rutin Pengadaan Subbagsumda (Express saja) | **093** | prefix baru `/subbagsumda/pengadaan/rutin` (14 rute) di-mount sebelum paket R5H36; tanpa permission baru (`pengadaan.read/.manage`); tabel berkas ke-29 `sd-rt`; endpoint paket tidak berubah | rollback image: `/pengadaan/rutin` 404, data tetap |
+
+### C32 — R5H51 isian tahap Persiapan (aturan kontrak no. 3)
+
+Disetujui pemilik 2026-12-10 (`docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md`, K-P1–K-P11, U1–U5).
+- **Kontrak lama berubah dengan sengaja**: `POST /progres` menolak `tahap`/`fisik` (strict body → 400 `invalid_body`), dan serah terima
+  memakai `tahap_belum_selesai` alih-alih `fisik_belum_100`. Satu-satunya klien (frontend) ikut diubah di rilis yang sama.
+- `fisik` tidak lagi dibaca dari kolom melainkan dihitung di SQL (`progresSql`), supaya paket lama ikut rumus baru tanpa migrasi
+  data (095 tanpa UPDATE). Kolom tetap ditulis ulang di setiap mutasi untuk konsumen lama dan CHECK `selesai_fisik`.
+- Riwayat paket memakai peristiwa yang sudah ada (`ubah`, `berkas_unggah`, `progres`) karena CHECK peristiwa 076 tertutup; ALTER CHECK
+  itu tidak sepadan.
+- SPH dihapus lunak (`dihapus_at`): baris versi berkasnya tetap tercatat (FK RESTRICT); berkas tidak pernah dihapus.
+- `sphId` di multipart berbentuk salah → 400 (isian body), bukan 404 seperti id di path.
+- Tidak ada kolom "terendah"/pemenang SPH (pemilik: belum diputuskan).
+- Uji: verify r5h51 (62 OK), verify r5h36 disesuaikan (99 OK), x30 baru + x15 disesuaikan; suite 51/51; mutasi gerbang kelengkapan → x30 merah.
 
 ### C31 — R5H51 Paket Almatsus: REN opsional, penanggung jawab/penyedia dihapus dari UI (aturan kontrak no. 3)
 

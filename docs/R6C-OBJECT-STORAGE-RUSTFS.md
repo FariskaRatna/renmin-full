@@ -10,6 +10,8 @@
 > **2026-12-10:** menjadi **29** — R5H46 `sd-kd/`, R5H47 `bf-sp/`, R5H48 `bf-ab/`, R5H49 `bf-pb/`, dan R5H50 menambah
 > `sdl_sumda_rutin_item` (prefix `sd-rt/`, segel `evidence`): PDF kontrak Belanja Rutin, satu per item. Kontrak yang diganti/dihapus dan
 > item yang dihapus (hanya bila realisasi 0) meninggalkan objek yatim yang disapu pembersih K10.
+> **2026-12-10:** menjadi **30** — R5H51 menambah `sdl_sumda_pengadaan_berkas` (prefix `sd-pb/`, segel `evidence`): versi PDF
+> butir Persiapan Paket Almatsus (SPH, spesifikasi teknis, HPS). Baris versi tidak pernah dihapus.
 
 Status: **Langkah B sebagian besar terimplementasi di branch `feat/r6c-object-storage` (2026-12-01), belum di-push.**
 Tahap 1–4 dan pembersih K10 selesai + diuji (lihat "Progres implementasi" di akhir dokumen); yang tersisa: backup bucket

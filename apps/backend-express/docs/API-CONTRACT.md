@@ -2520,6 +2520,34 @@ Deviasi **C31**; migrasi **094** (hanya memperlebar dua CHECK `sdl_sumda_pengada
 - Respons, CSV ekspor, dan pencarian `q` tidak berubah (kolom PJ/penyedia tetap ada, bisa kosong).
 - **Rollback** image ke sebelum R5H51: paket ber-REN/PJ kosong tetap terbaca, tetapi `PATCH`-nya ditolak 400 sampai REN dan PJ diisi.
 
+### Bagian B — isian tahap Persiapan (deviasi **C32**, migrasi **095**)
+
+Dokumen: `docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md`. Hak sama dengan R5H36 (manage = mutasi, read/manage = baca/unduh).
+
+| Metode | Path (prefix `/api/v1/subbagsumda/pengadaan`) | Body / hasil |
+|---|---|---|
+| POST | `/:id/sph` | `{penyedia 2–200, nomor 0–100, tanggal, nilai}` → 201 `{id, item}`; 50 SPH aktif → 409 `batas_sph` |
+| PATCH | `/:id/sph/:sphId` | isian SPH + `version` paket → 200 `{item}` |
+| DELETE | `/:id/sph/:sphId` | hapus lunak → 200 `{item}`; Persiapan sudah selesai dan SPH ber-PDF jadi < 3 → 409 `persiapan_terkunci` |
+| POST | `/:id/berkas` | multipart `file` (PDF ≤ 5 MB) + `butir` ∈ {sph, spektek, hps} (+ `sphId` UUID hanya untuk sph; field lain → 400) → 201 `{id, versi, sha256, item}`; 200 berkas/paket → 409 `batas_berkas` |
+| GET | `/:id/berkas/:berkasId` | unduh satu versi (header aman R5H36); query apa pun → 400 |
+| PUT | `/:id/hps` | `{nilai, version}` → 200 `{item}` |
+| PUT | `/:id/durasi` | `{mulai, selesai, version}`; selesai < mulai → 400 `durasi_terbalik` |
+| POST | `/:id/tahap-selesai` | `{tahap 0–3, version}`; tahap ≠ tahap aktif → 409 `tahap_tidak_sesuai`; tahap 0 belum lengkap → 409 `{error:'persiapan_belum_lengkap', kurang:[sph,spektek,hps,durasi]}` |
+
+Semua mutasi: paket Dibatalkan → 409 `status_tidak_sesuai`; tahap-selesai juga menolak paket Selesai.
+
+**Berubah:**
+- `GET /:id` menambah `persiapan {minSph, sph[{…, versi[]}], spektek{versi[]}, hps{nilai, versi[]}, durasi, lengkap, jumlahLengkap,
+  jumlahButir, bisaSelesai}` dan `tahapSelesai[4] {tahap, selesai, pada, oleh, dataLama}` (aditif).
+- `fisik` di semua respons (daftar, detail, ringkasan, CSV) **dihitung**: Selesai 100; tahap aktif t > 0 → t × 20; tahap 0 → 5 × butir lengkap.
+  Nilai manual lama tidak lagi tampil (U2).
+- `POST /:id/progres`: body hanya `{status, catatan, version}`; kunci `tahap`/`fisik` → 400 `invalid_body`. Meninggalkan Selesai
+  tidak mengubah tahap (tetap 4, progres 80).
+- `POST /:id/serah-terima`: syarat `fisik_belum_100` diganti 409 `tahap_belum_selesai` (tahap aktif harus 4 = Pelaksanaan selesai).
+- **Rollback** image ke sebelum bagian B: tabel 095 diabaikan; `fisik` kembali kolom (berisi hitungan terakhir); klien lama mengirim
+  `tahap`/`fisik` lagi lewat progres.
+
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru
