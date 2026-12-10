@@ -1,0 +1,254 @@
+import { randomBytes } from 'node:crypto'
+import { createServer } from 'node:http'
+
+import sharp from 'sharp'
+
+import { createApp } from '../../src/app.js'
+import { Mailer } from '../../src/auth/mailer.js'
+import { createS3Client } from '../../src/storage/s3.js'
+import { sapuSekali } from '../../src/storage/pembersih.js'
+import { contains, equal, status, truthy } from '../assert.js'
+import { Browser } from '../browser.js'
+import { appS3, buatBucket, s3Cfg, sesiDi } from './r6c.js'
+import { zip } from '../xlsx-uji.js'
+
+/**
+ * R5H49 — Subbagbinfung Peta Proses Bisnis (migrasi 092). EXPRESS SAJA: `x28_`, sesudah x27.
+ *
+ * Guard tanpa jejak · read vs manage (403 sebelum body) · CSRF/Origin · strict (field ganda/asing, __proto__, query) · berkas
+ * berbahaya (SVG, HTML, polyglot, WEBP palsu/animasi/ZIP tempelan, PNG+ZIP, nama bidi) · WEBP sah · ganti berkas berformat lain ·
+ * IDOR versi lintas peta 404 tanpa audit unduh · header unduh · batas versi/peta + balapan · peta dihapus mengunci mutasi ·
+ * CHECK DB · kunci evidence kosong · s3 bf-pb + pembersih · pencabutan · regresi: menu lain dan /unit-work tetap menolak WEBP.
+ */
+const raw = (s) => Buffer.from(s, 'utf8')
+const PALSU = '00000000-0000-4000-8000-000000000000'
+const B = '/api/v1/subbagbinfung/peta-proses'
+const P = { read: 'subbagbinfung.peta_proses.read', manage: 'subbagbinfung.peta_proses.manage' }
+const pdf = (tag) => Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
+  `3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\n% ${tag}\ntrailer <</Root 1 0 R>>\n%%EOF\n`, 'latin1')
+const gambar = (fmt, o = {}) => sharp({ create: { width: o.w ?? 60, height: o.h ?? 40, channels: 3, background: { r: 20, g: 60, b: 120 } } })[fmt](o.opsi ?? {}).toBuffer()
+
+async function appLain(env, configLain) {
+  const server = createServer(createApp({ pool: env.pool, config: { ...env.config, ...configLain }, mailer: new Mailer({ host: '', port: 587, username: '', password: '', from: '' }) }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return { base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) }
+}
+
+async function hitung(env) {
+  const out = {}
+  for (const t of ['sdl_binfung_peta_proses', 'sdl_binfung_peta_proses_versi', 'sdl_binfung_peta_proses_riwayat']) out[t] = (await env.pool.query(`SELECT count(*)::int AS n FROM ${t}`)).rows[0].n
+  out.audit = (await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE subject_type='subbagbinfung.peta_proses'")).rows[0].n
+  out.version = (await env.pool.query('SELECT coalesce(sum(version),0)::int AS n FROM sdl_binfung_peta_proses')).rows[0].n
+  return JSON.stringify(out)
+}
+
+export async function verifyR5H49BinfungPetaProses({ env }) {
+  const roles = { br_r5h49_kelola: [P.manage], br_r5h49_baca: [P.read], br_r5h49_penuh: [P.read, P.manage], br_r5h49_lain: ['subbagbinfung.spip.read', 'subbagbinfung.abk.read'] }
+  for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
+  await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
+  const users = {}
+  for (const [name, role, anggota, unitGrant] of [
+    ['kelola_r5h49', 'br_r5h49_kelola', 'subbagbinfung', 'subbagbinfung'], ['baca_r5h49', 'br_r5h49_baca', 'subbagbinfung', 'subbagbinfung'],
+    ['luar_r5h49', 'br_r5h49_penuh', 'subbagsumda', 'subbagsumda'], ['tanpaunit_r5h49', 'br_r5h49_penuh', 'subbagsumda', 'subbagbinfung'],
+    ['lain_r5h49', 'br_r5h49_lain', 'subbagbinfung', 'subbagbinfung'],
+  ]) {
+    users[name] = await env.createUser(name)
+    await env.attachUnit(users[name].id, anggota)
+    await env.grant(users[name].id, role, unitGrant, 'unit', { reason: 'Isolated R5H49 grant only' })
+  }
+  const anon = await env.newBrowser()
+  const [kelola, baca, sLuar, sTanpaUnit, sLain] = await Promise.all(['kelola_r5h49', 'baca_r5h49', 'luar_r5h49', 'tanpaunit_r5h49', 'lain_r5h49'].map((u) => env.newSession(u)))
+  const sa = await env.loginSuperadmin()
+  const json = (r) => { try { return JSON.parse(r.text) } catch { throw new Error(`bukan JSON: HTTP ${r.status} ${r.text.slice(0, 200)}`) } }
+  const item = (r) => { const j = json(r); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 200)}`); return j.item }
+  const kosong = '"canRead":false,"canManage":false'
+  const tambah = (s, data, o = {}) => s.upload(`${B}/`, { filename: o.filename ?? 'peta.png', data, fields: o.fields ?? { judul: o.judul ?? 'Peta proses pengadaan' }, fieldsFirst: true, ...(o.csrf === false ? { csrf: false } : {}) })
+  const ganti = (s, id, data, o = {}) => s.upload(`${B}/${id}/versi`, { filename: o.filename ?? 'peta.pdf', data, ...(o.fields ? { fields: o.fields } : {}) })
+
+  const PNG = await gambar('png'); const JPG = await gambar('jpeg'); const WEBP = await gambar('webp'); const WEBPL = await gambar('webp', { opsi: { lossless: true } })
+  const p0 = item(await tambah(kelola, PNG))
+  equal(p0.berkas.tipe, 'png', 'peta PNG v1')
+  const P0 = `${B}/${p0.id}`
+
+  const semua = () => [
+    ['R', 'GET', `${B}/`], ['R', 'GET', P0], ['R', 'GET', `${P0}/versi`], ['R', 'GET', `${P0}/versi/1/berkas`], ['R', 'GET', `${P0}/riwayat`],
+    ['M', 'UPLOAD', `${B}/`], ['M', 'UPLOADV', `${P0}/versi`], ['M', 'PATCH', P0, { judul: 'Bajak judul', version: 1 }], ['M', 'POST', `${P0}/hapus`, { version: 1 }],
+  ]
+  const jalankan = (s, [, m, path, b]) => (m === 'UPLOAD' ? tambah(s, PNG) : m === 'UPLOADV' ? ganti(s, p0.id, pdf('x')) : s.call(m, path, b ?? null, m !== 'GET'))
+  const singkat = (p) => p.slice(B.length).replace(/[0-9a-f-]{36}/g, ':id') || '/'
+
+  // ---- 1. Guard ----
+  const g0 = await hitung(env)
+  for (const e of semua().filter((x) => x[1] === 'GET')) status(await jalankan(anon, e), 401, `anonim ${singkat(e[2])}`)
+  for (const e of semua()) status(await jalankan(sa, e), 403, `Superadmin ${e[1]} ${singkat(e[2])}`)
+  const demo = await appLain(env, { demoSuperadminWorkspace: true })
+  try {
+    const b = await new Browser(demo.base).bootstrap()
+    const { challenge, code } = await env.setOTPChallenge(env.users.get('sa_r2d5'))
+    status(await b.call('POST', '/api/v1/auth/verify-otp', { challenge, code }, true), 200, 'login Superadmin demo')
+    status(await b.call('GET', `${B}/`), 403, 'Superadmin demo daftar')
+    contains(await b.call('GET', `${B}/capabilities`), kosong, 'Superadmin demo capabilities kosong')
+  } finally { await demo.close() }
+  for (const [s, label] of [[sLuar, 'grant unit lain'], [sTanpaUnit, 'tanpa keanggotaan unit'], [sLain, 'permission Binfung lain']]) {
+    contains(await s.call('GET', `${B}/capabilities`), kosong, `${label}: capabilities kosong`)
+    for (const e of semua()) status(await jalankan(s, e), 403, `${label}: ${e[1]} ${singkat(e[2])}`)
+  }
+  equal(await hitung(env), g0, 'penolakan guard tanpa jejak')
+
+  // ---- 2. Matriks ----
+  contains(await baca.call('GET', `${B}/capabilities`), '"canRead":true,"canManage":false', 'capabilities baca')
+  contains(await kelola.call('GET', `${B}/capabilities`), '"canRead":true,"canManage":true', 'capabilities kelola (manage memberi baca)')
+  for (const e of semua()) status(await jalankan(baca, e), e[0] === 'R' ? 200 : 403, `baca saja ${e[1]} ${singkat(e[2])}`)
+  const m0 = await hitung(env)
+  status(await tambah(baca, Buffer.alloc(11 << 20, 0x41)), 403, 'baca saja tambah 11 MB → 403 dahulu')
+  status(await ganti(baca, p0.id, Buffer.alloc(11 << 20, 0x41)), 403, 'baca saja ganti 11 MB → 403 dahulu')
+  equal(await hitung(env), m0, 'penolakan matriks tanpa jejak')
+
+  // ---- 3. Format sah, strict, berkas berbahaya ----
+  for (const [label, data, filename] of [['JPG', JPG, 'a.jpg'], ['JPEG', JPG, 'a.jpeg'], ['WEBP lossy', WEBP, 'a.webp'], ['WEBP lossless', WEBPL, 'a.webp'], ['PDF', pdf('p'), 'a.pdf']]) {
+    const r = await tambah(kelola, data, { filename, judul: `Peta ${label}` })
+    status(r, 201, `format sah ${label}`)
+  }
+  const b0 = await hitung(env)
+  status(await tambah(kelola, PNG, { csrf: false }), 403, 'tambah tanpa CSRF')
+  status(await kelola.call('PATCH', P0, { judul: 'Origin asing', version: 1 }, true, { origin: 'https://evil.example' }), 403, 'Origin asing')
+  status(await tambah(kelola, PNG, { fields: { judul: 'Peta', catatan: 'x' } }), 400, 'field multipart asing')
+  status(await tambah(kelola, PNG, { fields: {} }), 400, 'judul kosong')
+  status(await tambah(kelola, PNG, { fields: { judul: 'ab' } }), 400, 'judul < 3')
+  status(await tambah(kelola, PNG, { fields: { judul: 'Peta ‮' } }), 400, 'judul bidi')
+  status(await tambah(kelola, PNG, { fields: { constructor: 'x', judul: 'Peta' } }), 400, 'field bernama constructor')
+  status(await kelola.call('PATCH', P0, { judul: 'Peta', version: 1, x: 1 }, true), 400, 'PATCH field asing')
+  status(await kelola.call('PATCH', P0, raw('{"__proto__":{"a":1},"judul":"Peta x","version":1}'), true), 400, '__proto__')
+  for (const qs of ['size=7', 'dihapus=ya', 'x=1']) status(await baca.call('GET', `${B}/?${qs}`), 400, `query daftar ${qs}`)
+  status(await baca.call('GET', `${P0}?dihapus=1`), 400, 'query detail asing (T10)')
+  status(await tambah(kelola, Buffer.alloc(11 << 20, 0x41)), 413, 'kelola 11 MB → 413')
+  const webpPalsu = (() => { const x = Buffer.from(WEBP); x.write('WAVE', 8, 'latin1'); return x })()
+  const webpAnim = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#123' } }).webp().toBuffer().then((w) => {
+    // VP8X dengan flag animasi di depan chunk gambar.
+    const vp8 = w.subarray(12); const x = Buffer.alloc(18); x.write('VP8X', 0, 'latin1'); x.writeUInt32LE(10, 4); x[8] = 0x02; x.writeUIntLE(19, 12, 3); x.writeUIntLE(19, 15, 3)
+    const isi = Buffer.concat([x, vp8]); const h = Buffer.alloc(12); h.write('RIFF', 0, 'latin1'); h.writeUInt32LE(4 + isi.length, 4); h.write('WEBP', 8, 'latin1')
+    return Buffer.concat([h, isi])
+  })
+  for (const [label, data, filename] of [
+    ['SVG', raw('<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"/>'), 'a.svg'], ['HTML', raw('<script>alert(1)</script>'), 'a.html'],
+    ['PNG bernama .webp', PNG, 'a.webp'], ['WEBP bernama .png', WEBP, 'a.png'], ['RIFF/WAVE bernama .webp', webpPalsu, 'a.webp'],
+    ['WEBP animasi', webpAnim, 'a.webp'], ['WEBP + ZIP tempelan', Buffer.concat([WEBP, zip([{ name: 'a.txt', text: 'x' }])]), 'a.webp'],
+    ['PNG + ZIP tempelan', Buffer.concat([PNG, zip([{ name: 'index.html', text: '<script>alert(1)</script>' }])]), 'a.png'],
+    ['PDF palsu', raw('bukan pdf'), 'a.pdf'], ['polyglot PDF/ZIP', Buffer.concat([raw('%PDF-1.4\n%%EOF\n'), zip([{ name: 'a.txt', text: 'x' }])]), 'a.pdf'],
+    ['GIF', raw('GIF89a\x01\x00\x01\x00\x00\x00\x00;'), 'a.gif'], ['nama bidi', PNG, 'a‮gnp.exe.png'], ['nama CRLF', PNG, 'a\r\nX: 1.png'],
+  ]) {
+    const r = await tambah(kelola, data, { filename }); status(r, 400, `berkas: ${label}`)
+    // CRLF di nama memutus header bagian multipart: ditolak lebih awal oleh pengurai (one_file_required).
+    contains(r, label === 'nama CRLF' ? 'one_file_required' : 'invalid_file_type', `berkas: ${label} kode`)
+  }
+  equal(await hitung(env), b0, 'penolakan bentuk/berkas tanpa jejak')
+
+  // ---- 4. Ganti berkas (format lain), unduh, IDOR ----
+  const gv = json(await ganti(kelola, p0.id, pdf('v2'), { fields: { catatan: 'Revisi alur' } }))
+  equal(gv.versi, 2, 'ganti berkas → v2'); equal(gv.item.berkas.tipe, 'pdf', 'format boleh berbeda (K6)')
+  truthy((await baca.call('GET', `${P0}/versi/1/berkas`)).body.equals(PNG), 'v1 byte-identik')
+  truthy((await baca.call('GET', `${P0}/versi/terbaru/berkas`)).body.equals(pdf('v2')), 'terbaru = v2')
+  const p1 = item(await tambah(kelola, JPG, { filename: 'b.jpg', judul: 'Peta kedua' }))
+  const aud = async () => (await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE event_key='subbagbinfung.peta_proses.berkas.download'")).rows[0].n
+  const a0 = await aud()
+  for (const path of [`${B}/${p1.id}/versi/2/berkas`, `${P0}/versi/21/berkas`, `${P0}/versi/0/berkas`, `${P0}/versi/01/berkas`, `${P0}/versi/1e0/berkas`,
+    `${B}/${PALSU}`, `${B}/${PALSU}/versi/1/berkas`, `${B}/${PALSU}/riwayat`, `${B}/bukan-uuid`]) status(await baca.call('GET', path), 404, `IDOR/versi tak sah ${singkat(path)}`)
+  equal(await aud(), a0, '404 tanpa audit unduh')
+  const u = await baca.call('GET', `${P0}/versi/1/berkas`)
+  equal(u.headers.get('content-type'), 'application/octet-stream', 'unduhan octet-stream')
+  equal(u.headers.get('x-content-type-options'), 'nosniff', 'nosniff')
+  equal(u.headers.get('content-security-policy'), 'sandbox', 'CSP sandbox')
+  truthy(/^attachment/.test(u.headers.get('content-disposition') ?? ''), 'attachment')
+  equal(/storage_key|"body"|sha256/.test((await baca.call('GET', P0)).text), false, 'detail tanpa kunci objek/isi')
+
+  // ---- 5. Batas + balapan ----
+  await env.pool.query(`INSERT INTO sdl_binfung_peta_proses_versi(peta_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
+    SELECT peta_id,g,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by FROM sdl_binfung_peta_proses_versi, generate_series(2,19) g
+     WHERE peta_id=$1::uuid AND versi=1`, [p1.id])
+  const rV = await Promise.all([1, 2].map((i) => ganti(kelola, p1.id, pdf(`v20-${i}`))))
+  equal(rV.map((r) => r.status).sort().join(','), '201,409', 'balapan versi ke-20: satu 201, satu 409')
+  contains(await ganti(kelola, p1.id, Buffer.alloc(11 << 20, 0x41)), 'batas_versi', 'versi ke-21 berukuran 11 MB → 409 sebelum body')
+  const nP = (await env.pool.query('SELECT count(*)::int AS n FROM sdl_binfung_peta_proses')).rows[0].n
+  await env.pool.query(`INSERT INTO sdl_binfung_peta_proses(judul,created_by,updated_by) SELECT 'Isi batas '||g,$2::uuid,$2::uuid FROM generate_series(1,$1::int) g`, [999 - nP, users.kelola_r5h49.id])
+  const rP = await Promise.all([1, 2].map((i) => tambah(kelola, PNG, { judul: `Peta ke-1000 ${i}` })))
+  equal(rP.map((r) => r.status).sort().join(','), '201,409', 'balapan peta ke-1000: satu 201, satu 409')
+  contains(await tambah(kelola, Buffer.alloc(11 << 20, 0x41)), 'batas_peta', 'peta ke-1001 berukuran 11 MB → 409 sebelum body')
+  // Isi batas dibuang lagi (baris sintetis tanpa versi) agar bagian berikutnya bisa menambah peta.
+  await env.pool.query("DELETE FROM sdl_binfung_peta_proses WHERE judul LIKE 'Isi batas %'")
+
+  // ---- 6. Peta dihapus mengunci mutasi ----
+  let d0 = item(await baca.call('GET', P0))
+  status(await kelola.call('POST', `${P0}/hapus`, { alasan: 'Uji', version: d0.version }, true), 200, 'hapus peta')
+  d0 = item(await baca.call('GET', P0))
+  equal(d0.dihapus, true, 'peta dihapus (soft)')
+  const h0 = await hitung(env)
+  for (const [label, r] of [['ubah', await kelola.call('PATCH', P0, { judul: 'Setelah hapus', version: d0.version }, true)],
+    ['hapus ulang', await kelola.call('POST', `${P0}/hapus`, { version: d0.version }, true)], ['ganti berkas', await ganti(kelola, p0.id, pdf('x'))],
+    ['ganti 11 MB (sebelum body)', await ganti(kelola, p0.id, Buffer.alloc(11 << 20, 0x41))]]) { status(r, 409, `peta dihapus: ${label}`); contains(r, 'sudah_dihapus', label) }
+  equal(await hitung(env), h0, 'mutasi peta dihapus tanpa jejak')
+  status(await baca.call('GET', `${P0}/versi/2/berkas`), 200, 'berkas peta dihapus tetap terunduh')
+
+  // ---- 7. CHECK DB ----
+  const c = await env.pool.connect()
+  try {
+    for (const [label, q, args] of [
+      ['tipe svg', `INSERT INTO sdl_binfung_peta_proses_versi(peta_id,versi,filename,tipe,size_bytes,sha256,storage_key,uploaded_by) VALUES($1,21,'a.svg','svg',1,repeat('a',64),'bf-pb/x',$2)`, [p1.id, users.kelola_r5h49.id]],
+      ['versi 21', `INSERT INTO sdl_binfung_peta_proses_versi(peta_id,versi,filename,tipe,size_bytes,sha256,storage_key,uploaded_by) VALUES($1,21,'a.png','png',1,repeat('a',64),'bf-pb/x',$2)`, [p1.id, users.kelola_r5h49.id]],
+      ['payload kosong', `INSERT INTO sdl_binfung_peta_proses_versi(peta_id,versi,filename,tipe,size_bytes,sha256,uploaded_by) VALUES($1,1,'a.png','png',1,repeat('a',64),$2)`, [PALSU, users.kelola_r5h49.id]],
+      ['ukuran 0', `INSERT INTO sdl_binfung_peta_proses(judul,created_by,updated_by) VALUES('ab',$1,$1)`, [users.kelola_r5h49.id]],
+    ]) {
+      await c.query('BEGIN'); let kode = ''
+      try { await c.query(q, args) } catch (e) { kode = e.code }
+      await c.query('ROLLBACK')
+      truthy(['23514', '23503'].includes(kode), `CHECK DB: ${label} (${kode})`)
+    }
+  } finally { c.release() }
+
+  // ---- 8. Kunci evidence kosong ----
+  const tk = await appLain(env, { evidenceKey: null })
+  try {
+    const b = await new Browser(tk.base).bootstrap()
+    await b.login('kelola_r5h49', 200)
+    const r = await b.upload(`${B}/`, { filename: 'k.png', data: PNG, fields: { judul: 'Tanpa kunci' }, fieldsFirst: true })
+    status(r, 503, 'tambah tanpa kunci evidence'); contains(r, 'evidence_encryption_unavailable', 'kode')
+    status(await b.call('GET', `${B}/${p1.id}/versi/1/berkas`), 503, 'unduh tanpa kunci evidence')
+  } finally { await tk.close() }
+
+  // ---- 9. Mode s3 ----
+  const s3 = s3Cfg({ bucket: 'sdl-sec-r5h49' })
+  await buatBucket(s3)
+  const appS = await appS3(env, s3, randomBytes(32))
+  try {
+    const kS = await sesiDi(appS.base, 'kelola_r5h49')
+    const bS = await sesiDi(appS.base, 'baca_r5h49')
+    const rS = await kS.upload(`${B}/`, { filename: 's3.webp', data: WEBP, fields: { judul: 'Peta mode s3' }, fieldsFirst: true })
+    status(rS, 201, 's3: tambah WEBP')
+    const idS = JSON.parse(rS.text).item.id
+    const k = (await env.pool.query('SELECT storage_key, body IS NULL AS tanpa_body FROM sdl_binfung_peta_proses_versi WHERE peta_id=$1', [idS])).rows[0]
+    truthy(/^bf-pb\/[0-9a-f-]{36}$/.test(k.storage_key ?? '') && k.tanpa_body, `s3: kunci bf-pb (${k.storage_key})`)
+    truthy(!(await bS.call('GET', `${B}/${idS}`)).text.includes('bf-pb/'), 's3: tanpa bocor')
+    await sapuSekali({ pool: env.pool, client: createS3Client(s3), now: () => Date.now() + 25 * 3600_000 })
+    truthy((await bS.call('GET', `${B}/${idS}/versi/1/berkas`)).body.equals(WEBP), 's3: selamat dari pembersih')
+  } finally { await appS.close() }
+
+  // ---- 10. Regresi: menu lain dan /unit-work tetap menolak WEBP ----
+  // Dokumen Hukum (cetakan peraturan) menolak ekstensi .webp lewat regex nama — dibuktikan tanpa hak (403) tidak cukup, jadi lewat pemeriksa isi.
+  const { tipeBerkasDariIsi } = await import('../../src/modules/subbagbinfung/berkas-aman.js')
+  const { detectFileType } = await import('../../src/http/multipart.js')
+  equal(detectFileType(WEBP), '', '/unit-work (detectFileType) tidak mengenali WEBP')
+  equal(await tipeBerkasDariIsi(WEBP, 'png'), '', 'WEBP tidak lolos sebagai PNG di menu lain')
+
+  // ---- 11. Pencabutan ----
+  const id = users.kelola_r5h49.id
+  await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
+  try { status(await kelola.call('GET', `${B}/`), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }
+  await env.pool.query('UPDATE sdl_roles SET is_active=FALSE WHERE role_key=$1', ['br_r5h49_kelola'])
+  try { status(await kelola.call('GET', `${B}/`), 403, 'role nonaktif') } finally { await env.pool.query('UPDATE sdl_roles SET is_active=TRUE WHERE role_key=$1', ['br_r5h49_kelola']) }
+  await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [id])
+  try { status(await kelola.call('GET', `${B}/`), 403, 'must_change_password') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [id]) }
+  status(await kelola.call('GET', `${B}/`), 200, 'akun pulih')
+  await env.revokeGrants(id, 'br_r5h49_kelola')
+  status(await kelola.call('GET', `${B}/`), 403, 'grant dicabut')
+  status(await tambah(kelola, PNG), 403, 'grant dicabut: tambah')
+  status(await kelola.call('GET', `${B}/${p1.id}/versi/1/berkas`), 403, 'grant dicabut: unduh')
+}

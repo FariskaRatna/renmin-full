@@ -47,6 +47,7 @@ import { verifyR5H45BinfungPerkapSop } from './scenarios/r5h45.js'
 import { verifyR5H46SumdaKendaraan } from './scenarios/r5h46.js'
 import { verifyR5H47BinfungSpip } from './scenarios/r5h47.js'
 import { verifyR5H48BinfungAbk } from './scenarios/r5h48.js'
+import { verifyR5H49BinfungPetaProses } from './scenarios/r5h49.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -126,6 +127,8 @@ const SCENARIOS = [
   ['x26_r5h47_binfung_spip_guard', verifyR5H47BinfungSpip],
   // R5H48: ABK Binfung (impor Rekapitulasi SI ABK, snapshot, < 90%).
   ['x27_r5h48_binfung_abk_guard', verifyR5H48BinfungAbk],
+  // R5H49: Peta Proses Bisnis Binfung (judul + satu berkas berversi PDF/PNG/JPG/WEBP).
+  ['x28_r5h49_binfung_peta_proses_guard', verifyR5H49BinfungPetaProses],
 ]
 
 function line(text = '') {
