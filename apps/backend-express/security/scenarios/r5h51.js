@@ -1,0 +1,160 @@
+import { createServer } from 'node:http'
+
+import { createApp } from '../../src/app.js'
+import { Mailer } from '../../src/auth/mailer.js'
+import { contains, equal, status } from '../assert.js'
+import { Browser } from '../browser.js'
+
+/**
+ * R5H51 bagian B — isian tahap Persiapan Paket Almatsus (migrasi 095). EXPRESS SAJA: `x30_`, setelah x29.
+ *
+ * Yang dibuktikan: guard tanpa jejak di semua rute baru (anonim 401, Superadmin 403, grant unit lain / tanpa keanggotaan
+ * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
+ * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
+ * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
+ * ganda menghasilkan tepat satu baris · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ */
+const P = '/api/v1/subbagsumda/pengadaan'
+const raw = (s) => Buffer.from(s, 'utf8')
+const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))
+const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
+  '3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
+
+async function appLain(env, configLain) {
+  const server = createServer(createApp({
+    pool: env.pool,
+    config: { ...env.config, ...configLain },
+    mailer: new Mailer({ host: '', port: 587, username: '', password: '', from: '' }),
+  }))
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve))
+  return { base: `http://127.0.0.1:${server.address().port}`, close: () => new Promise((r) => server.close(r)) }
+}
+
+export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
+  const R = 'subbagsumda.pengadaan.read'
+  const M = 'subbagsumda.pengadaan.manage'
+  const roles = { br_r5h51_penuh: [R, M], br_r5h51_baca: [R] }
+  for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
+  await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
+  const users = {}
+  for (const [name, role] of [['penuh_r5h51', 'br_r5h51_penuh'], ['kedua_r5h51', 'br_r5h51_penuh'], ['baca_r5h51', 'br_r5h51_baca']]) {
+    users[name] = await env.createUser(name)
+    await env.attachUnit(users[name].id, 'subbagsumda')
+    await env.grant(users[name].id, role, 'subbagsumda', 'unit', { reason: 'Isolated R5H51 grant only' })
+  }
+  const luar = await env.createUser('luar_r5h51')
+  await env.attachUnit(luar.id, 'subbagren')
+  await env.grant(luar.id, 'br_r5h51_penuh', 'subbagren', 'unit', { reason: 'Isolated R5H51 grant only' })
+  const tanpaUnit = await env.createUser('tanpaunit_r5h51')
+  await env.attachUnit(tanpaUnit.id, 'subbagren')
+  await env.grant(tanpaUnit.id, 'br_r5h51_penuh', 'subbagsumda', 'unit', { reason: 'Isolated R5H51 grant only' })
+
+  const anon = await env.newBrowser()
+  const [penuh, kedua, baca, sLuar, sTanpaUnit] = await Promise.all(
+    ['penuh_r5h51', 'kedua_r5h51', 'baca_r5h51', 'luar_r5h51', 'tanpaunit_r5h51'].map((u) => env.newSession(u)))
+  const sa = await env.loginSuperadmin()
+  const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
+  const isi = (extra = {}) => ({ nama: 'Paket Persiapan Keamanan', jenis: 'Barang', nilai: '1000000', targetSelesai: '2027-12-31', ...extra })
+  const sphIsi = (extra = {}) => ({ penyedia: 'CV Uji', nomor: '', tanggal: '2026-02-01', nilai: '1000', ...extra })
+  const butir = (s, id, b, opsi = {}) => s.upload(`${P}/${id}/berkas`, { filename: opsi.filename ?? 'b.pdf', data: opsi.data ?? PDF, csrf: opsi.csrf ?? true,
+    fields: { butir: b, ...(opsi.sphId ? { sphId: opsi.sphId } : {}), ...(opsi.fields ?? {}) } })
+  const jejak = async () => (await env.pool.query(`SELECT (SELECT count(*) FROM sdl_sumda_pengadaan_sph WHERE dihapus_at IS NULL)::int AS s,
+      (SELECT count(*) FROM sdl_sumda_pengadaan_berkas)::int AS b, (SELECT count(*) FROM sdl_sumda_pengadaan_persiapan)::int AS i,
+      (SELECT count(*) FROM sdl_sumda_pengadaan_tahap_selesai)::int AS t,
+      (SELECT count(*) FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan')::int AS a`)).rows[0]
+
+  // Data sah milik akun penuh (target serangan).
+  let a = item(await penuh.call('POST', P, isi(), true))
+  const lain = item(await penuh.call('POST', P, isi({ nama: 'Paket Lain' }), true))
+  const s1 = JSON.parse((await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), true)).text).id
+  const sLain = JSON.parse((await penuh.call('POST', `${P}/${lain.id}/sph`, sphIsi(), true)).text).id
+  const bA = await butir(penuh, a.id, 'sph', { sphId: s1 })
+  status(bA, 201, 'unggah PDF SPH sah')
+  const berkasA = JSON.parse(bA.text).id
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  const awal = await jejak()
+
+  // ---- 1. Guard tanpa jejak ----
+  const mutasi = (pk, v) => [
+    ['POST', `${P}/${pk}/sph`, sphIsi()], ['PATCH', `${P}/${pk}/sph/${s1}`, { ...sphIsi(), version: v }], ['DELETE', `${P}/${pk}/sph/${s1}`],
+    ['PUT', `${P}/${pk}/hps`, { nilai: '5', version: v }], ['PUT', `${P}/${pk}/durasi`, { mulai: '2026-02-01', selesai: '2026-03-01', version: v }],
+    ['POST', `${P}/${pk}/tahap-selesai`, { tahap: 0, version: v }]]
+  for (const [m, path, b] of mutasi(a.id, a.version)) status(await anon.call(m, path, b ?? null, true), 401, `anonim ${m} ${path}`)
+  status(await anon.call('GET', `${P}/${a.id}/berkas/${berkasA}`), 401, 'anonim unduh berkas')
+  for (const [s, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
+    for (const [m, path, b] of mutasi(a.id, a.version)) status(await s.call(m, path, b ?? null, true), 403, `${label} ${m} ${path}`)
+    // 403 dijawab sebelum body dibaca: berkas > 5 MB tetap 403, bukan 413.
+    status(await butir(s, a.id, 'spektek', { data: Buffer.alloc(6 * 1024 * 1024, 0x41) }), 403, `${label} unggah > 5 MB → 403 dahulu`)
+  }
+  for (const [s, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit']]) {
+    status(await s.call('GET', `${P}/${a.id}/berkas/${berkasA}`), 403, `${label} unduh berkas`)
+    status(await s.call('GET', `${P}/${a.id}`), 403, `${label} detail`)
+  }
+  status(await baca.call('GET', `${P}/${a.id}/berkas/${berkasA}`), 200, 'baca saja unduh berkas')
+  const sesudahBaca = await jejak()
+  equal(JSON.stringify({ ...sesudahBaca, a: 0 }), JSON.stringify({ ...awal, a: 0 }), 'penolakan tidak mengubah SPH/berkas/isian/tahap')
+  equal(sesudahBaca.a, awal.a + 1, 'penolakan tidak menulis audit (hanya unduhan sah yang tercatat)')
+
+  // ---- 2. CSRF / Origin / bentuk ----
+  status(await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), false), 403, 'SPH tanpa CSRF')
+  status(await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), true, { origin: 'https://evil.example' }), 403, 'SPH Origin asing')
+  status(await butir(penuh, a.id, 'spektek', { csrf: false }), 403, 'unggah tanpa CSRF')
+  status(await penuh.call('PUT', `${P}/${a.id}/hps`, { nilai: '5', version: a.version }, false), 403, 'HPS tanpa CSRF')
+  status(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 0, version: a.version }, false), 403, 'tahap-selesai tanpa CSRF')
+  status(await penuh.call('POST', `${P}/${a.id}/sph`, { ...sphIsi(), pemenang: true }, true), 400, 'SPH field asing')
+  status(await penuh.call('POST', `${P}/${a.id}/sph`, raw('{"__proto__":{"polluted":1},"penyedia":"CV X"}'), true), 400, 'SPH kunci __proto__')
+  status(await penuh.call('PUT', `${P}/${a.id}/hps`, { nilai: 5.5, version: a.version }, true), 400, 'HPS pecahan')
+  status(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 0, version: a.version, paksa: true }, true), 400, 'tahap-selesai field asing')
+  status(await butir(penuh, a.id, 'spektek', { fields: { storage_key: 'sd-pb/x' } }), 400, 'field multipart asing')
+  status(await butir(penuh, a.id, '../spektek'), 400, 'butir asing')
+  status(await butir(penuh, a.id, 'spektek', { data: raw('<html>bukan pdf</html>') }), 400, 'bukan PDF')
+  status(await butir(penuh, a.id, 'spektek', { data: Buffer.alloc(6 * 1024 * 1024, 0x41) }), 413, 'penuh unggah > 5 MB → 413')
+  status(await penuh.call('GET', `${P}/${a.id}/berkas/${berkasA}?versi=1`), 400, 'query unduh asing')
+  equal(Object.getOwnPropertyNames(Object.prototype).filter((x) => !PROTO_ASLI.has(x)).join(','), '', 'prototipe Object tidak tercemar')
+
+  // ---- 3. IDOR ----
+  status(await penuh.call('GET', `${P}/${lain.id}/berkas/${berkasA}`), 404, 'unduh berkas paket A lewat paket B')
+  status(await penuh.call('PATCH', `${P}/${a.id}/sph/${sLain}`, { ...sphIsi(), version: a.version }, true), 404, 'ubah SPH paket B lewat paket A')
+  status(await penuh.call('DELETE', `${P}/${a.id}/sph/${sLain}`, null, true), 404, 'hapus SPH paket B lewat paket A')
+  status(await butir(penuh, a.id, 'sph', { sphId: sLain }), 404, 'unggah PDF ke SPH paket B lewat paket A')
+  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE sph_id=$1::uuid', [sLain])).rows[0].n, 0, 'SPH paket B tetap tanpa berkas')
+  const det = await baca.call('GET', `${P}/${a.id}`)
+  equal(/storage_key|"body"|sha256/.test(det.text), false, 'detail tanpa kunci objek/isi berkas')
+  equal(det.headers.get('cache-control'), 'no-store', 'detail no-store')
+
+  // ---- 4. Tahap-selesai: belum lengkap, lalu balapan ganda ----
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  contains(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 0, version: a.version }, true), 'persiapan_belum_lengkap', 'Persiapan belum lengkap ditolak')
+  for (let i = 0; i < 2; i++) {
+    const id = JSON.parse((await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi({ penyedia: `CV Uji ${i}` }), true)).text).id
+    status(await butir(penuh, a.id, 'sph', { sphId: id }), 201, `PDF SPH ${i + 2}`)
+  }
+  status(await butir(penuh, a.id, 'spektek'), 201, 'PDF spektek'); status(await butir(penuh, a.id, 'hps'), 201, 'PDF HPS')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  a = item(await penuh.call('PUT', `${P}/${a.id}/hps`, { nilai: '900', version: a.version }, true))
+  a = item(await penuh.call('PUT', `${P}/${a.id}/durasi`, { mulai: '2026-02-01', selesai: '2026-03-01', version: a.version }, true))
+  equal(a.fisik, 20, 'Persiapan lengkap = 20%')
+  const hasil = await Promise.all([penuh, kedua].map((s) => s.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 0, version: a.version }, true)))
+  equal(hasil.map((r) => r.status).sort().join(','), '200,409', 'balapan tahap-selesai: tepat satu menang')
+  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_tahap_selesai WHERE paket_id=$1::uuid', [a.id])).rows[0].n, 1, 'tepat satu baris tahap selesai')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  equal(a.tahap, 1, 'tahap maju satu langkah')
+
+  // ---- 5. Kunci evidence kosong: fail-closed ----
+  const tanpaKunci = await appLain(env, { evidenceKey: null })
+  try {
+    const b = await new Browser(tanpaKunci.base).bootstrap()
+    await b.login('penuh_r5h51', 200)
+    const r = await butir(b, a.id, 'spektek')
+    status(r, 503, 'unggah tanpa kunci evidence'); contains(r, 'evidence_encryption_unavailable', 'kode enkripsi tidak tersedia')
+    status(await b.call('GET', `${P}/${a.id}/berkas/${berkasA}`), 503, 'unduh tanpa kunci evidence (fail-closed)')
+  } finally { await tanpaKunci.close() }
+
+  // ---- 6. Pencabutan ----
+  const sebelum = await jejak()
+  await env.revokeGrants(users.penuh_r5h51.id, 'br_r5h51_penuh')
+  status(await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), true), 403, 'grant dicabut: SPH')
+  status(await butir(penuh, a.id, 'spektek'), 403, 'grant dicabut: unggah')
+  status(await penuh.call('GET', `${P}/${a.id}/berkas/${berkasA}`), 403, 'grant dicabut: unduh')
+  equal(JSON.stringify(await jejak()), JSON.stringify(sebelum), 'grant dicabut: tanpa jejak')
+}

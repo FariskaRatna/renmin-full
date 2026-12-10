@@ -49,6 +49,7 @@ import { verifyR5H47BinfungSpip } from './scenarios/r5h47.js'
 import { verifyR5H48BinfungAbk } from './scenarios/r5h48.js'
 import { verifyR5H49BinfungPetaProses } from './scenarios/r5h49.js'
 import { verifyR5H50SumdaBelanjaRutin } from './scenarios/r5h50.js'
+import { verifyR5H51SumdaAlmatsusPersiapan } from './scenarios/r5h51.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -132,6 +133,7 @@ const SCENARIOS = [
   ['x28_r5h49_binfung_peta_proses_guard', verifyR5H49BinfungPetaProses],
   // R5H50: Belanja Rutin Pengadaan Subbagsumda (RPD per item, impor Excel, PDF kontrak).
   ['x29_r5h50_sumda_belanja_rutin_guard', verifyR5H50SumdaBelanjaRutin],
+  ['x30_r5h51_sumda_almatsus_persiapan_guard', verifyR5H51SumdaAlmatsusPersiapan],
 ]
 
 function line(text = '') {
