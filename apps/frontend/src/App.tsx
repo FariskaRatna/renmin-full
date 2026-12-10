@@ -81,7 +81,7 @@ const renSubs: SubDef[] = [
 const sumdaSubs: SubDef[] = [
   {id:'sdm',title:'SDM',name:'Sumber Daya Manusia',description:'Master personel, monitoring pensiun, karier dan mutasi, diklat, serta cuti dan perizinan.',icon:'users',modules:['personel','pensiun','karier','kgb','satyalancana','ukp','animo','diklat','cuti','kesejahteraan','kinerja','arsip','laporan']},
   {id:'logistik',title:'LOGISTIK',name:'Logistik',description:'Inventaris/BMN dan kendaraan dinas: kondisi, penanggung jawab dan pemegang, jadwal pemeliharaan, pajak/STNK/servis, dan usulan penghapusan.',icon:'package',modules:['inventaris','kendaraan','arsip','laporan']},
-  {id:'pengadaan',title:'PENGADAAN',name:'Pengadaan',description:'Belanja Modal Almatsus (paket: tahapan, progres fisik, dokumen, serah terima) dan Belanja Rutin (RPD pemeliharaan, sewa, ATK, konsumsi tahanan, bahan).',icon:'clipboard',modules:['paket','dokumen','rutin','rekap','arsip']}
+  {id:'pengadaan',title:'PENGADAAN',name:'Pengadaan',description:'Belanja Modal Almatsus (paket: tahapan, progres, dokumen, serah terima) dan Belanja Rutin (RPD pemeliharaan, sewa, ATK, konsumsi tahanan, bahan).',icon:'clipboard',modules:['paket','dokumen','rutin','rekap','arsip']}
 ]
 const unitSubs: Partial<Record<UnitKey,SubDef[]>> = {ren:renSubs,sumda:sumdaSubs}
 function renSubOf(s:Screen):RenSub|undefined{
@@ -206,7 +206,7 @@ const units: Unit[] = [
     {id:'inventaris',title:'Inventaris & BMN',icon:'package',description:'Barang milik negara: kode BMN, kondisi, penanggung jawab, jadwal & riwayat pemeliharaan, dan usulan penghapusan.',columns:['Aset','Kategori','Lokasi','Kondisi','Pemeliharaan','Status']},
     // R5H46 (K5): Kendaraan Dinas, ruang kerja Logistik, setelah Inventaris.
     {id:'kendaraan',title:'Kendaraan',icon:'truck',description:'Kendaraan dinas R2/R4: identitas, pemegang dan serah terima ber-BA, pajak/STNK, servis, rekap, dan impor DATA R4.',columns:['Gol.','Jenis / merek','Nopol dinas','Nomor rangka','Kondisi','Pemegang','Subsatker','Tanda','Status']},
-    {id:'paket',title:'Paket Almatsus',icon:'clipboard',description:'Paket Belanja Modal Almatsus (akun 532111): referensi REN, nilai, tahapan, progres fisik, dan status.',columns:['Paket','Referensi REN','Nilai','Tahap','Progres','Status']},
+    {id:'paket',title:'Paket Almatsus',icon:'clipboard',description:'Paket Belanja Modal Almatsus (akun 532111): referensi REN, nilai, tahapan, progres, dan status.',columns:['Paket','Referensi REN','Nilai','Tahap','Progres','Status']},
     {id:'dokumen',title:'Dokumen Paket',icon:'file',description:'Register dokumen paket Almatsus beserta berkas PDF-nya.',columns:['Dokumen','Jenis','Tanggal','Paket']},
     // R5H50: RPD Belanja Rutin per item (tabel I Excel RPD PENGADAAN).
     {id:'rutin',title:'RPD Belanja Rutin',icon:'list',description:'Rencana penarikan dana belanja rutin per item: pagu RKAKL, kontrak, rencana dan realisasi per bulan, sisa pagu, dan impor Excel RPD.',columns:['No','Uraian','Pagu','Total RPD','Sisa pagu']},
