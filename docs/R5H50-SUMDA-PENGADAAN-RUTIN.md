@@ -1,8 +1,10 @@
 # R5H50 — Subbagsumda Pengadaan: Belanja Rutin (RPD) + menu Belanja Modal Almatsus
 
 Status: **backend + uji selesai (2026-12-10)** di `feat/r5h50-sumda-belanja-rutin` (tag `pre-r5h50`, belum di-push):
-migrasi 093, 14 rute, `npm test` hijau, verify r5h50 lulus (105 OK), suite keamanan **50/50** (x29). Frontend menyusul di
-branch yang sama. Dokumen rilis disetujui ("oke deh aman"), rencana dan K-R1–K-R6 disetujui sesuai rekomendasi.
+migrasi 093, 14 rute, `npm test` hijau, verify r5h50 lulus (105 OK), suite keamanan **50/50** (x29). Frontend arah A
+(register tabel penuh, dipilih pemilik 2026-12-10) selesai: `SumdaBelanjaRutinR5H50.tsx`, blok dashboard, menu Almatsus/Belanja Rutin;
+`npm run build` lulus; dicoba di Edge 1440/390 dengan Excel asli (17 item, 2 kategori dipilih manual) dan akun baca-saja.
+Menunggu persetujuan tampilan pemilik, lalu /verifikasi + /review. Dokumen rilis disetujui ("oke deh aman"), rencana dan K-R1–K-R6 disetujui sesuai rekomendasi.
 
 Ruang kerja: **Pengadaan** Subbagsumda (R5H35/R5H36). Rilis ini memecah ruang kerja itu menjadi dua menu kerja,
 **Belanja Rutin** (baru) dan **Belanja Modal Almatsus** (alur paket R5H36 yang sudah ada), dengan satu dashboard
@@ -564,5 +566,6 @@ Penyimpangan kecil, semuanya tidak mengubah keputusan K/K-R; dicatat juga di DEV
 | M2 | Kode galat kolom judul | Tambahan `kolom_terlalu_banyak` (> 64 kolom judul) | Batas kerja pemindai judul; ditolak 400 sebelum membaca baris |
 | M3 | `HEAD /:id/kontrak` → 405 | 405 hanya bila token CSRF terkirim; tanpa CSRF guard operasional menjawab 403 lebih dulu | Guard memperlakukan HEAD sebagai mutasi (perilaku lama, aman); keduanya tanpa audit |
 | M4 | Verify memakai tahun 2099 | Tahun 2098 (manual), 2099 (impor), 2097 (sekali pakai) | Agar bagian manual dan impor tidak saling mengganggu; dibersihkan di awal dan akhir |
+| M6 | Kolom kontrak di tabel | Kolom "PDF" (penanda ada berkas) di samping "No. kontrak" | Nama "Kontrak" rancu dengan nomor kontrak saat uji tampilan |
 | M5 | Nama berkas `../a.pdf` ditolak | busboy memangkas path → tersimpan `a.pdf` (201) | `preservePath=false` di pengurai multipart bersama; hasilnya aman, diuji x29 |
 

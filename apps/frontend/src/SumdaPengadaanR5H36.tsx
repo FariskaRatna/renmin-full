@@ -3,6 +3,7 @@ import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { Pager, type PagerState } from './PaginationR5H5'
 import { MAKS_PDF, SUMDA_BASE, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
 import { hariIniWib } from './SumdaCutiR5H30'
+import { BlokBelanjaRutin } from './SumdaBelanjaRutinR5H50'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -15,9 +16,11 @@ import './SumdaR5H36.css'
  * Backend /api/v1/subbagsumda/pengadaan (Express saja, migrasi 076). Alur mengikuti mockup pemilik
  * docs/reference/sumda-pengadaan.html, dengan tampilan disesuaikan ke sistem desain SDL (tabel/daftar, tanpa hero).
  * Otorisasi diputus server; `canManage` hanya menyembunyikan tombol.
+ * R5H50 (K2): alur paket ini menjadi menu "Belanja Modal Almatsus" (akun 532111) — label saja, alur tidak berubah.
+ * Dashboard Pengadaan gabungan memuat blok Belanja Rutin; menu `rutin` dirender App.tsx (SumdaBelanjaRutinR5H50).
  */
 
-export type ViewPengadaan = 'dashboard' | 'paket' | 'dokumen' | 'rekap'
+export type ViewPengadaan = 'dashboard' | 'paket' | 'dokumen' | 'rekap' | 'rutin'
 type Status = 'Persiapan' | 'Berjalan' | 'Tertunda' | 'Selesai' | 'Dibatalkan'
 type Paket = {
   id: string; nomor: string; nama: string; jenis: string; referensiRen: string; nilai: string; penanggungJawab: string; penyedia: string
@@ -160,10 +163,12 @@ function Dashboard({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPe
   const maxG = Math.max(...tg.map(x => x[1])); const maxB = Math.max(...r.tren.map(x => x.jumlah))
   const keadaan = r.perluPerhatian ? `${r.perluPerhatian} paket membutuhkan perhatian.` : r.mendekati ? `${r.mendekati} paket mendekati batas waktu.` : 'Tidak ada paket terlambat atau tertunda yang tercatat.'
   return <section className="sdl-sumda">
+    <BlokBelanjaRutin onBuka={() => onNavigate('rutin')} />
+    <h2 className="sdl-r5h50__grup">Belanja Modal Almatsus <small>akun 532111 · paket pengadaan</small></h2>
     <div className="sdl-sumda__toolbar">
       <p className="sdl-sumda__rule"><strong>{keadaan}</strong> Data per {tgl(r.hariIni)} (WIB).</p>
       <span className="sdl-sumda__grow" />
-      {caps.canManage && <button type="button" className="btn primary" onClick={() => onNavigate('paket', { tab: 'baru' })}>Registrasi paket</button>}
+      {caps.canManage && <button type="button" className="btn primary" onClick={() => onNavigate('paket', { tab: 'baru' })}>Registrasi paket Almatsus</button>}
     </div>
     <Ringkas4 r={r} onNavigate={onNavigate} />
     <section className="panel sdl-sumda__block" aria-labelledby="ada-tl-h">
@@ -230,7 +235,7 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
   const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
   const filterDashboard = tahap !== '' || bulan !== '' || perhatian
   return <section className="sdl-sumda">
-    <p className="sdl-sumda__rule">Kelola paket berdasarkan penugasan atau referensi REN. Pencatatan di sini bukan pengajuan kebutuhan baru.</p>
+    <p className="sdl-sumda__rule">Paket Belanja Modal Almatsus (akun 532111). Kelola paket berdasarkan penugasan atau referensi REN. Pencatatan di sini bukan pengajuan kebutuhan baru.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari paket</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari nomor, nama paket, referensi REN, penyedia…" onChange={e => setQLive(e.target.value)} /></label>
@@ -239,7 +244,7 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
       <label><span className="sdl-sumda__sr">Tahap</span><select value={tahap} onChange={e => setTahap(e.target.value)}><option value="">Semua tahap</option>{TAHAP.map((t, i) => <option key={t} value={String(i)}>{t}</option>)}</select></label>
       <span className="sdl-sumda__grow" />
       {caps.canExport && <a className="btn" href={`${SUMDA_BASE}/pengadaan/ekspor.csv${filter.size ? `?${filter}` : ''}`} download>Ekspor CSV</a>}
-      {caps.canManage && <button type="button" className="btn primary" onClick={() => setForm(true)}>Registrasi paket</button>}
+      {caps.canManage && <button type="button" className="btn primary" onClick={() => setForm(true)}>Registrasi paket Almatsus</button>}
     </div>
     {filterDashboard && <p className="sdl-sumda__notice">Filter dari dashboard aktif: {[perhatian && 'perlu perhatian', bulan && `mulai ${labelBulan(bulan)}`, tahap !== '' && `tahap ${TAHAP[Number(tahap)]}`].filter(Boolean).join(' · ')}.{' '}
       <button type="button" className="sdl-sumda__link" onClick={() => { setTahap(''); setBulan(''); setPerhatian(false) }}>Hapus filter</button></p>}
@@ -279,7 +284,7 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
     try { setD(await api<Detail>(`/pengadaan/${enc(id)}`)); setError('') } catch (e) { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }
   }, [id, onLost])
   useEffect(() => { void muat() }, [muat])
-  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate('paket')}>← Kembali ke Daftar Pengadaan</button>
+  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate('paket')}>← Kembali ke Paket Almatsus</button>
   if (!d) return <section className="sdl-sumda">{kembali}<p className={error ? 'sdl-progar__error' : 'sdl-sumda__muted'} role={error ? 'alert' : undefined}>{error || 'Memuat…'}</p></section>
   const p = d.item
   const kelola = caps.canManage
@@ -420,9 +425,9 @@ function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket |
       showToast(item ? 'Perubahan paket disimpan.' : `Paket ${r.item.nomor} berhasil diregistrasi.`); onSaved(r.item)
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
-  return <Shade onClose={onClose} label={item ? 'Edit paket pengadaan' : 'Registrasi paket pengadaan'} busy={busy}>
+  return <Shade onClose={onClose} label={item ? 'Edit paket Almatsus' : 'Registrasi paket Almatsus'} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">PENGADAAN</span><h2>{item ? 'Edit paket pengadaan' : 'Registrasi paket pengadaan'}</h2>
+      <header><span className="sdl-progar__eyebrow">BELANJA MODAL ALMATSUS · 532111</span><h2>{item ? 'Edit paket Almatsus' : 'Registrasi paket Almatsus'}</h2>
         <p>Catat pelaksanaan paket. Referensi REN merupakan identitas penghubung, bukan pengajuan baru.{!item && ' Nomor paket dibuat otomatis.'}</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <Field label="Nama paket" wajib wide><input value={v.nama} maxLength={200} autoFocus onChange={set('nama')} /></Field>
