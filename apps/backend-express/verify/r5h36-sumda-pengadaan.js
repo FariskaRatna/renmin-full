@@ -93,6 +93,10 @@ async function main() {
       v = (await call(op, 'PUT', `${B}/${p.id}/durasi`, { mulai: hari, selesai: hari, version: v.version })).body.item
     }
     while (v.tahap < t) {
+      if (v.tahap === 1) { // R5H51 bagian C: Pemilihan wajib dua dokumen.
+        await unggahButir(op, p.id, 'kualif'); await unggahButir(op, p.id, 'tawar')
+        v = (await detail(p.id)).item
+      }
       const r = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: v.tahap, version: v.version })
       if (r.status !== 200) throw new Error(`majuSampai: ${short(r)}`)
       v = r.body.item

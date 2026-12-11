@@ -122,6 +122,12 @@ export const R5H51_SQL = [
 ]
 export const R5H51_STATEMENTS = R5H51_SQL.map((x) => pernyataanTernormal(x)[0])
 
+/** R5H51 bagian C (2026-12-11): butir Pemilihan. Satu ALTER persis yang hanya memperlebar CHECK butir berkas (diuji). */
+export const R5H51C_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check CHECK (butir IN ('sph','spektek','hps','kualif','tawar'))",
+]
+export const R5H51C_STATEMENTS = R5H51C_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -135,6 +141,8 @@ const REVIEWED_STATEMENTS = {
   'sql/088_binfung_perkap_sop.sql': R5H45_STATEMENTS,
   // R5H51: REN/penanggung jawab Paket Almatsus boleh kosong (lihat R5H51_STATEMENTS).
   'sql/094_sumda_pengadaan_opsional.sql': R5H51_STATEMENTS,
+  // R5H51 bagian C: butir Pemilihan (lihat R5H51C_STATEMENTS).
+  'sql/096_sumda_pengadaan_pemilihan.sql': R5H51C_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.

@@ -12,7 +12,7 @@ import { Browser } from '../browser.js'
  * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
  * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
  * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409 · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
  */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -139,6 +139,21 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_tahap_selesai WHERE paket_id=$1::uuid', [a.id])).rows[0].n, 1, 'tepat satu baris tahap selesai')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   equal(a.tahap, 1, 'tahap maju satu langkah')
+
+  // ---- 4b. Pemilihan (bagian C): dokumen tidak boleh mendahului tahap, baca saja ditolak tanpa jejak, syarat lengkap ----
+  const dini = item(await penuh.call('POST', P, isi({ nama: 'Paket Pemilihan Dini' }), true))
+  const j0 = await jejak()
+  contains(await butir(penuh, dini.id, 'kualif'), 'tahap_belum_dimulai', 'dokumen kualifikasi sebelum Persiapan selesai')
+  status(await butir(baca, a.id, 'tawar'), 403, 'baca saja unggah dokumen penawaran')
+  status(await butir(sLuar, a.id, 'tawar'), 403, 'grant unit lain unggah dokumen penawaran')
+  status(await butir(penuh, a.id, 'tawar', { sphId: s1 }), 400, 'dokumen penawaran dengan sphId')
+  equal(JSON.stringify(await jejak()), JSON.stringify(j0), 'penolakan dokumen Pemilihan tanpa jejak')
+  contains(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 1, version: a.version }, true), 'pemilihan_belum_lengkap', 'Pemilihan belum lengkap ditolak')
+  status(await butir(penuh, a.id, 'kualif'), 201, 'PDF kualifikasi'); status(await butir(penuh, a.id, 'tawar'), 201, 'PDF penawaran')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  equal(a.fisik, 40, 'Pemilihan lengkap = 40%')
+  status(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 1, version: a.version }, true), 200, 'Pemilihan ditandai selesai')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
 
   // ---- 5. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })

@@ -11,11 +11,12 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
  *   POST   /:id/sph                     tambah SPH {penyedia, nomor, tanggal, nilai}
  *   PATCH  /:id/sph/:sphId              ubah SPH (+ version paket)
  *   DELETE /:id/sph/:sphId              hapus lunak; U1: ditolak bila Persiapan sudah selesai dan SPH jadi tidak lengkap
- *   POST   /:id/berkas                  multipart PDF + field butir (sph|spektek|hps) [+ sphId] → versi baru (K-P6)
+ *   POST   /:id/berkas                  multipart PDF + field butir (sph|spektek|hps|kualif|tawar) [+ sphId] → versi baru (K-P6)
+ *                                        Bagian C: kualif/tawar (tahap Pemilihan) hanya setelah Persiapan selesai.
  *   GET    /:id/berkas/:berkasId        unduh satu versi
  *   PUT    /:id/hps                     {nilai, version}
  *   PUT    /:id/durasi                  {mulai, selesai, version}
- *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan wajib lengkap (K-P8)
+ *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan (4 butir) dan Pemilihan (2 dokumen) wajib lengkap
  *
  * KUNCI: baris paket (FOR UPDATE) selalu lebih dulu. Objek berkas disimpan SEBELUM transaksi (R6C).
  */
@@ -23,9 +24,11 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
 export const MIN_SPH = 3
 const MAKS_SPH = 50
 const MAKS_BERKAS = 200
-const BUTIR = Object.freeze(['sph', 'spektek', 'hps'])
+const BUTIR = Object.freeze(['sph', 'spektek', 'hps', 'kualif', 'tawar'])
+/** Bagian C: butir berkas tahap Pemilihan (tahap 1). */
+const BUTIR_PEMILIHAN = Object.freeze(['kualif', 'tawar'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const LABEL_BUTIR = Object.freeze({ sph: 'SPH', spektek: 'spesifikasi teknis', hps: 'HPS', durasi: 'durasi pengadaan' })
+const LABEL_BUTIR = Object.freeze({ sph: 'SPH', spektek: 'spesifikasi teknis', hps: 'HPS', durasi: 'durasi pengadaan', kualif: 'dokumen kualifikasi', tawar: 'dokumen penawaran' })
 
 /** Kelengkapan butir Persiapan dalam SQL (dipakai rumus progres dan tahap-selesai). `p` = alias paket. */
 export function lengkapSql(p = 'p') {
@@ -39,13 +42,22 @@ export function lengkapSql(p = 'p') {
   }
 }
 
+/** Bagian C: kelengkapan tahap Pemilihan = satu PDF per dokumen. */
+export function lengkapPemilihanSql(p = 'p') {
+  const ada = (b) => `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='${b}')`
+  return { kualif: ada('kualif'), tawar: ada('tawar') }
+}
+
 /**
  * K-P7 + U2: progres paket dihitung, bukan diisi. Selesai = 100; tahap aktif t > 0 = t × 20 (tahap sebelumnya selesai);
  * tahap 0 = 5% per butir Persiapan yang lengkap. Satu rumus untuk paket lama dan baru (tanpa migrasi data).
  */
 export function progresSql(p = 'p') {
   const l = lengkapSql(p)
-  return `(CASE WHEN ${p}.status='Selesai' THEN 100 WHEN ${p}.tahap>0 THEN ${p}.tahap*20
+  const m = lengkapPemilihanSql(p)
+  // Bagian C: tahap Pemilihan aktif = 20 + 10 per dokumen (kualifikasi, penawaran).
+  return `(CASE WHEN ${p}.status='Selesai' THEN 100 WHEN ${p}.tahap=1 THEN 20+10*((${m.kualif})::int+(${m.tawar})::int)
+    WHEN ${p}.tahap>1 THEN ${p}.tahap*20
     ELSE 5*((${l.sph})::int+(${l.spektek})::int+(${l.hps})::int+(${l.durasi})::int) END)`
 }
 
@@ -84,7 +96,15 @@ export async function muatPersiapan(q, id, item) {
     durasi: prs?.mulai != null,
   }
   const jumlahLengkap = Object.values(lengkap).filter(Boolean).length
+  const kualif = versiDari((b) => b.butir === 'kualif')
+  const tawar = versiDari((b) => b.butir === 'tawar')
+  const lengkapPemilihan = { kualif: kualif.length > 0, tawar: tawar.length > 0 }
+  const jumlahPemilihan = Object.values(lengkapPemilihan).filter(Boolean).length
   return {
+    pemilihan: {
+      kualifikasi: { versi: kualif }, penawaran: { versi: tawar }, lengkap: lengkapPemilihan, jumlahLengkap: jumlahPemilihan, jumlahButir: 2,
+      bisaSelesai: item.tahap === 1 && jumlahPemilihan === 2 && !['Selesai', 'Dibatalkan'].includes(item.status),
+    },
     persiapan: {
       minSph: MIN_SPH, sph: daftarSph, spektek: { versi: spektek }, hps: { nilai: prs?.hps ?? null, versi: hpsVersi },
       durasi: prs?.mulai ? { mulai: prs.mulai, selesai: prs.selesai } : null,
@@ -198,7 +218,9 @@ export function pasangPersiapan(router, d) {
     const sphId = butir === 'sph' ? fields.sphId : null
     if (butir !== 'sph' && fields.sphId !== undefined) throw new HttpError(400, 'invalid_input')
     const out = await simpanLampiran(store, 'sdl_sumda_pengadaan_berkas', sealed, (s) => withTransaction(pool, async (c) => {
-      await kunciAktif(c, id)
+      const k = await kunciAktif(c, id)
+      // Bagian C: dokumen Pemilihan baru boleh setelah Persiapan ditandai selesai (tahap berikut tidak mulai sebelum itu).
+      if (BUTIR_PEMILIHAN.includes(butir) && k.tahap < 1) throw new HttpError(409, 'tahap_belum_dimulai')
       const sph = sphId ? await sphAktif(c, id, sphId) : null
       const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid', [id])).rows[0].n
       if (n >= MAKS_BERKAS) throw new HttpError(409, 'batas_berkas')
@@ -289,6 +311,12 @@ export function pasangPersiapan(router, d) {
           `SELECT ${l.sph} AS sph,${l.spektek} AS spektek,${l.hps} AS hps,${l.durasi} AS durasi FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
         const kurang = Object.keys(r).filter((x) => r[x] !== true)
         if (kurang.length) throw new HttpError(409, 'persiapan_belum_lengkap', { kurang })
+      }
+      if (b.tahap === 1) {
+        const m = lengkapPemilihanSql('p')
+        const r = (await c.query(`SELECT ${m.kualif} AS kualif,${m.tawar} AS tawar FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
+        const kurang = Object.keys(r).filter((x) => r[x] !== true)
+        if (kurang.length) throw new HttpError(409, 'pemilihan_belum_lengkap', { kurang })
       }
       await c.query(
         `UPDATE sdl_sumda_pengadaan SET tahap=tahap+1,status=CASE WHEN status='Persiapan' THEN 'Berjalan' ELSE status END,

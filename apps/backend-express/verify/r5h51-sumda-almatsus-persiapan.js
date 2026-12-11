@@ -177,10 +177,31 @@ async function main() {
   const u1 = await call(op, 'DELETE', `${B}/${p.id}/sph/${s3.id}`)
   check('U1: hapus SPH ber-PDF sampai < 3 → 409 persiapan_terkunci, SPH tetap aktif', u1.body?.error === 'persiapan_terkunci' &&
     (await sql.query('SELECT dihapus_at IS NULL AS a FROM sdl_sumda_pengadaan_sph WHERE id=$1::uuid', [s3.id])).rows[0].a, short(u1))
+  log('\n6b. Pemilihan (bagian C)')
+  const awalPemilihan = await buat('Awal Pemilihan')
+  const dini = await unggah(op, awalPemilihan.id, 'kualif')
+  check('dokumen Pemilihan sebelum Persiapan selesai → 409 tahap_belum_dimulai', dini.body?.error === 'tahap_belum_dimulai', short(dini))
+  check('kualif dengan sphId → 400', (await unggah(op, p.id, 'kualif', { sphId: s1.body.id })).status === 400)
   p = (await detail(p.id)).item
-  let t = p
-  for (let i = 0; i < 3; i++) t = (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: t.tahap, version: t.version })).body.item
-  check('Pemilihan/Kontrak/Pelaksanaan tanpa syarat → tahap 4, progres 80%', t.tahap === 4 && t.fisik === 80, JSON.stringify({ t: t.tahap, f: t.fisik }))
+  let pm = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 1, version: p.version })
+  check('Pemilihan tanpa dokumen → 409 + daftar kurang', pm.body?.error === 'pemilihan_belum_lengkap' && pm.body.kurang?.join(',') === 'kualif,tawar', short(pm))
+  d = await detail(p.id)
+  check('detail pemilihan kosong, progres 20%', d.pemilihan?.jumlahLengkap === 0 && d.pemilihan.jumlahButir === 2 && d.pemilihan.bisaSelesai === false && d.item.fisik === 20)
+  const k1 = await unggah(op, p.id, 'kualif', { bytes: pdf('kualif-v1') })
+  check('unggah dokumen kualifikasi → 201 versi 1, progres 30%', k1.status === 201 && k1.body.versi === 1 && k1.body.item.fisik === 30, short(k1))
+  await unggah(op, p.id, 'kualif', { bytes: pdf('kualif-v2') })
+  const t1 = await unggah(staf, p.id, 'tawar')
+  check('unggah dokumen penawaran → progres 40%', t1.body?.item?.fisik === 40, short(t1))
+  d = await detail(p.id)
+  check('detail: kualifikasi 2 versi, penawaran 1, bisaSelesai', d.pemilihan.kualifikasi.versi.map((x) => x.versi).join(',') === '2,1' &&
+    d.pemilihan.penawaran.versi.length === 1 && d.pemilihan.bisaSelesai === true)
+  check('versi lama kualifikasi terunduh byte-identik', (await call(kabag, 'GET', `${B}/${p.id}/berkas/${k1.body.id}`)).bytes.equals(pdf('kualif-v1')))
+  pm = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 1, version: d.item.version })
+  check('Pemilihan lengkap → tahap 2, progres 40%', pm.status === 200 && pm.body.item.tahap === 2 && pm.body.item.fisik === 40, short(pm))
+  check('ganti PDF Pemilihan setelah selesai → 201', (await unggah(op, p.id, 'tawar')).status === 201)
+  let t = (await detail(p.id)).item
+  for (let i = 0; i < 2; i++) t = (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: t.tahap, version: t.version })).body.item
+  check('Kontrak/Pelaksanaan tanpa syarat → tahap 4, progres 80%', t.tahap === 4 && t.fisik === 80, JSON.stringify({ t: t.tahap, f: t.fisik }))
   check('tahap-selesai di tahap 4 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: t.version })).status === 400)
 
   log('\n7. Paket Dibatalkan & paket lama')
@@ -203,6 +224,7 @@ async function main() {
   const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_pengadaan WHERE nama LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
   const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND subject_id = ANY($1::text[])", [ids])).rows
   const keys = new Set(ev.map((x) => x.event_key.replace('subbagsumda.pengadaan.', '')))
+  check('audit unggah Pemilihan memuat butir', ev.some((x) => x.event_key.endsWith('persiapan.berkas.add') && x.m.includes('"kualif"')))
   check('event audit Persiapan tercatat', ['persiapan.sph.add', 'persiapan.sph.update', 'persiapan.sph.delete', 'persiapan.berkas.add', 'persiapan.berkas.download',
     'persiapan.hps', 'persiapan.durasi', 'tahap_selesai'].every((k) => keys.has(k)), [...keys].join(','))
   check('metadata audit tanpa penyedia/nilai/nama berkas', ev.every((x) => !x.m.includes('CV ') && !x.m.includes('96000000') && !x.m.includes('.pdf')))

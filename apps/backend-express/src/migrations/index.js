@@ -154,6 +154,8 @@ export const MANIFEST = [
   'sql/094_sumda_pengadaan_opsional.sql',
   // R5H51 bagian B: isian tahap Persiapan (SPH, spektek, HPS, durasi), versi berkas, tahap selesai.
   'sql/095_sumda_pengadaan_persiapan.sql',
+  // R5H51 bagian C: butir berkas Pemilihan (dokumen kualifikasi, dokumen penawaran) — memperlebar CHECK saja.
+  'sql/096_sumda_pengadaan_pemilihan.sql',
 ]
 
 /**

@@ -663,3 +663,17 @@ test('R5H51 095: hanya CREATE TABLE/INDEX Persiapan, FK paket RESTRICT, tanpa CA
   assert.ok(stmts.some((s) => s.startsWith('CREATE UNIQUE INDEX SDL_SUMDA_PENGADAAN_BERKAS_STORAGE_KEY_UQ')))
   for (const x of ['ALTER TABLE sdl_sumda_pengadaan ADD COLUMN hps TEXT;', 'DELETE FROM sdl_sumda_pengadaan_berkas;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
+
+test('R5H51 096: tepat satu ALTER yang memperlebar CHECK butir berkas untuk Pemilihan', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H51C_STATEMENTS } = await import('../src/migrations/safety.js')
+  const nama = 'sql/096_sumda_pengadaan_pemilihan.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  assert.deepEqual(pernyataanTernormal(isi), R5H51C_STATEMENTS)
+  assert.ok(R5H51C_STATEMENTS[0].includes("CHECK (BUTIR IN ('SPH','SPEKTEK','HPS','KUALIF','TAWAR'))"))
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check;',
+    'ALTER TABLE sdl_sumda_pengadaan_berkas ALTER COLUMN butir TYPE TEXT;',
+    "UPDATE sdl_sumda_pengadaan_berkas SET butir = 'tawar';"]) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+  assert.notEqual(migrationSafetyIssue('sql/095_sumda_pengadaan_persiapan.sql', R5H51C_STATEMENTS[0] + ';'), '')
+})
