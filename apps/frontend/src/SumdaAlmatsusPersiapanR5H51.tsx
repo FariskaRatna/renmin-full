@@ -20,8 +20,10 @@ export type Persiapan = {
   minSph: number; sph: Sph[]; spektek: { versi: Versi[] }; hps: { nilai: string | null; versi: Versi[] }
   durasi: { mulai: string; selesai: string } | null; lengkap: Record<Butir, boolean>; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
+type JenisPemilihan = 'kualif' | 'tawar'
+export type DokumenPemilihan = Versi & { jenis: JenisPemilihan; keterangan: string }
 export type Pemilihan = {
-  kualifikasi: { versi: Versi[] }; penawaran: { versi: Versi[] }; lengkap: { kualif: boolean; tawar: boolean }
+  dokumen: DokumenPemilihan[]; lengkap: Record<JenisPemilihan, boolean>
   jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
 export type TahapSelesai = { tahap: number; selesai: boolean; pada: string | null; oleh: string; dataLama: boolean }
@@ -39,6 +41,7 @@ const ERRORS: Record<string, string> = {
   status_tidak_sesuai: 'Tindakan ini tidak berlaku untuk status paket sekarang.',
   persiapan_belum_lengkap: 'Persiapan belum lengkap.',
   pemilihan_belum_lengkap: 'Pemilihan belum lengkap.',
+  pemilihan_terkunci: 'Pemilihan sudah ditandai selesai: minimal satu dokumen kualifikasi dan satu dokumen penawaran harus tetap ada.',
   tahap_belum_dimulai: 'Tahap ini dimulai setelah tahap sebelumnya ditandai selesai.',
   persiapan_terkunci: 'Persiapan sudah ditandai selesai: minimal 3 SPH ber-PDF harus tetap ada.',
   tahap_tidak_sesuai: 'Tahap ini bukan tahap aktif. Muat ulang halaman.',
@@ -59,11 +62,12 @@ const enc = encodeURIComponent
 const rupiah = (n: string) => { try { return `Rp ${BigInt(n).toLocaleString('id-ID')}` } catch { return 'Rp 0' } }
 const hariDurasi = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000) + 1
 
-async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps' | 'kualif' | 'tawar', f: File, sphId?: string) {
+async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps' | JenisPemilihan, f: File, sphId?: string, keterangan?: string) {
   if (f.size > MAKS_PDF) throw new Error('Berkas lebih dari 5 MB.')
   const fd = new FormData()
   fd.append('butir', butir)
   if (sphId) fd.append('sphId', sphId)
+  if (keterangan) fd.append('keterangan', keterangan)
   fd.append('file', f, f.name.replace(/[^\x20-\x7e]/g, '_'))
   await api(`/pengadaan/${enc(paketId)}/berkas`, 'POST', fd)
 }
@@ -90,8 +94,8 @@ function Berkas({ versi, onBuka }: { versi: Versi[]; onBuka: (v: Versi) => void 
   </div>
 }
 
-function Tanda({ ok }: { ok: boolean }) {
-  return <span className={`sdl-r5h51__tanda${ok ? ' is-ok' : ''}`}>{ok ? 'Lengkap' : 'Belum lengkap'}</span>
+function Tanda({ ok, label }: { ok: boolean; label?: string }) {
+  return <span className={`sdl-r5h51__tanda${ok ? ' is-ok' : ''}`}>{label ? `${label}: ${ok ? 'ada' : 'belum ada'}` : ok ? 'Lengkap' : 'Belum lengkap'}</span>
 }
 
 /** Satu butir Persiapan: kolom label bernomor (nama + status) | isi | aksi — sejajar untuk keempat butir. */
@@ -119,7 +123,7 @@ export function TahapPaket({ p, persiapan, pemilihan, tahapSelesai, kelola, onCh
         <small>{String(i + 1).padStart(2, '0')} / 05</small><strong>{t}</strong>
         <em>{lewat(i) ? 'Selesai' : i === p.tahap ? 'Aktif' : 'Belum'}{i === 0 && !lewat(0) && ` · ${persiapan.jumlahLengkap}/${persiapan.jumlahButir}`}{i === 1 && p.tahap === 1 && !lewat(1) && ` · ${pemilihan.jumlahLengkap}/${pemilihan.jumlahButir}`}</em></button></li>
     })}</ol>
-    <p className="sdl-sumda__rule">Progres dihitung otomatis: 20% per tahap yang selesai; di Persiapan 5% per butir yang lengkap, di Pemilihan 10% per dokumen. Sekarang {p.fisik}%.</p>
+    <p className="sdl-sumda__rule">Progres dihitung otomatis: 20% per tahap yang selesai; di Persiapan 5% per butir yang lengkap, di Pemilihan 10% per jenis dokumen (kualifikasi, penawaran). Sekarang {p.fisik}%.</p>
     {p.status === 'Dibatalkan' && <p className="sdl-sumda__notice">Paket dibatalkan: isian tahap tidak bisa diubah.</p>}
     {pilih === 0
       ? <LembarPersiapan p={p} d={persiapan} ts={tahapSelesai[0]} boleh={boleh} onChanged={onChanged} />
@@ -164,37 +168,77 @@ function LembarLain({ p, tahap, ts, boleh, onChanged, onKeHasil }: { p: PaketMin
   </section>
 }
 
-/** Bagian C: tahap Pemilihan — dokumen kualifikasi dan dokumen penawaran, masing-masing PDF berversi. */
+const JENIS: Record<JenisPemilihan, string> = { kualif: 'Dokumen kualifikasi', tawar: 'Dokumen penawaran' }
+
+/** Bagian C/C2 (pemilik 2026-12-11): tahap Pemilihan = daftar dokumen bebas (kualifikasi/penawaran), tambah lewat form, bisa lebih dari satu. */
 function LembarPemilihan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pemilihan; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {
   const [preview, setPreview] = useState<Versi | null>(null)
+  const [tambah, setTambah] = useState(false)
   const mulai = p.tahap >= 1 || p.status === 'Selesai'
-  const bisaUnggah = boleh && p.tahap >= 1
-  async function unggah(butir: 'kualif' | 'tawar', f: File) {
-    try { await unggahButir(p.id, butir, f); showToast('PDF diunggah sebagai versi baru.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  const bisaUbah = boleh && p.tahap >= 1
+  async function hapus(x: DokumenPemilihan) {
+    if (!(await confirmDialog(`Hapus ${JENIS[x.jenis].toLowerCase()} "${x.filename}"? Berkasnya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
+    try { await api(`/pengadaan/${enc(p.id)}/berkas/${enc(x.id)}`, 'DELETE'); showToast('Dokumen dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
-  const dok = (no: number, judul: string, sub: string, butir: 'kualif' | 'tawar', versi: Versi[]) =>
-    <Baris no={no} judul={judul} sub={sub} ok={versi.length > 0}
-      aksi={bisaUnggah && <PilihPdf label={versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah(butir, f)} />}>
-      <Berkas versi={versi} onBuka={setPreview} />
-    </Baris>
   return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-pemilihan-h">
     <header>
-      <div><h2 id="r5h51-pemilihan-h">Pemilihan / Proses</h2>{mulai && <span className="sdl-sumda__muted">{d.jumlahLengkap} dari {d.jumlahButir} dokumen lengkap</span>}</div>
+      <div><h2 id="r5h51-pemilihan-h">Pemilihan / Proses</h2>
+        {mulai && <span className="sdl-r5h51__syarat"><Tanda ok={d.lengkap.kualif} label="Kualifikasi" /><Tanda ok={d.lengkap.tawar} label="Penawaran" /></span>}</div>
       {ts?.selesai ? <StatusTahap ts={ts} />
         : boleh && p.tahap === 1 && p.status !== 'Selesai' && <div className="sdl-r5h51__tandai">
-          {!d.bisaSelesai && <small id="r5h51-kurang-pm">Unggah kedua dokumen untuk menandai selesai</small>}
+          {!d.bisaSelesai && <small id="r5h51-kurang-pm">Minimal satu dokumen kualifikasi dan satu dokumen penawaran</small>}
           <button type="button" className="btn primary" disabled={!d.bisaSelesai} aria-describedby={d.bisaSelesai ? undefined : 'r5h51-kurang-pm'}
             onClick={() => void tandaiSelesai(p, 1, onChanged)}>Tandai Pemilihan selesai</button></div>}
     </header>
-    {!mulai && <p className="sdl-sumda__muted">Dimulai setelah tahap Persiapan ditandai selesai.</p>}
-    <div className="sdl-r5h51__register">
-      {dok(1, 'Dokumen kualifikasi', 'PDF · kualifikasi penyedia', 'kualif', d.kualifikasi.versi)}
-      {dok(2, 'Dokumen penawaran', 'PDF · penawaran penyedia', 'tawar', d.penawaran.versi)}
-    </div>
-    <p className="sdl-sumda__rule">PDF maks. 5 MB. Mengganti PDF menyimpan versi baru; versi lama tetap bisa dibuka.</p>
+    {!mulai
+      ? <p className="sdl-sumda__muted">Dimulai setelah tahap Persiapan ditandai selesai.</p>
+      : <div className="sdl-r5h51__gulir"><table className="sdl-r5h51__sph sdl-r5h51__dok">
+        {d.dokumen.length > 0 && <thead><tr><th>Jenis</th><th>Dokumen</th><th>Keterangan</th><th>Diunggah</th>
+          {bisaUbah && <th><span className="sdl-sumda__sr">Aksi</span></th>}</tr></thead>}
+        <tbody>
+          {d.dokumen.map(x => <tr key={x.id}>
+            <td><strong>{JENIS[x.jenis]}</strong></td>
+            <td><button type="button" className="sdl-sumda__link" onClick={() => setPreview(x)}>{x.filename}</button></td>
+            <td>{x.keterangan || <span className="sdl-sumda__muted">—</span>}</td>
+            <td className="sdl-sumda__muted">{waktu(x.uploadedAt)}{x.uploadedByName && ` · ${x.uploadedByName}`}</td>
+            {bisaUbah && <td><div className="sdl-r5h51__aksi">
+              <button type="button" className="sdl-r5h51__tautan is-bahaya" onClick={() => void hapus(x)}>Hapus</button></div></td>}
+          </tr>)}
+          {d.dokumen.length === 0 && <tr className="sdl-r5h51__kosong"><td><span>Belum ada dokumen</span></td></tr>}
+        </tbody></table></div>}
+    {bisaUbah && <button type="button" className="sdl-r5h51__tambah" onClick={() => setTambah(true)}>+ Tambah dokumen</button>}
+    <p className="sdl-sumda__rule">PDF maks. 5 MB. Dokumen yang dihapus tetap tersimpan di riwayat.</p>
+    {tambah && <DialogDokumen p={p} onClose={() => setTambah(false)} onSaved={() => { setTambah(false); onChanged() }} />}
     {preview && <LampiranPreviewR5F15 stored={{ url: `${SUMDA_BASE}/pengadaan/${enc(p.id)}/berkas/${enc(preview.id)}`, name: preview.filename, mime: 'application/pdf' }}
-      maxBytes={MAKS_PDF} title={`${preview.filename} (versi ${preview.versi})`} note="Berkas Pemilihan paket." onClose={() => setPreview(null)} />}
+      maxBytes={MAKS_PDF} title={preview.filename} note="Dokumen Pemilihan paket." onClose={() => setPreview(null)} />}
   </section>
+}
+
+function DialogDokumen({ p, onClose, onSaved }: { p: PaketMini; onClose: () => void; onSaved: () => void }) {
+  const [jenis, setJenis] = useState<JenisPemilihan>('kualif')
+  const [keterangan, setKeterangan] = useState('')
+  const [file, setFile] = useState<File | null>(null)
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
+  async function submit(e: FormEvent) {
+    e.preventDefault(); if (busy) return
+    if (!file) return setError('Pilih berkas PDF.')
+    setBusy(true); setError('')
+    try { await unggahButir(p.id, jenis, file, undefined, keterangan.trim()); showToast('Dokumen ditambahkan.'); onSaved() }
+    catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+  }
+  return <Shade onClose={onClose} label="Tambah dokumen Pemilihan" busy={busy}>
+    <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
+      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>Tambah dokumen</h2><p>Tahap Pemilihan / Proses.</p></header>
+      <div className="sdl-progar__fields sdl-sumda__grid">
+        <Field label="Jenis dokumen" wajib wide><select value={jenis} onChange={e => setJenis(e.target.value as JenisPemilihan)}>
+          <option value="kualif">Dokumen kualifikasi</option><option value="tawar">Dokumen penawaran</option></select></Field>
+        <Field label="Keterangan" wide hint="Opsional, mis. nama penyedia."><input value={keterangan} maxLength={200} onChange={e => setKeterangan(e.target.value)} /></Field>
+        <Field label="Berkas PDF" wajib wide hint="Maks. 5 MB."><input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></Field>
+      </div>
+      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
+      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Mengunggah…' : 'Tambah'}</button></footer>
+    </form>
+  </Shade>
 }
 
 function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Persiapan; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {

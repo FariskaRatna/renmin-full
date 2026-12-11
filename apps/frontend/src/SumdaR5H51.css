@@ -52,6 +52,8 @@
 .sdl-r5h51__sph td strong{font-weight:700;color:var(--ink)}
 .sdl-r5h51__kosong td{color:var(--muted);border-bottom-style:dashed}
 .sdl-r5h51__kosong td>span{font-style:italic;margin-right:14px}
+.sdl-r5h51__syarat{display:inline-flex;gap:16px;flex-wrap:wrap}
+.sdl-r5h51__dok{min-width:640px}
 .sdl-r5h51__tambah{all:unset;cursor:pointer;margin-top:10px;display:inline-block;font-size:12.5px;font-weight:700;color:#3d68b0}
 
 .sdl-r5h51__aksi{display:flex;gap:4px 14px;flex-wrap:wrap;justify-content:flex-end;white-space:nowrap}
