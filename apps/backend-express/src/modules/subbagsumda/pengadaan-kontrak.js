@@ -91,7 +91,11 @@ export async function muatKontrak(q, id, item) {
       nomor: k?.nomor ?? '', tanggal: k?.tanggal ?? null, nilai: k?.nilai ?? null, dokumen,
       nilaiBerlaku: berlaku, sisaPagu: berlaku === null ? null : String(BigInt(item.nilai) - BigInt(berlaku)),
       termin: t.termin, totalPersen: persenTeks(t.total),
-      adendum: adendum.map((a, i) => ({ ...a, ke: i + 1, versi: berkas.filter((b) => b.adendum_id === a.id).map(petaBerkas) })),
+      // Nomor versi PDF addendum dihitung per addendum untuk tampilan (kolom versi di DB unik per paket+butir).
+      adendum: adendum.map((a, i) => {
+        const v = berkas.filter((b) => b.adendum_id === a.id)
+        return { ...a, ke: i + 1, versi: v.map((b, j) => ({ ...petaBerkas(b), versi: v.length - j })) }
+      }),
       lengkap, jumlahLengkap, jumlahButir: 4,
       bisaSelesai: item.tahap === 2 && jumlahLengkap === 4 && !['Selesai', 'Dibatalkan'].includes(item.status),
     },
