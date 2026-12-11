@@ -43,7 +43,7 @@ menjanjikan bahwa perubahan alur Almatsus menyusul dari pemilik; rilis ini adala
 | # | Keputusan | Sumber |
 |---|---|---|
 | K-P1 | Tampilan **arah A**: kartu tahap di Ringkasan bisa diklik; isian tahap terbuka di bawahnya sebagai lembar terbuka (tabel SPH + baris spektek, HPS, durasi) | pemilik |
-| K-P2 | **SPH** = daftar bebas: penyedia, nomor surat, tanggal, nilai penawaran, PDF. Formulir awal menyiapkan 3 baris; bisa ditambah tanpa batas praktis (maks 50). **Tidak ada pemenang** untuk sekarang | pemilik |
+| K-P2 | **SPH** = daftar bebas: penyedia, nomor surat, tanggal, nilai penawaran, PDF. Formulir awal menyiapkan 1 baris kosong (pemilik 2026-12-11: "satu dulu, jangan langsung 3"); bisa ditambah tanpa batas praktis (maks 50). **Tidak ada pemenang** untuk sekarang | pemilik |
 | K-P3 | **Spesifikasi teknis** = satu dokumen PDF saja (tanpa nomor/tanggal) | pemilik |
 | K-P4 | **HPS** = nilai rupiah + PDF; **tanpa** peringatan HPS > nilai paket / SPH > HPS (menyusul) | pemilik |
 | K-P5 | **Durasi pengadaan** = tanggal mulai–selesai (selesai ≥ mulai); tidak terhubung ke Target penyelesaian paket | pemilik |

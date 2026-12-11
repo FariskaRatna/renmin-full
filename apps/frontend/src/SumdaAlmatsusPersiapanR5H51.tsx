@@ -166,7 +166,8 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
     if (!(await confirmDialog(`Hapus SPH ${s.penyedia}? Berkas PDF-nya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/sph/${enc(s.id)}`, 'DELETE'); showToast('SPH dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
-  const kosong = Math.max(0, d.minSph - d.sph.length)
+  // Pemilik 2026-12-11: mulai dengan satu baris kosong saja (bukan langsung 3); aturan minimal 3 SPH tetap.
+  const kosong = d.sph.length === 0 ? 1 : 0
   return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-persiapan-h">
     <header>
       <div><h2 id="r5h51-persiapan-h">Persiapan</h2><span className="sdl-sumda__muted">{d.jumlahLengkap} dari {d.jumlahButir} butir lengkap</span></div>
