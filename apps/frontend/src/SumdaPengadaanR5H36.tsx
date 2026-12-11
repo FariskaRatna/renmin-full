@@ -4,7 +4,7 @@ import { Pager, type PagerState } from './PaginationR5H5'
 import { MAKS_PDF, SUMDA_BASE, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
 import { hariIniWib } from './SumdaCutiR5H30'
 import { BlokBelanjaRutin } from './SumdaBelanjaRutinR5H50'
-import { TahapPaket, type Pemilihan, type Persiapan, type TahapSelesai } from './SumdaAlmatsusPersiapanR5H51'
+import { TahapPaket, type Kontrak, type Pemilihan, type Persiapan, type TahapSelesai } from './SumdaAlmatsusPersiapanR5H51'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -33,7 +33,7 @@ type Dokumen = {
   id: string; nama: string; nomor: string; jenis: string; jenisLabel: string; tanggal: string; createdByName: string
   berkas: { filename: string; size: number; uploadedAt: string; uploadedByName: string } | null
 }
-type Detail = { item: Paket; persiapan: Persiapan; pemilihan: Pemilihan; tahapSelesai: TahapSelesai[]; dokumen: Dokumen[]; riwayat: { peristiwa: string; ringkasan: string; catatan: string; oleh: string; pada: string }[]; riwayatTerpotong: boolean }
+type Detail = { item: Paket; persiapan: Persiapan; pemilihan: Pemilihan; kontrak: Kontrak; tahapSelesai: TahapSelesai[]; dokumen: Dokumen[]; riwayat: { peristiwa: string; ringkasan: string; catatan: string; oleh: string; pada: string }[]; riwayatTerpotong: boolean }
 type Caps = {
   canRead: boolean; canManage: boolean; canExport: boolean; ambangHari: number; maksLampiran: number
   opsi: { jenis: string[]; status: Status[]; tahap: { kode: number; label: string }[]; jenisDokumen: { kode: string; label: string }[] }
@@ -320,7 +320,7 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
       {TAB_DETAIL.map(([k, l]) => <button key={k} type="button" className={aktif === k ? 'is-on' : ''} aria-pressed={aktif === k} onClick={() => ke(k)}>{l}{k === 'dokumen' && <span>{d.dokumen.length}</span>}</button>)}
     </nav>
     {aktif === 'ringkasan' && <>
-      <TahapPaket key={p.id} p={p} persiapan={d.persiapan} pemilihan={d.pemilihan} tahapSelesai={d.tahapSelesai} kelola={kelola} onChanged={() => void muat()} onKeHasil={() => ke('hasil')} />
+      <TahapPaket key={p.id} p={p} persiapan={d.persiapan} pemilihan={d.pemilihan} kontrak={d.kontrak} tahapSelesai={d.tahapSelesai} kelola={kelola} onChanged={() => void muat()} onKeHasil={() => ke('hasil')} />
     </>}
     {aktif === 'dokumen' && <section className="panel sdl-sumda__block" aria-label="Dokumen paket">
       <header><h2>Dokumen paket</h2>{kelola && <button type="button" className="btn primary" onClick={() => setDialog('dokumen')}>Tambah dokumen</button>}</header>

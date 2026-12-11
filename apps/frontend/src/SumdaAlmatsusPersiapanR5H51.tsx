@@ -26,12 +26,20 @@ export type Pemilihan = {
   dokumen: DokumenPemilihan[]; lengkap: Record<JenisPemilihan, boolean>
   jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
+export type Termin = { ke: number; persen: string; tanggal: string | null; jumlah: string | null }
+export type Adendum = { id: string; ke: number; nomor: string; tanggal: string; uraian: string; nilai: string | null; versi: Versi[] }
+export type Kontrak = {
+  nomor: string; tanggal: string | null; nilai: string | null; dokumen: Versi[]; nilaiBerlaku: string | null; sisaPagu: string | null
+  termin: Termin[]; totalPersen: string; adendum: Adendum[]
+  lengkap: { dokumen: boolean; tanggal: boolean; nilai: boolean; termin: boolean }; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
+}
 export type TahapSelesai = { tahap: number; selesai: boolean; pada: string | null; oleh: string; dataLama: boolean }
 type PaketMini = { id: string; nomor: string; tahap: number; status: string; version: number; fisik: number; tanggalSerahTerima: string }
 
 const TAHAP = ['Persiapan', 'Pemilihan / Proses', 'Kontrak / Pesanan', 'Pelaksanaan', 'Serah Terima']
 const KURANG: Record<string, string> = { sph: 'SPH (minimal 3 ber-PDF)', spektek: 'spesifikasi teknis', hps: 'HPS (nilai dan PDF)', durasi: 'durasi pengadaan',
-  kualif: 'dokumen kualifikasi', tawar: 'dokumen penawaran' }
+  kualif: 'dokumen kualifikasi', tawar: 'dokumen penawaran',
+  dokumen: 'dokumen kontrak', tanggal: 'tanggal kontrak', nilai: 'nilai kontrak', termin: 'termin pembayaran (total 100%, semua bertanggal)' }
 
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
@@ -42,6 +50,10 @@ const ERRORS: Record<string, string> = {
   persiapan_belum_lengkap: 'Persiapan belum lengkap.',
   pemilihan_belum_lengkap: 'Pemilihan belum lengkap.',
   pemilihan_terkunci: 'Pemilihan sudah ditandai selesai: minimal satu dokumen kualifikasi dan satu dokumen penawaran harus tetap ada.',
+  kontrak_belum_lengkap: 'Kontrak belum lengkap.',
+  kontrak_terkunci: 'Kontrak sudah ditandai selesai: tanggal, nilai, dan termin 100% harus tetap terisi.',
+  termin_lebih_100: 'Total persen termin melebihi 100%.',
+  batas_adendum: 'Batas 20 addendum per paket tercapai.',
   tahap_belum_dimulai: 'Tahap ini dimulai setelah tahap sebelumnya ditandai selesai.',
   persiapan_terkunci: 'Persiapan sudah ditandai selesai: minimal 3 SPH ber-PDF harus tetap ada.',
   tahap_tidak_sesuai: 'Tahap ini bukan tahap aktif. Muat ulang halaman.',
@@ -62,12 +74,13 @@ const enc = encodeURIComponent
 const rupiah = (n: string) => { try { return `Rp ${BigInt(n).toLocaleString('id-ID')}` } catch { return 'Rp 0' } }
 const hariDurasi = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000) + 1
 
-async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps' | JenisPemilihan, f: File, sphId?: string, keterangan?: string) {
+async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps' | JenisPemilihan | 'kontrak' | 'adendum', f: File, sphId?: string, keterangan?: string, adendumId?: string) {
   if (f.size > MAKS_PDF) throw new Error('Berkas lebih dari 5 MB.')
   const fd = new FormData()
   fd.append('butir', butir)
   if (sphId) fd.append('sphId', sphId)
   if (keterangan) fd.append('keterangan', keterangan)
+  if (adendumId) fd.append('adendumId', adendumId)
   fd.append('file', f, f.name.replace(/[^\x20-\x7e]/g, '_'))
   await api(`/pengadaan/${enc(paketId)}/berkas`, 'POST', fd)
 }
@@ -99,17 +112,17 @@ function Tanda({ ok, label }: { ok: boolean; label?: string }) {
 }
 
 /** Satu butir Persiapan: kolom label bernomor (nama + status) | isi | aksi — sejajar untuk keempat butir. */
-function Baris({ no, judul, sub, ok, children, aksi, lebar }: { no: number; judul: string; sub?: string; ok: boolean; children: ReactNode; aksi?: ReactNode; lebar?: boolean }) {
+function Baris({ no, judul, sub, ok, children, aksi, lebar }: { no: number; judul: string; sub?: string; ok: boolean | null; children: ReactNode; aksi?: ReactNode; lebar?: boolean }) {
   return <div className={`sdl-r5h51__baris${lebar ? ' is-lebar' : ''}`}>
     <div className="sdl-r5h51__label"><span className="sdl-r5h51__no">{no}</span>
-      <div><strong>{judul}</strong>{sub && <small>{sub}</small>}<Tanda ok={ok} /></div></div>
+      <div><strong>{judul}</strong>{sub && <small>{sub}</small>}{ok === null ? <span className="sdl-r5h51__opsional">Opsional</span> : <Tanda ok={ok} />}</div></div>
     <div className="sdl-r5h51__isi">{children}</div>
     {!lebar && <div className="sdl-r5h51__aksi">{aksi}</div>}
   </div>
 }
 
-export function TahapPaket({ p, persiapan, pemilihan, tahapSelesai, kelola, onChanged, onKeHasil }: {
-  p: PaketMini; persiapan: Persiapan; pemilihan: Pemilihan; tahapSelesai: TahapSelesai[]; kelola: boolean; onChanged: () => void; onKeHasil: () => void
+export function TahapPaket({ p, persiapan, pemilihan, kontrak, tahapSelesai, kelola, onChanged, onKeHasil }: {
+  p: PaketMini; persiapan: Persiapan; pemilihan: Pemilihan; kontrak: Kontrak; tahapSelesai: TahapSelesai[]; kelola: boolean; onChanged: () => void; onKeHasil: () => void
 }) {
   const selesaiPaket = p.status === 'Selesai'
   const [pilih, setPilih] = useState(selesaiPaket ? 4 : p.tahap)
@@ -121,15 +134,17 @@ export function TahapPaket({ p, persiapan, pemilihan, tahapSelesai, kelola, onCh
       return <li key={t}><button type="button" aria-pressed={pilih === i} aria-current={s === 'aktif' ? 'step' : undefined}
         className={[s && `is-${s}`, pilih === i && 'is-pilih'].filter(Boolean).join(' ')} onClick={() => setPilih(i)}>
         <small>{String(i + 1).padStart(2, '0')} / 05</small><strong>{t}</strong>
-        <em>{lewat(i) ? 'Selesai' : i === p.tahap ? 'Aktif' : 'Belum'}{i === 0 && !lewat(0) && ` · ${persiapan.jumlahLengkap}/${persiapan.jumlahButir}`}{i === 1 && p.tahap === 1 && !lewat(1) && ` · ${pemilihan.jumlahLengkap}/${pemilihan.jumlahButir}`}</em></button></li>
+        <em>{lewat(i) ? 'Selesai' : i === p.tahap ? 'Aktif' : 'Belum'}{i === 0 && !lewat(0) && ` · ${persiapan.jumlahLengkap}/${persiapan.jumlahButir}`}{i === 1 && p.tahap === 1 && !lewat(1) && ` · ${pemilihan.jumlahLengkap}/${pemilihan.jumlahButir}`}{i === 2 && p.tahap === 2 && !lewat(2) && ` · ${kontrak.jumlahLengkap}/${kontrak.jumlahButir}`}</em></button></li>
     })}</ol>
-    <p className="sdl-sumda__rule">Progres dihitung otomatis: 20% per tahap yang selesai; di Persiapan 5% per butir yang lengkap, di Pemilihan 10% per jenis dokumen (kualifikasi, penawaran). Sekarang {p.fisik}%.</p>
+    <p className="sdl-sumda__rule">Progres dihitung otomatis: 20% per tahap yang selesai; di Persiapan 5% per butir yang lengkap, di Pemilihan 10% per jenis dokumen (kualifikasi, penawaran); di Kontrak 5% per butir. Sekarang {p.fisik}%.</p>
     {p.status === 'Dibatalkan' && <p className="sdl-sumda__notice">Paket dibatalkan: isian tahap tidak bisa diubah.</p>}
     {pilih === 0
       ? <LembarPersiapan p={p} d={persiapan} ts={tahapSelesai[0]} boleh={boleh} onChanged={onChanged} />
       : pilih === 1
         ? <LembarPemilihan p={p} d={pemilihan} ts={tahapSelesai[1]} boleh={boleh} onChanged={onChanged} />
-        : <LembarLain p={p} tahap={pilih} ts={tahapSelesai[pilih]} boleh={boleh} onChanged={onChanged} onKeHasil={onKeHasil} />}
+        : pilih === 2
+          ? <LembarKontrak p={p} d={kontrak} ts={tahapSelesai[2]} boleh={boleh} onChanged={onChanged} />
+          : <LembarLain p={p} tahap={pilih} ts={tahapSelesai[pilih]} boleh={boleh} onChanged={onChanged} onKeHasil={onKeHasil} />}
   </>
 }
 
@@ -237,6 +252,214 @@ function DialogDokumen({ p, onClose, onSaved }: { p: PaketMini; onClose: () => v
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
       <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Mengunggah…' : 'Tambah'}</button></footer>
+    </form>
+  </Shade>
+}
+
+/** "12.5" → 1250 (seperseratus persen); null bila bukan persen sah (maks. 2 desimal). */
+function bp(v: string): number | null {
+  const t = v.trim().replace(',', '.')
+  if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return null
+  const [a, b = ''] = t.split('.')
+  return Number(a) * 100 + Number(b.padEnd(2, '0'))
+}
+const persenTeks = (n: number) => (n % 100 === 0 ? String(n / 100) : (n / 100).toFixed(2).replace(/0$/, ''))
+/** Sama dengan server: rupiah dibulatkan ke bawah; bila total 100%, sisa pembulatan ke termin terakhir. */
+function rupiahTermin(nilai: string | null, persen: (number | null)[]): (string | null)[] {
+  if (nilai === null) return persen.map(() => null)
+  const n = BigInt(nilai); const total = persen.reduce<number>((s, x) => s + (x ?? 0), 0)
+  let pakai = 0n
+  return persen.map((x, i) => {
+    if (x === null) return null
+    let j = (n * BigInt(x)) / 10000n
+    if (total === 10000 && i === persen.length - 1) j = n - pakai
+    pakai += j; return String(j)
+  })
+}
+/** Bagi rata: 3 → 33.33, 33.33, 33.34. */
+function bagiRata(n: number): string[] {
+  const dasar = Math.floor(10000 / n)
+  return Array.from({ length: n }, (_, i) => persenTeks(i === n - 1 ? 10000 - dasar * (n - 1) : dasar))
+}
+
+/** Bagian D (pemilik 2026-12-11): tahap Kontrak / Pesanan — dokumen, tanggal + nilai, termin (persen → rupiah), addendum opsional. */
+function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontrak; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {
+  const [dialog, setDialog] = useState<null | { jenis: 'data' } | { jenis: 'termin' } | { jenis: 'adendum'; a: Adendum | null }>(null)
+  const [preview, setPreview] = useState<Versi | null>(null)
+  const mulai = p.tahap >= 2 || p.status === 'Selesai'
+  const bisaUbah = boleh && p.tahap >= 2
+  const ok = () => { setDialog(null); onChanged() }
+  async function unggah(butir: 'kontrak' | 'adendum', f: File, adendumId?: string) {
+    try { await unggahButir(p.id, butir, f, undefined, undefined, adendumId); showToast('PDF diunggah sebagai versi baru.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  }
+  async function hapus(a: Adendum) {
+    if (!(await confirmDialog(`Hapus addendum ${a.ke}${a.nomor ? ` (${a.nomor})` : ''}? PDF-nya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
+    try { await api(`/pengadaan/${enc(p.id)}/adendum/${enc(a.id)}`, 'DELETE'); showToast('Addendum dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  }
+  const kurang = (Object.keys(d.lengkap) as (keyof Kontrak['lengkap'])[]).filter(k => !d.lengkap[k])
+  const sisaMinus = d.sisaPagu !== null && d.sisaPagu.startsWith('-')
+  return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-kontrak-h">
+    <header>
+      <div><h2 id="r5h51-kontrak-h">Kontrak / Pesanan</h2>{mulai && <span className="sdl-sumda__muted">{d.jumlahLengkap} dari {d.jumlahButir} butir lengkap</span>}</div>
+      {ts?.selesai ? <StatusTahap ts={ts} />
+        : boleh && p.tahap === 2 && p.status !== 'Selesai' && <div className="sdl-r5h51__tandai">
+          {!d.bisaSelesai && <small id="r5h51-kurang-k">Belum: {kurang.map(k => KURANG[k].replace(/ \(.*\)$/, '')).join(', ')}</small>}
+          <button type="button" className="btn primary" disabled={!d.bisaSelesai} aria-describedby={d.bisaSelesai ? undefined : 'r5h51-kurang-k'}
+            onClick={() => void tandaiSelesai(p, 2, onChanged)}>Tandai Kontrak selesai</button></div>}
+    </header>
+    {!mulai ? <p className="sdl-sumda__muted">Dimulai setelah tahap Pemilihan ditandai selesai.</p> : <>
+      <div className="sdl-r5h51__register">
+        <Baris no={1} judul="Dokumen kontrak" sub="PDF kontrak / surat pesanan" ok={d.lengkap.dokumen}
+          aksi={bisaUbah && <PilihPdf label={d.dokumen.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('kontrak', f)} />}>
+          <Berkas versi={d.dokumen} onBuka={setPreview} />
+        </Baris>
+        <Baris no={2} judul="Tanggal dan nilai kontrak" sub="Nomor kontrak opsional" ok={d.lengkap.tanggal && d.lengkap.nilai}
+          aksi={bisaUbah && <button type="button" className="sdl-r5h51__tautan" onClick={() => setDialog({ jenis: 'data' })}>{d.tanggal || d.nilai ? 'Ubah' : 'Isi data'}</button>}>
+          {d.tanggal || d.nilai || d.nomor
+            ? <dl className="sdl-r5h51__dl">
+              {d.nomor && <><dt>Nomor</dt><dd className="sdl-sumda__mono">{d.nomor}</dd></>}
+              <dt>Tanggal</dt><dd className="sdl-sumda__mono">{d.tanggal ? tgl(d.tanggal) : <span className="sdl-sumda__muted">belum diisi</span>}</dd>
+              <dt>Nilai kontrak</dt><dd className="sdl-sumda__mono">{d.nilai !== null ? <strong>{rupiah(d.nilai)}</strong> : <span className="sdl-sumda__muted">belum diisi</span>}</dd>
+              {d.nilaiBerlaku !== null && d.nilaiBerlaku !== d.nilai && <><dt>Nilai setelah addendum</dt><dd className="sdl-sumda__mono"><strong>{rupiah(d.nilaiBerlaku)}</strong></dd></>}
+              <dt>Sisa pagu</dt><dd className={`sdl-sumda__mono${sisaMinus ? ' sdl-r5h51__minus' : ''}`}>{d.sisaPagu !== null ? (sisaMinus ? `− ${rupiah(d.sisaPagu.slice(1))}` : rupiah(d.sisaPagu)) : <span className="sdl-sumda__muted">—</span>}</dd>
+            </dl>
+            : <span className="sdl-sumda__muted">Belum diisi</span>}
+        </Baris>
+        <Baris no={3} judul="Termin pembayaran" sub="Total 100%, tiap termin bertanggal" ok={d.lengkap.termin}
+          aksi={bisaUbah && <button type="button" className="sdl-r5h51__tautan" onClick={() => setDialog({ jenis: 'termin' })}>{d.termin.length ? 'Ubah termin' : 'Atur termin'}</button>}>
+          {d.termin.length === 0 ? <span className="sdl-sumda__muted">Belum diatur</span>
+            : <div className="sdl-r5h51__gulir"><table className="sdl-r5h51__sph sdl-r5h51__termin">
+              <thead><tr><th>Termin</th><th className="is-num">Persen</th><th className="is-num">Jumlah</th><th className="is-num">Tanggal</th></tr></thead>
+              <tbody>{d.termin.map(t => <tr key={t.ke}><td>Termin {t.ke}</td><td className="is-num sdl-sumda__mono">{t.persen}%</td>
+                <td className="is-num sdl-sumda__mono">{t.jumlah !== null ? rupiah(t.jumlah) : <span className="sdl-sumda__muted">—</span>}</td>
+                <td className="is-num sdl-sumda__mono">{t.tanggal ? tgl(t.tanggal) : <span className="sdl-sumda__muted">belum</span>}</td></tr>)}</tbody>
+              <tfoot><tr><td>Total</td><td className={`is-num sdl-sumda__mono${d.totalPersen !== '100' ? ' sdl-r5h51__minus' : ''}`}>{d.totalPersen}%</td><td colSpan={2} /></tr></tfoot>
+            </table></div>}
+        </Baris>
+        <Baris no={4} judul="Addendum kontrak" sub="Bisa lebih dari satu" ok={null} lebar>
+          {d.adendum.length > 0 && <div className="sdl-r5h51__gulir"><table className="sdl-r5h51__sph sdl-r5h51__dok">
+            <thead><tr><th>Ke</th><th>Nomor</th><th className="is-num">Tanggal</th><th>Uraian</th><th className="is-num">Nilai baru</th><th>PDF</th>
+              {bisaUbah && <th><span className="sdl-sumda__sr">Aksi</span></th>}</tr></thead>
+            <tbody>{d.adendum.map(a => <tr key={a.id}>
+              <td className="sdl-sumda__mono">{a.ke}</td><td className="sdl-sumda__mono">{a.nomor || <span className="sdl-sumda__muted">—</span>}</td>
+              <td className="is-num sdl-sumda__mono">{tgl(a.tanggal)}</td><td>{a.uraian || <span className="sdl-sumda__muted">—</span>}</td>
+              <td className="is-num sdl-sumda__mono">{a.nilai !== null ? rupiah(a.nilai) : <span className="sdl-sumda__muted">tetap</span>}</td>
+              <td><Berkas versi={a.versi} onBuka={setPreview} /></td>
+              {bisaUbah && <td><div className="sdl-r5h51__aksi">
+                <PilihPdf label={a.versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('adendum', f, a.id)} />
+                <button type="button" className="sdl-r5h51__tautan" onClick={() => setDialog({ jenis: 'adendum', a })}>Ubah</button>
+                <button type="button" className="sdl-r5h51__tautan is-bahaya" onClick={() => void hapus(a)}>Hapus</button></div></td>}
+            </tr>)}</tbody></table></div>}
+          {d.adendum.length === 0 && <span className="sdl-sumda__muted">Tidak ada addendum</span>}
+          {bisaUbah && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => setDialog({ jenis: 'adendum', a: null })}>+ Tambah addendum</button></div>}
+        </Baris>
+      </div>
+      <p className="sdl-sumda__rule">Sisa pagu = nilai paket − nilai kontrak (atau nilai addendum terakhir yang mengubah nilai). Rupiah termin dihitung dari persen.</p>
+    </>}
+    {dialog?.jenis === 'data' && <DialogKontrak p={p} d={d} onClose={() => setDialog(null)} onSaved={ok} />}
+    {dialog?.jenis === 'termin' && <DialogTermin p={p} d={d} onClose={() => setDialog(null)} onSaved={ok} />}
+    {dialog?.jenis === 'adendum' && <DialogAdendum p={p} a={dialog.a} onClose={() => setDialog(null)} onSaved={ok} />}
+    {preview && <LampiranPreviewR5F15 stored={{ url: `${SUMDA_BASE}/pengadaan/${enc(p.id)}/berkas/${enc(preview.id)}`, name: preview.filename, mime: 'application/pdf' }}
+      maxBytes={MAKS_PDF} title={`${preview.filename} (versi ${preview.versi})`} note="Berkas Kontrak paket." onClose={() => setPreview(null)} />}
+  </section>
+}
+
+function DialogKontrak({ p, d, onClose, onSaved }: { p: PaketMini; d: Kontrak; onClose: () => void; onSaved: () => void }) {
+  const [v, setV] = useState({ nomor: d.nomor, tanggal: d.tanggal ?? '', nilai: d.nilai ?? '' })
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
+  const n = v.nilai.replace(/\D/g, '')
+  async function submit(e: FormEvent) {
+    e.preventDefault(); if (busy) return
+    setBusy(true); setError('')
+    try { await api(`/pengadaan/${enc(p.id)}/kontrak`, 'PUT', { nomor: v.nomor.trim(), tanggal: v.tanggal || null, nilai: n || null, version: p.version }); showToast('Data kontrak disimpan.'); onSaved() }
+    catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+  }
+  return <Shade onClose={onClose} label="Data kontrak" busy={busy}>
+    <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
+      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>Data kontrak</h2><p>Tanggal dan nilai wajib sebelum Kontrak ditandai selesai.</p></header>
+      <div className="sdl-progar__fields sdl-sumda__grid">
+        <Field label="Nomor kontrak" wide><input value={v.nomor} maxLength={100} autoFocus onChange={e => setV({ ...v, nomor: e.target.value })} placeholder="SPK/01/XII/2026" /></Field>
+        <Field label="Tanggal kontrak"><input type="date" value={v.tanggal} onChange={e => setV({ ...v, tanggal: e.target.value })} /></Field>
+        <Field label="Nilai kontrak (Rp)" hint={n ? rupiah(n) : undefined}><input inputMode="numeric" value={v.nilai} maxLength={20} onChange={e => setV({ ...v, nilai: e.target.value })} placeholder="90000000" /></Field>
+      </div>
+      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
+      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></footer>
+    </form>
+  </Shade>
+}
+
+function DialogTermin({ p, d, onClose, onSaved }: { p: PaketMini; d: Kontrak; onClose: () => void; onSaved: () => void }) {
+  const [rows, setRows] = useState(d.termin.length ? d.termin.map(t => ({ persen: t.persen, tanggal: t.tanggal ?? '' })) : [{ persen: '100', tanggal: '' }])
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
+  const persen = rows.map(r => bp(r.persen))
+  const jumlah = rupiahTermin(d.nilaiBerlaku, persen)
+  const total = persen.reduce<number>((s, x) => s + (x ?? 0), 0)
+  function aturJumlah(n: number) {
+    const rata = bagiRata(n)
+    setRows(Array.from({ length: n }, (_, i) => ({ persen: rata[i], tanggal: rows[i]?.tanggal ?? '' })))
+  }
+  async function submit(e: FormEvent) {
+    e.preventDefault(); if (busy) return
+    if (persen.some(x => x === null || x < 1)) return setError('Isi persen tiap termin (lebih dari 0, maks. 2 desimal).')
+    if (total > 10000) return setError('Total persen melebihi 100%.')
+    setBusy(true); setError('')
+    try {
+      await api(`/pengadaan/${enc(p.id)}/termin`, 'PUT', { termin: rows.map((r, i) => ({ persen: persenTeks(persen[i] as number), tanggal: r.tanggal || null })), version: p.version })
+      showToast('Termin pembayaran disimpan.'); onSaved()
+    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+  }
+  return <Shade onClose={onClose} label="Termin pembayaran" busy={busy}>
+    <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
+      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>Termin pembayaran</h2>
+        <p>{d.nilaiBerlaku !== null ? `Nilai kontrak ${rupiah(d.nilaiBerlaku)}. Isi persen; rupiah dihitung otomatis.` : 'Nilai kontrak belum diisi: rupiah tampil setelah nilai diisi.'}</p></header>
+      <div className="sdl-progar__fields sdl-sumda__grid">
+        <Field label="Jumlah termin" wide hint="Mengubah jumlah membagi persen rata; sesuaikan bila perlu.">
+          <select value={rows.length} onChange={e => aturJumlah(Number(e.target.value))}>
+            {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} termin</option>)}</select></Field>
+      </div>
+      <div className="sdl-r5h51__gulir"><table className="sdl-r5h51__sph sdl-r5h51__isi-termin">
+        <thead><tr><th>Termin</th><th>Persen</th><th className="is-num">Jumlah</th><th>Tanggal</th></tr></thead>
+        <tbody>{rows.map((r, i) => <tr key={i}>
+          <td>Termin {i + 1}</td>
+          <td><label className="sdl-r5h51__persen"><input inputMode="decimal" aria-label={`Persen termin ${i + 1}`} value={r.persen} maxLength={6}
+            aria-invalid={persen[i] === null} onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, persen: e.target.value } : x))} /><span>%</span></label></td>
+          <td className="is-num sdl-sumda__mono">{jumlah[i] !== null ? rupiah(jumlah[i] as string) : '—'}</td>
+          <td><input type="date" aria-label={`Tanggal termin ${i + 1}`} value={r.tanggal} onChange={e => setRows(rows.map((x, j) => j === i ? { ...x, tanggal: e.target.value } : x))} /></td>
+        </tr>)}</tbody>
+        <tfoot><tr><td>Total</td><td className={`sdl-sumda__mono${total !== 10000 ? ' sdl-r5h51__minus' : ''}`}>{persenTeks(total)}%</td><td colSpan={2} className="sdl-sumda__muted">{total !== 10000 ? 'Termin lengkap bila total tepat 100%.' : ''}</td></tr></tfoot>
+      </table></div>
+      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
+      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></footer>
+    </form>
+  </Shade>
+}
+
+function DialogAdendum({ p, a, onClose, onSaved }: { p: PaketMini; a: Adendum | null; onClose: () => void; onSaved: () => void }) {
+  const [v, setV] = useState({ nomor: a?.nomor ?? '', tanggal: a?.tanggal ?? hariIniWib(), uraian: a?.uraian ?? '', nilai: a?.nilai ?? '' })
+  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
+  const n = v.nilai.replace(/\D/g, '')
+  async function submit(e: FormEvent) {
+    e.preventDefault(); if (busy) return
+    if (!v.tanggal) return setError('Tanggal addendum wajib diisi.')
+    setBusy(true); setError('')
+    const isi = { nomor: v.nomor.trim(), tanggal: v.tanggal, uraian: v.uraian.trim(), nilai: n || null }
+    try {
+      if (a) await api(`/pengadaan/${enc(p.id)}/adendum/${enc(a.id)}`, 'PATCH', { ...isi, version: p.version })
+      else await api(`/pengadaan/${enc(p.id)}/adendum`, 'POST', isi)
+      showToast(a ? 'Addendum diperbarui.' : 'Addendum ditambahkan. Unggah PDF-nya dari tabel.'); onSaved()
+    } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
+  }
+  return <Shade onClose={onClose} label={a ? 'Ubah addendum' : 'Tambah addendum'} busy={busy}>
+    <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
+      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>{a ? `Ubah addendum ${a.ke}` : 'Tambah addendum'}</h2><p>Isi nilai baru hanya bila addendum mengubah nilai kontrak.</p></header>
+      <div className="sdl-progar__fields sdl-sumda__grid">
+        <Field label="Nomor addendum"><input value={v.nomor} maxLength={100} autoFocus onChange={e => setV({ ...v, nomor: e.target.value })} /></Field>
+        <Field label="Tanggal" wajib><input type="date" value={v.tanggal} onChange={e => setV({ ...v, tanggal: e.target.value })} /></Field>
+        <Field label="Uraian perubahan" wide><textarea rows={3} value={v.uraian} maxLength={500} onChange={e => setV({ ...v, uraian: e.target.value })} placeholder="mis. perpanjangan waktu, tambah kuantitas" /></Field>
+        <Field label="Nilai kontrak baru (Rp)" wide hint={n ? rupiah(n) : 'Kosongkan bila nilai tidak berubah.'}><input inputMode="numeric" value={v.nilai} maxLength={20} onChange={e => setV({ ...v, nilai: e.target.value })} /></Field>
+      </div>
+      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
+      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan'}</button></footer>
     </form>
   </Shade>
 }
