@@ -186,6 +186,8 @@ export const REVIEWED_ALTERS = {
   'sql/082_binfung_perkasatfung_jenis_lampiran.sql': ['SDL_BINFUNG_PERKASATFUNG_LAMPIRAN', 'SDL_BINFUNG_PERKASATFUNG_LAMPIRAN_VERSI'],
   // R5H42 K2/K4: lima kolom Master (ADD COLUMN ber-DEFAULT konstan, CHECK regex tanpa koma).
   'sql/085_sumda_ukp_lanjutan.sql': ['SDL_SUMDA_PERSONEL'],
+  // R5H51 bagian C2: keterangan + hapus lunak dokumen Pemilihan (ADD COLUMN nullable saja).
+  'sql/097_sumda_pengadaan_pemilihan_dokumen.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
 }
 
 /** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */

@@ -12,7 +12,7 @@ import { Browser } from '../browser.js'
  * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
  * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
  * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409 · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
  */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -59,7 +59,8 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   const butir = (s, id, b, opsi = {}) => s.upload(`${P}/${id}/berkas`, { filename: opsi.filename ?? 'b.pdf', data: opsi.data ?? PDF, csrf: opsi.csrf ?? true,
     fields: { butir: b, ...(opsi.sphId ? { sphId: opsi.sphId } : {}), ...(opsi.fields ?? {}) } })
   const jejak = async () => (await env.pool.query(`SELECT (SELECT count(*) FROM sdl_sumda_pengadaan_sph WHERE dihapus_at IS NULL)::int AS s,
-      (SELECT count(*) FROM sdl_sumda_pengadaan_berkas)::int AS b, (SELECT count(*) FROM sdl_sumda_pengadaan_persiapan)::int AS i,
+      (SELECT count(*) FROM sdl_sumda_pengadaan_berkas)::int AS b,
+      (SELECT count(*) FROM sdl_sumda_pengadaan_berkas WHERE dihapus_at IS NOT NULL)::int AS h, (SELECT count(*) FROM sdl_sumda_pengadaan_persiapan)::int AS i,
       (SELECT count(*) FROM sdl_sumda_pengadaan_tahap_selesai)::int AS t,
       (SELECT count(*) FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan')::int AS a`)).rows[0]
 
@@ -149,10 +150,26 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   status(await butir(penuh, a.id, 'tawar', { sphId: s1 }), 400, 'dokumen penawaran dengan sphId')
   equal(JSON.stringify(await jejak()), JSON.stringify(j0), 'penolakan dokumen Pemilihan tanpa jejak')
   contains(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 1, version: a.version }, true), 'pemilihan_belum_lengkap', 'Pemilihan belum lengkap ditolak')
-  status(await butir(penuh, a.id, 'kualif'), 201, 'PDF kualifikasi'); status(await butir(penuh, a.id, 'tawar'), 201, 'PDF penawaran')
+  status(await butir(penuh, a.id, 'kualif', { fields: { keterangan: 'CV Uji' } }), 201, 'PDF kualifikasi + keterangan')
+  const tw = await butir(penuh, a.id, 'tawar'); status(tw, 201, 'PDF penawaran')
+  const tawar1 = JSON.parse(tw.text).id
+  status(await butir(penuh, a.id, 'tawar', { fields: { keterangan: 'a\u0000b' } }), 400, 'keterangan berkarakter kendali')
+  status(await butir(penuh, a.id, 'hps', { fields: { keterangan: 'x' } }), 400, 'keterangan pada butir Persiapan')
+  // C2: hapus dokumen — guard tanpa jejak, IDOR antar-paket, butir Persiapan tidak bisa dihapus.
+  const j1 = await jejak()
+  status(await anon.call('DELETE', `${P}/${a.id}/berkas/${tawar1}`, null, true), 401, 'anonim hapus dokumen')
+  for (const [s, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
+    status(await s.call('DELETE', `${P}/${a.id}/berkas/${tawar1}`, null, true), 403, `${label} hapus dokumen`)
+  }
+  status(await penuh.call('DELETE', `${P}/${a.id}/berkas/${tawar1}`, null, false), 403, 'hapus dokumen tanpa CSRF')
+  status(await penuh.call('DELETE', `${P}/${dini.id}/berkas/${tawar1}`, null, true), 404, 'hapus dokumen paket A lewat paket lain')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${berkasA}`, null, true), 'status_tidak_sesuai', 'PDF SPH tidak bisa dihapus lewat rute dokumen')
+  equal(JSON.stringify(await jejak()), JSON.stringify(j1), 'penolakan hapus dokumen tanpa jejak')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   equal(a.fisik, 40, 'Pemilihan lengkap = 40%')
   status(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 1, version: a.version }, true), 200, 'Pemilihan ditandai selesai')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${tawar1}`, null, true), 'pemilihan_terkunci', 'hapus satu-satunya dokumen penawaran setelah selesai')
+  equal((await jejak()).h, j1.h, 'penolakan terkunci tidak menandai dokumen terhapus')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
 
   // ---- 5. Kunci evidence kosong: fail-closed ----

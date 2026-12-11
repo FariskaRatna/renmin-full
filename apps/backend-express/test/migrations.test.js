@@ -677,3 +677,17 @@ test('R5H51 096: tepat satu ALTER yang memperlebar CHECK butir berkas untuk Pemi
     "UPDATE sdl_sumda_pengadaan_berkas SET butir = 'tawar';"]) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
   assert.notEqual(migrationSafetyIssue('sql/095_sumda_pengadaan_persiapan.sql', R5H51C_STATEMENTS[0] + ';'), '')
 })
+
+test('R5H51 097: hanya ADD COLUMN pada tabel berkas Pengadaan', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const nama = 'sql/097_sumda_pengadaan_pemilihan_dokumen.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  assert.match(isi, /ADD COLUMN keterangan VARCHAR\(200\)/)
+  assert.match(isi, /ADD COLUMN dihapus_by UUID REFERENCES sdl_users\(id\) ON DELETE RESTRICT/)
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan_berkas DROP COLUMN body;',
+    'ALTER TABLE sdl_sumda_pengadaan_berkas ADD COLUMN x INT, ALTER COLUMN butir TYPE TEXT;',
+    'ALTER TABLE sdl_sumda_pengadaan_sph ADD COLUMN x INT;',
+    'UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at = now();']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
