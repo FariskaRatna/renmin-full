@@ -1,9 +1,9 @@
 # R5H51 — Subbagsumda Belanja Modal Almatsus: paket dirampingkan + isian tahap Persiapan
 
-Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094–097,
+Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094–098,
 8 rute baru, `npm test` hijau, verify r5h51 62 OK, verify r5h36 99 OK, suite keamanan **51/51** (x30), frontend arah A
 (`SumdaAlmatsusPersiapanR5H51.tsx`) dicoba di Edge 1440/390 dengan akun kelola dan baca-saja. Disetujui pemilik 2026-12-10
-("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–097.
+("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–098.
 
 ### Menyimpang dari rencana
 
@@ -152,7 +152,7 @@ body). Berkas diambil hanya SETELAH query berhak mengembalikan baris (R6C).
 
 ### Di luar cakupan
 
-Pemenang SPH, peringatan HPS, butir tahap Kontrak/Pelaksanaan, keterkaitan durasi dengan Target
+Pemenang SPH, peringatan HPS, butir tahap Pelaksanaan, keterkaitan durasi dengan Target
 penyelesaian, membuka kembali tahap yang sudah selesai, RPD per bulan Almatsus, item per paket, integrasi Logistik.
 
 ## Bagian C — isian tahap Pemilihan (pemilik 2026-12-11)
@@ -184,4 +184,30 @@ mengikuti pola Persiapan (tunggu koreksi pemilik):
 - Detail: `pemilihan.dokumen[] {id,jenis,keterangan,filename,size,uploadedAt,uploadedByName,versi}` urut waktu unggah.
 - Uji: `npm test` 188/188, verify r5h51 83 OK, r5h36 99 OK, keamanan 51/51 (x30: hapus dokumen anonim 401, Superadmin/unit lain/
   baca-saja 403, tanpa CSRF 403, IDOR antar-paket 404, butir Persiapan 409, terkunci 409 — semua tanpa jejak); Edge 1440/390.
+
+## Bagian D — isian tahap Kontrak / Pesanan (pemilik 2026-12-11)
+
+Permintaan: dokumen kontrak, tanggal kontrak, nilai kontrak, sisa pagu, termin pembayaran ("jumlah otomatis saat mengisi persen, dan
+tanggal, pilihan jumlah termin, hanya mengisi persen"), addendum kontrak opsional (bisa lebih dari satu) — "nanti kamu sesuaikan".
+Diputuskan Claude (tunggu koreksi pemilik):
+
+- **K-D1** Empat butir wajib, 5% masing-masing saat tahap Kontrak aktif (selesai = 60%): dokumen kontrak (PDF berversi, butir `kontrak`),
+  tanggal, nilai, termin lengkap. Nomor kontrak opsional (tambahan Claude).
+- **K-D2** Termin: pilih jumlah 1–12 (form membagi rata, bisa disesuaikan), isi persen (maks. 2 desimal) + tanggal. Rupiah dihitung,
+  dibulatkan ke bawah; bila total 100% sisa pembulatan ke termin terakhir. Simpan boleh sebagian (total ≤ 100%); lengkap = total
+  tepat 100% dan semua bertanggal. `PUT /termin` mengganti seluruh daftar.
+- **K-D3** Sisa pagu = nilai paket − nilai kontrak berlaku; dihitung, tidak disimpan; boleh negatif (ditampilkan merah, tanpa blokir).
+- **K-D4** Addendum: nomor, tanggal (wajib), uraian, nilai kontrak baru (opsional), PDF berversi (butir `adendum` + `adendumId`).
+  Bisa ditambah/diubah/dihapus lunak; maks. 20.
+- **K-D5** Nilai berlaku = nilai addendum terakhir (urut tanggal) yang mengisi nilai baru; selain itu nilai kontrak. Rupiah termin dan
+  sisa pagu ikut nilai berlaku.
+- **K-D6** Semua isian Kontrak baru boleh setelah Pemilihan selesai (409 `tahap_belum_dimulai`). "Tandai Kontrak selesai" wajib empat
+  butir → 409 `kontrak_belum_lengkap` `{kurang}` (menggantikan U3 untuk Kontrak; Pelaksanaan tetap tanpa syarat).
+- **K-D7** Setelah Kontrak selesai isian tetap bisa diubah, tetapi tanggal/nilai tidak boleh dikosongkan dan termin harus tetap 100% →
+  409 `kontrak_terkunci`.
+- **K-D8** Migrasi **098**: CHECK butir berkas diperlebar (`kontrak`, `adendum`), tabel `sdl_sumda_pengadaan_kontrak`, `_termin`,
+  `_adendum` (FK RESTRICT), `ADD COLUMN adendum_id` pada tabel berkas. Kode: `src/modules/subbagsumda/pengadaan-kontrak.js`.
+- Uji: `npm test` 189/189, verify r5h51 121 OK, r5h36 99 OK, keamanan 51/51 (x30: guard 5 rute Kontrak anonim/Superadmin/unit lain/
+  tanpa unit/baca-saja/tanpa CSRF tanpa jejak, IDOR addendum antar-paket 404, tahap 409, belum lengkap 409, terkunci 409);
+  Edge 1440/390 (isi lewat form: PDF, data, 3 termin, addendum dengan nilai baru → 60%).
 

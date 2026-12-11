@@ -2562,6 +2562,26 @@ Semua mutasi: paket Dibatalkan → 409 `status_tidak_sesuai`; tahap-selesai juga
   sudah terhapus/paket lain 404; setelah Pemilihan selesai dan jenisnya jadi kosong 409 `pemilihan_terkunci`. PDF terhapus tetap
   terunduh lewat `GET /:id/berkas/:berkasId`.
 
+### Bagian D — isian tahap Kontrak (2026-12-11, deviasi **C32** diperluas, migrasi **098**)
+
+Semua rute di bawah: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`; tahap < 2 → 409 `tahap_belum_dimulai`.
+
+| Rute | Body | Hasil |
+|---|---|---|
+| `PUT /:id/kontrak` | `{nomor(0–100), tanggal|null, nilai|null, version}` | 200 `{item}`; setelah Kontrak selesai, tanggal/nilai kosong → 409 `kontrak_terkunci` |
+| `PUT /:id/termin` | `{termin:[{persen, tanggal|null}] (1–12), version}`; persen angka/teks ≤ 2 desimal, 0 < p ≤ 100 | 200 `{item}`; total > 100 → 400 `termin_lebih_100`; kunci asing di termin → 400 `invalid_body`; setelah selesai tidak lengkap → 409 `kontrak_terkunci` |
+| `POST /:id/adendum` | `{nomor, tanggal (wajib), uraian(0–500), nilai|null}` | 201 `{id, item}`; > 20 → 409 `batas_adendum` |
+| `PATCH /:id/adendum/:adendumId` | sama + `version` | 200 `{item}`; addendum paket lain/terhapus → 404 |
+| `DELETE /:id/adendum/:adendumId` | — | 200 `{item}` (hapus lunak) |
+
+- `POST /:id/berkas`: `butir` juga `kontrak` (berversi) dan `adendum` (wajib `adendumId` UUID; bentuk salah 400; addendum paket lain/terhapus 404).
+- `POST /:id/tahap-selesai` `{tahap:2}`: 409 `kontrak_belum_lengkap` `{kurang:['dokumen','tanggal','nilai','termin']}`.
+- `GET /:id`: tambahan `kontrak: {nomor, tanggal, nilai, dokumen[versi], nilaiBerlaku, sisaPagu, termin[{ke,persen,tanggal,jumlah}],
+  totalPersen, adendum[{id,ke,nomor,tanggal,uraian,nilai,versi[]}], lengkap{dokumen,tanggal,nilai,termin}, jumlahLengkap, jumlahButir:4, bisaSelesai}`.
+  Rupiah sebagai string; `sisaPagu` bisa negatif.
+- `fisik` saat tahap 2: 40 + 5 per butir.
+- **Rollback** image ke sebelum bagian D: tabel 098 diabaikan; Kontrak kembali tanpa syarat.
+
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru
