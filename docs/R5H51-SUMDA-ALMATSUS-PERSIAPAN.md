@@ -1,9 +1,9 @@
 # R5H51 — Subbagsumda Belanja Modal Almatsus: paket dirampingkan + isian tahap Persiapan
 
-Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094 + 095 + 096,
+Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094–097,
 8 rute baru, `npm test` hijau, verify r5h51 62 OK, verify r5h36 99 OK, suite keamanan **51/51** (x30), frontend arah A
 (`SumdaAlmatsusPersiapanR5H51.tsx`) dicoba di Edge 1440/390 dengan akun kelola dan baca-saja. Disetujui pemilik 2026-12-10
-("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–096.
+("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–097.
 
 ### Menyimpang dari rencana
 
@@ -170,4 +170,18 @@ mengikuti pola Persiapan (tunggu koreksi pemilik):
 - **K-C5** Detail paket menambah `pemilihan: {kualifikasi{versi}, penawaran{versi}, lengkap{kualif,tawar}, jumlahLengkap, jumlahButir:2, bisaSelesai}`.
 - Uji: `npm test` 187/187 (penjaga 096), verify r5h51 73 OK, verify r5h36 99 OK, keamanan 51/51 (x30 diperluas: dokumen sebelum
   tahapnya 409 tanpa jejak, baca-saja/unit lain 403, belum lengkap 409); Edge 1440/390 tanpa geser halaman.
+
+### Bagian C2 — dokumen Pemilihan berupa daftar (pemilik 2026-12-11)
+
+"kasih aja form tambah dokumen gitu, bisa lebih dari satu juga, soalnya kayaknya itu cuma upload aja". Mengganti K-C1 dan K-C5:
+
+- **K-C6** Tiap unggahan `kualif`/`tawar` adalah **dokumen tersendiri** (bukan versi). Form "Tambah dokumen": jenis, keterangan
+  opsional (≤ 200, mis. nama penyedia), PDF. Jumlah bebas (batas 200 berkas per paket tetap).
+- **K-C7** Dokumen bisa **dihapus lunak** (`DELETE /:id/berkas/:berkasId`, hanya kualif/tawar; butir Persiapan → 409); PDF tetap
+  tersimpan dan terunduh (riwayat/audit). Setelah Pemilihan selesai, hapus yang membuat satu jenis kosong → 409 `pemilihan_terkunci`.
+- **K-C8** Syarat selesai dan progres tetap: minimal satu dokumen per jenis; 10% per jenis yang ada.
+- Migrasi **097**: `ADD COLUMN keterangan, dihapus_at, dihapus_by` pada `sdl_sumda_pengadaan_berkas` (nullable, tanpa ubah data).
+- Detail: `pemilihan.dokumen[] {id,jenis,keterangan,filename,size,uploadedAt,uploadedByName,versi}` urut waktu unggah.
+- Uji: `npm test` 188/188, verify r5h51 83 OK, r5h36 99 OK, keamanan 51/51 (x30: hapus dokumen anonim 401, Superadmin/unit lain/
+  baca-saja 403, tanpa CSRF 403, IDOR antar-paket 404, butir Persiapan 409, terkunci 409 — semua tanpa jejak); Edge 1440/390.
 

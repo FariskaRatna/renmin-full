@@ -2556,6 +2556,11 @@ Semua mutasi: paket Dibatalkan → 409 `status_tidak_sesuai`; tahap-selesai juga
 - `GET /:id`: tambahan `pemilihan: {kualifikasi:{versi[]}, penawaran:{versi[]}, lengkap:{kualif,tawar}, jumlahLengkap, jumlahButir:2, bisaSelesai}`.
 - `fisik` saat tahap 1: 20 + 10 per dokumen (daftar, ringkasan, detail).
 - **Rollback** image ke sebelum bagian C: baris `kualif`/`tawar` diabaikan; Pemilihan kembali tanpa syarat.
+- **C2 (migrasi 097)**: tiap unggahan `kualif`/`tawar` = dokumen tersendiri; field multipart `keterangan` opsional (0–200, hanya untuk
+  kualif/tawar, selain itu 400). `GET /:id` → `pemilihan.dokumen[]` (`jenis`, `keterangan`, …) menggantikan `kualifikasi`/`penawaran`.
+  `DELETE /:id/berkas/:berkasId` (manage, CSRF): hapus lunak dokumen Pemilihan → 200 `{item}`; butir Persiapan 409 `status_tidak_sesuai`;
+  sudah terhapus/paket lain 404; setelah Pemilihan selesai dan jenisnya jadi kosong 409 `pemilihan_terkunci`. PDF terhapus tetap
+  terunduh lewat `GET /:id/berkas/:berkasId`.
 
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
