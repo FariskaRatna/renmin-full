@@ -61,7 +61,7 @@ async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps', f:
 }
 
 function PilihPdf({ label, onPilih }: { label: string; onPilih: (f: File) => void }) {
-  return <label className="btn sdl-r5h51__kecil">{label}
+  return <label className="sdl-r5h51__tautan">{label}
     <input type="file" accept="application/pdf,.pdf" hidden onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) onPilih(f) }} /></label>
 }
 
@@ -75,15 +75,25 @@ function Berkas({ versi, onBuka }: { versi: Versi[]; onBuka: (v: Versi) => void 
   const [baru, ...lama] = versi
   return <div className="sdl-r5h51__berkas">
     <span><button type="button" className="sdl-sumda__link" onClick={() => onBuka(baru)}>{baru.filename}</button>
-      <small className="sdl-sumda__mono"> v{baru.versi}</small></span>
-    {lama.length > 0 && <details><summary>{lama.length} versi sebelumnya</summary>
+      <small className="sdl-r5h51__versi">v{baru.versi}</small></span>
+    {lama.length > 0 && <details><summary>{lama.length} versi lama</summary>
       <ul>{lama.map(v => <li key={v.id}><button type="button" className="sdl-sumda__link" onClick={() => onBuka(v)}>v{v.versi} · {v.filename}</button>
         <span className="sdl-sumda__muted"> {waktu(v.uploadedAt)}{v.uploadedByName && ` · ${v.uploadedByName}`}</span></li>)}</ul></details>}
   </div>
 }
 
 function Tanda({ ok }: { ok: boolean }) {
-  return <span className={`sdl-r5h51__tanda${ok ? ' is-ok' : ''}`}>{ok ? 'Lengkap' : 'Belum'}</span>
+  return <span className={`sdl-r5h51__tanda${ok ? ' is-ok' : ''}`}>{ok ? 'Lengkap' : 'Belum lengkap'}</span>
+}
+
+/** Satu butir Persiapan: kolom label bernomor (nama + status) | isi | aksi — sejajar untuk keempat butir. */
+function Baris({ no, judul, sub, ok, children, aksi, lebar }: { no: number; judul: string; sub?: string; ok: boolean; children: ReactNode; aksi?: ReactNode; lebar?: boolean }) {
+  return <div className={`sdl-r5h51__baris${lebar ? ' is-lebar' : ''}`}>
+    <div className="sdl-r5h51__label"><span className="sdl-r5h51__no">{no}</span>
+      <div><strong>{judul}</strong>{sub && <small>{sub}</small>}<Tanda ok={ok} /></div></div>
+    <div className="sdl-r5h51__isi">{children}</div>
+    {!lebar && <div className="sdl-r5h51__aksi">{aksi}</div>}
+  </div>
 }
 
 export function TahapPaket({ p, persiapan, tahapSelesai, kelola, onChanged, onKeHasil }: {
@@ -159,55 +169,54 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
   const kosong = Math.max(0, d.minSph - d.sph.length)
   return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-persiapan-h">
     <header>
-      <div><h2 id="r5h51-persiapan-h">Persiapan</h2><span className="sdl-sumda__muted">{d.jumlahLengkap} dari {d.jumlahButir} lengkap</span></div>
+      <div><h2 id="r5h51-persiapan-h">Persiapan</h2><span className="sdl-sumda__muted">{d.jumlahLengkap} dari {d.jumlahButir} butir lengkap</span></div>
       {ts?.selesai ? <StatusTahap ts={ts} />
         : boleh && p.tahap === 0 && <div className="sdl-r5h51__tandai">
+          {!d.bisaSelesai && <small id="r5h51-kurang">Lengkapi keempat butir untuk menandai selesai</small>}
           <button type="button" className="btn primary" disabled={!d.bisaSelesai} aria-describedby={kurang.length ? 'r5h51-kurang' : undefined}
-            onClick={() => void tandaiSelesai(p, 0, onChanged)}>Tandai Persiapan selesai</button>
-          {kurang.length > 0 && <small id="r5h51-kurang">Belum lengkap: {kurang.map(k => KURANG[k]).join(', ')}</small>}</div>}
+            onClick={() => void tandaiSelesai(p, 0, onChanged)}>Tandai Persiapan selesai</button></div>}
     </header>
 
-    <div className="sdl-r5h51__sub">
-      <h3>SPH — Surat Penawaran Harga <Tanda ok={d.lengkap.sph} /></h3>
-      {boleh && <button type="button" className="btn" onClick={() => setDialog({ jenis: 'sph', sph: null })}>Tambah SPH</button>}
+    <div className="sdl-r5h51__register">
+      <Baris no={1} judul="SPH" sub={`Surat penawaran harga · minimal ${d.minSph} ber-PDF`} ok={d.lengkap.sph} lebar>
+        <div className="sdl-r5h51__gulir"><table className="sdl-r5h51__sph">
+          {d.sph.length > 0 && <thead><tr><th>Penyedia</th><th>No. surat</th><th className="is-num">Tanggal</th><th className="is-num">Nilai penawaran</th><th>PDF</th>
+            {boleh && <th><span className="sdl-sumda__sr">Aksi</span></th>}</tr></thead>}
+          <tbody>
+            {d.sph.map(s => <tr key={s.id}>
+              <td><strong>{s.penyedia}</strong></td>
+              <td className="sdl-sumda__mono">{s.nomor || <span className="sdl-sumda__muted">—</span>}</td><td className="is-num sdl-sumda__mono">{tgl(s.tanggal)}</td>
+              <td className="is-num sdl-sumda__mono">{rupiah(s.nilai)}</td>
+              <td><Berkas versi={s.versi} onBuka={setPreview} /></td>
+              {boleh && <td><div className="sdl-r5h51__aksi">
+                <PilihPdf label={s.versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('sph', f, s.id)} />
+                <button type="button" className="sdl-r5h51__tautan" onClick={() => setDialog({ jenis: 'sph', sph: s })}>Ubah</button>
+                <button type="button" className="sdl-r5h51__tautan is-bahaya" onClick={() => void hapus(s)}>Hapus</button></div></td>}
+            </tr>)}
+            {Array.from({ length: kosong }, (_, i) => <tr key={`kosong-${i}`} className="sdl-r5h51__kosong">
+              <td colSpan={boleh ? 6 : 5}><span>SPH {d.sph.length + i + 1} belum diisi</span></td>
+            </tr>)}
+          </tbody></table></div>
+        {boleh && <button type="button" className="sdl-r5h51__tambah" onClick={() => setDialog({ jenis: 'sph', sph: null })}>+ Tambah SPH</button>}
+      </Baris>
+      <Baris no={2} judul="Spesifikasi teknis" sub="Dokumen PDF" ok={d.lengkap.spektek}
+        aksi={boleh && <PilihPdf label={d.spektek.versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('spektek', f)} />}>
+        <Berkas versi={d.spektek.versi} onBuka={setPreview} />
+      </Baris>
+      <Baris no={3} judul="HPS" sub="Harga perkiraan sendiri · nilai dan PDF" ok={d.lengkap.hps}
+        aksi={boleh && <><button type="button" className="sdl-r5h51__tautan" onClick={() => setDialog({ jenis: 'hps' })}>{d.hps.nilai !== null ? 'Ubah nilai' : 'Isi nilai'}</button>
+          <PilihPdf label={d.hps.versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('hps', f)} /></>}>
+        <div className="sdl-r5h51__duo">
+          <span className="sdl-sumda__mono">{d.hps.nilai !== null ? <strong>{rupiah(d.hps.nilai)}</strong> : <span className="sdl-sumda__muted">Nilai belum diisi</span>}</span>
+          <Berkas versi={d.hps.versi} onBuka={setPreview} /></div>
+      </Baris>
+      <Baris no={4} judul="Durasi pengadaan" sub="Tanggal mulai – selesai" ok={d.lengkap.durasi}
+        aksi={boleh && <button type="button" className="sdl-r5h51__tautan" onClick={() => setDialog({ jenis: 'durasi' })}>{d.durasi ? 'Ubah' : 'Isi tanggal'}</button>}>
+        {d.durasi ? <span className="sdl-sumda__mono"><strong>{tgl(d.durasi.mulai)} – {tgl(d.durasi.selesai)}</strong>
+          <span className="sdl-sumda__muted"> · {hariDurasi(d.durasi.mulai, d.durasi.selesai)} hari kalender</span></span>
+          : <span className="sdl-sumda__muted">Belum diisi</span>}
+      </Baris>
     </div>
-    <div className="table-scroll"><table className="data-table sdl-sumda__table">
-      <thead><tr><th>Penyedia</th><th>No. surat</th><th className="is-num">Tanggal</th><th className="is-num">Nilai penawaran</th><th>PDF</th>
-        {boleh && <th><span className="sdl-sumda__sr">Aksi</span></th>}</tr></thead>
-      <tbody>
-        {d.sph.map(s => <tr key={s.id}>
-          <td><strong>{s.penyedia}</strong></td>
-          <td className="sdl-sumda__mono">{s.nomor || '—'}</td><td className="is-num sdl-sumda__mono">{tgl(s.tanggal)}</td>
-          <td className="is-num sdl-sumda__mono">{rupiah(s.nilai)}</td>
-          <td><Berkas versi={s.versi} onBuka={setPreview} /></td>
-          {boleh && <td><div className="sdl-r5h51__aksi">
-            <PilihPdf label={s.versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('sph', f, s.id)} />
-            <button type="button" className="btn sdl-r5h51__kecil" onClick={() => setDialog({ jenis: 'sph', sph: s })}>Ubah</button>
-            <button type="button" className="btn sdl-progar__danger sdl-r5h51__kecil" onClick={() => void hapus(s)}>Hapus</button></div></td>}
-        </tr>)}
-        {Array.from({ length: kosong }, (_, i) => <tr key={`kosong-${i}`} className="sdl-r5h51__kosong">
-          <td colSpan={boleh ? 6 : 5}><span>SPH {d.sph.length + i + 1} · belum diisi</span>
-            {boleh && <button type="button" className="btn sdl-r5h51__kecil" onClick={() => setDialog({ jenis: 'sph', sph: null })}>Isi SPH</button>}</td>
-        </tr>)}
-      </tbody></table></div>
-
-    <div className="sdl-r5h51__sub"><h3>Dokumen dan isian lain</h3></div>
-    <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-r5h51__butir">
-      <thead><tr><th>Butir</th><th>Isi</th><th>PDF</th>{boleh && <th><span className="sdl-sumda__sr">Aksi</span></th>}</tr></thead>
-      <tbody>
-        <tr><td className="sdl-r5h51__nama">Spesifikasi teknis <Tanda ok={d.lengkap.spektek} /></td><td className="sdl-sumda__muted">Dokumen saja</td>
-          <td><Berkas versi={d.spektek.versi} onBuka={setPreview} /></td>
-          {boleh && <td><div className="sdl-r5h51__aksi"><PilihPdf label={d.spektek.versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('spektek', f)} /></div></td>}</tr>
-        <tr><td className="sdl-r5h51__nama">HPS <Tanda ok={d.lengkap.hps} /><small>Harga perkiraan sendiri</small></td>
-          <td className="sdl-sumda__mono">{d.hps.nilai !== null ? rupiah(d.hps.nilai) : <span className="sdl-sumda__muted">Nilai belum diisi</span>}</td>
-          <td><Berkas versi={d.hps.versi} onBuka={setPreview} /></td>
-          {boleh && <td><div className="sdl-r5h51__aksi"><button type="button" className="btn sdl-r5h51__kecil" onClick={() => setDialog({ jenis: 'hps' })}>{d.hps.nilai !== null ? 'Ubah nilai' : 'Isi nilai'}</button>
-            <PilihPdf label={d.hps.versi.length ? 'Ganti PDF' : 'Unggah PDF'} onPilih={f => void unggah('hps', f)} /></div></td>}</tr>
-        <tr><td className="sdl-r5h51__nama">Durasi pengadaan <Tanda ok={d.lengkap.durasi} /></td>
-          <td className="sdl-sumda__mono">{d.durasi ? `${tgl(d.durasi.mulai)} – ${tgl(d.durasi.selesai)} · ${hariDurasi(d.durasi.mulai, d.durasi.selesai)} hari` : <span className="sdl-sumda__muted">Belum diisi</span>}</td>
-          <td className="sdl-sumda__muted">—</td>
-          {boleh && <td><div className="sdl-r5h51__aksi"><button type="button" className="btn sdl-r5h51__kecil" onClick={() => setDialog({ jenis: 'durasi' })}>{d.durasi ? 'Ubah' : 'Isi tanggal'}</button></div></td>}</tr>
-      </tbody></table></div>
     <p className="sdl-sumda__rule">PDF maks. 5 MB. Mengganti PDF menyimpan versi baru; versi lama tetap bisa dibuka.</p>
 
     {dialog?.jenis === 'sph' && <DialogSph p={p} sph={dialog.sph} onClose={() => setDialog(null)} onSaved={ok} />}
