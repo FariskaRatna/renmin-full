@@ -49,7 +49,7 @@ const tambah = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).t
 async function bersihkan() {
   const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_pengadaan WHERE nama LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
   // R5H51: isian Persiapan (FK RESTRICT) dihapus lebih dulu.
-  for (const t of ['sdl_sumda_pengadaan_berkas', 'sdl_sumda_pengadaan_sph', 'sdl_sumda_pengadaan_persiapan', 'sdl_sumda_pengadaan_tahap_selesai']) {
+  for (const t of ['sdl_sumda_pengadaan_berkas', 'sdl_sumda_pengadaan_adendum', 'sdl_sumda_pengadaan_termin', 'sdl_sumda_pengadaan_kontrak', 'sdl_sumda_pengadaan_sph', 'sdl_sumda_pengadaan_persiapan', 'sdl_sumda_pengadaan_tahap_selesai']) {
     await sql.query(`DELETE FROM ${t} WHERE paket_id = ANY($1::uuid[])`, [ids])
   }
   await sql.query('DELETE FROM sdl_sumda_pengadaan_dokumen WHERE paket_id = ANY($1::uuid[])', [ids])
@@ -96,6 +96,12 @@ async function main() {
       if (v.tahap === 1) { // R5H51 bagian C: Pemilihan wajib dua dokumen.
         await unggahButir(op, p.id, 'kualif'); await unggahButir(op, p.id, 'tawar')
         v = (await detail(p.id)).item
+      }
+      if (v.tahap === 2) { // R5H51 bagian D: Kontrak wajib dokumen, tanggal, nilai, termin 100%.
+        await unggahButir(op, p.id, 'kontrak')
+        v = (await detail(p.id)).item
+        v = (await call(op, 'PUT', `${B}/${p.id}/kontrak`, { nomor: '', tanggal: hari, nilai: '1000', version: v.version })).body.item
+        v = (await call(op, 'PUT', `${B}/${p.id}/termin`, { termin: [{ persen: 100, tanggal: hari }], version: v.version })).body.item
       }
       const r = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: v.tahap, version: v.version })
       if (r.status !== 200) throw new Error(`majuSampai: ${short(r)}`)

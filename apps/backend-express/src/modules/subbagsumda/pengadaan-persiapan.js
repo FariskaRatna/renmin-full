@@ -1,6 +1,7 @@
 import { withTransaction } from '../../db.js'
 import { respond } from '../subbagren/shared.js'
 import { bacaPdf, bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
+import { lengkapKontrakSql } from './pengadaan-kontrak.js'
 import { HttpError, body, idParam, tanggal, teks } from './umum.js'
 
 /**
@@ -18,7 +19,8 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
  *   GET    /:id/berkas/:berkasId        unduh satu versi
  *   PUT    /:id/hps                     {nilai, version}
  *   PUT    /:id/durasi                  {mulai, selesai, version}
- *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan (4 butir) dan Pemilihan (2 dokumen) wajib lengkap
+ *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan (4 butir), Pemilihan (2 jenis), Kontrak (4 butir) wajib lengkap
+ *   Bagian D: butir berkas kontrak (berversi) dan adendum (+ adendumId) hanya saat tahap ≥ 2; rute Kontrak di pengadaan-kontrak.js.
  *
  * KUNCI: baris paket (FOR UPDATE) selalu lebih dulu. Objek berkas disimpan SEBELUM transaksi (R6C).
  */
@@ -26,11 +28,14 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
 export const MIN_SPH = 3
 const MAKS_SPH = 50
 const MAKS_BERKAS = 200
-const BUTIR = Object.freeze(['sph', 'spektek', 'hps', 'kualif', 'tawar'])
+const BUTIR = Object.freeze(['sph', 'spektek', 'hps', 'kualif', 'tawar', 'kontrak', 'adendum'])
+/** Bagian D: butir berkas tahap Kontrak (tahap 2); `adendum` wajib adendumId. */
+const BUTIR_KONTRAK = Object.freeze(['kontrak', 'adendum'])
 /** Bagian C: butir berkas tahap Pemilihan (tahap 1). */
 const BUTIR_PEMILIHAN = Object.freeze(['kualif', 'tawar'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const LABEL_BUTIR = Object.freeze({ sph: 'SPH', spektek: 'spesifikasi teknis', hps: 'HPS', durasi: 'durasi pengadaan', kualif: 'dokumen kualifikasi', tawar: 'dokumen penawaran' })
+const LABEL_BUTIR = Object.freeze({ sph: 'SPH', spektek: 'spesifikasi teknis', hps: 'HPS', durasi: 'durasi pengadaan', kualif: 'dokumen kualifikasi', tawar: 'dokumen penawaran',
+  kontrak: 'dokumen kontrak', adendum: 'addendum kontrak' })
 
 /** Kelengkapan butir Persiapan dalam SQL (dipakai rumus progres dan tahap-selesai). `p` = alias paket. */
 export function lengkapSql(p = 'p') {
@@ -58,7 +63,10 @@ export function progresSql(p = 'p') {
   const l = lengkapSql(p)
   const m = lengkapPemilihanSql(p)
   // Bagian C: tahap Pemilihan aktif = 20 + 10 per dokumen (kualifikasi, penawaran).
+  const k = lengkapKontrakSql(p)
+  // Bagian D: tahap Kontrak aktif = 40 + 5 per butir (dokumen, tanggal, nilai, termin).
   return `(CASE WHEN ${p}.status='Selesai' THEN 100 WHEN ${p}.tahap=1 THEN 20+10*((${m.kualif})::int+(${m.tawar})::int)
+    WHEN ${p}.tahap=2 THEN 40+5*((${k.dokumen})::int+(${k.tanggal})::int+(${k.nilai})::int+(${k.termin})::int)
     WHEN ${p}.tahap>1 THEN ${p}.tahap*20
     ELSE 5*((${l.sph})::int+(${l.spektek})::int+(${l.hps})::int+(${l.durasi})::int) END)`
 }
@@ -217,13 +225,17 @@ export function pasangPersiapan(router, d) {
     const id = idParam(req.params.id)
     if ((await pool.query('SELECT 1 FROM sdl_sumda_pengadaan WHERE id=$1::uuid', [id])).rowCount !== 1) throw new HttpError(404, 'not_found')
     const { blob, filename, sealed, digest, fields } = await bacaPdf(req, evidenceKey)
-    for (const k of Object.keys(fields)) if (!['butir', 'sphId', 'keterangan'].includes(k)) throw new HttpError(400, 'invalid_input')
+    for (const k of Object.keys(fields)) if (!['butir', 'sphId', 'keterangan', 'adendumId'].includes(k)) throw new HttpError(400, 'invalid_input')
     const butir = fields.butir
     if (typeof butir !== 'string' || !BUTIR.includes(butir)) throw new HttpError(400, 'invalid_input')
     // sphId adalah isian body, bukan path: bentuk salah = 400 (bukan 404 seperti idParam).
     if (butir === 'sph' && (typeof fields.sphId !== 'string' || !UUID_RE.test(fields.sphId))) throw new HttpError(400, 'invalid_input')
     const sphId = butir === 'sph' ? fields.sphId : null
     if (butir !== 'sph' && fields.sphId !== undefined) throw new HttpError(400, 'invalid_input')
+    // Bagian D: adendumId wajib untuk butir adendum, dilarang untuk butir lain (format salah = 400).
+    if (butir === 'adendum' && (typeof fields.adendumId !== 'string' || !UUID_RE.test(fields.adendumId))) throw new HttpError(400, 'invalid_input')
+    if (butir !== 'adendum' && fields.adendumId !== undefined) throw new HttpError(400, 'invalid_input')
+    const adendumId = butir === 'adendum' ? fields.adendumId : null
     // C2: keterangan hanya untuk dokumen Pemilihan.
     if (fields.keterangan !== undefined && !BUTIR_PEMILIHAN.includes(butir)) throw new HttpError(400, 'invalid_input')
     const keterangan = BUTIR_PEMILIHAN.includes(butir) ? teks(fields.keterangan, 0, 200) : null
@@ -231,6 +243,10 @@ export function pasangPersiapan(router, d) {
       const k = await kunciAktif(c, id)
       // Bagian C: dokumen Pemilihan baru boleh setelah Persiapan ditandai selesai (tahap berikut tidak mulai sebelum itu).
       if (BUTIR_PEMILIHAN.includes(butir) && k.tahap < 1) throw new HttpError(409, 'tahap_belum_dimulai')
+      if (BUTIR_KONTRAK.includes(butir) && k.tahap < 2) throw new HttpError(409, 'tahap_belum_dimulai')
+      const adendum = adendumId ? (await c.query(
+        'SELECT nomor FROM sdl_sumda_pengadaan_adendum WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL', [adendumId, id])).rows[0] : null
+      if (adendumId && !adendum) throw new HttpError(404, 'not_found')
       const sph = sphId ? await sphAktif(c, id, sphId) : null
       const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid', [id])).rows[0].n
       if (n >= MAKS_BERKAS) throw new HttpError(409, 'batas_berkas')
@@ -238,14 +254,14 @@ export function pasangPersiapan(router, d) {
         `SELECT coalesce(max(versi),0)+1 AS v FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir=$2
             AND sph_id IS NOT DISTINCT FROM $3::uuid`, [id, butir, sphId])).rows[0].v
       const berkasId = (await c.query(
-        `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,sph_id,versi,filename,size_bytes,sha256,body,storage_key,created_by,keterangan)
-         VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING id::text`,
-        [id, butir, sphId, ke, filename, blob.length, digest, s.body, s.storageKey, req.actor, keterangan])).rows[0].id
+        `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,sph_id,versi,filename,size_bytes,sha256,body,storage_key,created_by,keterangan,adendum_id)
+         VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12::uuid) RETURNING id::text`,
+        [id, butir, sphId, ke, filename, blob.length, digest, s.body, s.storageKey, req.actor, keterangan, adendumId])).rows[0].id
       await naikVersi(c, id, req.actor)
       await segarkanProgres(c, id)
       await riwayat(c, id, 'berkas_unggah', BUTIR_PEMILIHAN.includes(butir)
         ? `${LABEL_BUTIR[butir][0].toUpperCase()}${LABEL_BUTIR[butir].slice(1)} ditambahkan: ${filename}`
-        : `PDF ${sph ? `SPH ${sph.penyedia}` : LABEL_BUTIR[butir]} versi ${ke}`, keterangan ?? '', req.actor)
+        : `PDF ${sph ? `SPH ${sph.penyedia}` : adendum ? `addendum${adendum.nomor ? ` ${adendum.nomor}` : ''}` : LABEL_BUTIR[butir]} versi ${ke}`, keterangan ?? '', req.actor)
       await audit(c, req.actor, 'subbagsumda.pengadaan.persiapan.berkas.add', id, { butir, versi: ke })
       return { id: berkasId, versi: ke, sha256: digest, item: await ambil(c, id) }
     }))
@@ -356,6 +372,13 @@ export function pasangPersiapan(router, d) {
         const r = (await c.query(`SELECT ${m.kualif} AS kualif,${m.tawar} AS tawar FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
         const kurang = Object.keys(r).filter((x) => r[x] !== true)
         if (kurang.length) throw new HttpError(409, 'pemilihan_belum_lengkap', { kurang })
+      }
+      if (b.tahap === 2) {
+        const l = lengkapKontrakSql('p')
+        const r = (await c.query(
+          `SELECT ${l.dokumen} AS dokumen,${l.tanggal} AS tanggal,${l.nilai} AS nilai,${l.termin} AS termin FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
+        const kurang = Object.keys(r).filter((x) => r[x] !== true)
+        if (kurang.length) throw new HttpError(409, 'kontrak_belum_lengkap', { kurang })
       }
       await c.query(
         `UPDATE sdl_sumda_pengadaan SET tahap=tahap+1,status=CASE WHEN status='Persiapan' THEN 'Berjalan' ELSE status END,

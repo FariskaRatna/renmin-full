@@ -158,6 +158,8 @@ export const MANIFEST = [
   'sql/096_sumda_pengadaan_pemilihan.sql',
   // R5H51 bagian C2: dokumen Pemilihan berupa daftar (keterangan, hapus lunak) — ADD COLUMN saja.
   'sql/097_sumda_pengadaan_pemilihan_dokumen.sql',
+  // R5H51 bagian D: isian tahap Kontrak (kontrak, termin, addendum) — CHECK butir diperlebar + tabel baru + ADD COLUMN.
+  'sql/098_sumda_pengadaan_kontrak.sql',
 ]
 
 /**

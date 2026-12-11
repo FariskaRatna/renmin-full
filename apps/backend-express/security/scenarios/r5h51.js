@@ -12,7 +12,7 @@ import { Browser } from '../browser.js'
  * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
  * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
  * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak · Kontrak (bagian D): guard 5 rute tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
  */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -62,6 +62,8 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
       (SELECT count(*) FROM sdl_sumda_pengadaan_berkas)::int AS b,
       (SELECT count(*) FROM sdl_sumda_pengadaan_berkas WHERE dihapus_at IS NOT NULL)::int AS h, (SELECT count(*) FROM sdl_sumda_pengadaan_persiapan)::int AS i,
       (SELECT count(*) FROM sdl_sumda_pengadaan_tahap_selesai)::int AS t,
+      (SELECT count(*) FROM sdl_sumda_pengadaan_kontrak)::int AS k, (SELECT count(*) FROM sdl_sumda_pengadaan_termin)::int AS tm,
+      (SELECT count(*) FROM sdl_sumda_pengadaan_adendum WHERE dihapus_at IS NULL)::int AS ad,
       (SELECT count(*) FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan')::int AS a`)).rows[0]
 
   // Data sah milik akun penuh (target serangan).
@@ -171,6 +173,51 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${tawar1}`, null, true), 'pemilihan_terkunci', 'hapus satu-satunya dokumen penawaran setelah selesai')
   equal((await jejak()).h, j1.h, 'penolakan terkunci tidak menandai dokumen terhapus')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
+
+  // ---- 4c. Kontrak (bagian D): guard tanpa jejak, IDOR addendum antar-paket, tahap, syarat lengkap, kunci setelah selesai ----
+  equal(a.tahap, 2, 'paket A di tahap Kontrak')
+  const kAdd = await penuh.call('POST', `${P}/${a.id}/adendum`, { nomor: 'A1', tanggal: '2026-06-01' }, true)
+  status(kAdd, 201, 'addendum sah')
+  const ad1 = JSON.parse(kAdd.text).id
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  const lainK = item(await penuh.call('POST', P, isi({ nama: 'Paket Kontrak Lain' }), true))
+  await env.pool.query('UPDATE sdl_sumda_pengadaan SET tahap=2 WHERE id=$1::uuid', [lainK.id])
+  const lainKi = item(await penuh.call('GET', `${P}/${lainK.id}`))
+  const mutasiK = (pk, v) => [
+    ['PUT', `${P}/${pk}/kontrak`, { nomor: '', tanggal: '2026-05-01', nilai: '10', version: v }],
+    ['PUT', `${P}/${pk}/termin`, { termin: [{ persen: 100, tanggal: '2026-06-01' }], version: v }],
+    ['POST', `${P}/${pk}/adendum`, { tanggal: '2026-06-02' }],
+    ['PATCH', `${P}/${pk}/adendum/${ad1}`, { tanggal: '2026-06-02', version: v }], ['DELETE', `${P}/${pk}/adendum/${ad1}`]]
+  const jk = await jejak()
+  for (const [m, path, b] of mutasiK(a.id, a.version)) status(await anon.call(m, path, b ?? null, true), 401, `anonim ${m} ${path}`)
+  for (const [ss, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
+    for (const [m, path, b] of mutasiK(a.id, a.version)) status(await ss.call(m, path, b ?? null, true), 403, `${label} ${m} ${path}`)
+    status(await butir(ss, a.id, 'kontrak'), 403, `${label} unggah PDF kontrak`)
+  }
+  for (const [m, path, b] of mutasiK(a.id, a.version)) status(await penuh.call(m, path, b ?? null, false), 403, `tanpa CSRF ${m} ${path}`)
+  // IDOR: addendum paket A lewat paket lain → 404; PDF ke addendum paket A lewat paket lain → 404.
+  status(await penuh.call('PATCH', `${P}/${lainK.id}/adendum/${ad1}`, { tanggal: '2026-06-02', version: lainKi.version }, true), 404, 'ubah addendum A lewat paket lain')
+  status(await penuh.call('DELETE', `${P}/${lainK.id}/adendum/${ad1}`, null, true), 404, 'hapus addendum A lewat paket lain')
+  status(await butir(penuh, lainK.id, 'adendum', { fields: { adendumId: ad1 } }), 404, 'PDF ke addendum A lewat paket lain')
+  status(await butir(penuh, a.id, 'adendum'), 400, 'PDF addendum tanpa adendumId')
+  status(await penuh.call('PUT', `${P}/${a.id}/termin`, { termin: [{ persen: 70 }, { persen: 40 }], version: a.version }, true), 400, 'termin > 100%')
+  status(await penuh.call('PUT', `${P}/${a.id}/termin`, { termin: [{ persen: 50, jumlah: '1' }], version: a.version }, true), 400, 'kunci asing di termin')
+  contains(await penuh.call('PUT', `${P}/${dini.id}/kontrak`, { nomor: '', tanggal: null, nilai: null, version: dini.version }, true), 'tahap_belum_dimulai', 'kontrak sebelum tahapnya')
+  contains(await butir(penuh, dini.id, 'kontrak'), 'tahap_belum_dimulai', 'PDF kontrak sebelum tahapnya')
+  contains(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 2, version: a.version }, true), 'kontrak_belum_lengkap', 'Kontrak belum lengkap ditolak')
+  equal(JSON.stringify(await jejak()), JSON.stringify(jk), 'penolakan Kontrak tanpa jejak')
+  // Lengkapi lalu selesai; sesudahnya tidak boleh jadi tidak lengkap.
+  status(await butir(penuh, a.id, 'kontrak'), 201, 'PDF kontrak')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  a = item(await penuh.call('PUT', `${P}/${a.id}/kontrak`, { nomor: 'K1', tanggal: '2026-05-01', nilai: '1000', version: a.version }, true))
+  a = item(await penuh.call('PUT', `${P}/${a.id}/termin`, { termin: [{ persen: 100, tanggal: '2026-06-01' }], version: a.version }, true))
+  equal(a.fisik, 60, 'Kontrak lengkap = 60%')
+  a = item(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 2, version: a.version }, true))
+  equal(a.tahap, 3, 'Kontrak ditandai selesai')
+  const jk2 = await jejak()
+  contains(await penuh.call('PUT', `${P}/${a.id}/termin`, { termin: [{ persen: 40, tanggal: '2026-06-01' }], version: a.version }, true), 'kontrak_terkunci', 'termin < 100% setelah selesai')
+  contains(await penuh.call('PUT', `${P}/${a.id}/kontrak`, { nomor: '', tanggal: null, nilai: '1000', version: a.version }, true), 'kontrak_terkunci', 'tanggal dikosongkan setelah selesai')
+  equal(JSON.stringify(await jejak()), JSON.stringify(jk2), 'penolakan terkunci tanpa jejak')
 
   // ---- 5. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })

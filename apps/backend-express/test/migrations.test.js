@@ -691,3 +691,19 @@ test('R5H51 097: hanya ADD COLUMN pada tabel berkas Pengadaan', async () => {
     'UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at = now();']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
 
+test('R5H51 098: CHECK butir diperlebar persis, tabel Kontrak baru (FK RESTRICT), satu ADD COLUMN', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H51D_STATEMENTS } = await import('../src/migrations/safety.js')
+  const nama = 'sql/098_sumda_pengadaan_kontrak.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const st = pernyataanTernormal(isi)
+  assert.equal(st[0], R5H51D_STATEMENTS[0])
+  assert.ok(R5H51D_STATEMENTS[0].includes("'KONTRAK','ADENDUM'"))
+  assert.equal(st.filter((x) => x.startsWith('ALTER TABLE')).length, 2)
+  assert.equal(st.filter((x) => x.startsWith('CREATE TABLE')).length, 3)
+  assert.ok(!/ON DELETE CASCADE/i.test(isi))
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check;',
+    'ALTER TABLE sdl_sumda_pengadaan ADD COLUMN x INT;', 'DELETE FROM sdl_sumda_pengadaan_termin;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+

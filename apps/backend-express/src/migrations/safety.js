@@ -128,6 +128,12 @@ export const R5H51C_SQL = [
 ]
 export const R5H51C_STATEMENTS = R5H51C_SQL.map((x) => pernyataanTernormal(x)[0])
 
+/** R5H51 bagian D (2026-12-11): butir Kontrak. Satu ALTER persis yang hanya memperlebar CHECK butir berkas (diuji). */
+export const R5H51D_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check CHECK (butir IN ('sph','spektek','hps','kualif','tawar','kontrak','adendum'))",
+]
+export const R5H51D_STATEMENTS = R5H51D_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -143,6 +149,8 @@ const REVIEWED_STATEMENTS = {
   'sql/094_sumda_pengadaan_opsional.sql': R5H51_STATEMENTS,
   // R5H51 bagian C: butir Pemilihan (lihat R5H51C_STATEMENTS).
   'sql/096_sumda_pengadaan_pemilihan.sql': R5H51C_STATEMENTS,
+  // R5H51 bagian D: butir Kontrak (lihat R5H51D_STATEMENTS).
+  'sql/098_sumda_pengadaan_kontrak.sql': R5H51D_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.
@@ -188,6 +196,8 @@ export const REVIEWED_ALTERS = {
   'sql/085_sumda_ukp_lanjutan.sql': ['SDL_SUMDA_PERSONEL'],
   // R5H51 bagian C2: keterangan + hapus lunak dokumen Pemilihan (ADD COLUMN nullable saja).
   'sql/097_sumda_pengadaan_pemilihan_dokumen.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
+  // R5H51 bagian D: tautan PDF addendum (ADD COLUMN nullable saja).
+  'sql/098_sumda_pengadaan_kontrak.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
 }
 
 /** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */
