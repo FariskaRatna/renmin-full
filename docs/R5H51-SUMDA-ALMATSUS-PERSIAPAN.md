@@ -1,9 +1,9 @@
 # R5H51 — Subbagsumda Belanja Modal Almatsus: paket dirampingkan + isian tahap Persiapan
 
-Status: **bagian A dan B terimplementasi (2026-12-10)** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094 + 095,
+Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094 + 095 + 096,
 8 rute baru, `npm test` hijau, verify r5h51 62 OK, verify r5h36 99 OK, suite keamanan **51/51** (x30), frontend arah A
 (`SumdaAlmatsusPersiapanR5H51.tsx`) dicoba di Edge 1440/390 dengan akun kelola dan baca-saja. Disetujui pemilik 2026-12-10
-("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–095.
+("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–096.
 
 ### Menyimpang dari rencana
 
@@ -152,5 +152,22 @@ body). Berkas diambil hanya SETELAH query berhak mengembalikan baris (R6C).
 
 ### Di luar cakupan
 
-Pemenang SPH, peringatan HPS, butir tahap Pemilihan/Kontrak/Pelaksanaan, keterkaitan durasi dengan Target
+Pemenang SPH, peringatan HPS, butir tahap Kontrak/Pelaksanaan, keterkaitan durasi dengan Target
 penyelesaian, membuka kembali tahap yang sudah selesai, RPD per bulan Almatsus, item per paket, integrasi Logistik.
+
+## Bagian C — isian tahap Pemilihan (pemilik 2026-12-11)
+
+Permintaan: "untuk proses pemilihan ada dokumen kualifikasi, dokumen penawaran, kamu bisa sesuaikan ya". Diputuskan Claude
+mengikuti pola Persiapan (tunggu koreksi pemilik):
+
+- **K-C1** Dua butir, masing-masing **satu PDF berversi** (seperti spesifikasi teknis): dokumen kualifikasi (`kualif`) dan dokumen
+  penawaran (`tawar`), disimpan di `sdl_sumda_pengadaan_berkas`. Migrasi **096** hanya memperlebar CHECK `butir`.
+- **K-C2** "Tandai Pemilihan selesai" hanya jika kedua dokumen ada → selain itu 409 `pemilihan_belum_lengkap` `{kurang}`
+  (menggantikan U3 untuk tahap Pemilihan; Kontrak/Pelaksanaan tetap tanpa syarat).
+- **K-C3** Progres saat tahap Pemilihan aktif: 20 + 10 per dokumen (selesai = 40%).
+- **K-C4** Dokumen Pemilihan baru boleh diunggah setelah Persiapan ditandai selesai → 409 `tahap_belum_dimulai`. Setelah Pemilihan
+  selesai PDF tetap bisa diganti (versi baru, K-P11). Tidak ada kunci seperti U1 karena dokumen tidak bisa dihapus.
+- **K-C5** Detail paket menambah `pemilihan: {kualifikasi{versi}, penawaran{versi}, lengkap{kualif,tawar}, jumlahLengkap, jumlahButir:2, bisaSelesai}`.
+- Uji: `npm test` 187/187 (penjaga 096), verify r5h51 73 OK, verify r5h36 99 OK, keamanan 51/51 (x30 diperluas: dokumen sebelum
+  tahapnya 409 tanpa jejak, baca-saja/unit lain 403, belum lengkap 409); Edge 1440/390 tanpa geser halaman.
+

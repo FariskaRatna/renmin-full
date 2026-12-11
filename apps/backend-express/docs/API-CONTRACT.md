@@ -2548,6 +2548,15 @@ Semua mutasi: paket Dibatalkan → 409 `status_tidak_sesuai`; tahap-selesai juga
 - **Rollback** image ke sebelum bagian B: tabel 095 diabaikan; `fisik` kembali kolom (berisi hitungan terakhir); klien lama mengirim
   `tahap`/`fisik` lagi lewat progres.
 
+### Bagian C — isian tahap Pemilihan (2026-12-11, deviasi **C32** diperluas, migrasi **096**)
+
+- `POST /:id/berkas`: `butir` kini juga `kualif` (dokumen kualifikasi) dan `tawar` (dokumen penawaran); `sphId` untuk keduanya → 400.
+  Sebelum Persiapan selesai (tahap 0) → 409 `tahap_belum_dimulai`, tanpa jejak.
+- `POST /:id/tahap-selesai` `{tahap:1}`: kedua dokumen wajib ada → selain itu 409 `pemilihan_belum_lengkap` `{kurang:['kualif','tawar']}`.
+- `GET /:id`: tambahan `pemilihan: {kualifikasi:{versi[]}, penawaran:{versi[]}, lengkap:{kualif,tawar}, jumlahLengkap, jumlahButir:2, bisaSelesai}`.
+- `fisik` saat tahap 1: 20 + 10 per dokumen (daftar, ringkasan, detail).
+- **Rollback** image ke sebelum bagian C: baris `kualif`/`tawar` diabaikan; Pemilihan kembali tanpa syarat.
+
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru
