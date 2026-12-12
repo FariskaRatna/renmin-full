@@ -266,7 +266,22 @@ async function main() {
   check('hapus dokumen 2 versi → 200, kedua versi dihapus lunak', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${k3.body.id}`)).status === 200 &&
     (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE (id=$1::uuid OR induk_id=$1::uuid) AND dihapus_at IS NOT NULL', [k3.body.id])).rows[0].n === 2)
   check('hapus dokumen oleh baca saja → 403', (await call(kabag, 'DELETE', `${B}/${p.id}/berkas/${k2.body.id}`)).status === 403)
-  check('hapus butir Persiapan lewat rute dokumen → 409', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${d.persiapan.spektek.versi[0].id}`)).body?.error === 'status_tidak_sesuai')
+  log('   bagian G: spektek/HPS berupa daftar dokumen')
+  d = await detail(p.id)
+  check('spektek: tiap unggah tanpa gantiId = dokumen sendiri (3 dokumen)', d.persiapan.spektek.dokumen.length === 3 &&
+    d.persiapan.spektek.dokumen.every((x) => x.versi.length === 1) && d.persiapan.hps.dokumen.length >= 1, JSON.stringify(d.persiapan.spektek.dokumen.map((x) => x.versi.length)))
+  const sk0 = d.persiapan.spektek.dokumen[0].id
+  const gs = await unggah(op, p.id, 'spektek', ganti(sk0))
+  d = await detail(p.id)
+  check('ganti spektek (gantiId) → versi 2,1 dokumen pertama', gs.status === 201 && d.persiapan.spektek.dokumen[0].versi.map((x) => x.versi).join(',') === '2,1', short(gs))
+  check('gantiId spektek untuk butir HPS → 400', (await unggah(op, p.id, 'hps', ganti(sk0))).status === 400)
+  check('hapus spektek lewat id versi pengganti → 409', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${gs.body.id}`)).body?.error === 'status_tidak_sesuai')
+  check('hapus satu dokumen spektek (masih ada lainnya) setelah Persiapan selesai → 200', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${sk0}`)).status === 200 &&
+    (await detail(p.id)).persiapan.spektek.dokumen.length === 2)
+  d = await detail(p.id)
+  check('hapus spektek kedua → 200', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${d.persiapan.spektek.dokumen[0].id}`)).status === 200)
+  d = await detail(p.id)
+  check('hapus spektek terakhir setelah Persiapan selesai → 409 persiapan_terkunci', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${d.persiapan.spektek.dokumen[0].id}`)).body?.error === 'persiapan_terkunci')
   const hk = await call(op, 'DELETE', `${B}/${p.id}/berkas/${k2.body.id}`)
   check('hapus dokumen kualifikasi kedua → 200, progres tetap 40%', hk.status === 200 && hk.body.item.fisik === 40, short(hk))
   check('hapus ulang → 404', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${k2.body.id}`)).status === 404)
@@ -340,7 +355,9 @@ async function main() {
     (await detail(p.id)).kontrak.nilaiBerlaku === '90000000')
   check('hapus ulang → 404', (await call(op, 'DELETE', `${K(p.id)}/adendum/${a2.body.id}`)).status === 404)
   check('PDF ke addendum terhapus → 404', (await unggah(op, p.id, 'adendum', { extra: [{ name: 'adendumId', value: a2.body.id }] })).status === 404)
-  check('PDF kontrak tidak bisa dihapus lewat rute dokumen → 409', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${kd.body.id}`)).status === 409)
+  const kx = await unggah(op, p.id, 'kontrak', { bytes: pdf('kontrak-x'), filename: 'kontrak-x.pdf' })
+  check('bagian G: dokumen kontrak tambahan dihapus per dokumen → 200, dokumen pertama tetap', kx.status === 201 &&
+    (await call(op, 'DELETE', `${B}/${p.id}/berkas/${kx.body.id}`)).status === 200 && (await detail(p.id)).kontrak.daftarDokumen.some((x) => x.id === kd.body.id))
   log('   hapus isian Kontrak (pemilik 2026-12-12)')
   check('hapus sebelum tahap Kontrak → 409 tahap_belum_dimulai', (await call(op, 'DELETE', `${K(awalPemilihan.id)}/termin`)).body?.error === 'tahap_belum_dimulai')
   for (const r of ['kontrak', 'kontrak/dokumen', 'termin']) {
@@ -423,7 +440,7 @@ async function main() {
   check('ganti paparan → versi 2,1 pada dokumen yang sama', gp.status === 201 && d.pelaksanaan.kickoff.paparan.length === 1 &&
     d.pelaksanaan.kickoff.paparan[0].versi.map((x) => x.versi).join(',') === '2,1', short(gp))
   check('gantiId jenis berbeda → 400', (await unggahPel(op, p.id, { butir: 'dokumentasi', rapatId: ko.body.id, gantiId: pp1.body.id }, { bytes: PNG, filename: 'f.png' })).status === 400)
-  check('gantiId pada BAST → 400', (await unggahPel(op, p.id, { butir: 'bast', terminKe: '1', gantiId: pp1.body.id })).status === 400)
+  check('gantiId paparan pada BAST → 404', (await unggahPel(op, p.id, { butir: 'bast', terminKe: '1', gantiId: pp1.body.id })).status === 404)
   log('   rapat pengendalian')
   const rp1 = await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'pengendalian', tanggal: '2027-02-01', uraian: 'Rapat pengendalian I' })
   const rp2 = await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'pengendalian', tanggal: '2027-01-15', uraian: '' })
@@ -445,7 +462,13 @@ async function main() {
   check('BAST termin 2 → 80%, semua butir lengkap', bs.body?.item?.fisik === 80 && (await detail(p.id)).pelaksanaan.bisaSelesai === true, short(bs))
   await unggahPel(op, p.id, { butir: 'bast', terminKe: '1' }, { bytes: pdf('bast-1b'), filename: 'BAST termin 1 rev.pdf' })
   d = await detail(p.id)
-  check('BAST diunggah ulang → versi 2,1 per termin', d.pelaksanaan.termin[0].bast.map((x) => x.versi).join(',') === '2,1' && d.pelaksanaan.termin[1].bast.map((x) => x.versi).join(',') === '1')
+  check('bagian G: BAST termin 1 kedua = dokumen sendiri (2 dokumen)', d.pelaksanaan.termin[0].bastDokumen.length === 2 && d.pelaksanaan.termin[1].bastDokumen.length === 1)
+  const gb = await unggahPel(op, p.id, { butir: 'bast', terminKe: '1', gantiId: d.pelaksanaan.termin[0].bastDokumen[0].id }, { bytes: pdf('bast-1c') })
+  check('ganti BAST termin 1 (gantiId) → versi baru dokumen itu', gb.status === 201 &&
+    (await detail(p.id)).pelaksanaan.termin[0].bastDokumen[0].versi.map((x) => x.versi).join(',') === '2,1', short(gb))
+  check('gantiId BAST termin 1 untuk termin 2 → 404', (await unggahPel(op, p.id, { butir: 'bast', terminKe: '2', gantiId: d.pelaksanaan.termin[0].bastDokumen[0].id })).status === 404)
+  d = await detail(p.id)
+  check('BAST termin: semua versi aktif 3,2,1 (termin 1) dan 1 (termin 2)', d.pelaksanaan.termin[0].bast.map((x) => x.versi).join(',') === '3,2,1' && d.pelaksanaan.termin[1].bast.map((x) => x.versi).join(',') === '1')
   check('termin Kontrak dikurangi padahal termin 2 ber-BAST → 409 termin_ber_bast', (await call(op, 'PUT', `${K(p.id)}/termin`,
     { termin: [{ persen: 100, tanggal: '2027-01-10' }], version: d.item.version })).body?.error === 'termin_ber_bast')
   log('   hapus & ubah')
@@ -495,7 +518,21 @@ async function main() {
   check('BAST serah terima (gambar) → 201, progres 90%', st.status === 201 && st.body.item.fisik === 90 && st.body.item.status !== 'Selesai', short(st))
   st = await unggahST(op, p.id)
   d = await detail(p.id)
-  check('unggah ulang → versi 2,1; BAST termin tidak tercampur', d.serahTerima.bast.map((x) => x.versi).join(',') === '2,1' && d.serahTerima.bast[0].tipe === 'pdf' &&
+  check('bagian G: BAST serah terima kedua = dokumen sendiri', d.serahTerima.dokumen.length === 2 && d.serahTerima.dokumen.every((x) => x.versi.length === 1))
+  const gst = await unggahST(op, p.id, { fields: { gantiId: d.serahTerima.dokumen[0].id } })
+  check('ganti BAST serah terima (gantiId) → versi 2,1', gst.status === 201 && (await detail(p.id)).serahTerima.dokumen[0].versi.map((x) => x.versi).join(',') === '2,1', short(gst))
+  check('gantiId BAST termin untuk serah terima → 404', (await unggahST(op, p.id, { fields: { gantiId: d.pelaksanaan.termin[0].bastDokumen[0].id } })).status === 404)
+  check('gantiId bentuk salah → 400', (await unggahST(op, p.id, { fields: { gantiId: 'x' } })).status === 400)
+  log('   bagian G: dokumen kontrak berupa daftar')
+  const kb = await unggah(op, p.id, 'kontrak', { bytes: pdf('kontrak-2'), filename: 'kontrak-lampiran.pdf' })
+  d = await detail(p.id)
+  check('dokumen kontrak kedua = dokumen sendiri', kb.status === 201 && d.kontrak.daftarDokumen.length >= 2, short(kb))
+  check('hapus satu dokumen kontrak setelah Kontrak selesai (masih ada lainnya) → 200', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${kb.body.id}`)).status === 200)
+  d = await detail(p.id)
+  while (d.kontrak.daftarDokumen.length > 1) { await call(op, 'DELETE', `${B}/${p.id}/berkas/${d.kontrak.daftarDokumen[0].id}`); d = await detail(p.id) }
+  check('hapus dokumen kontrak terakhir setelah Kontrak selesai → 409 kontrak_terkunci', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${d.kontrak.daftarDokumen[0].id}`)).body?.error === 'kontrak_terkunci')
+  d = await detail(p.id)
+  check('unggah ulang → versi 3,2,1; BAST termin tidak tercampur', d.serahTerima.bast.map((x) => x.versi).join(',') === '3,2,1' && d.serahTerima.bast[0].tipe === 'pdf' &&
     d.serahTerima.bisaSelesai === true && d.pelaksanaan.termin.every((x) => x.bast.every((v) => v.id !== st.body.id)))
   check('BAST serah terima tidak bisa dihapus lewat rute lain → 404/409', (await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/berkas/${st.body.id}`)).status === 404 &&
     (await call(op, 'DELETE', `${B}/${p.id}/berkas/${st.body.id}`)).status === 409)

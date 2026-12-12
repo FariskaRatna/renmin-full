@@ -6,7 +6,7 @@ import { readSingleFile } from '../../http/multipart.js'
 import { tipeBerkasDariIsi } from '../subbagbinfung/berkas-aman.js'
 import { respond } from '../subbagren/shared.js'
 import { simpanLampiran } from './lampiran.js'
-import { HttpError, body, idParam, tanggal, teks } from './umum.js'
+import { HttpError, body, idParam, kelompokDokumen, tanggal, teks } from './umum.js'
 
 /**
  * R5H51 bagian E: isian tahap Pelaksanaan Paket Almatsus (migrasi 100). EXPRESS SAJA.
@@ -38,7 +38,7 @@ const JENIS_RAPAT = Object.freeze(['kickoff', 'pengendalian'])
 const MAKS_BERKAS = 10 << 20
 const MAKS_PENGENDALIAN = 24
 const MAKS_BERKAS_RAPAT = 40
-const MAKS_VERSI_BAST = 20
+const MAKS_VERSI_BAST = 40
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|jpe?g|png|docx|xlsx|pptx)$/iu
 const TIPE = Object.freeze(['pdf', 'jpg', 'png', 'docx', 'xlsx', 'pptx'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -91,7 +91,7 @@ export async function muatPelaksanaan(q, id, item, termin) {
       ORDER BY b.versi DESC,b.created_at DESC,b.id`, [id])).rows
   // Urutan unggah dokumen rapat ditetapkan SQL (created_at bisa berupa string dari driver).
   const urut = new Map((await q.query(
-    `SELECT id::text FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir IN ('paparan','dokumentasi') AND dihapus_at IS NULL
+    `SELECT id::text FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir IN ('paparan','dokumentasi','bast') AND dihapus_at IS NULL
       ORDER BY created_at,id`, [id])).rows.map((r, i) => [r.id, i]))
   const dokumen = (rid, butir) => berkas.filter((b) => b.rapat_id === rid && b.butir === butir && b.induk_id === null)
     .sort((x, y) => urut.get(x.id) - urut.get(y.id))
@@ -105,7 +105,9 @@ export async function muatPelaksanaan(q, id, item, termin) {
   const semua = rapat.map(peta)
   const kickoff = semua.find((r) => r.jenis === 'kickoff') ?? null
   const pengendalian = semua.filter((r) => r.jenis === 'pengendalian')
-  const daftarTermin = termin.map((t) => ({ ...t, bast: urutUlang(berkas.filter((b) => b.butir === 'bast' && b.termin_ke === t.ke).map(petaBerkas)) }))
+  // Bagian G: BAST per termin dan BAST serah terima berupa daftar dokumen (bastDokumen/dokumen); `bast` = semua versi aktif (lama).
+  const bastDari = (ke) => berkas.filter((b) => b.butir === 'bast' && b.termin_ke === ke)
+  const daftarTermin = termin.map((t) => ({ ...t, bast: urutUlang(bastDari(t.ke).map(petaBerkas)), bastDokumen: kelompokDokumen(bastDari(t.ke), urut, petaBerkas) }))
   const lengkap = {
     kickoff: Boolean(kickoff?.lengkap), pengendalian: pengendalian.some((r) => r.lengkap),
     bast: daftarTermin.length > 0 && daftarTermin.every((t) => t.bast.length > 0),
@@ -117,7 +119,7 @@ export async function muatPelaksanaan(q, id, item, termin) {
   const lengkapST = bastAkhir.length > 0 || dokumenLama
   return {
     serahTerima: {
-      bast: bastAkhir, dokumenLama, lengkap: lengkapST, tanggal: item.tanggalSerahTerima || null,
+      bast: bastAkhir, dokumen: kelompokDokumen(bastDari(null), urut, petaBerkas), dokumenLama, lengkap: lengkapST, tanggal: item.tanggalSerahTerima || null,
       bisaSelesai: item.tahap === 4 && lengkapST && !['Selesai', 'Dibatalkan'].includes(item.status),
     },
     pelaksanaan: {
@@ -246,7 +248,7 @@ export function pasangPelaksanaan(router, d) {
     // Isian body: bentuk salah = 400 (bukan 404 seperti idParam).
     if (keRapat && (typeof fields.rapatId !== 'string' || !UUID_RE.test(fields.rapatId))) throw new HttpError(400, 'invalid_input')
     if (!keRapat && fields.rapatId !== undefined) throw new HttpError(400, 'invalid_input')
-    if (fields.gantiId !== undefined && (!keRapat || typeof fields.gantiId !== 'string' || !UUID_RE.test(fields.gantiId))) throw new HttpError(400, 'invalid_input')
+    if (fields.gantiId !== undefined && (typeof fields.gantiId !== 'string' || !UUID_RE.test(fields.gantiId))) throw new HttpError(400, 'invalid_input')
     if (butir === 'bast' && (typeof fields.terminKe !== 'string' || !/^(?:[1-9]|1[0-2])$/.test(fields.terminKe))) throw new HttpError(400, 'invalid_input')
     if (butir !== 'bast' && fields.terminKe !== undefined) throw new HttpError(400, 'invalid_input')
     const rapatId = keRapat ? fields.rapatId : null
@@ -271,10 +273,14 @@ export function pasangPelaksanaan(router, d) {
         if ((await c.query('SELECT 1 FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid AND ke=$2', [id, terminKe])).rowCount !== 1) {
           throw new HttpError(404, 'not_found')
         }
+        // Bagian G: gantiId = versi baru salah satu BAST termin ini; tanpa gantiId = BAST tambahan untuk termin ini.
+        if (gantiId && (await c.query(
+          `SELECT 1 FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND butir='bast' AND termin_ke=$3 AND induk_id IS NULL
+              AND dihapus_at IS NULL FOR UPDATE`, [gantiId, id, terminKe])).rowCount !== 1) throw new HttpError(404, 'not_found')
         const n = (await c.query(
           "SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND termin_ke=$2", [id, terminKe])).rows[0].n
         if (n >= MAKS_VERSI_BAST) throw new HttpError(409, 'batas_berkas')
-        ringkas = `BAST termin ${terminKe} diunggah (${filename})`
+        ringkas = `BAST termin ${terminKe} ${gantiId ? 'diganti' : 'diunggah'} (${filename})`
       }
       const ke = (await c.query(
         'SELECT coalesce(max(versi),0)+1 AS v FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir=$2 AND sph_id IS NULL', [id, butir])).rows[0].v
@@ -297,24 +303,30 @@ export function pasangPelaksanaan(router, d) {
     const id = idParam(req.params.id)
     if ((await pool.query('SELECT 1 FROM sdl_sumda_pengadaan WHERE id=$1::uuid', [id])).rowCount !== 1) throw new HttpError(404, 'not_found')
     const { blob, filename, sealed, digest, fields } = await bacaBerkas(req)
-    if (Object.keys(fields).length) throw new HttpError(400, 'invalid_input')
+    // Bagian G: satu-satunya field = gantiId (versi baru salah satu BAST); tanpa field = BAST tambahan.
+    for (const k of Object.keys(fields)) if (k !== 'gantiId') throw new HttpError(400, 'invalid_input')
+    if (fields.gantiId !== undefined && (typeof fields.gantiId !== 'string' || !UUID_RE.test(fields.gantiId))) throw new HttpError(400, 'invalid_input')
+    const gantiId = fields.gantiId ?? null
     const out = await simpanLampiran(store, 'sdl_sumda_pengadaan_berkas', sealed, (s) => withTransaction(pool, async (c) => {
       const k = await kunci(c, id)
       if (k.status === 'Dibatalkan') throw new HttpError(409, 'status_tidak_sesuai')
       if (k.tahap < 4) throw new HttpError(409, 'tahap_belum_dimulai')
+      if (gantiId && (await c.query(
+        `SELECT 1 FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND butir='bast' AND termin_ke IS NULL AND induk_id IS NULL
+            AND dihapus_at IS NULL FOR UPDATE`, [gantiId, id])).rowCount !== 1) throw new HttpError(404, 'not_found')
       const n = (await c.query(
         "SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND termin_ke IS NULL", [id])).rows[0].n
       if (n >= MAKS_VERSI_BAST) throw new HttpError(409, 'batas_berkas')
       const ke = (await c.query(
         "SELECT coalesce(max(versi),0)+1 AS v FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND sph_id IS NULL", [id])).rows[0].v
       const berkasId = (await c.query(
-        `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,versi,filename,size_bytes,sha256,body,storage_key,created_by)
-         VALUES($1::uuid,'bast',$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
-        [id, ke, filename, blob.length, digest, s.body, s.storageKey, req.actor])).rows[0].id
+        `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,versi,filename,size_bytes,sha256,body,storage_key,created_by,induk_id)
+         VALUES($1::uuid,'bast',$2,$3,$4,$5,$6,$7,$8,$9::uuid) RETURNING id::text`,
+        [id, ke, filename, blob.length, digest, s.body, s.storageKey, req.actor, gantiId])).rows[0].id
       await naikVersi(c, id, req.actor)
       await segarkanProgres(c, id)
-      await riwayat(c, id, 'berkas_unggah', `BAST serah terima diunggah (${filename})`, '', req.actor)
-      await audit(c, req.actor, 'subbagsumda.pengadaan.serah_terima.berkas.add', id, { versi: n + 1 })
+      await riwayat(c, id, 'berkas_unggah', `BAST serah terima ${gantiId ? 'diganti' : 'diunggah'} (${filename})`, '', req.actor)
+      await audit(c, req.actor, 'subbagsumda.pengadaan.serah_terima.berkas.add', id, { jumlah: n + 1, ...(gantiId ? { ganti: true } : {}) })
       return { id: berkasId, item: await ambil(c, id) }
     }))
     respond(res, 201, out)

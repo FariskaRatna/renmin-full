@@ -1,6 +1,6 @@
 import { withTransaction } from '../../db.js'
 import { respond } from '../subbagren/shared.js'
-import { HttpError, body, idParam, tanggal, teks } from './umum.js'
+import { HttpError, body, idParam, kelompokDokumen, tanggal, teks } from './umum.js'
 
 /**
  * R5H51 bagian D: isian tahap Kontrak / Pesanan Paket Almatsus (migrasi 098). EXPRESS SAJA.
@@ -77,11 +77,15 @@ export async function muatKontrak(q, id, item) {
     `SELECT id::text,nomor,tanggal::text AS tanggal,uraian,nilai::text AS nilai FROM sdl_sumda_pengadaan_adendum
       WHERE paket_id=$1::uuid AND dihapus_at IS NULL ORDER BY tanggal,created_at,id`, [id])).rows
   const berkas = (await q.query(
-    `SELECT b.id::text,b.butir,b.adendum_id::text AS adendum_id,b.versi,b.filename,b.size_bytes,b.created_at,u.display_name
+    `SELECT b.id::text,b.butir,b.adendum_id::text AS adendum_id,b.induk_id::text AS induk_id,b.versi,b.filename,b.size_bytes,b.created_at,u.display_name
        FROM sdl_sumda_pengadaan_berkas b LEFT JOIN sdl_users u ON u.id=b.created_by
       WHERE b.paket_id=$1::uuid AND b.butir IN ('kontrak','adendum') AND b.dihapus_at IS NULL ORDER BY b.versi DESC,b.created_at DESC`, [id])).rows
   // Versi PDF kontrak dinomori ulang dari yang aktif (setelah dihapus lalu diunggah lagi, mulai dari v1 lagi).
   const dokumen = berkas.filter((b) => b.butir === 'kontrak').map((b, j, all) => ({ ...petaBerkas(b), versi: all.length - j }))
+  // Bagian G: dokumen kontrak berupa daftar (bisa lebih dari satu), tiap dokumen berversi.
+  const urut = new Map((await q.query(
+    "SELECT id::text FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='kontrak' AND dihapus_at IS NULL ORDER BY created_at,id", [id])).rows.map((r, i) => [r.id, i]))
+  const daftarDokumen = kelompokDokumen(berkas.filter((b) => b.butir === 'kontrak'), urut, petaBerkas)
   // K-D5: nilai berlaku = nilai addendum terakhir yang mengubah nilai; selain itu nilai kontrak.
   const ubahNilai = adendum.filter((a) => a.nilai !== null)
   const berlaku = ubahNilai.length ? ubahNilai[ubahNilai.length - 1].nilai : (k?.nilai ?? null)
@@ -93,7 +97,7 @@ export async function muatKontrak(q, id, item) {
   const jumlahLengkap = Object.values(lengkap).filter(Boolean).length
   return {
     kontrak: {
-      nomor: k?.nomor ?? '', tanggal: k?.tanggal ?? null, nilai: k?.nilai ?? null, dokumen,
+      nomor: k?.nomor ?? '', tanggal: k?.tanggal ?? null, nilai: k?.nilai ?? null, dokumen, daftarDokumen,
       nilaiBerlaku: berlaku, sisaPagu: berlaku === null ? null : String(BigInt(item.nilai) - BigInt(berlaku)),
       termin: t.termin, totalPersen: persenTeks(t.total),
       // Nomor versi PDF addendum dihitung per addendum untuk tampilan (kolom versi di DB unik per paket+butir).

@@ -199,6 +199,15 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   // Ganti PDF sah: dokumen tetap satu, versi bertambah; hapus menghapus semua versinya.
   const gt = await butir(penuh, a.id, 'tawar', { fields: { gantiId: tawar1 } }); status(gt, 201, 'ganti PDF dokumen penawaran sah')
   contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${JSON.parse(gt.text).id}`, null, true), 'status_tidak_sesuai', 'hapus lewat id versi pengganti')
+  // Bagian G: spektek berupa daftar — ganti/hapus dokumen paket A lewat paket lain → 404; hapus satu-satunya spektek setelah Persiapan selesai → 409.
+  const spA = JSON.parse((await penuh.call('GET', `${P}/${a.id}`)).text).persiapan.spektek.dokumen[0].id
+  const jg = await jejak()
+  status(await butir(penuh, dini.id, 'spektek', { fields: { gantiId: spA } }), 404, 'ganti spektek A lewat paket lain')
+  status(await penuh.call('DELETE', `${P}/${dini.id}/berkas/${spA}`, null, true), 404, 'hapus spektek A lewat paket lain')
+  for (const [ss, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [baca, 'baca saja']]) {
+    status(await ss.call('DELETE', `${P}/${a.id}/berkas/${spA}`, null, true), 403, `${label} hapus dokumen spektek`)
+  }
+  equal(JSON.stringify(await jejak()), JSON.stringify(jg), 'penolakan ganti/hapus spektek tanpa jejak')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   equal(a.fisik, 40, 'Pemilihan lengkap = 40%')
   status(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 1, version: a.version }, true), 200, 'Pemilihan ditandai selesai')

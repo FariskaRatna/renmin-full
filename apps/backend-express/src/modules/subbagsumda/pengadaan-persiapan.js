@@ -3,7 +3,7 @@ import { respond } from '../subbagren/shared.js'
 import { bacaPdf, bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { lengkapKontrakSql } from './pengadaan-kontrak.js'
 import { lengkapPelaksanaanSql, serahTerimaAdaSql } from './pengadaan-pelaksanaan.js'
-import { HttpError, body, idParam, tanggal, teks } from './umum.js'
+import { HttpError, body, idParam, kelompokDokumen, tanggal, teks } from './umum.js'
 
 /**
  * R5H51 bagian B: isian tahap Persiapan Paket Almatsus (migrasi 095). EXPRESS SAJA.
@@ -39,6 +39,11 @@ const BUTIR = Object.freeze(['sph', 'spektek', 'hps', 'kualif', 'tawar', 'kontra
 const BUTIR_KONTRAK = Object.freeze(['kontrak', 'adendum'])
 /** Bagian C: butir berkas tahap Pemilihan (tahap 1). */
 const BUTIR_PEMILIHAN = Object.freeze(['kualif', 'tawar'])
+/**
+ * Bagian G (pemilik 2026-12-12: "dokumen-dokumen lainnya itu bisa lebih dari satu"): butir yang berupa DAFTAR dokumen — unggah tanpa
+ * gantiId = dokumen baru, dengan gantiId = versi baru dokumen itu (induk_id, 099). Dihapus per dokumen lewat DELETE /:id/berkas/:id.
+ */
+const BUTIR_DAFTAR = Object.freeze(['spektek', 'hps', 'kontrak', 'kualif', 'tawar'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const LABEL_BUTIR = Object.freeze({ sph: 'SPH', spektek: 'spesifikasi teknis', hps: 'HPS', durasi: 'durasi pengadaan', kualif: 'dokumen kualifikasi', tawar: 'dokumen penawaran',
   kontrak: 'dokumen kontrak', adendum: 'addendum kontrak' })
@@ -114,6 +119,7 @@ export async function muatPersiapan(q, id, item) {
   const urutUlang = (v) => v.map((x, j) => ({ ...x, versi: v.length - j }))
   const spektek = urutUlang(versiDari((b) => b.butir === 'spektek'))
   const hpsVersi = urutUlang(versiDari((b) => b.butir === 'hps'))
+  const daftarDari = (butir) => kelompokDokumen(berkas.filter((b) => b.butir === butir), urutUnggah, petaBerkas)
   const lengkap = {
     sph: daftarSph.filter((s) => s.versi.length > 0).length >= MIN_SPH,
     spektek: spektek.length > 0,
@@ -134,7 +140,8 @@ export async function muatPersiapan(q, id, item) {
       bisaSelesai: item.tahap === 1 && jumlahPemilihan === 2 && !['Selesai', 'Dibatalkan'].includes(item.status),
     },
     persiapan: {
-      minSph: MIN_SPH, sph: daftarSph, spektek: { versi: spektek }, hps: { nilai: prs?.hps ?? null, versi: hpsVersi },
+      minSph: MIN_SPH, sph: daftarSph, spektek: { versi: spektek, dokumen: daftarDari('spektek') },
+      hps: { nilai: prs?.hps ?? null, versi: hpsVersi, dokumen: daftarDari('hps') },
       durasi: prs?.mulai ? { mulai: prs.mulai, selesai: prs.selesai } : null,
       lengkap, jumlahLengkap, jumlahButir: 4,
       bisaSelesai: item.tahap === 0 && jumlahLengkap === 4 && !['Selesai', 'Dibatalkan'].includes(item.status),
@@ -251,8 +258,8 @@ export function pasangPersiapan(router, d) {
     const adendumId = butir === 'adendum' ? fields.adendumId : null
     // C2: keterangan hanya untuk dokumen Pemilihan.
     if (fields.keterangan !== undefined && !BUTIR_PEMILIHAN.includes(butir)) throw new HttpError(400, 'invalid_input')
-    // C3: gantiId (hanya kualif/tawar) = PDF versi baru untuk dokumen yang sudah ada; keterangan tetap milik dokumen (ubah lewat PATCH).
-    if (fields.gantiId !== undefined && (!BUTIR_PEMILIHAN.includes(butir) || typeof fields.gantiId !== 'string' || !UUID_RE.test(fields.gantiId) ||
+    // C3 + G: gantiId (butir daftar) = PDF versi baru untuk dokumen yang sudah ada; keterangan tetap milik dokumen (ubah lewat PATCH).
+    if (fields.gantiId !== undefined && (!BUTIR_DAFTAR.includes(butir) || typeof fields.gantiId !== 'string' || !UUID_RE.test(fields.gantiId) ||
       fields.keterangan !== undefined)) throw new HttpError(400, 'invalid_input')
     const gantiId = fields.gantiId ?? null
     const keterangan = BUTIR_PEMILIHAN.includes(butir) && !gantiId ? teks(fields.keterangan, 0, 200) : null
@@ -267,7 +274,7 @@ export function pasangPersiapan(router, d) {
       const sph = sphId ? await sphAktif(c, id, sphId) : null
       const induk = gantiId ? (await c.query(
         `SELECT butir FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND induk_id IS NULL AND dihapus_at IS NULL
-            AND butir IN ('kualif','tawar') FOR UPDATE`, [gantiId, id])).rows[0] : null
+            AND butir=ANY($3::text[]) FOR UPDATE`, [gantiId, id, BUTIR_DAFTAR])).rows[0] : null
       if (gantiId && !induk) throw new HttpError(404, 'not_found')
       if (induk && induk.butir !== butir) throw new HttpError(400, 'invalid_input')
       // Bagian E: berkas Pelaksanaan punya batas sendiri (per rapat / per termin), tidak ikut menghabiskan batas ini.
@@ -285,7 +292,7 @@ export function pasangPersiapan(router, d) {
       await segarkanProgres(c, id)
       const Label = `${LABEL_BUTIR[butir][0].toUpperCase()}${LABEL_BUTIR[butir].slice(1)}`
       await riwayat(c, id, 'berkas_unggah', gantiId ? `${Label} diganti (PDF baru): ${filename}`
-        : BUTIR_PEMILIHAN.includes(butir) ? `${Label} ditambahkan: ${filename}`
+        : BUTIR_DAFTAR.includes(butir) ? `${Label} ditambahkan: ${filename}`
         : `PDF ${sph ? `SPH ${sph.penyedia}` : adendum ? `addendum${adendum.nomor ? ` ${adendum.nomor}` : ''}` : LABEL_BUTIR[butir]} versi ${ke}`, keterangan ?? '', req.actor)
       await audit(c, req.actor, 'subbagsumda.pengadaan.persiapan.berkas.add', id, { butir, versi: ke, ...(gantiId ? { ganti: true } : {}) })
       return { id: berkasId, versi: ke, sha256: digest, item: await ambil(c, id) }
@@ -340,14 +347,18 @@ export function pasangPersiapan(router, d) {
         `SELECT butir,filename,induk_id FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL FOR UPDATE`, [berkasId, id])
       if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
       const { butir, filename } = r.rows[0]
-      // Hanya dokumen Pemilihan, dan lewat id dokumennya (baris induk), bukan id salah satu versi pengganti.
-      if (!BUTIR_PEMILIHAN.includes(butir) || r.rows[0].induk_id !== null) throw new HttpError(409, 'status_tidak_sesuai')
+      // Hanya butir daftar (G), dan lewat id dokumennya (baris induk), bukan id salah satu versi pengganti.
+      if (!BUTIR_DAFTAR.includes(butir) || r.rows[0].induk_id !== null) throw new HttpError(409, 'status_tidak_sesuai')
+      if (butir === 'kontrak' && k.tahap < 2) throw new HttpError(409, 'tahap_belum_dimulai')
       await c.query(`UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at=now(),dihapus_by=$3
                       WHERE paket_id=$2::uuid AND (id=$1::uuid OR induk_id=$1::uuid) AND dihapus_at IS NULL`, [berkasId, id, req.actor])
-      if (k.tahap > 1) {
-        // Seperti U1: Pemilihan yang sudah ditandai selesai tidak boleh kehilangan satu-satunya dokumen sejenis (transaksi dibatalkan).
-        const ok = (await c.query(`SELECT ${lengkapPemilihanSql('p')[butir]} AS ok FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0].ok
-        if (!ok) throw new HttpError(409, 'pemilihan_terkunci')
+      // Seperti U1/K-D7: tahap yang sudah ditandai selesai tidak boleh kehilangan satu-satunya dokumen butir itu (transaksi dibatalkan).
+      const kunciButir = BUTIR_PEMILIHAN.includes(butir) ? { lewat: k.tahap > 1, sql: lengkapPemilihanSql('p')[butir], galat: 'pemilihan_terkunci' }
+        : butir === 'kontrak' ? { lewat: k.tahap > 2 || k.status === 'Selesai', sql: lengkapKontrakSql('p').dokumen, galat: 'kontrak_terkunci' }
+          : { lewat: k.tahap > 0, sql: lengkapSql('p')[butir], galat: 'persiapan_terkunci' }
+      if (kunciButir.lewat) {
+        const ok = (await c.query(`SELECT ${kunciButir.sql} AS ok FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0].ok
+        if (!ok) throw new HttpError(409, kunciButir.galat)
       }
       await naikVersi(c, id, req.actor)
       await segarkanProgres(c, id)
