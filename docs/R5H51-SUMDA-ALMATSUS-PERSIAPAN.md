@@ -263,3 +263,22 @@ cuma dokumen bast, format bisa bebas" — "kamu bisa bantu sesuaikan". Diputuska
 - Uji (2026-12-12): `npm test` 192/192, verify r5h51 224 OK, r5h36 99 OK, keamanan 51/51 (x30 bagian 4d: guard 6 rute anonim/Superadmin/
   unit lain/tanpa unit/baca-saja/tanpa CSRF tanpa jejak, unggah > 10 MB ditolak 403 lebih dulu, IDOR rapat/berkas/gantiId antar-paket 404,
   HTML/PDF-bernama-.png ditolak, belum lengkap 409, terkunci 409); Edge 1440/390 (catat rapat lewat dialog + foto, pratinjau PNG).
+
+## Bagian F — tahap Serah Terima (pemilik 2026-12-12)
+
+Permintaan: "serah terima cukup upload dokumen bast doang ternyata, habis itu selesai". Diputuskan Claude (tunggu koreksi pemilik):
+
+- **K-F1** Satu butir: BAST serah terima, satu dokumen berversi (unggah ulang = versi baru), bebas format seperti Pelaksanaan (PDF, JPG,
+  PNG, DOCX, XLSX, PPTX ≤ 10 MB, tipe dari isi). Tidak ada hapus (cukup unggah ulang). `POST /:id/serah-terima/berkas`.
+- **K-F2** "Tandai Serah Terima selesai" (`POST /:id/tahap-selesai {tahap:4}`) wajib BAST → 409 `serah_terima_belum_lengkap {kurang:[bast]}`;
+  menutup paket: Selesai, 100%, tanggal serah terima = hari ini WIB. Tidak ada isian tanggal/catatan lagi.
+- **K-F3** Progres tahap 4: 80%, 90% setelah BAST diunggah, 100% setelah ditandai selesai.
+- **K-F4** Paket lama yang BAST-nya ada di tab Dokumen (jenis "Serah terima" ber-PDF) dianggap sudah ber-BAST. `POST /:id/serah-terima`
+  (R5H36, dengan tanggal + catatan) tetap ada di API untuk kompatibilitas, tetapi tombolnya di tab "Hasil & Serah Terima" diganti
+  petunjuk ke tahap Serah Terima.
+- **K-F5** Tanpa migrasi: BAST serah terima = baris berkas butir `bast` dengan `termin_ke` NULL (BAST termin selalu ber-`termin_ke`).
+  Tahap 4 tidak dicatat di `sdl_sumda_pengadaan_tahap_selesai` (CHECK 0–3); tanda selesainya = status Selesai.
+- **K-UI** Lembar Serah Terima satu kartu (gaya K-E5c); stepper "Aktif · 0/1".
+- Uji (2026-12-12): verify r5h51 241 OK, r5h36 99 OK (progres tahap 4 dengan BAST lama 90%), keamanan 51/51 (x30 bagian 4e: guard unggah
+  BAST + tandai selesai untuk anonim/Superadmin/unit lain/tanpa unit/baca-saja/tanpa CSRF tanpa jejak, HTML ditolak, belum lengkap 409);
+  Edge 1440/390 (unggah BAST → 90% → tandai selesai → Selesai).

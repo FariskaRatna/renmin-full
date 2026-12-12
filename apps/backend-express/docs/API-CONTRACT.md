@@ -2622,6 +2622,18 @@ Semua mutasi: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`;
   `pelaksanaan.bast.delete`.
 - **Rollback** image ke sebelum bagian E: tabel/kolom 100–101 diabaikan; Pelaksanaan kembali tanpa syarat.
 
+### Bagian F — tahap Serah Terima (2026-12-12, deviasi **C32** diperluas, tanpa migrasi)
+
+- `POST /:id/serah-terima/berkas` (manage, CSRF) multipart satu `file` tanpa field lain (field apa pun → 400) ≤ 10 MB, tipe dari isi
+  (PDF/JPG/PNG/DOCX/XLSX/PPTX, selain itu 400 `invalid_file_type`) → 201 `{id, versi, sha256, item}`; tahap < 4 → 409 `tahap_belum_dimulai`;
+  Dibatalkan 409 `status_tidak_sesuai`; > 20 versi 409 `batas_berkas`. Boleh juga setelah Selesai (versi baru). Tidak ada rute hapus;
+  rute hapus Pelaksanaan/Persiapan menolaknya (404/409). Unduh lewat `GET /:id/berkas/:berkasId`.
+- `POST /:id/tahap-selesai` kini menerima `tahap` 0–4 (5 → 400). `tahap:4` wajib BAST serah terima (atau dokumen R5H36 jenis
+  `SERAH_TERIMA` ber-PDF) → 409 `serah_terima_belum_lengkap {kurang:['bast']}`; sukses → `status:'Selesai'`, `fisik:100`,
+  `tanggalSerahTerima` = hari ini WIB; riwayat `serah_terima`, audit `subbagsumda.pengadaan.serah_terima {lewat:'tahap'}`.
+- `GET /:id` → `serahTerima {bast: Versi[] (dengan tipe), dokumenLama, lengkap, tanggal, bisaSelesai}`. Progres tahap 4 = 80 + 10 bila BAST ada.
+- `POST /:id/serah-terima` (R5H36) tidak berubah.
+
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru

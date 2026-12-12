@@ -42,6 +42,8 @@ export type Pelaksanaan = {
   kickoff: Rapat | null; pengendalian: Rapat[]; termin: (Termin & { bast: VersiPel[] })[]; bastAda: number
   lengkap: { kickoff: boolean; pengendalian: boolean; bast: boolean }; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
+/** Bagian F (pemilik 2026-12-12): Serah Terima cukup BAST. `dokumenLama` = BAST lewat tab Dokumen R5H36 (paket lama). */
+export type SerahTerima = { bast: VersiPel[]; dokumenLama: boolean; lengkap: boolean; tanggal: string | null; bisaSelesai: boolean }
 export type TahapSelesai = { tahap: number; selesai: boolean; pada: string | null; oleh: string; dataLama: boolean }
 type PaketMini = { id: string; nomor: string; tahap: number; status: string; version: number; fisik: number; tanggalSerahTerima: string }
 
@@ -67,6 +69,7 @@ const ERRORS: Record<string, string> = {
   termin_lebih_100: 'Total persen termin melebihi 100%.',
   termin_ber_bast: 'Termin yang sudah punya BAST di tahap Pelaksanaan tidak bisa dihilangkan. Hapus BAST-nya dulu.',
   pelaksanaan_belum_lengkap: 'Pelaksanaan belum lengkap.',
+  serah_terima_belum_lengkap: 'Unggah BAST serah terima dulu.',
   pelaksanaan_terkunci: 'Pelaksanaan sudah ditandai selesai: kick off, minimal satu rapat pengendalian, dan BAST semua termin harus tetap ada.',
   kickoff_sudah_ada: 'Kick off meeting sudah dicatat. Ubah yang ada saja.',
   batas_rapat: 'Batas 24 rapat pengendalian per paket tercapai.',
@@ -176,8 +179,8 @@ function Field({ label, wajib, wide, children, hint }: { label: string; wajib?: 
   return <label className={wide ? 'sdl-sumda__wide' : undefined}><span>{label}{wajib && <b aria-hidden="true"> *</b>}</span>{children}{hint && <small>{hint}</small>}</label>
 }
 
-export function TahapPaket({ p, persiapan, pemilihan, kontrak, pelaksanaan, tahapSelesai, kelola, onChanged, onKeHasil }: {
-  p: PaketMini; persiapan: Persiapan; pemilihan: Pemilihan; kontrak: Kontrak; pelaksanaan: Pelaksanaan; tahapSelesai: TahapSelesai[]; kelola: boolean; onChanged: () => void; onKeHasil: () => void
+export function TahapPaket({ p, persiapan, pemilihan, kontrak, pelaksanaan, serahTerima, tahapSelesai, kelola, onChanged }: {
+  p: PaketMini; persiapan: Persiapan; pemilihan: Pemilihan; kontrak: Kontrak; pelaksanaan: Pelaksanaan; serahTerima: SerahTerima; tahapSelesai: TahapSelesai[]; kelola: boolean; onChanged: () => void
 }) {
   const selesaiPaket = p.status === 'Selesai'
   const [pilih, setPilih] = useState(selesaiPaket ? 4 : p.tahap)
@@ -189,9 +192,9 @@ export function TahapPaket({ p, persiapan, pemilihan, kontrak, pelaksanaan, taha
       return <li key={t}><button type="button" aria-pressed={pilih === i} aria-current={s === 'aktif' ? 'step' : undefined}
         className={[s && `is-${s}`, pilih === i && 'is-pilih'].filter(Boolean).join(' ')} onClick={() => setPilih(i)}>
         <small>{String(i + 1).padStart(2, '0')}<span className="sdl-r5h51__lebar-saja"> / 05</span></small><strong><span className="sdl-r5h51__lebar-saja">{t}</span><span className="sdl-r5h51__hp-saja" aria-hidden="true">{TAHAP_PENDEK[i]}</span></strong>
-        <em>{lewat(i) ? 'Selesai' : i === p.tahap ? 'Aktif' : 'Belum'}{i === 0 && !lewat(0) && ` · ${persiapan.jumlahLengkap}/${persiapan.jumlahButir}`}{i === 1 && p.tahap === 1 && !lewat(1) && ` · ${pemilihan.jumlahLengkap}/${pemilihan.jumlahButir}`}{i === 2 && p.tahap === 2 && !lewat(2) && ` · ${kontrak.jumlahLengkap}/${kontrak.jumlahButir}`}{i === 3 && p.tahap === 3 && !lewat(3) && ` · ${pelaksanaan.jumlahLengkap}/${pelaksanaan.jumlahButir}`}</em></button></li>
+        <em>{lewat(i) ? 'Selesai' : i === p.tahap ? 'Aktif' : 'Belum'}{i === 0 && !lewat(0) && ` · ${persiapan.jumlahLengkap}/${persiapan.jumlahButir}`}{i === 1 && p.tahap === 1 && !lewat(1) && ` · ${pemilihan.jumlahLengkap}/${pemilihan.jumlahButir}`}{i === 2 && p.tahap === 2 && !lewat(2) && ` · ${kontrak.jumlahLengkap}/${kontrak.jumlahButir}`}{i === 3 && p.tahap === 3 && !lewat(3) && ` · ${pelaksanaan.jumlahLengkap}/${pelaksanaan.jumlahButir}`}{i === 4 && p.tahap === 4 && !lewat(4) && ` · ${serahTerima.lengkap ? 1 : 0}/1`}</em></button></li>
     })}</ol>
-    <p className="sdl-sumda__rule">Progres dihitung otomatis: 20% per tahap yang selesai; di Persiapan 5% per butir yang lengkap, di Pemilihan 10% per jenis dokumen (kualifikasi, penawaran); di Kontrak 5% per butir; di Pelaksanaan 5% kick off, 5% rapat pengendalian, dan sampai 10% sesuai termin yang sudah ber-BAST. Sekarang {p.fisik}%.</p>
+    <p className="sdl-sumda__rule">Progres dihitung otomatis: 20% per tahap yang selesai; di Persiapan 5% per butir yang lengkap, di Pemilihan 10% per jenis dokumen (kualifikasi, penawaran); di Kontrak 5% per butir; di Pelaksanaan 5% kick off, 5% rapat pengendalian, dan sampai 10% sesuai termin yang sudah ber-BAST; di Serah Terima 10% saat BAST diunggah, 100% saat ditandai selesai. Sekarang {p.fisik}%.</p>
     {p.status === 'Dibatalkan' && <p className="sdl-sumda__notice">Paket dibatalkan: isian tahap tidak bisa diubah.</p>}
     {pilih === 0
       ? <LembarPersiapan p={p} d={persiapan} ts={tahapSelesai[0]} boleh={boleh} onChanged={onChanged} />
@@ -201,7 +204,7 @@ export function TahapPaket({ p, persiapan, pemilihan, kontrak, pelaksanaan, taha
           ? <LembarKontrak p={p} d={kontrak} ts={tahapSelesai[2]} boleh={boleh} onChanged={onChanged} />
           : pilih === 3
             ? <LembarPelaksanaan p={p} d={pelaksanaan} ts={tahapSelesai[3]} boleh={boleh} onChanged={onChanged} />
-            : <LembarLain p={p} tahap={pilih} ts={tahapSelesai[pilih]} boleh={boleh} onChanged={onChanged} onKeHasil={onKeHasil} />}
+            : <LembarSerahTerima p={p} d={serahTerima} boleh={boleh} onChanged={onChanged} />}
   </>
 }
 
@@ -211,32 +214,57 @@ function StatusTahap({ ts }: { ts?: TahapSelesai }) {
 }
 
 async function tandaiSelesai(p: PaketMini, tahap: number, onChanged: () => void) {
-  const pesan = tahap === 3
+  const pesan = tahap === 4
+    ? 'Tandai Serah Terima selesai? Paket menjadi Selesai (100%) dengan tanggal serah terima hari ini.'
+    : tahap === 3
     ? 'Tandai Pelaksanaan selesai? Setelah itu hasil dan serah terima bisa dicatat. Tahap tidak bisa dibuka kembali.'
     : `Tandai ${TAHAP[tahap]} selesai? Tahap ${TAHAP[tahap + 1]} dimulai. Tahap tidak bisa dibuka kembali, tetapi isiannya tetap bisa diubah.`
   if (!(await confirmDialog(pesan, { confirmLabel: 'Tandai selesai' }))) return
-  try { await api(`/pengadaan/${enc(p.id)}/tahap-selesai`, 'POST', { tahap, version: p.version }); showToast(`${TAHAP[tahap]} ditandai selesai.`); onChanged() }
+  try { await api(`/pengadaan/${enc(p.id)}/tahap-selesai`, 'POST', { tahap, version: p.version }); showToast(tahap === 4 ? 'Serah terima selesai: paket Selesai.' : `${TAHAP[tahap]} ditandai selesai.`); onChanged() }
   catch (e) {
-    const kurang = e instanceof ApiError && Array.isArray(e.data.kurang) ? (e.data.kurang as string[]).map(k => KURANG[k] ?? k).join(', ') : ''
+    const kurang = e instanceof ApiError && Array.isArray(e.data.kurang) ? (e.data.kurang as string[]).map(k => tahap === 4 && k === 'bast' ? 'BAST serah terima' : KURANG[k] ?? k).join(', ') : ''
     showToast(kurang ? `${TAHAP[tahap].split(' ')[0]} belum lengkap: ${kurang}.` : (e as Error).message, 'error'); onChanged()
   }
 }
 
-function LembarLain({ p, tahap, ts, boleh, onChanged, onKeHasil }: { p: PaketMini; tahap: number; ts?: TahapSelesai; boleh: boolean; onChanged: () => void; onKeHasil: () => void }) {
-  const aktif = tahap === p.tahap && p.status !== 'Selesai'
-  return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-lembar-h">
-    <header><h2 id="r5h51-lembar-h">{TAHAP[tahap]}</h2><StatusTahap ts={ts} /></header>
-    {tahap === 4
-      ? p.status === 'Selesai'
-        ? <p className="sdl-sumda__muted">Serah terima dicatat {tgl(p.tanggalSerahTerima)}.</p>
-        : aktif
-          ? <><p className="sdl-sumda__muted">Pelaksanaan sudah selesai. Catat hasil dan BAST di tab Hasil &amp; Serah Terima.</p>
-            <div><button type="button" className="btn primary" onClick={onKeHasil}>Buka Hasil &amp; Serah Terima</button></div></>
-          : <p className="sdl-sumda__muted">Dimulai setelah tahap Pelaksanaan ditandai selesai.</p>
-      : <>
-        <p className="sdl-sumda__muted">{tahap > p.tahap && p.status !== 'Selesai' ? `Dimulai setelah tahap ${TAHAP[tahap - 1]} ditandai selesai.` : 'Belum ada isian untuk tahap ini.'}</p>
-        {aktif && boleh && <div><button type="button" className="btn primary" onClick={() => void tandaiSelesai(p, tahap, onChanged)}>Tandai {TAHAP[tahap]} selesai</button></div>}
-      </>}
+/** Bagian F (pemilik 2026-12-12: "serah terima cukup upload dokumen bast doang, habis itu selesai"). */
+function LembarSerahTerima({ p, d, boleh, onChanged }: { p: PaketMini; d: SerahTerima; boleh: boolean; onChanged: () => void }) {
+  const [preview, setPreview] = useState<VersiPel | null>(null)
+  const selesai = p.status === 'Selesai'
+  const mulai = p.tahap >= 4 || selesai
+  const bisaUbah = boleh && mulai
+  async function unggah(f: File) {
+    try { await unggahPel(p.id, {}, f, 'serah-terima/berkas'); showToast('BAST serah terima diunggah.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  }
+  function buka(v: VersiPel) {
+    if (['pdf', 'jpg', 'png'].includes(v.tipe)) setPreview(v)
+    else unduhBerkas(p.id, v).catch(e => showToast((e as Error).message, 'error'))
+  }
+  return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-st-h">
+    <header>
+      <div><h2 id="r5h51-st-h">Serah Terima</h2>{mulai && !selesai && <span className="sdl-sumda__muted">{d.lengkap ? 1 : 0} dari 1 butir lengkap</span>}</div>
+      {selesai ? <span className="sdl-r5h51__selesai">Paket selesai{p.tanggalSerahTerima && ` · serah terima ${tgl(p.tanggalSerahTerima)}`}</span>
+        : boleh && p.tahap === 4 && <div className="sdl-r5h51__tandai">
+          {!d.bisaSelesai && <small id="r5h51-kurang-st">Unggah BAST serah terima dulu</small>}
+          <button type="button" className="btn primary" disabled={!d.bisaSelesai} aria-describedby={d.bisaSelesai ? undefined : 'r5h51-kurang-st'}
+            onClick={() => void tandaiSelesai(p, 4, onChanged)}>Tandai Serah Terima selesai</button></div>}
+    </header>
+    {p.status === 'Dibatalkan' ? <p className="sdl-sumda__muted">Paket dibatalkan.</p>
+      : !mulai ? <p className="sdl-sumda__muted">Dimulai setelah tahap Pelaksanaan ditandai selesai.</p> : <>
+      <div className="sdl-r5h51__kartu-daftar">
+        <KartuButir no={1} judul="Berita Acara Serah Terima (BAST)" sub="Satu dokumen; unggah ulang menyimpan versi baru" ok={d.lengkap}>
+          {d.bast.length > 0
+            ? <ul className="sdl-r5h51__file-satu"><BarisBerkas versi={d.bast} onBuka={buka} aksi={bisaUbah && <AksiBaris konteks="BAST serah terima" terima={TERIMA_PEL}
+              aksi={[{ label: 'Ganti BAST', ikon: 'unggah', pdf: f => void unggah(f) }]} />} /></ul>
+            : <div className="sdl-r5h51__kosong-baris">
+              <p className="sdl-r5h51__kosong-teks">{d.dokumenLama ? 'BAST tercatat di tab Dokumen (data lama).' : 'Belum ada BAST.'}</p>
+              {bisaUbah && <TombolGaris ikon="unggah" label="Unggah BAST" aria="Unggah BAST serah terima" terima={TERIMA_PEL} berkas={f => void unggah(f)} />}</div>}
+        </KartuButir>
+      </div>
+      <p className="sdl-sumda__rule">BAST boleh PDF, JPG, PNG, DOCX, XLSX, atau PPTX (maks. 10 MB). Setelah BAST diunggah, tandai Serah Terima selesai: paket menjadi Selesai (100%) dengan tanggal serah terima hari ini.</p>
+    </>}
+    {preview && <LampiranPreviewR5F15 stored={{ url: `${SUMDA_BASE}/pengadaan/${enc(p.id)}/berkas/${enc(preview.id)}`, name: preview.filename, mime: preview.tipe === 'pdf' ? 'application/pdf' : preview.tipe === 'png' ? 'image/png' : 'image/jpeg' }}
+      maxBytes={MAKS_PEL} title={preview.filename} note="BAST serah terima paket." onClose={() => setPreview(null)} />}
   </section>
 }
 
@@ -245,12 +273,12 @@ const TERIMA_PEL = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx'
 const LABEL_RAPAT = { kickoff: 'Kick off meeting', pengendalian: 'Rapat pengendalian kontrak' } as const
 
 /** Unggah satu berkas Pelaksanaan (PDF/gambar/Office ≤ 10 MB). Pesan tipe/ukuran khusus karena lembar lain hanya PDF 5 MB. */
-async function unggahPel(paketId: string, fields: Record<string, string>, f: File) {
+async function unggahPel(paketId: string, fields: Record<string, string>, f: File, rute = 'pelaksanaan/berkas') {
   if (f.size > MAKS_PEL) throw new Error('Berkas lebih dari 10 MB.')
   const fd = new FormData()
   for (const [k, v] of Object.entries(fields)) fd.append(k, v)
   fd.append('file', f, f.name.replace(/[^\x20-\x7e]/g, '_'))
-  try { await api(`/pengadaan/${enc(paketId)}/pelaksanaan/berkas`, 'POST', fd) } catch (e) {
+  try { await api(`/pengadaan/${enc(paketId)}/${rute}`, 'POST', fd) } catch (e) {
     if (e instanceof ApiError && e.code === 'invalid_file_type') throw new Error(`${f.name}: harus PDF, JPG, PNG, DOCX, XLSX, atau PPTX yang sah (tanpa makro, tidak terkunci kata sandi).`)
     if (e instanceof ApiError && e.code === 'file_too_large') throw new Error(`${f.name}: lebih dari 10 MB.`)
     throw e
