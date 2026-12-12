@@ -282,3 +282,20 @@ Permintaan: "serah terima cukup upload dokumen bast doang ternyata, habis itu se
 - Uji (2026-12-12): verify r5h51 241 OK, r5h36 99 OK (progres tahap 4 dengan BAST lama 90%), keamanan 51/51 (x30 bagian 4e: guard unggah
   BAST + tandai selesai untuk anonim/Superadmin/unit lain/tanpa unit/baca-saja/tanpa CSRF tanpa jejak, HTML ditolak, belum lengkap 409);
   Edge 1440/390 (unggah BAST → 90% → tandai selesai → Selesai).
+
+## Bagian G — dokumen bisa lebih dari satu (pemilik 2026-12-12)
+
+Permintaan: "itu cuma satu doang? gabisa lebih dari satu? oh iya untuk yang dokumen-dokumen lainnya itu bisa lebih dari satu ya".
+Diputuskan Claude (tunggu koreksi pemilik):
+
+- **K-G1** Spesifikasi teknis, PDF HPS, dokumen kontrak, BAST per termin, dan BAST serah terima berupa daftar dokumen seperti dokumen
+  Pemilihan (C3): "+ Tambah …" (boleh pilih beberapa berkas sekaligus) = dokumen baru; "Ganti berkas" = versi baru dokumen itu. Tanpa migrasi
+  (memakai `induk_id` 099).
+- **K-G2** Hapus per dokumen (ikon tong sampah) untuk spektek/HPS/kontrak selama tahapnya aktif; setelah tahap ditandai selesai, dokumen
+  boleh dihapus selama masih ada dokumen lain di butir itu (dokumen terakhir terkunci). BAST termin dan BAST serah terima tetap tanpa hapus
+  (aturan pemilik K-E5b: cukup unggah/ganti).
+- **K-G3** SPH dan addendum tetap satu PDF per entri (tiap SPH/addendum sudah berupa daftar; PDF-nya bisa diganti). Kabari pemilik bila ingin
+  lampiran tambahan per SPH/addendum.
+- **K-G4** Kolom Aksi tabel termin: "+" = tambah BAST untuk termin itu; ganti per dokumen di baris berkasnya.
+- Uji (2026-12-12): verify r5h51 257 OK, r5h36 99 OK, keamanan 51/51 (x30: ganti/hapus spektek lintas paket 404, guard hapus tanpa jejak);
+  Edge 1440/390 (tambah 2 spektek sekaligus → 3 dokumen → hapus satu → 2; termin, serah terima 2 dokumen, kontrak; lebar 390 tanpa geser).

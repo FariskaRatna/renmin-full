@@ -2634,6 +2634,21 @@ Semua mutasi: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`;
 - `GET /:id` → `serahTerima {bast: Versi[] (dengan tipe), dokumenLama, lengkap, tanggal, bisaSelesai}`. Progres tahap 4 = 80 + 10 bila BAST ada.
 - `POST /:id/serah-terima` (R5H36) tidak berubah.
 
+### Bagian G — dokumen bisa lebih dari satu (2026-12-12, deviasi **C32** diperluas, tanpa migrasi)
+
+- Butir `spektek`, `hps`, `kontrak` (lewat `POST /:id/berkas`), BAST termin (`POST /:id/pelaksanaan/berkas {butir:'bast',terminKe}`) dan
+  BAST serah terima (`POST /:id/serah-terima/berkas`) kini berupa **daftar dokumen**: unggah tanpa `gantiId` = dokumen baru; dengan field
+  `gantiId` (UUID baris induk butir yang sama — untuk BAST: `termin_ke` yang sama / NULL) = versi baru dokumen itu (`induk_id`, 099).
+  `gantiId` salah butir/termin/paket → 404 (`POST /:id/berkas` dengan butir berbeda → 400 seperti C3); bentuk salah → 400.
+  Batas BAST per termin dan serah terima: 40 berkas (`batas_berkas`). Serah terima kini menerima satu field opsional `gantiId`.
+- `DELETE /:id/berkas/:berkasId` kini juga untuk dokumen `spektek`/`hps`/`kontrak` (id baris induk; id versi pengganti → 409
+  `status_tidak_sesuai`); kontrak sebelum tahap 2 → 409 `tahap_belum_dimulai`. Tahap yang sudah ditandai selesai tidak boleh kehilangan
+  dokumen terakhir butir itu → 409 `persiapan_terkunci` / `kontrak_terkunci` / `pemilihan_terkunci` (transaksi dibatalkan). BAST tetap
+  tanpa hapus. `DELETE /:id/spektek`, `/:id/hps/dokumen`, `/:id/kontrak/dokumen` (hapus semua) tetap ada, tidak lagi dipakai UI.
+- `GET /:id` menambah `persiapan.spektek.dokumen`, `persiapan.hps.dokumen`, `kontrak.daftarDokumen`, `pelaksanaan.termin[].bastDokumen`,
+  `serahTerima.dokumen`, masing-masing `[{id, versi: Versi[]}]` urut unggah, versi dinomori ulang per dokumen (terbaru dulu). Larik datar lama
+  (`versi`, `dokumen`, `bast`) tetap ada dan kini berisi semua berkas aktif butir itu.
+
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru

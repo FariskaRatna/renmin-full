@@ -13,11 +13,13 @@ import './SumdaR5H51.css'
  * Backend: docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md. Otorisasi diputus server; `kelola` hanya menyembunyikan tombol.
  */
 
+/** Bagian G: satu dokumen dalam daftar, dengan versinya (terbaru dulu). */
+export type Dok = { id: string; versi: (Versi & { tipe?: string })[] }
 export type Versi = { id: string; versi: number; filename: string; size: number; uploadedAt: string; uploadedByName: string }
 export type Sph = { id: string; penyedia: string; nomor: string; tanggal: string; nilai: string; versi: Versi[] }
 type Butir = 'sph' | 'spektek' | 'hps' | 'durasi'
 export type Persiapan = {
-  minSph: number; sph: Sph[]; spektek: { versi: Versi[] }; hps: { nilai: string | null; versi: Versi[] }
+  minSph: number; sph: Sph[]; spektek: { versi: Versi[]; dokumen: Dok[] }; hps: { nilai: string | null; versi: Versi[]; dokumen: Dok[] }
   durasi: { mulai: string; selesai: string } | null; lengkap: Record<Butir, boolean>; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
 type JenisPemilihan = 'kualif' | 'tawar'
@@ -30,7 +32,7 @@ export type Pemilihan = {
 export type Termin = { ke: number; persen: string; tanggal: string | null; jumlah: string | null }
 export type Adendum = { id: string; ke: number; nomor: string; tanggal: string; uraian: string; nilai: string | null; versi: Versi[] }
 export type Kontrak = {
-  nomor: string; tanggal: string | null; nilai: string | null; dokumen: Versi[]; nilaiBerlaku: string | null; sisaPagu: string | null
+  nomor: string; tanggal: string | null; nilai: string | null; dokumen: Versi[]; daftarDokumen: Dok[]; nilaiBerlaku: string | null; sisaPagu: string | null
   termin: Termin[]; totalPersen: string; adendum: Adendum[]
   lengkap: { dokumen: boolean; tanggal: boolean; nilai: boolean; termin: boolean }; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
@@ -39,11 +41,11 @@ export type VersiPel = Versi & { tipe: string }
 export type DokPel = { id: string; versi: VersiPel[] }
 export type Rapat = { id: string; jenis: 'kickoff' | 'pengendalian'; ke: number; tanggal: string; uraian: string; paparan: DokPel[]; dokumentasi: DokPel[]; lengkap: boolean }
 export type Pelaksanaan = {
-  kickoff: Rapat | null; pengendalian: Rapat[]; termin: (Termin & { bast: VersiPel[] })[]; bastAda: number
+  kickoff: Rapat | null; pengendalian: Rapat[]; termin: (Termin & { bast: VersiPel[]; bastDokumen: DokPel[] })[]; bastAda: number
   lengkap: { kickoff: boolean; pengendalian: boolean; bast: boolean }; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
 /** Bagian F (pemilik 2026-12-12): Serah Terima cukup BAST. `dokumenLama` = BAST lewat tab Dokumen R5H36 (paket lama). */
-export type SerahTerima = { bast: VersiPel[]; dokumenLama: boolean; lengkap: boolean; tanggal: string | null; bisaSelesai: boolean }
+export type SerahTerima = { bast: VersiPel[]; dokumen: DokPel[]; dokumenLama: boolean; lengkap: boolean; tanggal: string | null; bisaSelesai: boolean }
 export type TahapSelesai = { tahap: number; selesai: boolean; pada: string | null; oleh: string; dataLama: boolean }
 type PaketMini = { id: string; nomor: string; tahap: number; status: string; version: number; fisik: number; tanggalSerahTerima: string }
 
@@ -233,9 +235,6 @@ function LembarSerahTerima({ p, d, boleh, onChanged }: { p: PaketMini; d: SerahT
   const selesai = p.status === 'Selesai'
   const mulai = p.tahap >= 4 || selesai
   const bisaUbah = boleh && mulai
-  async function unggah(f: File) {
-    try { await unggahPel(p.id, {}, f, 'serah-terima/berkas'); showToast('BAST serah terima diunggah.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
-  }
   function buka(v: VersiPel) {
     if (['pdf', 'jpg', 'png'].includes(v.tipe)) setPreview(v)
     else unduhBerkas(p.id, v).catch(e => showToast((e as Error).message, 'error'))
@@ -252,13 +251,11 @@ function LembarSerahTerima({ p, d, boleh, onChanged }: { p: PaketMini; d: SerahT
     {p.status === 'Dibatalkan' ? <p className="sdl-sumda__muted">Paket dibatalkan.</p>
       : !mulai ? <p className="sdl-sumda__muted">Dimulai setelah tahap Pelaksanaan ditandai selesai.</p> : <>
       <div className="sdl-r5h51__kartu-daftar">
-        <KartuButir no={1} judul="Berita Acara Serah Terima (BAST)" sub="Satu dokumen; unggah ulang menyimpan versi baru" ok={d.lengkap}>
-          {d.bast.length > 0
-            ? <ul className="sdl-r5h51__file-satu"><BarisBerkas versi={d.bast} onBuka={buka} aksi={bisaUbah && <AksiBaris konteks="BAST serah terima" terima={TERIMA_PEL}
-              aksi={[{ label: 'Ganti BAST', ikon: 'unggah', pdf: f => void unggah(f) }]} />} /></ul>
-            : <div className="sdl-r5h51__kosong-baris">
-              <p className="sdl-r5h51__kosong-teks">{d.dokumenLama ? 'BAST tercatat di tab Dokumen (data lama).' : 'Belum ada BAST.'}</p>
-              {bisaUbah && <TombolGaris ikon="unggah" label="Unggah BAST" aria="Unggah BAST serah terima" terima={TERIMA_PEL} berkas={f => void unggah(f)} />}</div>}
+        <KartuButir no={1} judul="Berita Acara Serah Terima (BAST)" sub={`Bisa lebih dari satu; ganti berkas menyimpan versi baru${d.dokumen.length ? ` · ${d.dokumen.length} dokumen` : ''}`} ok={d.lengkap}>
+          {d.dokumenLama && d.dokumen.length === 0 && <p className="sdl-r5h51__kosong-teks">BAST tercatat di tab Dokumen (data lama).</p>}
+          <DaftarDokumen docs={d.dokumen} onBuka={buka} bisa={bisaUbah} konteks="BAST serah terima" label="BAST" terima={TERIMA_PEL}
+            onTambah={f => void unggahSemua(f, x => unggahPel(p.id, {}, x, 'serah-terima/berkas'), onChanged)}
+            onGanti={(x, f) => void unggahSemua([f], y => unggahPel(p.id, { gantiId: x.id }, y, 'serah-terima/berkas'), onChanged)} />
         </KartuButir>
       </div>
       <p className="sdl-sumda__rule">BAST boleh PDF, JPG, PNG, DOCX, XLSX, atau PPTX (maks. 10 MB). Setelah BAST diunggah, tandai Serah Terima selesai: paket menjadi Selesai (100%) dengan tanggal serah terima hari ini.</p>
@@ -369,6 +366,41 @@ function BerkasTunggal({ versi, onBuka, bisa, konteks, onFile, onHapus }: {
     onHapus && { label: 'Hapus PDF', ikon: 'hapus', bahaya: true, onClick: onHapus }]} />} /></ul>
 }
 
+/**
+ * Bagian G (pemilik 2026-12-12: "dokumen-dokumen lainnya itu bisa lebih dari satu"): daftar dokumen satu butir — tiap dokumen bisa
+ * diganti (versi baru) dan, bila `onHapus`, dihapus; "+ Tambah …" memilih satu atau beberapa berkas sekaligus.
+ */
+function DaftarDokumen<D extends Dok>({ docs, onBuka, bisa, konteks, label, terima = 'application/pdf,.pdf', onTambah, onGanti, onHapus }: {
+  docs: D[]; onBuka: (v: D['versi'][number]) => void; bisa: boolean; konteks: string; label: string; terima?: string
+  onTambah: (f: File[]) => void; onGanti: (x: D, f: File) => void; onHapus?: ((x: D) => void) | false
+}) {
+  const tambah = useRef<HTMLInputElement>(null)
+  return <div className="sdl-r5h51__pel-berkas">
+    {docs.length === 0 && <p className="sdl-r5h51__kosong-teks">Belum ada {label}.</p>}
+    {docs.length > 0 && <ul>{docs.map(x => <BarisBerkas key={x.id} versi={x.versi} onBuka={onBuka}
+      aksi={bisa && <AksiBaris konteks={`${konteks} ${x.versi[0]?.filename ?? ''}`} terima={terima} aksi={[
+        { label: 'Ganti berkas', ikon: 'unggah', pdf: f => onGanti(x, f) },
+        onHapus && { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => onHapus(x) }]} />} />)}</ul>}
+    {bisa && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => tambah.current?.click()}><Ikon n="tambah" />Tambah {label}</button>
+      <input ref={tambah} type="file" accept={terima} multiple hidden tabIndex={-1}
+        onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onTambah(f) }} /></div>}
+  </div>
+}
+
+/** Unggah beberapa berkas berurutan; satu toast ringkasan. */
+async function unggahSemua(files: File[], kirim: (f: File) => Promise<unknown>, onChanged: () => void) {
+  let ok = 0
+  for (const f of files) { try { await kirim(f); ok++ } catch (e) { showToast(`${f.name}: ${(e as Error).message}`, 'error') } }
+  if (ok) showToast(ok === 1 ? 'Berkas diunggah.' : `${ok} berkas diunggah.`)
+  onChanged()
+}
+
+/** Hapus satu dokumen daftar (semua versinya) lewat DELETE /:id/berkas/:id. */
+async function hapusDokumen(p: PaketMini, x: Dok, nama: string, onChanged: () => void) {
+  if (!(await confirmDialog(`Hapus ${nama} "${x.versi[0]?.filename ?? ''}"${x.versi.length > 1 ? ` beserta ${x.versi.length} versinya` : ''}? Berkasnya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
+  try { await api(`/pengadaan/${enc(p.id)}/berkas/${enc(x.id)}`, 'DELETE'); showToast('Dokumen dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+}
+
 /** Daftar berkas satu jenis dalam satu rapat: per berkas hanya ganti (K-E5b), plus "Tambah …". */
 function DaftarBerkasRapat({ judul, docs, bisaUbah, konteks, onBuka, onGanti, onTambah }: {
   judul: string; docs: DokPel[]; bisaUbah: boolean; konteks: string
@@ -439,8 +471,8 @@ function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pe
     if (['pdf', 'jpg', 'png'].includes(v.tipe)) setPreview(v)
     else unduhBerkas(p.id, v).catch(e => showToast((e as Error).message, 'error'))
   }
-  async function unggahBast(ke: number, f: File) {
-    try { await unggahPel(p.id, { butir: 'bast', terminKe: String(ke) }, f); showToast(`BAST termin ${ke} diunggah.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  async function unggahBast(ke: number, f: File, gantiId?: string) {
+    try { await unggahPel(p.id, { butir: 'bast', terminKe: String(ke), ...(gantiId ? { gantiId } : {}) }, f); showToast(`BAST termin ${ke} ${gantiId ? 'diganti' : 'diunggah'}.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
   const kurang = (Object.keys(d.lengkap) as (keyof Pelaksanaan['lengkap'])[]).filter(k => !d.lengkap[k])
   const lengkapPengendalian = d.pengendalian.filter(r => r.lengkap).length
@@ -479,9 +511,12 @@ function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pe
                 <td data-label="Persen" className="is-num sdl-sumda__mono">{t.persen}%</td>
                 <td data-label="Jumlah" className="is-num sdl-sumda__mono">{t.jumlah !== null ? rupiah(t.jumlah) : <span className="sdl-sumda__muted">—</span>}</td>
                 <td data-label="Rencana" className="is-num sdl-sumda__mono">{t.tanggal ? tgl(t.tanggal) : <span className="sdl-sumda__muted">—</span>}</td>
-                <td data-label="BAST">{t.bast.length ? <ul className="sdl-r5h51__file-satu"><BarisBerkas versi={t.bast} onBuka={buka} /></ul> : <span className="sdl-r5h51__belum">Belum ada</span>}</td>
-                {bisaUbah && <td className="is-aksi"><AksiBaris konteks={`BAST termin ${t.ke}`} terima={TERIMA_PEL} aksi={[
-                  { label: t.bast.length ? 'Ganti BAST' : 'Unggah BAST', ikon: 'unggah', pdf: f => void unggahBast(t.ke, f) }]} /></td>}
+                <td data-label="BAST">{t.bastDokumen.length ? <ul className="sdl-r5h51__file-satu">{t.bastDokumen.map(x => <BarisBerkas key={x.id} versi={x.versi} onBuka={buka}
+                  aksi={bisaUbah && <AksiBaris konteks={`BAST termin ${t.ke} ${x.versi[0]?.filename ?? ''}`} terima={TERIMA_PEL}
+                    aksi={[{ label: 'Ganti BAST', ikon: 'unggah', pdf: f => void unggahBast(t.ke, f, x.id) }]} />} />)}</ul>
+                  : <span className="sdl-r5h51__belum">Belum ada</span>}</td>
+                {bisaUbah && <td className="is-aksi"><AksiBaris konteks={`termin ${t.ke}`} terima={TERIMA_PEL} aksi={[
+                  { label: 'Tambah BAST', ikon: 'tambah', pdf: f => void unggahBast(t.ke, f) }]} /></td>}
               </tr>)}</tbody></table></div>}
         </KartuButir>
       </div>
@@ -657,9 +692,8 @@ function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontra
   }
   // Setelah Kontrak selesai isiannya terkunci (K-D7), jadi Hapus hanya ditawarkan selama tahap Kontrak masih aktif.
   const bisaHapus = bisaUbah && p.tahap === 2 && p.status !== 'Selesai'
-  async function hapusIsian(apa: 'dokumen' | 'data' | 'termin') {
-    const teks = { dokumen: ['Hapus dokumen kontrak? PDF-nya tetap tersimpan di riwayat.', `/pengadaan/${enc(p.id)}/kontrak/dokumen`, 'Dokumen kontrak dihapus.'],
-      data: ['Hapus nomor, tanggal, dan nilai kontrak?', `/pengadaan/${enc(p.id)}/kontrak`, 'Data kontrak dihapus.'],
+  async function hapusIsian(apa: 'data' | 'termin') {
+    const teks = { data: ['Hapus nomor, tanggal, dan nilai kontrak?', `/pengadaan/${enc(p.id)}/kontrak`, 'Data kontrak dihapus.'],
       termin: ['Hapus seluruh termin pembayaran?', `/pengadaan/${enc(p.id)}/termin`, 'Termin pembayaran dihapus.'] }[apa]
     if (!(await confirmDialog(teks[0], { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(teks[1], 'DELETE'); showToast(teks[2]); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
@@ -677,9 +711,11 @@ function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontra
     </header>
     {!mulai ? <p className="sdl-sumda__muted">Dimulai setelah tahap Pemilihan ditandai selesai.</p> : <>
       <div className="sdl-r5h51__kartu-daftar">
-        <KartuButir no={1} judul="Dokumen kontrak" sub="PDF kontrak / surat pesanan" ok={d.lengkap.dokumen}>
-          <BerkasTunggal versi={d.dokumen} onBuka={setPreview} bisa={bisaUbah} konteks="dokumen kontrak" onFile={f => void unggah('kontrak', f)}
-            onHapus={bisaHapus && (() => void hapusIsian('dokumen'))} />
+        <KartuButir no={1} judul="Dokumen kontrak" sub={`PDF kontrak / surat pesanan · bisa lebih dari satu${d.daftarDokumen.length ? ` · ${d.daftarDokumen.length} dokumen` : ''}`} ok={d.lengkap.dokumen}>
+          <DaftarDokumen docs={d.daftarDokumen} onBuka={setPreview} bisa={bisaUbah} konteks="dokumen kontrak" label="dokumen kontrak"
+            onTambah={f => void unggahSemua(f, x => unggahButir(p.id, 'kontrak', x), onChanged)}
+            onGanti={(x, f) => void unggahSemua([f], y => unggahButir(p.id, 'kontrak', y, undefined, undefined, undefined, x.id), onChanged)}
+            onHapus={bisaUbah && (bisaHapus || d.daftarDokumen.length > 1) && (x => void hapusDokumen(p, x, 'dokumen kontrak', onChanged))} />
         </KartuButir>
         <KartuButir no={2} judul="Tanggal dan nilai kontrak" sub="Nomor kontrak opsional" ok={d.lengkap.tanggal && d.lengkap.nilai}>
           <div className="sdl-r5h51__nilai-baris">
@@ -845,11 +881,6 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
   }
   // PDF spektek/HPS hanya satu dokumen per butir, jadi setelah Persiapan selesai hapusnya selalu ditolak (U1): tombol disembunyikan.
   const bisaHapusPdf = boleh && p.tahap === 0 && p.status !== 'Selesai'
-  async function hapusPdf(butir: 'spektek' | 'hps') {
-    const nama = butir === 'spektek' ? 'spesifikasi teknis' : 'HPS'
-    if (!(await confirmDialog(`Hapus PDF ${nama}? Semua versinya ikut terhapus dari lembar ini, tetapi tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
-    try { await api(`/pengadaan/${enc(p.id)}/${butir === 'spektek' ? 'spektek' : 'hps/dokumen'}`, 'DELETE'); showToast(`PDF ${nama} dihapus.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
-  }
   async function hapus(s: Sph) {
     if (!(await confirmDialog(`Hapus SPH ${s.penyedia}? Berkas PDF-nya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/sph/${enc(s.id)}`, 'DELETE'); showToast('SPH dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
@@ -885,17 +916,21 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
           </tbody></table></div>}
         {boleh && <div className="sdl-r5h51__kartu-kaki"><TombolGaris ikon="tambah" label="Tambah SPH" onClick={() => setDialog({ jenis: 'sph', sph: null })} /></div>}
       </KartuButir>
-      <KartuButir no={2} judul="Spesifikasi teknis" sub="Dokumen PDF" ok={d.lengkap.spektek}>
-        <BerkasTunggal versi={d.spektek.versi} onBuka={setPreview} bisa={boleh} konteks="spesifikasi teknis" onFile={f => void unggah('spektek', f)}
-          onHapus={bisaHapusPdf && (() => void hapusPdf('spektek'))} />
+      <KartuButir no={2} judul="Spesifikasi teknis" sub={`Dokumen PDF · bisa lebih dari satu${d.spektek.dokumen.length ? ` · ${d.spektek.dokumen.length} dokumen` : ''}`} ok={d.lengkap.spektek}>
+        <DaftarDokumen docs={d.spektek.dokumen} onBuka={setPreview} bisa={boleh} konteks="spesifikasi teknis" label="dokumen spesifikasi teknis"
+          onTambah={f => void unggahSemua(f, x => unggahButir(p.id, 'spektek', x), onChanged)}
+          onGanti={(x, f) => void unggahSemua([f], y => unggahButir(p.id, 'spektek', y, undefined, undefined, undefined, x.id), onChanged)}
+          onHapus={boleh && (bisaHapusPdf || d.spektek.dokumen.length > 1) && (x => void hapusDokumen(p, x, 'spesifikasi teknis', onChanged))} />
       </KartuButir>
-      <KartuButir no={3} judul="HPS" sub="Harga perkiraan sendiri · nilai dan PDF" ok={d.lengkap.hps}>
+      <KartuButir no={3} judul="HPS" sub="Harga perkiraan sendiri · nilai dan PDF (bisa lebih dari satu)" ok={d.lengkap.hps}>
         <div className="sdl-r5h51__nilai-baris">
           <div className="sdl-r5h51__nilai"><small>Nilai HPS</small>{d.hps.nilai !== null ? <strong className="sdl-sumda__mono">{rupiah(d.hps.nilai)}</strong> : <span className="sdl-sumda__muted">Belum diisi</span>}</div>
           {boleh && <AksiKanan konteks="nilai HPS" edit={{ label: d.hps.nilai !== null ? 'Edit' : 'Isi nilai', onClick: () => setDialog({ jenis: 'hps' }) }} />}
         </div>
-        <BerkasTunggal versi={d.hps.versi} onBuka={setPreview} bisa={boleh} konteks="HPS" onFile={f => void unggah('hps', f)}
-          onHapus={bisaHapusPdf && (() => void hapusPdf('hps'))} />
+        <DaftarDokumen docs={d.hps.dokumen} onBuka={setPreview} bisa={boleh} konteks="HPS" label="dokumen HPS"
+          onTambah={f => void unggahSemua(f, x => unggahButir(p.id, 'hps', x), onChanged)}
+          onGanti={(x, f) => void unggahSemua([f], y => unggahButir(p.id, 'hps', y, undefined, undefined, undefined, x.id), onChanged)}
+          onHapus={boleh && (bisaHapusPdf || d.hps.dokumen.length > 1) && (x => void hapusDokumen(p, x, 'dokumen HPS', onChanged))} />
       </KartuButir>
       <KartuButir no={4} judul="Durasi pengadaan" sub="Tanggal mulai – selesai" ok={d.lengkap.durasi}>
         <div className="sdl-r5h51__nilai-baris">
