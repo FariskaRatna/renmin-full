@@ -223,8 +223,37 @@ async function main() {
   const dk = d.pemilihan.dokumen
   check('detail: daftar 3 dokumen urut unggah dengan jenis + keterangan, bisaSelesai',
     dk.length === 3 && dk.map((x) => x.jenis).join(',') === 'kualif,kualif,tawar' && dk[0].keterangan === 'CV Maju Jaya' &&
-    dk[1].keterangan === '' && dk[2].filename === 'tawar.pdf' && d.pemilihan.bisaSelesai === true, JSON.stringify(dk.map((x) => [x.jenis, x.keterangan])))
+    dk[1].keterangan === '' && dk[2].versi[0].filename === 'tawar.pdf' && dk[0].id === k1.body.id && d.pemilihan.bisaSelesai === true, JSON.stringify(dk.map((x) => [x.jenis, x.keterangan])))
   check('dokumen pertama terunduh byte-identik', (await call(kabag, 'GET', `${B}/${p.id}/berkas/${k1.body.id}`)).bytes.equals(pdf('kualif-1')))
+  log('   C3: ganti PDF + ubah keterangan dokumen Pemilihan (mig 099)')
+  const ganti = (id, extra = []) => ({ extra: [{ name: 'gantiId', value: id }, ...extra] })
+  check('gantiId bentuk salah → 400', (await unggah(op, p.id, 'kualif', ganti('bukan-uuid'))).status === 400)
+  check('gantiId + keterangan → 400', (await unggah(op, p.id, 'kualif', ganti(k1.body.id, [{ name: 'keterangan', value: 'x' }]))).status === 400)
+  check('gantiId pada butir Persiapan → 400', (await unggah(op, p.id, 'spektek', ganti(k1.body.id))).status === 400)
+  check('gantiId jenis berbeda (tawar → dokumen kualifikasi) → 400', (await unggah(op, p.id, 'tawar', ganti(k1.body.id))).status === 400)
+  check('gantiId dokumen tidak ada → 404', (await unggah(op, p.id, 'kualif', ganti('00000000-0000-4000-8000-000000000000'))).status === 404)
+  check('kabag ganti PDF → 403', (await unggah(kabag, p.id, 'kualif', ganti(k1.body.id))).status === 403)
+  const g1 = await unggah(op, p.id, 'kualif', { bytes: pdf('kualif-1b'), filename: 'kualif-revisi.pdf', ...ganti(k1.body.id) })
+  d = await detail(p.id)
+  check('ganti PDF → 201, tetap 3 dokumen, dokumen 1 punya 2 versi (2,1), keterangan tetap', g1.status === 201 && d.pemilihan.dokumen.length === 3 &&
+    d.pemilihan.dokumen[0].versi.map((x) => x.versi).join(',') === '2,1' && d.pemilihan.dokumen[0].versi[0].filename === 'kualif-revisi.pdf' &&
+    d.pemilihan.dokumen[0].keterangan === 'CV Maju Jaya' && d.item.fisik === 40, short(g1))
+  check('versi lama tetap terunduh', (await call(kabag, 'GET', `${B}/${p.id}/berkas/${k1.body.id}`)).bytes.equals(pdf('kualif-1')))
+  check('gantiId ke id versi pengganti → 404', (await unggah(op, p.id, 'kualif', ganti(g1.body.id))).status === 404)
+  check('hapus lewat id versi pengganti → 409', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${g1.body.id}`)).body?.error === 'status_tidak_sesuai')
+  let pk = await call(kabag, 'PATCH', `${B}/${p.id}/berkas/${k1.body.id}`, { keterangan: 'x', version: d.item.version })
+  check('kabag ubah keterangan → 403', pk.status === 403)
+  check('keterangan > 200 → 400', (await call(op, 'PATCH', `${B}/${p.id}/berkas/${k1.body.id}`, { keterangan: 'x'.repeat(201), version: d.item.version })).status === 400)
+  check('kunci asing → 400', (await call(op, 'PATCH', `${B}/${p.id}/berkas/${k1.body.id}`, { keterangan: 'x', jenis: 'tawar', version: d.item.version })).status === 400)
+  check('ubah keterangan butir Persiapan → 409', (await call(op, 'PATCH', `${B}/${p.id}/berkas/${d.persiapan.spektek.versi[0].id}`, { keterangan: 'x', version: d.item.version })).body?.error === 'status_tidak_sesuai')
+  check('ubah keterangan lewat id versi pengganti → 409', (await call(op, 'PATCH', `${B}/${p.id}/berkas/${g1.body.id}`, { keterangan: 'x', version: d.item.version })).body?.error === 'status_tidak_sesuai')
+  pk = await call(op, 'PATCH', `${B}/${p.id}/berkas/${k1.body.id}`, { keterangan: 'CV Maju Jaya Sentosa', version: d.item.version })
+  check('ubah keterangan → 200', pk.status === 200 && (await detail(p.id)).pemilihan.dokumen[0].keterangan === 'CV Maju Jaya Sentosa', short(pk))
+  check('ubah keterangan versi usang → 409', (await call(op, 'PATCH', `${B}/${p.id}/berkas/${k1.body.id}`, { keterangan: '', version: d.item.version })).status === 409)
+  const k3 = await unggah(op, p.id, 'kualif', { bytes: pdf('kualif-3'), filename: 'kualif-c.pdf' })
+  await unggah(op, p.id, 'kualif', ganti(k3.body.id))
+  check('hapus dokumen 2 versi → 200, kedua versi dihapus lunak', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${k3.body.id}`)).status === 200 &&
+    (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE (id=$1::uuid OR induk_id=$1::uuid) AND dihapus_at IS NOT NULL', [k3.body.id])).rows[0].n === 2)
   check('hapus dokumen oleh baca saja → 403', (await call(kabag, 'DELETE', `${B}/${p.id}/berkas/${k2.body.id}`)).status === 403)
   check('hapus butir Persiapan lewat rute dokumen → 409', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${d.persiapan.spektek.versi[0].id}`)).body?.error === 'status_tidak_sesuai')
   const hk = await call(op, 'DELETE', `${B}/${p.id}/berkas/${k2.body.id}`)
@@ -365,7 +394,7 @@ async function main() {
   const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND subject_id = ANY($1::text[])", [ids])).rows
   const keys = new Set(ev.map((x) => x.event_key.replace('subbagsumda.pengadaan.', '')))
   check('audit unggah Pemilihan memuat butir', ev.some((x) => x.event_key.endsWith('persiapan.berkas.add') && x.m.includes('"kualif"')))
-  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
+  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete', 'persiapan.berkas.update'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
   check('event audit Persiapan tercatat', ['persiapan.sph.add', 'persiapan.sph.update', 'persiapan.sph.delete', 'persiapan.berkas.add', 'persiapan.berkas.download',
     'persiapan.hps', 'persiapan.durasi', 'tahap_selesai'].every((k) => keys.has(k)), [...keys].join(','))
   check('metadata audit tanpa penyedia/nilai/nama berkas', ev.every((x) => !x.m.includes('CV ') && !x.m.includes('96000000') && !x.m.includes('.pdf')))

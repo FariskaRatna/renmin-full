@@ -1,9 +1,9 @@
 # R5H51 — Subbagsumda Belanja Modal Almatsus: paket dirampingkan + isian tahap Persiapan
 
-Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094–098,
+Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094–099,
 8 rute baru, `npm test` hijau, verify r5h51 62 OK, verify r5h36 99 OK, suite keamanan **51/51** (x30), frontend arah A
 (`SumdaAlmatsusPersiapanR5H51.tsx`) dicoba di Edge 1440/390 dengan akun kelola dan baca-saja. Disetujui pemilik 2026-12-10
-("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–098.
+("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–099.
 
 ### Menyimpang dari rencana
 
@@ -205,6 +205,10 @@ Diputuskan Claude (tunggu koreksi pemilik):
   butir → 409 `kontrak_belum_lengkap` `{kurang}` (menggantikan U3 untuk Kontrak; Pelaksanaan tetap tanpa syarat).
 - **K-D7** Setelah Kontrak selesai isian tetap bisa diubah, tetapi tanggal/nilai tidak boleh dikosongkan dan termin harus tetap 100% →
   409 `kontrak_terkunci`.
+- **K-C3** (pemilik 2026-12-12: "di semua yang dokumen ada aksi hapus sama upload ulangnya") Dokumen Pemilihan bisa diganti PDF-nya
+  (field `gantiId` pada `POST /:id/berkas` → versi baru dokumen yang sama, `induk_id` migrasi **099**) dan diubah keterangannya
+  (`PATCH /:id/berkas/:berkasId`). Jenis dokumen tidak bisa diubah (hapus lalu tambah). Hapus dokumen menghapus lunak semua versinya.
+  Ganti PDF dan ubah keterangan tetap boleh setelah Pemilihan selesai.
 - **K-P-hapus** (pemilik 2026-12-12) PDF spesifikasi teknis dan PDF HPS bisa dihapus selama Persiapan masih aktif
   (`DELETE /:id/spektek`, `/:id/hps/dokumen`): semua versi dihapus lunak, tetap tersimpan di riwayat; "Ganti PDF" tetap membuat
   versi baru. Setelah Persiapan selesai → 409 `persiapan_terkunci` dan tombolnya tidak ditampilkan. Tanpa migrasi.
@@ -216,5 +220,5 @@ Diputuskan Claude (tunggu koreksi pemilik):
 - Uji: `npm test` 189/189, verify r5h51 121 OK, r5h36 99 OK, keamanan 51/51 (x30: guard 5 rute Kontrak anonim/Superadmin/unit lain/
   tanpa unit/baca-saja/tanpa CSRF tanpa jejak, IDOR addendum antar-paket 404, tahap 409, belum lengkap 409, terkunci 409);
   Edge 1440/390 (isi lewat form: PDF, data, 3 termin, addendum dengan nilai baru → 60%).
-- Uji K-D7b + K-P-hapus (2026-12-12): verify r5h51 152 OK, r5h36 99 OK, keamanan 51/51 (x30: guard 8 rute Kontrak termasuk 3 rute hapus + 2 rute hapus PDF Persiapan, hapus setelah selesai 409 tanpa jejak).
+- Uji K-D7b + K-P-hapus + K-C3 (2026-12-12): `npm test` 190/190, verify r5h51 170 OK, r5h36 99 OK, keamanan 51/51 (x30: guard 8 rute Kontrak termasuk 3 rute hapus + 2 rute hapus PDF Persiapan + ganti PDF/ubah keterangan Pemilihan dengan IDOR, hapus setelah selesai 409 tanpa jejak).
 

@@ -2561,6 +2561,13 @@ Semua mutasi: paket Dibatalkan → 409 `status_tidak_sesuai`; tahap-selesai juga
   `DELETE /:id/berkas/:berkasId` (manage, CSRF): hapus lunak dokumen Pemilihan → 200 `{item}`; butir Persiapan 409 `status_tidak_sesuai`;
   sudah terhapus/paket lain 404; setelah Pemilihan selesai dan jenisnya jadi kosong 409 `pemilihan_terkunci`. PDF terhapus tetap
   terunduh lewat `GET /:id/berkas/:berkasId`.
+- **C3 (2026-12-12, migrasi 099)**: `GET /:id` → `pemilihan.dokumen[]` berbentuk `{id, jenis, keterangan, versi[]}` (`id` = id dokumen =
+  versi pertama; `versi[]` terbaru dulu, dinomori ulang per dokumen) — menggantikan bentuk datar C2. `POST /:id/berkas` menerima field
+  `gantiId` (UUID dokumen Pemilihan, hanya `kualif`/`tawar`, jenis harus sama, tanpa `keterangan`; bentuk salah 400) → versi baru dokumen
+  itu; dokumen tidak ada/terhapus/paket lain/id versi pengganti → 404. `PATCH /:id/berkas/:berkasId` `{keterangan(0–200), version}`
+  (manage, CSRF, strict) → 200 `{item}`; butir bukan Pemilihan atau id versi pengganti → 409 `status_tidak_sesuai`. `DELETE` dokumen
+  menghapus lunak semua versinya; id versi pengganti → 409 `status_tidak_sesuai`. Audit `persiapan.berkas.update {butir}`,
+  `persiapan.berkas.add {…, ganti:true}`.
 - **Hapus PDF Persiapan (2026-12-12, tanpa migrasi)**: `DELETE /:id/spektek` dan `DELETE /:id/hps/dokumen` (manage, CSRF, tanpa body;
   kueri asing 400 `invalid_input`) → 200 `{item}`; semua versi aktif butir itu dihapus lunak (PDF tetap tersimpan dan terunduh, nilai
   HPS tidak tersentuh); tidak ada PDF aktif → 404; setelah Persiapan selesai butirnya jadi tidak lengkap → 409 `persiapan_terkunci` (U1).

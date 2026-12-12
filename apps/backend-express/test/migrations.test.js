@@ -691,6 +691,18 @@ test('R5H51 097: hanya ADD COLUMN pada tabel berkas Pengadaan', async () => {
     'UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at = now();']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
 
+test('R5H51 099: hanya satu ADD COLUMN induk_id (FK RESTRICT) pada tabel berkas Pengadaan', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const nama = 'sql/099_sumda_pengadaan_pemilihan_versi.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  assert.match(isi, /ADD COLUMN induk_id UUID REFERENCES sdl_sumda_pengadaan_berkas\(id\) ON DELETE RESTRICT;/)
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan_berkas DROP COLUMN induk_id;',
+    'ALTER TABLE sdl_sumda_pengadaan_berkas ADD COLUMN x INT, DROP COLUMN body;',
+    'ALTER TABLE sdl_sumda_pengadaan_adendum ADD COLUMN x INT;',
+    'UPDATE sdl_sumda_pengadaan_berkas SET induk_id = id;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
 test('R5H51 098: CHECK butir diperlebar persis, tabel Kontrak baru (FK RESTRICT), satu ADD COLUMN', async () => {
   const { readFile } = await import('node:fs/promises')
   const { pernyataanTernormal, R5H51D_STATEMENTS } = await import('../src/migrations/safety.js')

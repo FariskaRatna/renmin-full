@@ -15,7 +15,9 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
  *   POST   /:id/berkas                  multipart PDF + field butir (sph|spektek|hps|kualif|tawar) [+ sphId] → versi baru (K-P6)
  *                                        Bagian C: kualif/tawar (tahap Pemilihan) hanya setelah Persiapan selesai; tiap unggahan
  *                                        = dokumen tersendiri (C2) dengan field `keterangan` opsional.
- *   DELETE /:id/berkas/:berkasId        C2: hapus lunak dokumen Pemilihan; ditolak bila Pemilihan sudah selesai dan jenisnya jadi kosong
+ *                                        C3 (mig 099): field `gantiId` = id dokumen Pemilihan → PDF versi baru dokumen itu (induk_id).
+ *   PATCH  /:id/berkas/:berkasId        C3: {keterangan, version} ubah keterangan dokumen Pemilihan
+ *   DELETE /:id/berkas/:berkasId        C2: hapus lunak dokumen Pemilihan (semua versinya); ditolak bila Pemilihan sudah selesai dan jenisnya jadi kosong
  *   GET    /:id/berkas/:berkasId        unduh satu versi
  *   DELETE /:id/spektek                 (2026-12-12) hapus lunak PDF spesifikasi teknis (semua versi); PDF tetap tersimpan
  *   DELETE /:id/hps/dokumen             (2026-12-12) hapus lunak PDF HPS (semua versi); nilai HPS tidak tersentuh
@@ -88,7 +90,7 @@ export async function muatPersiapan(q, id, item) {
     `SELECT id::text,penyedia,nomor,tanggal::text AS tanggal,nilai::text AS nilai FROM sdl_sumda_pengadaan_sph
       WHERE paket_id=$1::uuid AND dihapus_at IS NULL ORDER BY created_at,id`, [id])).rows
   const berkas = (await q.query(
-    `SELECT b.id::text,b.butir,b.sph_id::text AS sph_id,b.versi,b.filename,b.size_bytes,b.created_at,b.keterangan,u.display_name
+    `SELECT b.id::text,b.butir,b.sph_id::text AS sph_id,b.induk_id::text AS induk_id,b.versi,b.filename,b.size_bytes,b.created_at,b.keterangan,u.display_name
        FROM sdl_sumda_pengadaan_berkas b LEFT JOIN sdl_users u ON u.id=b.created_by
       WHERE b.paket_id=$1::uuid AND b.dihapus_at IS NULL ORDER BY b.versi DESC, b.created_at DESC`, [id])).rows
   // Urutan unggah ditetapkan di SQL (created_at bisa berupa string dari driver; jangan dibandingkan di JS).
@@ -113,10 +115,11 @@ export async function muatPersiapan(q, id, item) {
     durasi: prs?.mulai != null,
   }
   const jumlahLengkap = Object.values(lengkap).filter(Boolean).length
-  // C2: dokumen Pemilihan = daftar (terlama dulu), bukan versi.
-  const dokumen = berkas.filter((b) => BUTIR_PEMILIHAN.includes(b.butir))
+  // C2: dokumen Pemilihan = daftar (terlama dulu). C3: tiap dokumen punya versi PDF (baris induk + pengganti, terbaru dulu, dinomori ulang).
+  const dokumen = berkas.filter((b) => BUTIR_PEMILIHAN.includes(b.butir) && b.induk_id === null)
     .sort((x, y) => urutUnggah.get(x.id) - urutUnggah.get(y.id))
-    .map((b) => ({ ...petaBerkas(b), jenis: b.butir, keterangan: b.keterangan ?? '' }))
+    .map((b) => ({ id: b.id, jenis: b.butir, keterangan: b.keterangan ?? '',
+      versi: urutUlang(versiDari((v) => v.id === b.id || v.induk_id === b.id)) }))
   const lengkapPemilihan = { kualif: dokumen.some((x) => x.jenis === 'kualif'), tawar: dokumen.some((x) => x.jenis === 'tawar') }
   const jumlahPemilihan = Object.values(lengkapPemilihan).filter(Boolean).length
   return {
@@ -229,7 +232,7 @@ export function pasangPersiapan(router, d) {
     const id = idParam(req.params.id)
     if ((await pool.query('SELECT 1 FROM sdl_sumda_pengadaan WHERE id=$1::uuid', [id])).rowCount !== 1) throw new HttpError(404, 'not_found')
     const { blob, filename, sealed, digest, fields } = await bacaPdf(req, evidenceKey)
-    for (const k of Object.keys(fields)) if (!['butir', 'sphId', 'keterangan', 'adendumId'].includes(k)) throw new HttpError(400, 'invalid_input')
+    for (const k of Object.keys(fields)) if (!['butir', 'sphId', 'keterangan', 'adendumId', 'gantiId'].includes(k)) throw new HttpError(400, 'invalid_input')
     const butir = fields.butir
     if (typeof butir !== 'string' || !BUTIR.includes(butir)) throw new HttpError(400, 'invalid_input')
     // sphId adalah isian body, bukan path: bentuk salah = 400 (bukan 404 seperti idParam).
@@ -242,7 +245,11 @@ export function pasangPersiapan(router, d) {
     const adendumId = butir === 'adendum' ? fields.adendumId : null
     // C2: keterangan hanya untuk dokumen Pemilihan.
     if (fields.keterangan !== undefined && !BUTIR_PEMILIHAN.includes(butir)) throw new HttpError(400, 'invalid_input')
-    const keterangan = BUTIR_PEMILIHAN.includes(butir) ? teks(fields.keterangan, 0, 200) : null
+    // C3: gantiId (hanya kualif/tawar) = PDF versi baru untuk dokumen yang sudah ada; keterangan tetap milik dokumen (ubah lewat PATCH).
+    if (fields.gantiId !== undefined && (!BUTIR_PEMILIHAN.includes(butir) || typeof fields.gantiId !== 'string' || !UUID_RE.test(fields.gantiId) ||
+      fields.keterangan !== undefined)) throw new HttpError(400, 'invalid_input')
+    const gantiId = fields.gantiId ?? null
+    const keterangan = BUTIR_PEMILIHAN.includes(butir) && !gantiId ? teks(fields.keterangan, 0, 200) : null
     const out = await simpanLampiran(store, 'sdl_sumda_pengadaan_berkas', sealed, (s) => withTransaction(pool, async (c) => {
       const k = await kunciAktif(c, id)
       // Bagian C: dokumen Pemilihan baru boleh setelah Persiapan ditandai selesai (tahap berikut tidak mulai sebelum itu).
@@ -252,21 +259,27 @@ export function pasangPersiapan(router, d) {
         'SELECT nomor FROM sdl_sumda_pengadaan_adendum WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL', [adendumId, id])).rows[0] : null
       if (adendumId && !adendum) throw new HttpError(404, 'not_found')
       const sph = sphId ? await sphAktif(c, id, sphId) : null
+      const induk = gantiId ? (await c.query(
+        `SELECT butir FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND induk_id IS NULL AND dihapus_at IS NULL
+            AND butir IN ('kualif','tawar') FOR UPDATE`, [gantiId, id])).rows[0] : null
+      if (gantiId && !induk) throw new HttpError(404, 'not_found')
+      if (induk && induk.butir !== butir) throw new HttpError(400, 'invalid_input')
       const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid', [id])).rows[0].n
       if (n >= MAKS_BERKAS) throw new HttpError(409, 'batas_berkas')
       const ke = (await c.query(
         `SELECT coalesce(max(versi),0)+1 AS v FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir=$2
             AND sph_id IS NOT DISTINCT FROM $3::uuid`, [id, butir, sphId])).rows[0].v
       const berkasId = (await c.query(
-        `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,sph_id,versi,filename,size_bytes,sha256,body,storage_key,created_by,keterangan,adendum_id)
-         VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12::uuid) RETURNING id::text`,
-        [id, butir, sphId, ke, filename, blob.length, digest, s.body, s.storageKey, req.actor, keterangan, adendumId])).rows[0].id
+        `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,sph_id,versi,filename,size_bytes,sha256,body,storage_key,created_by,keterangan,adendum_id,induk_id)
+         VALUES($1::uuid,$2,$3::uuid,$4,$5,$6,$7,$8,$9,$10,$11,$12::uuid,$13::uuid) RETURNING id::text`,
+        [id, butir, sphId, ke, filename, blob.length, digest, s.body, s.storageKey, req.actor, keterangan, adendumId, gantiId])).rows[0].id
       await naikVersi(c, id, req.actor)
       await segarkanProgres(c, id)
-      await riwayat(c, id, 'berkas_unggah', BUTIR_PEMILIHAN.includes(butir)
-        ? `${LABEL_BUTIR[butir][0].toUpperCase()}${LABEL_BUTIR[butir].slice(1)} ditambahkan: ${filename}`
+      const Label = `${LABEL_BUTIR[butir][0].toUpperCase()}${LABEL_BUTIR[butir].slice(1)}`
+      await riwayat(c, id, 'berkas_unggah', gantiId ? `${Label} diganti (PDF baru): ${filename}`
+        : BUTIR_PEMILIHAN.includes(butir) ? `${Label} ditambahkan: ${filename}`
         : `PDF ${sph ? `SPH ${sph.penyedia}` : adendum ? `addendum${adendum.nomor ? ` ${adendum.nomor}` : ''}` : LABEL_BUTIR[butir]} versi ${ke}`, keterangan ?? '', req.actor)
-      await audit(c, req.actor, 'subbagsumda.pengadaan.persiapan.berkas.add', id, { butir, versi: ke })
+      await audit(c, req.actor, 'subbagsumda.pengadaan.persiapan.berkas.add', id, { butir, versi: ke, ...(gantiId ? { ganti: true } : {}) })
       return { id: berkasId, versi: ke, sha256: digest, item: await ambil(c, id) }
     }))
     respond(res, 201, out)
@@ -285,6 +298,29 @@ export function pasangPersiapan(router, d) {
     res.status(200).end(plain)
   }))
 
+  /** C3: ubah keterangan dokumen Pemilihan (id dokumen = baris induk). */
+  router.patch('/:id/berkas/:berkasId', json, handle(async (req, res) => {
+    await need(req, d.P.manage)
+    const id = idParam(req.params.id); const berkasId = idParam(req.params.berkasId)
+    const b = body(req, ['keterangan', 'version'])
+    const version = versi(b.version)
+    const keterangan = teks(b.keterangan, 0, 200)
+    const item = await withTransaction(pool, async (c) => {
+      await kunciAktif(c, id, version)
+      const r = await c.query(
+        `SELECT butir,induk_id FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL FOR UPDATE`, [berkasId, id])
+      if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
+      const { butir } = r.rows[0]
+      if (!BUTIR_PEMILIHAN.includes(butir) || r.rows[0].induk_id !== null) throw new HttpError(409, 'status_tidak_sesuai')
+      await c.query('UPDATE sdl_sumda_pengadaan_berkas SET keterangan=$3 WHERE id=$1::uuid AND paket_id=$2::uuid', [berkasId, id, keterangan || null])
+      await naikVersi(c, id, req.actor)
+      await riwayat(c, id, 'ubah', `Keterangan ${LABEL_BUTIR[butir]} diperbarui`, keterangan, req.actor)
+      await audit(c, req.actor, 'subbagsumda.pengadaan.persiapan.berkas.update', id, { butir, version: version + 1 })
+      return ambil(c, id)
+    })
+    respond(res, 200, { item })
+  }))
+
   /** C2: hapus lunak satu dokumen Pemilihan. PDF tetap tersimpan (riwayat/audit); butir Persiapan tidak bisa dihapus (versi). */
   router.delete('/:id/berkas/:berkasId', handle(async (req, res) => {
     await need(req, d.P.manage)
@@ -293,11 +329,13 @@ export function pasangPersiapan(router, d) {
     const item = await withTransaction(pool, async (c) => {
       const k = await kunciAktif(c, id)
       const r = await c.query(
-        `SELECT butir,filename FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL FOR UPDATE`, [berkasId, id])
+        `SELECT butir,filename,induk_id FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL FOR UPDATE`, [berkasId, id])
       if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
       const { butir, filename } = r.rows[0]
-      if (!BUTIR_PEMILIHAN.includes(butir)) throw new HttpError(409, 'status_tidak_sesuai')
-      await c.query('UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at=now(),dihapus_by=$3 WHERE id=$1::uuid AND paket_id=$2::uuid', [berkasId, id, req.actor])
+      // Hanya dokumen Pemilihan, dan lewat id dokumennya (baris induk), bukan id salah satu versi pengganti.
+      if (!BUTIR_PEMILIHAN.includes(butir) || r.rows[0].induk_id !== null) throw new HttpError(409, 'status_tidak_sesuai')
+      await c.query(`UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at=now(),dihapus_by=$3
+                      WHERE paket_id=$2::uuid AND (id=$1::uuid OR induk_id=$1::uuid) AND dihapus_at IS NULL`, [berkasId, id, req.actor])
       if (k.tahap > 1) {
         // Seperti U1: Pemilihan yang sudah ditandai selesai tidak boleh kehilangan satu-satunya dokumen sejenis (transaksi dibatalkan).
         const ok = (await c.query(`SELECT ${lengkapPemilihanSql('p')[butir]} AS ok FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0].ok

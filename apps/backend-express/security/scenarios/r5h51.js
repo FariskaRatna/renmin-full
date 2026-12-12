@@ -12,7 +12,7 @@ import { Browser } from '../browser.js'
  * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
  * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
  * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak, ganti PDF + ubah keterangan (guard/CSRF/IDOR) tanpa jejak · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
  */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -173,6 +173,31 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   status(await penuh.call('DELETE', `${P}/${dini.id}/berkas/${tawar1}`, null, true), 404, 'hapus dokumen paket A lewat paket lain')
   contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${berkasA}`, null, true), 'status_tidak_sesuai', 'PDF SPH tidak bisa dihapus lewat rute dokumen')
   equal(JSON.stringify(await jejak()), JSON.stringify(j1), 'penolakan hapus dokumen tanpa jejak')
+  // C3 (mig 099): ganti PDF (gantiId) dan ubah keterangan — guard, IDOR antar-paket, tanpa jejak.
+  const ketTawar = async () => (await env.pool.query('SELECT keterangan FROM sdl_sumda_pengadaan_berkas WHERE id=$1::uuid', [tawar1])).rows[0].keterangan
+  const ket0 = await ketTawar()
+  const ubahKet = (s, pk, csrf = true) => s.call('PATCH', `${P}/${pk}/berkas/${tawar1}`, { keterangan: 'disusupi', version: a.version }, csrf)
+  status(await ubahKet(anon, a.id), 401, 'anonim ubah keterangan')
+  for (const [s, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
+    status(await ubahKet(s, a.id), 403, `${label} ubah keterangan`)
+    status(await butir(s, a.id, 'tawar', { fields: { gantiId: tawar1 } }), 403, `${label} ganti PDF dokumen`)
+  }
+  status(await ubahKet(penuh, a.id, false), 403, 'ubah keterangan tanpa CSRF')
+  status(await butir(penuh, a.id, 'tawar', { csrf: false, fields: { gantiId: tawar1 } }), 403, 'ganti PDF tanpa CSRF')
+  await env.pool.query('UPDATE sdl_sumda_pengadaan SET tahap=1 WHERE id=$1::uuid', [dini.id])
+  const diniV = item(await penuh.call('GET', `${P}/${dini.id}`)).version
+  status(await penuh.call('PATCH', `${P}/${dini.id}/berkas/${tawar1}`, { keterangan: 'x', version: diniV }, true), 404, 'ubah keterangan dokumen A lewat paket lain')
+  status(await butir(penuh, dini.id, 'tawar', { fields: { gantiId: tawar1 } }), 404, 'ganti PDF dokumen A lewat paket lain')
+  status(await butir(penuh, a.id, 'kualif', { fields: { gantiId: tawar1 } }), 400, 'ganti PDF dengan jenis berbeda')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  contains(await penuh.call('PATCH', `${P}/${a.id}/berkas/${berkasA}`, { keterangan: 'x', version: a.version }, true), 'status_tidak_sesuai', 'keterangan PDF SPH tidak bisa diubah')
+  await env.pool.query('UPDATE sdl_sumda_pengadaan SET tahap=0 WHERE id=$1::uuid', [dini.id])
+  equal(await ketTawar(), ket0, 'keterangan tidak berubah oleh penolakan')
+  const j1b = await jejak()
+  equal(JSON.stringify({ ...j1b, a: 0 }), JSON.stringify({ ...j1, a: 0 }), 'penolakan ganti PDF / ubah keterangan tanpa jejak berkas')
+  // Ganti PDF sah: dokumen tetap satu, versi bertambah; hapus menghapus semua versinya.
+  const gt = await butir(penuh, a.id, 'tawar', { fields: { gantiId: tawar1 } }); status(gt, 201, 'ganti PDF dokumen penawaran sah')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${JSON.parse(gt.text).id}`, null, true), 'status_tidak_sesuai', 'hapus lewat id versi pengganti')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   equal(a.fisik, 40, 'Pemilihan lengkap = 40%')
   status(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 1, version: a.version }, true), 200, 'Pemilihan ditandai selesai')

@@ -198,6 +198,8 @@ export const REVIEWED_ALTERS = {
   'sql/097_sumda_pengadaan_pemilihan_dokumen.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
   // R5H51 bagian D: tautan PDF addendum (ADD COLUMN nullable saja).
   'sql/098_sumda_pengadaan_kontrak.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
+  // R5H51 bagian C3: versi PDF dokumen Pemilihan (ADD COLUMN nullable saja).
+  'sql/099_sumda_pengadaan_pemilihan_versi.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
 }
 
 /** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */
