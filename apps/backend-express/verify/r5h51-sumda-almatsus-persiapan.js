@@ -130,6 +130,20 @@ async function main() {
   await unggah(op, p.id, 'spektek'); await unggah(op, p.id, 'spektek')
   d = await detail(p.id)
   check('spektek 2 versi, progres 10%', d.persiapan.spektek.versi.length === 2 && d.item.fisik === 10)
+  log('   hapus PDF spektek (pemilik 2026-12-12)')
+  check('kabag hapus spektek → 403', (await call(kabag, 'DELETE', `${B}/${p.id}/spektek`)).status === 403)
+  check('hapus spektek dengan query → 400', (await call(op, 'DELETE', `${B}/${p.id}/spektek?x=1`)).status === 400)
+  let hs = await call(op, 'DELETE', `${B}/${p.id}/spektek`)
+  d = await detail(p.id)
+  check('hapus spektek → 200, semua versi hilang dari lembar, progres 5%', hs.status === 200 && d.persiapan.spektek.versi.length === 0 &&
+    !d.persiapan.lengkap.spektek && d.item.fisik === 5, short(hs))
+  check('PDF terhapus tetap tersimpan (2 baris dihapus lunak)', (await sql.query(
+    "SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='spektek' AND dihapus_at IS NOT NULL", [p.id])).rows[0].n === 2)
+  check('hapus spektek ulang → 404', (await call(op, 'DELETE', `${B}/${p.id}/spektek`)).status === 404)
+  check('hapus PDF HPS yang belum ada → 404', (await call(op, 'DELETE', `${B}/${p.id}/hps/dokumen`)).status === 404)
+  await unggah(op, p.id, 'spektek'); await unggah(op, p.id, 'spektek')
+  d = await detail(p.id)
+  check('unggah lagi: versi tetap berjalan (v2, v1), progres 10%', d.persiapan.spektek.versi.map((x) => x.versi).join(',') === '2,1' && d.item.fisik === 10)
 
   log('\n4. HPS & durasi')
   p = d.item
@@ -141,6 +155,12 @@ async function main() {
   check('HPS kosong → 400', (await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '', version: p.version })).status === 400)
   let h = await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '96000000', version: p.version })
   check('HPS → 200, progres 15%', h.status === 200 && h.body.item.fisik === 15, short(h)); p = h.body.item
+  hs = await call(op, 'DELETE', `${B}/${p.id}/hps/dokumen`)
+  d = await detail(p.id)
+  check('hapus PDF HPS → 200, nilai HPS tetap, butir HPS belum lengkap (10%)', hs.status === 200 && d.persiapan.hps.versi.length === 0 &&
+    d.persiapan.hps.nilai === '96000000' && d.item.fisik === 10, short(hs))
+  h = await unggah(op, p.id, 'hps'); d = await detail(p.id); p = d.item
+  check('unggah PDF HPS lagi → 15%', h.status === 201 && d.item.fisik === 15 && d.persiapan.hps.versi[0].versi === 1)
   check('HPS versi usang → 409', (await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '1', version: p.version - 1 })).status === 409)
   check('durasi selesai < mulai → 400 durasi_terbalik', (await call(op, 'PUT', `${B}/${p.id}/durasi`, { mulai: hari, selesai: '2000-01-01', version: p.version })).body?.error === 'durasi_terbalik')
   check('durasi tanpa selesai → 400', (await call(op, 'PUT', `${B}/${p.id}/durasi`, { mulai: hari, selesai: '', version: p.version })).status === 400)
@@ -171,6 +191,9 @@ async function main() {
   const e = await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '97000000', version: p.version })
   check('ubah HPS setelah selesai → 200, progres tetap 20%', e.status === 200 && e.body.item.fisik === 20, short(e)); p = e.body.item
   check('PDF versi baru setelah selesai → 201', (await unggah(op, p.id, 'spektek')).status === 201)
+  check('setelah selesai, hapus spektek → 409 persiapan_terkunci', (await call(op, 'DELETE', `${B}/${p.id}/spektek`)).body?.error === 'persiapan_terkunci')
+  check('setelah selesai, hapus PDF HPS → 409 persiapan_terkunci, PDF tetap', (await call(op, 'DELETE', `${B}/${p.id}/hps/dokumen`)).body?.error === 'persiapan_terkunci' &&
+    (await detail(p.id)).persiapan.hps.versi.length === 1)
   const s5 = (await sph(op, p.id, { penyedia: 'CV Kelima' })).body
   check('SPH baru tanpa PDF setelah selesai → 201, tidak merusak kelengkapan', s5?.id && (await detail(p.id)).persiapan.lengkap.sph === true)
   check('hapus SPH tanpa PDF setelah selesai → 200', (await call(op, 'DELETE', `${B}/${p.id}/sph/${s5.id}`)).status === 200)

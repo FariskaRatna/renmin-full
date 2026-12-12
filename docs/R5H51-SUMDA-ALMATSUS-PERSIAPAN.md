@@ -205,6 +205,9 @@ Diputuskan Claude (tunggu koreksi pemilik):
   butir → 409 `kontrak_belum_lengkap` `{kurang}` (menggantikan U3 untuk Kontrak; Pelaksanaan tetap tanpa syarat).
 - **K-D7** Setelah Kontrak selesai isian tetap bisa diubah, tetapi tanggal/nilai tidak boleh dikosongkan dan termin harus tetap 100% →
   409 `kontrak_terkunci`.
+- **K-P-hapus** (pemilik 2026-12-12) PDF spesifikasi teknis dan PDF HPS bisa dihapus selama Persiapan masih aktif
+  (`DELETE /:id/spektek`, `/:id/hps/dokumen`): semua versi dihapus lunak, tetap tersimpan di riwayat; "Ganti PDF" tetap membuat
+  versi baru. Setelah Persiapan selesai → 409 `persiapan_terkunci` dan tombolnya tidak ditampilkan. Tanpa migrasi.
 - **K-D7b** (pemilik 2026-12-12) Isian Kontrak bisa dihapus selama tahap Kontrak masih aktif: data kontrak (nomor/tanggal/nilai),
   PDF kontrak (semua versi, hapus lunak), dan seluruh termin — `DELETE /:id/kontrak`, `/:id/kontrak/dokumen`, `/:id/termin`.
   Setelah Kontrak selesai hapus ditolak 409 `kontrak_terkunci` (K-D7) dan tombolnya tidak ditampilkan. Tanpa migrasi.
@@ -213,5 +216,5 @@ Diputuskan Claude (tunggu koreksi pemilik):
 - Uji: `npm test` 189/189, verify r5h51 121 OK, r5h36 99 OK, keamanan 51/51 (x30: guard 5 rute Kontrak anonim/Superadmin/unit lain/
   tanpa unit/baca-saja/tanpa CSRF tanpa jejak, IDOR addendum antar-paket 404, tahap 409, belum lengkap 409, terkunci 409);
   Edge 1440/390 (isi lewat form: PDF, data, 3 termin, addendum dengan nilai baru → 60%).
-- Uji K-D7b (2026-12-12): verify r5h51 141 OK, keamanan 51/51 (x30: guard 8 rute Kontrak termasuk 3 rute hapus, hapus setelah selesai 409 tanpa jejak).
+- Uji K-D7b + K-P-hapus (2026-12-12): verify r5h51 152 OK, r5h36 99 OK, keamanan 51/51 (x30: guard 8 rute Kontrak termasuk 3 rute hapus + 2 rute hapus PDF Persiapan, hapus setelah selesai 409 tanpa jejak).
 

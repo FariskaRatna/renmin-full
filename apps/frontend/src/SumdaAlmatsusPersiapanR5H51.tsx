@@ -56,7 +56,7 @@ const ERRORS: Record<string, string> = {
   termin_lebih_100: 'Total persen termin melebihi 100%.',
   batas_adendum: 'Batas 20 addendum per paket tercapai.',
   tahap_belum_dimulai: 'Tahap ini dimulai setelah tahap sebelumnya ditandai selesai.',
-  persiapan_terkunci: 'Persiapan sudah ditandai selesai: minimal 3 SPH ber-PDF harus tetap ada.',
+  persiapan_terkunci: 'Persiapan sudah ditandai selesai: isiannya harus tetap lengkap (minimal 3 SPH ber-PDF, spesifikasi teknis, PDF HPS).',
   tahap_tidak_sesuai: 'Tahap ini bukan tahap aktif. Muat ulang halaman.',
   durasi_terbalik: 'Tanggal selesai tidak boleh sebelum tanggal mulai.',
   batas_sph: 'Batas 50 SPH per paket tercapai.',
@@ -549,6 +549,13 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
   async function unggah(butir: 'sph' | 'spektek' | 'hps', f: File, sphId?: string) {
     try { await unggahButir(p.id, butir, f, sphId); showToast('PDF diunggah sebagai versi baru.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
+  // PDF spektek/HPS hanya satu dokumen per butir, jadi setelah Persiapan selesai hapusnya selalu ditolak (U1): tombol disembunyikan.
+  const bisaHapusPdf = boleh && p.tahap === 0 && p.status !== 'Selesai'
+  async function hapusPdf(butir: 'spektek' | 'hps') {
+    const nama = butir === 'spektek' ? 'spesifikasi teknis' : 'HPS'
+    if (!(await confirmDialog(`Hapus PDF ${nama}? Semua versinya ikut terhapus dari lembar ini, tetapi tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
+    try { await api(`/pengadaan/${enc(p.id)}/${butir === 'spektek' ? 'spektek' : 'hps/dokumen'}`, 'DELETE'); showToast(`PDF ${nama} dihapus.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  }
   async function hapus(s: Sph) {
     if (!(await confirmDialog(`Hapus SPH ${s.penyedia}? Berkas PDF-nya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/sph/${enc(s.id)}`, 'DELETE'); showToast('SPH dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
@@ -585,12 +592,14 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
         {boleh && <button type="button" className="sdl-r5h51__tambah" onClick={() => setDialog({ jenis: 'sph', sph: null })}>+ Tambah SPH</button>}
       </Baris>
       <Baris no={2} judul="Spesifikasi teknis" sub="Dokumen PDF" ok={d.lengkap.spektek}
-        aksi={boleh && <AksiBaris konteks="spesifikasi teknis" aksi={[{ label: d.spektek.versi.length ? 'Ganti PDF' : 'Unggah PDF', ikon: 'unggah', pdf: f => void unggah('spektek', f) }]} />}>
+        aksi={boleh && <AksiBaris konteks="spesifikasi teknis" aksi={[{ label: d.spektek.versi.length ? 'Ganti PDF' : 'Unggah PDF', ikon: 'unggah', pdf: f => void unggah('spektek', f) },
+          bisaHapusPdf && d.spektek.versi.length > 0 && { label: 'Hapus PDF', ikon: 'hapus', bahaya: true, onClick: () => void hapusPdf('spektek') }]} />}>
         <Berkas versi={d.spektek.versi} onBuka={setPreview} />
       </Baris>
       <Baris no={3} judul="HPS" sub="Harga perkiraan sendiri · nilai dan PDF" ok={d.lengkap.hps}
         aksi={boleh && <AksiBaris konteks="HPS" aksi={[{ label: d.hps.nilai !== null ? 'Ubah nilai' : 'Isi nilai', ikon: 'ubah', onClick: () => setDialog({ jenis: 'hps' }) },
-          { label: d.hps.versi.length ? 'Ganti PDF' : 'Unggah PDF', ikon: 'unggah', pdf: f => void unggah('hps', f) }]} />}>
+          { label: d.hps.versi.length ? 'Ganti PDF' : 'Unggah PDF', ikon: 'unggah', pdf: f => void unggah('hps', f) },
+          bisaHapusPdf && d.hps.versi.length > 0 && { label: 'Hapus PDF', ikon: 'hapus', bahaya: true, onClick: () => void hapusPdf('hps') }]} />}>
         <div className="sdl-r5h51__duo">
           <span className="sdl-sumda__mono">{d.hps.nilai !== null ? <strong>{rupiah(d.hps.nilai)}</strong> : <span className="sdl-sumda__muted">Nilai belum diisi</span>}</span>
           <Berkas versi={d.hps.versi} onBuka={setPreview} /></div>

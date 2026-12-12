@@ -17,6 +17,8 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
  *                                        = dokumen tersendiri (C2) dengan field `keterangan` opsional.
  *   DELETE /:id/berkas/:berkasId        C2: hapus lunak dokumen Pemilihan; ditolak bila Pemilihan sudah selesai dan jenisnya jadi kosong
  *   GET    /:id/berkas/:berkasId        unduh satu versi
+ *   DELETE /:id/spektek                 (2026-12-12) hapus lunak PDF spesifikasi teknis (semua versi); PDF tetap tersimpan
+ *   DELETE /:id/hps/dokumen             (2026-12-12) hapus lunak PDF HPS (semua versi); nilai HPS tidak tersentuh
  *   PUT    /:id/hps                     {nilai, version}
  *   PUT    /:id/durasi                  {mulai, selesai, version}
  *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan (4 butir), Pemilihan (2 jenis), Kontrak (4 butir) wajib lengkap
@@ -42,9 +44,9 @@ export function lengkapSql(p = 'p') {
   return {
     sph: `((SELECT count(*) FROM sdl_sumda_pengadaan_sph s WHERE s.paket_id=${p}.id AND s.dihapus_at IS NULL
              AND EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.sph_id=s.id)) >= ${MIN_SPH})`,
-    spektek: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='spektek')`,
+    spektek: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='spektek' AND b.dihapus_at IS NULL)`,
     hps: `(EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_persiapan x WHERE x.paket_id=${p}.id AND x.hps_nilai IS NOT NULL)
-             AND EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='hps'))`,
+             AND EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='hps' AND b.dihapus_at IS NULL))`,
     durasi: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_persiapan x WHERE x.paket_id=${p}.id AND x.durasi_mulai IS NOT NULL)`,
   }
 }
@@ -100,8 +102,10 @@ export async function muatPersiapan(q, id, item) {
        LEFT JOIN sdl_users u ON u.id=t.selesai_by WHERE t.paket_id=$1::uuid`, [id])).rows
   const versiDari = (pred) => berkas.filter(pred).map(petaBerkas)
   const daftarSph = sph.map((s) => ({ ...s, versi: versiDari((b) => b.sph_id === s.id) }))
-  const spektek = versiDari((b) => b.butir === 'spektek')
-  const hpsVersi = versiDari((b) => b.butir === 'hps')
+  // Versi PDF spektek/HPS dinomori ulang dari yang aktif (sama dengan PDF kontrak; setelah dihapus lalu diunggah, mulai v1 lagi).
+  const urutUlang = (v) => v.map((x, j) => ({ ...x, versi: v.length - j }))
+  const spektek = urutUlang(versiDari((b) => b.butir === 'spektek'))
+  const hpsVersi = urutUlang(versiDari((b) => b.butir === 'hps'))
   const lengkap = {
     sph: daftarSph.filter((s) => s.versi.length > 0).length >= MIN_SPH,
     spektek: spektek.length > 0,
@@ -335,6 +339,35 @@ export function pasangPersiapan(router, d) {
     const nilai = nilaiRupiah(b.nilai)
     await simpanIsian(req, res, { hps_nilai: nilai }, { version }, 'Nilai HPS diperbarui', 'subbagsumda.pengadaan.persiapan.hps')
   }))
+
+  /** Pemilik 2026-12-12: hapus PDF spektek/HPS. Semua versi aktif dihapus lunak (riwayat & audit tetap); U1 berlaku setelah Persiapan selesai. */
+  function ruteHapusPdf(path, butir) {
+    router.delete(path, handle(async (req, res) => {
+      await need(req, d.P.manage)
+      const id = idParam(req.params.id)
+      if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
+      const item = await withTransaction(pool, async (c) => {
+        const k = await kunciAktif(c, id)
+        const r = await c.query(
+          `UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at=now(),dihapus_by=$3
+            WHERE paket_id=$1::uuid AND butir=$2 AND dihapus_at IS NULL RETURNING filename,versi`, [id, butir, req.actor])
+        if (r.rowCount === 0) throw new HttpError(404, 'not_found')
+        if (k.tahap > 0) {
+          const ok = (await c.query(`SELECT ${lengkapSql('p')[butir]} AS ok FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0].ok
+          if (!ok) throw new HttpError(409, 'persiapan_terkunci')
+        }
+        const baru = r.rows.reduce((a, x) => (x.versi > a.versi ? x : a))
+        await naikVersi(c, id, req.actor)
+        await segarkanProgres(c, id)
+        await riwayat(c, id, 'ubah', `PDF ${LABEL_BUTIR[butir]} dihapus: ${baru.filename}`, '', req.actor)
+        await audit(c, req.actor, 'subbagsumda.pengadaan.persiapan.berkas.delete', id, { butir, jumlah: r.rowCount })
+        return ambil(c, id)
+      })
+      respond(res, 200, { item })
+    }))
+  }
+  ruteHapusPdf('/:id/spektek', 'spektek')
+  ruteHapusPdf('/:id/hps/dokumen', 'hps')
 
   router.put('/:id/durasi', json, handle(async (req, res) => {
     await need(req, d.P.manage)

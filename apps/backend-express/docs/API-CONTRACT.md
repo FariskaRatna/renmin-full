@@ -2561,6 +2561,11 @@ Semua mutasi: paket Dibatalkan → 409 `status_tidak_sesuai`; tahap-selesai juga
   `DELETE /:id/berkas/:berkasId` (manage, CSRF): hapus lunak dokumen Pemilihan → 200 `{item}`; butir Persiapan 409 `status_tidak_sesuai`;
   sudah terhapus/paket lain 404; setelah Pemilihan selesai dan jenisnya jadi kosong 409 `pemilihan_terkunci`. PDF terhapus tetap
   terunduh lewat `GET /:id/berkas/:berkasId`.
+- **Hapus PDF Persiapan (2026-12-12, tanpa migrasi)**: `DELETE /:id/spektek` dan `DELETE /:id/hps/dokumen` (manage, CSRF, tanpa body;
+  kueri asing 400 `invalid_input`) → 200 `{item}`; semua versi aktif butir itu dihapus lunak (PDF tetap tersimpan dan terunduh, nilai
+  HPS tidak tersentuh); tidak ada PDF aktif → 404; setelah Persiapan selesai butirnya jadi tidak lengkap → 409 `persiapan_terkunci` (U1).
+  Kelengkapan spektek/HPS hanya menghitung PDF yang belum dihapus; `persiapan.spektek.versi[]`/`hps.versi[]` dinomori ulang dari PDF aktif.
+  Audit `persiapan.berkas.delete {butir, jumlah}`.
 
 ### Bagian D — isian tahap Kontrak (2026-12-11, deviasi **C32** diperluas, migrasi **098**)
 

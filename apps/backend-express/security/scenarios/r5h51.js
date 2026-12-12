@@ -81,7 +81,7 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   const mutasi = (pk, v) => [
     ['POST', `${P}/${pk}/sph`, sphIsi()], ['PATCH', `${P}/${pk}/sph/${s1}`, { ...sphIsi(), version: v }], ['DELETE', `${P}/${pk}/sph/${s1}`],
     ['PUT', `${P}/${pk}/hps`, { nilai: '5', version: v }], ['PUT', `${P}/${pk}/durasi`, { mulai: '2026-02-01', selesai: '2026-03-01', version: v }],
-    ['POST', `${P}/${pk}/tahap-selesai`, { tahap: 0, version: v }]]
+    ['POST', `${P}/${pk}/tahap-selesai`, { tahap: 0, version: v }], ['DELETE', `${P}/${pk}/spektek`], ['DELETE', `${P}/${pk}/hps/dokumen`]]
   for (const [m, path, b] of mutasi(a.id, a.version)) status(await anon.call(m, path, b ?? null, true), 401, `anonim ${m} ${path}`)
   status(await anon.call('GET', `${P}/${a.id}/berkas/${berkasA}`), 401, 'anonim unduh berkas')
   for (const [s, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
@@ -142,6 +142,12 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_tahap_selesai WHERE paket_id=$1::uuid', [a.id])).rows[0].n, 1, 'tepat satu baris tahap selesai')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   equal(a.tahap, 1, 'tahap maju satu langkah')
+  const jT = await jejak()
+  for (const r of ['spektek', 'hps/dokumen']) {
+    status(await penuh.call('DELETE', `${P}/${a.id}/${r}`, null, false), 403, `hapus ${r} tanpa CSRF`)
+    contains(await penuh.call('DELETE', `${P}/${a.id}/${r}`, null, true), 'persiapan_terkunci', `hapus ${r} setelah Persiapan selesai`)
+  }
+  equal(JSON.stringify(await jejak()), JSON.stringify(jT), 'hapus PDF Persiapan yang ditolak tanpa jejak')
 
   // ---- 4b. Pemilihan (bagian C): dokumen tidak boleh mendahului tahap, baca saja ditolak tanpa jejak, syarat lengkap ----
   const dini = item(await penuh.call('POST', P, isi({ nama: 'Paket Pemilihan Dini' }), true))
