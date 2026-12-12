@@ -3,7 +3,7 @@
 Status: **bagian A dan B terimplementasi (2026-12-10), bagian C (Pemilihan) 2026-12-11** di `feat/r5h51-sumda-almatsus` (belum di-push): migrasi 094–099,
 8 rute baru, `npm test` hijau, verify r5h51 62 OK, verify r5h36 99 OK, suite keamanan **51/51** (x30), frontend arah A
 (`SumdaAlmatsusPersiapanR5H51.tsx`) dicoba di Edge 1440/390 dengan akun kelola dan baca-saja. Disetujui pemilik 2026-12-10
-("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–099.
+("oke deh aku setuju", termasuk U1–U5). Menunggu persetujuan tampilan, lalu /verifikasi + /review. Deploy butuh Izinkan migrasi 093–101.
 
 ### Menyimpang dari rencana
 
@@ -222,3 +222,33 @@ Diputuskan Claude (tunggu koreksi pemilik):
   Edge 1440/390 (isi lewat form: PDF, data, 3 termin, addendum dengan nilai baru → 60%).
 - Uji K-D7b + K-P-hapus + K-C3 (2026-12-12): `npm test` 190/190, verify r5h51 170 OK, r5h36 99 OK, keamanan 51/51 (x30: guard 8 rute Kontrak termasuk 3 rute hapus + 2 rute hapus PDF Persiapan + ganti PDF/ubah keterangan Pemilihan dengan IDOR, hapus setelah selesai 409 tanpa jejak).
 
+## Bagian E — isian tahap Pelaksanaan (pemilik 2026-12-12)
+
+Permintaan: kick off meeting (paparan, dokumentasi kegiatan); rapat pengendalian kontrak (paparan, dokumentasi) — bisa lebih dari
+satu kali; termin pembayaran — "jumlah termin diambil otomatis dari termin di kontrak (sekaligus nilainya juga), jadi yang diupload
+cuma dokumen bast, format bisa bebas" — "kamu bisa bantu sesuaikan". Diputuskan Claude (tunggu koreksi pemilik):
+
+- **K-E1** Tiga butir wajib: kick off (satu per paket), minimal satu rapat pengendalian, BAST untuk semua termin Kontrak. Sebuah rapat
+  lengkap bila punya minimal satu paparan **dan** satu dokumentasi. "Tandai Pelaksanaan selesai" wajib ketiganya → 409
+  `pelaksanaan_belum_lengkap` `{kurang:[kickoff,pengendalian,bast]}` (menggantikan "Pelaksanaan tanpa syarat" di K-D6).
+- **K-E2** Progres saat Pelaksanaan aktif = 60 + 5 (kick off lengkap) + 5 (ada rapat pengendalian lengkap) + 0–10 sebanding termin
+  yang ber-BAST (dibulatkan ke bawah); semua lengkap = 80%, sama dengan "selesai = 80%".
+- **K-E3** Rapat: tanggal (wajib), uraian (opsional, ≤ 500). Rapat pengendalian dinomori "Rapat ke-n" menurut tanggal; maks. 24.
+  Bisa diubah dan dihapus lunak (berkasnya ikut dihapus lunak, tetap terunduh).
+- **K-E4** Berkas Pelaksanaan bebas format: PDF, JPG, PNG, DOCX, XLSX, PPTX, maks. 10 MB, tipe diperiksa dari isi (PDF sah tanpa
+  kata sandi, Office tanpa makro) — berlaku untuk paparan, dokumentasi, dan BAST. PDF/gambar dipratinjau, Office diunduh.
+- **K-E5** Paparan/dokumentasi: banyak berkas per rapat (maks. 40 per rapat); tiap berkas bisa diganti (versi baru, `gantiId`) dan
+  dihapus (semua versi, lunak).
+- **K-E6** Termin dan nilainya dibaca langsung dari Kontrak (tidak disalin), jadi ikut addendum. BAST satu dokumen berversi per termin
+  (unggah ulang = versi baru, maks. 20 per termin). Mengurangi jumlah termin di Kontrak padahal termin yang hilang ber-BAST → 409
+  `termin_ber_bast`.
+- **K-E7** Setelah Pelaksanaan selesai isian tetap bisa ditambah/diganti, tetapi tidak boleh membuat butir jadi tidak lengkap → 409
+  `pelaksanaan_terkunci` (hapus BAST/rapat/berkas terakhir ditolak); tombol hapus disembunyikan bila pasti ditolak.
+- **K-E8** Migrasi **100**: CHECK butir berkas diperlebar (`paparan`, `dokumentasi`, `bast`), tabel `sdl_sumda_pengadaan_rapat`
+  (kick off unik per paket lewat indeks parsial), `ADD COLUMN rapat_id`, `termin_ke`. Migrasi **101**: kolom `butir` VARCHAR(8) → (16)
+  (`dokumentasi` 11 huruf) dan batas ukuran 5 → 10 MB; butir lama tetap 5 MB di kode. Kode: `src/modules/subbagsumda/pengadaan-pelaksanaan.js`.
+- **K-E9** Tab "Hasil & Serah Terima" (R5H36) tidak berubah; BAST serah terima akhir tetap dicatat di sana. BAST per termin di
+  Pelaksanaan adalah BAST pembayaran.
+- Uji (2026-12-12): `npm test` 192/192, verify r5h51 224 OK, r5h36 99 OK, keamanan 51/51 (x30 bagian 4d: guard 6 rute anonim/Superadmin/
+  unit lain/tanpa unit/baca-saja/tanpa CSRF tanpa jejak, unggah > 10 MB ditolak 403 lebih dulu, IDOR rapat/berkas/gantiId antar-paket 404,
+  HTML/PDF-bernama-.png ditolak, belum lengkap 409, terkunci 409); Edge 1440/390 (catat rapat lewat dialog + foto, pratinjau PNG).

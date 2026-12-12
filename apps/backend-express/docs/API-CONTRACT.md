@@ -2599,6 +2599,29 @@ Semua rute di bawah: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_s
 - Kueri asing pada ketiga rute hapus → 400 `invalid_input`. Audit: `kontrak.delete`, `kontrak.dokumen.delete {jumlah}`, `kontrak.termin.delete {jumlah}`.
 - **Rollback** image ke sebelum bagian D: tabel 098 diabaikan; Kontrak kembali tanpa syarat.
 
+### Bagian E — isian tahap Pelaksanaan (2026-12-12, deviasi **C32** diperluas, migrasi **100–101**)
+
+Semua mutasi: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`; tahap < 3 → 409 `tahap_belum_dimulai`; id bukan UUID 404.
+- `GET /:id` → `pelaksanaan {kickoff: Rapat|null, pengendalian: Rapat[], termin: [{ke, persen, tanggal, jumlah, bast: Versi[]}], bastAda,
+  lengkap{kickoff,pengendalian,bast}, jumlahLengkap, jumlahButir:3, bisaSelesai}`; `Rapat = {id, jenis, ke, tanggal, uraian,
+  paparan: Dok[], dokumentasi: Dok[], lengkap}`, `Dok = {id, versi[]}`; tiap versi juga membawa `tipe` (`pdf|jpg|png|docx|xlsx|pptx`).
+  Termin = termin Kontrak (nilai berlaku).
+- `POST /:id/rapat` `{jenis: kickoff|pengendalian, tanggal, uraian(0–500)}` → 201 `{id, item}`; kick off kedua 409 `kickoff_sudah_ada`;
+  > 24 rapat 409 `batas_rapat`. `PATCH /:id/rapat/:rapatId` `{tanggal, uraian, version}` → 200 `{item}`. `DELETE /:id/rapat/:rapatId`
+  → 200 `{item}` (rapat + berkasnya dihapus lunak). Rapat paket lain/terhapus → 404.
+- `POST /:id/pelaksanaan/berkas` multipart: `butir` (`paparan|dokumentasi` + `rapatId`, opsional `gantiId`; atau `bast` + `terminKe` 1–12),
+  satu `file` ≤ 10 MB (PDF/JPG/PNG/DOCX/XLSX/PPTX, tipe dari isi; selain itu 400 `invalid_file_type`) → 201 `{id, versi, sha256, item}`.
+  Field asing/salah pasangan 400; rapat/termin/`gantiId` tidak ada, terhapus, beda rapat/jenis, atau paket lain → 404/400. Butir
+  Pelaksanaan lewat `POST /:id/berkas` → 400; butir lama lewat rute ini → 400.
+- `DELETE /:id/pelaksanaan/berkas/:berkasId` → 200 `{item}` (semua versi berkas itu, lunak); id versi pengganti → 409 `status_tidak_sesuai`.
+  `DELETE /:id/pelaksanaan/bast/:ke` → 200 `{item}`; tidak ada BAST aktif → 404. Berkas Pelaksanaan lewat `DELETE /:id/berkas/:id` → 409.
+- Unduh: `GET /:id/berkas/:berkasId` (sudah ada) melayani berkas Pelaksanaan dengan Content-Type sesuai tipe.
+- `POST /:id/tahap-selesai {tahap:3}` → 409 `pelaksanaan_belum_lengkap {kurang}` bila belum lengkap. Setelah selesai, mutasi yang membuat
+  butir tidak lengkap → 409 `pelaksanaan_terkunci`. `PUT /:id/termin` yang menghilangkan termin ber-BAST → 409 `termin_ber_bast`.
+- Progres tahap 3 = 60 + 5 + 5 + 0–10 (BAST). Audit `pelaksanaan.rapat.add|update|delete`, `pelaksanaan.berkas.add|delete`,
+  `pelaksanaan.bast.delete`.
+- **Rollback** image ke sebelum bagian E: tabel/kolom 100–101 diabaikan; Pelaksanaan kembali tanpa syarat.
+
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
 Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru
