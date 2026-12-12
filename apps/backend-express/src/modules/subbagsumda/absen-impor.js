@@ -243,6 +243,9 @@ export function pasangImporAbsen(router, { pool, need, handle, P }) {
     }
     const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: BODY_LIMITS.SUMDA_ABSEN_IMPOR, maxFileBytes: MAKS_BERKAS, maxFiles: 2 })
     if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
+    if (up.unparsable) throw new HttpError(400, 'one_file_required')
+    // Bentuk strict (pola R5H50): hanya satu bagian berkas `file`, tanpa field teks apa pun.
+    if (up.kelebihan || (up.jumlahField?.size ?? 0) > 0) throw new HttpError(400, 'invalid_body')
     if (up.fileCount !== 1 || !up.file) throw new HttpError(400, 'one_file_required')
     if (!SAFE_NAME.test(up.file.filename.trim())) throw new HttpError(400, 'invalid_file_type')
     const buf = up.file.buffer
