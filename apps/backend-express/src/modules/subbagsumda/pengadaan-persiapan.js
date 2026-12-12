@@ -2,6 +2,7 @@ import { withTransaction } from '../../db.js'
 import { respond } from '../subbagren/shared.js'
 import { bacaPdf, bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { lengkapKontrakSql } from './pengadaan-kontrak.js'
+import { lengkapPelaksanaanSql } from './pengadaan-pelaksanaan.js'
 import { HttpError, body, idParam, tanggal, teks } from './umum.js'
 
 /**
@@ -23,7 +24,8 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
  *   DELETE /:id/hps/dokumen             (2026-12-12) hapus lunak PDF HPS (semua versi); nilai HPS tidak tersentuh
  *   PUT    /:id/hps                     {nilai, version}
  *   PUT    /:id/durasi                  {mulai, selesai, version}
- *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan (4 butir), Pemilihan (2 jenis), Kontrak (4 butir) wajib lengkap
+ *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan (4 butir), Pemilihan (2 jenis), Kontrak (4 butir),
+ *                                        Pelaksanaan (kick off, rapat pengendalian, BAST semua termin) wajib lengkap
  *   Bagian D: butir berkas kontrak (berversi) dan adendum (+ adendumId) hanya saat tahap ≥ 2; rute Kontrak di pengadaan-kontrak.js.
  *
  * KUNCI: baris paket (FOR UPDATE) selalu lebih dulu. Objek berkas disimpan SEBELUM transaksi (R6C).
@@ -69,8 +71,11 @@ export function progresSql(p = 'p') {
   // Bagian C: tahap Pemilihan aktif = 20 + 10 per dokumen (kualifikasi, penawaran).
   const k = lengkapKontrakSql(p)
   // Bagian D: tahap Kontrak aktif = 40 + 5 per butir (dokumen, tanggal, nilai, termin).
+  const e = lengkapPelaksanaanSql(p)
+  // Bagian E: tahap Pelaksanaan aktif = 60 + 5 kick off + 5 rapat pengendalian + 0–10 sebanding termin yang sudah ber-BAST.
   return `(CASE WHEN ${p}.status='Selesai' THEN 100 WHEN ${p}.tahap=1 THEN 20+10*((${m.kualif})::int+(${m.tawar})::int)
     WHEN ${p}.tahap=2 THEN 40+5*((${k.dokumen})::int+(${k.tanggal})::int+(${k.nilai})::int+(${k.termin})::int)
+    WHEN ${p}.tahap=3 THEN 60+5*((${e.kickoff})::int+(${e.pengendalian})::int)+(${e.bastPoin})
     WHEN ${p}.tahap>1 THEN ${p}.tahap*20
     ELSE 5*((${l.sph})::int+(${l.spektek})::int+(${l.hps})::int+(${l.durasi})::int) END)`
 }
@@ -264,7 +269,9 @@ export function pasangPersiapan(router, d) {
             AND butir IN ('kualif','tawar') FOR UPDATE`, [gantiId, id])).rows[0] : null
       if (gantiId && !induk) throw new HttpError(404, 'not_found')
       if (induk && induk.butir !== butir) throw new HttpError(400, 'invalid_input')
-      const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid', [id])).rows[0].n
+      // Bagian E: berkas Pelaksanaan punya batas sendiri (per rapat / per termin), tidak ikut menghabiskan batas ini.
+      const n = (await c.query(
+        "SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir NOT IN ('paparan','dokumentasi','bast')", [id])).rows[0].n
       if (n >= MAKS_BERKAS) throw new HttpError(409, 'batas_berkas')
       const ke = (await c.query(
         `SELECT coalesce(max(versi),0)+1 AS v FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir=$2
@@ -450,6 +457,13 @@ export function pasangPersiapan(router, d) {
           `SELECT ${l.dokumen} AS dokumen,${l.tanggal} AS tanggal,${l.nilai} AS nilai,${l.termin} AS termin FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
         const kurang = Object.keys(r).filter((x) => r[x] !== true)
         if (kurang.length) throw new HttpError(409, 'kontrak_belum_lengkap', { kurang })
+      }
+      if (b.tahap === 3) {
+        const l = lengkapPelaksanaanSql('p')
+        const r = (await c.query(
+          `SELECT ${l.kickoff} AS kickoff,${l.pengendalian} AS pengendalian,${l.bast} AS bast FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
+        const kurang = Object.keys(r).filter((x) => r[x] !== true)
+        if (kurang.length) throw new HttpError(409, 'pelaksanaan_belum_lengkap', { kurang })
       }
       await c.query(
         `UPDATE sdl_sumda_pengadaan SET tahap=tahap+1,status=CASE WHEN status='Persiapan' THEN 'Berjalan' ELSE status END,

@@ -47,9 +47,15 @@ const unggah = (a, id, butir, { sphId, bytes = pdf(butir), filename = `${butir}.
     { name: 'butir', value: butir }, ...(sphId ? [{ name: 'sphId', value: sphId }] : []), ...extra,
     { name: 'file', filename, contentType: 'application/pdf', bytes }] })
 
+// Bagian E: berkas Pelaksanaan (PDF/gambar/Office). PNG 1×1 sah.
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
+const unggahPel = (a, id, fields, { bytes = pdf('pel'), filename = 'paparan.pdf', contentType = 'application/pdf' } = {}) =>
+  call(a, 'POST', `${B}/${id}/pelaksanaan/berkas`, undefined, { multipart: [
+    ...Object.entries(fields).map(([name, value]) => ({ name, value })), { name: 'file', filename, contentType, bytes }] })
+
 async function bersihkan() {
   const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_pengadaan WHERE nama LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
-  for (const t of ['sdl_sumda_pengadaan_berkas', 'sdl_sumda_pengadaan_adendum', 'sdl_sumda_pengadaan_termin', 'sdl_sumda_pengadaan_kontrak', 'sdl_sumda_pengadaan_sph', 'sdl_sumda_pengadaan_persiapan', 'sdl_sumda_pengadaan_tahap_selesai', 'sdl_sumda_pengadaan_dokumen']) {
+  for (const t of ['sdl_sumda_pengadaan_berkas', 'sdl_sumda_pengadaan_rapat', 'sdl_sumda_pengadaan_adendum', 'sdl_sumda_pengadaan_termin', 'sdl_sumda_pengadaan_kontrak', 'sdl_sumda_pengadaan_sph', 'sdl_sumda_pengadaan_persiapan', 'sdl_sumda_pengadaan_tahap_selesai', 'sdl_sumda_pengadaan_dokumen']) {
     await sql.query(`DELETE FROM ${t} WHERE paket_id = ANY($1::uuid[])`, [ids])
   }
   await sql.query('DELETE FROM sdl_sumda_pengadaan WHERE id = ANY($1::uuid[])', [ids])
@@ -369,8 +375,104 @@ async function main() {
   const tub = await call(op, 'PUT', `${K(p.id)}/termin`, { termin: [{ persen: 50, tanggal: '2027-01-10' }, { persen: 50, tanggal: '2027-03-10' }], version: t.version })
   check('setelah selesai, termin tetap lengkap boleh diubah → 200', tub.status === 200, short(tub))
   t = tub.body.item
-  t = (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: t.tahap, version: t.version })).body.item
-  check('Pelaksanaan tanpa syarat → tahap 4, progres 80%', t.tahap === 4 && t.fisik === 80, JSON.stringify({ t: t.tahap, f: t.fisik }))
+
+  log('\n6d. Pelaksanaan (bagian E)')
+  const P2 = (pid) => `${B}/${pid}`
+  check('rapat sebelum tahapnya → 409 tahap_belum_dimulai', (await call(op, 'POST', `${P2(awalPemilihan.id)}/rapat`, { jenis: 'kickoff', tanggal: '2027-01-02', uraian: '' })).body?.error === 'tahap_belum_dimulai')
+  check('BAST sebelum tahapnya → 409 tahap_belum_dimulai', (await unggahPel(op, awalPemilihan.id, { butir: 'bast', terminKe: '1' })).body?.error === 'tahap_belum_dimulai')
+  d = await detail(p.id)
+  check('detail pelaksanaan: termin dari Kontrak (2 × 45 jt), belum ada isian, progres 60%', d.pelaksanaan?.jumlahLengkap === 0 && d.pelaksanaan.jumlahButir === 3 &&
+    d.pelaksanaan.termin.map((x) => `${x.ke}:${x.jumlah}:${x.bast.length}`).join(',') === '1:45000000:0,2:45000000:0' && d.pelaksanaan.kickoff === null && d.item.fisik === 60,
+    JSON.stringify(d.pelaksanaan?.termin))
+  let ps = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 3, version: d.item.version })
+  check('Pelaksanaan kosong → 409 + daftar kurang', ps.body?.error === 'pelaksanaan_belum_lengkap' && ps.body.kurang?.join(',') === 'kickoff,pengendalian,bast', short(ps))
+  for (const [nama, b] of [['jenis asing', { jenis: 'rapat', tanggal: '2027-01-02', uraian: '' }], ['tanpa tanggal', { jenis: 'kickoff', tanggal: '', uraian: '' }],
+    ['kunci asing', { jenis: 'kickoff', tanggal: '2027-01-02', uraian: '', lokasi: 'x' }], ['uraian > 500', { jenis: 'kickoff', tanggal: '2027-01-02', uraian: 'x'.repeat(501) }]]) {
+    check(`rapat ${nama} → 400`, (await call(op, 'POST', `${P2(p.id)}/rapat`, b)).status === 400)
+  }
+  check('kabag tambah rapat → 403', (await call(kabag, 'POST', `${P2(p.id)}/rapat`, { jenis: 'kickoff', tanggal: '2027-01-02', uraian: '' })).status === 403)
+  const ko = await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'kickoff', tanggal: '2027-01-02', uraian: 'Kick off di ruang rapat Densus' })
+  check('kick off → 201', ko.status === 201 && ko.body.id, short(ko))
+  check('kick off kedua → 409 kickoff_sudah_ada', (await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'kickoff', tanggal: '2027-01-03', uraian: '' })).body?.error === 'kickoff_sudah_ada')
+  log('   berkas rapat')
+  check('paparan tanpa rapatId → 400', (await unggahPel(op, p.id, { butir: 'paparan' })).status === 400)
+  check('rapatId bentuk salah → 400', (await unggahPel(op, p.id, { butir: 'paparan', rapatId: 'x' })).status === 400)
+  check('rapat tidak ada → 404', (await unggahPel(op, p.id, { butir: 'paparan', rapatId: '00000000-0000-4000-8000-000000000000' })).status === 404)
+  check('terminKe pada paparan → 400', (await unggahPel(op, p.id, { butir: 'paparan', rapatId: ko.body.id, terminKe: '1' })).status === 400)
+  check('butir Persiapan lewat rute Pelaksanaan → 400', (await unggahPel(op, p.id, { butir: 'spektek' })).status === 400)
+  check('butir Pelaksanaan lewat rute Persiapan → 400', (await unggah(op, p.id, 'bast', { extra: [{ name: 'terminKe', value: '1' }] })).status === 400)
+  check('nama .exe → 400', (await unggahPel(op, p.id, { butir: 'paparan', rapatId: ko.body.id }, { filename: 'x.exe' })).body?.error === 'invalid_file_type')
+  check('isi PDF bernama .png → 400', (await unggahPel(op, p.id, { butir: 'dokumentasi', rapatId: ko.body.id }, { filename: 'foto.png' })).body?.error === 'invalid_file_type')
+  check('kabag unggah → 403', (await unggahPel(kabag, p.id, { butir: 'paparan', rapatId: ko.body.id })).status === 403)
+  const pp1 = await unggahPel(op, p.id, { butir: 'paparan', rapatId: ko.body.id }, { bytes: pdf('paparan-ko'), filename: 'Paparan Kick Off.pdf' })
+  check('paparan kick off (PDF) → 201, progres tetap 60%', pp1.status === 201 && pp1.body.item.fisik === 60, short(pp1))
+  const dk1 = await unggahPel(op, p.id, { butir: 'dokumentasi', rapatId: ko.body.id }, { bytes: PNG, filename: 'foto-1.png', contentType: 'image/png' })
+  check('dokumentasi (PNG) → 201, kick off lengkap, progres 65%', dk1.status === 201 && dk1.body.item.fisik === 65, short(dk1))
+  await unggahPel(op, p.id, { butir: 'dokumentasi', rapatId: ko.body.id }, { bytes: PNG, filename: 'foto-2.png', contentType: 'image/png' })
+  d = await detail(p.id)
+  check('detail kick off: 1 paparan, 2 dokumentasi, tipe berkas', d.pelaksanaan.kickoff?.lengkap === true && d.pelaksanaan.kickoff.paparan.length === 1 &&
+    d.pelaksanaan.kickoff.dokumentasi.length === 2 && d.pelaksanaan.kickoff.dokumentasi[0].versi[0].tipe === 'png' && d.pelaksanaan.kickoff.uraian === 'Kick off di ruang rapat Densus')
+  check('foto terunduh byte-identik', (await call(kabag, 'GET', `${B}/${p.id}/berkas/${dk1.body.id}`)).bytes.equals(PNG))
+  const gp = await unggahPel(op, p.id, { butir: 'paparan', rapatId: ko.body.id, gantiId: pp1.body.id }, { bytes: pdf('paparan-ko-2'), filename: 'Paparan Kick Off rev.pdf' })
+  d = await detail(p.id)
+  check('ganti paparan → versi 2,1 pada dokumen yang sama', gp.status === 201 && d.pelaksanaan.kickoff.paparan.length === 1 &&
+    d.pelaksanaan.kickoff.paparan[0].versi.map((x) => x.versi).join(',') === '2,1', short(gp))
+  check('gantiId jenis berbeda → 400', (await unggahPel(op, p.id, { butir: 'dokumentasi', rapatId: ko.body.id, gantiId: pp1.body.id }, { bytes: PNG, filename: 'f.png' })).status === 400)
+  check('gantiId pada BAST → 400', (await unggahPel(op, p.id, { butir: 'bast', terminKe: '1', gantiId: pp1.body.id })).status === 400)
+  log('   rapat pengendalian')
+  const rp1 = await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'pengendalian', tanggal: '2027-02-01', uraian: 'Rapat pengendalian I' })
+  const rp2 = await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'pengendalian', tanggal: '2027-01-15', uraian: '' })
+  check('dua rapat pengendalian → 201, bernomor urut tanggal', rp1.status === 201 && rp2.status === 201 &&
+    (await detail(p.id)).pelaksanaan.pengendalian.map((x) => `${x.ke}:${x.tanggal}`).join(',') === '1:2027-01-15,2:2027-02-01')
+  check('gantiId dari rapat lain → 404', (await unggahPel(op, p.id, { butir: 'paparan', rapatId: rp1.body.id, gantiId: pp1.body.id })).status === 404)
+  await unggahPel(op, p.id, { butir: 'paparan', rapatId: rp1.body.id })
+  check('pengendalian baru paparan → belum lengkap (65%)', (await detail(p.id)).item.fisik === 65)
+  const dp = await unggahPel(op, p.id, { butir: 'dokumentasi', rapatId: rp1.body.id }, { bytes: PNG, filename: 'rapat.png' })
+  check('pengendalian lengkap → 70%', dp.body?.item?.fisik === 70, short(dp))
+  log('   BAST termin')
+  check('BAST tanpa terminKe → 400', (await unggahPel(op, p.id, { butir: 'bast' })).status === 400)
+  check('BAST termin 13 → 400', (await unggahPel(op, p.id, { butir: 'bast', terminKe: '13' })).status === 400)
+  check('BAST termin 3 (tidak ada di Kontrak) → 404', (await unggahPel(op, p.id, { butir: 'bast', terminKe: '3' })).status === 404)
+  check('rapatId pada BAST → 400', (await unggahPel(op, p.id, { butir: 'bast', terminKe: '1', rapatId: ko.body.id })).status === 400)
+  let bs = await unggahPel(op, p.id, { butir: 'bast', terminKe: '1' }, { bytes: PNG, filename: 'BAST termin 1.png' })
+  check('BAST termin 1 (gambar) → 201, progres 75%', bs.status === 201 && bs.body.item.fisik === 75, short(bs))
+  bs = await unggahPel(op, p.id, { butir: 'bast', terminKe: '2' }, { bytes: pdf('bast-2'), filename: 'BAST termin 2.pdf' })
+  check('BAST termin 2 → 80%, semua butir lengkap', bs.body?.item?.fisik === 80 && (await detail(p.id)).pelaksanaan.bisaSelesai === true, short(bs))
+  await unggahPel(op, p.id, { butir: 'bast', terminKe: '1' }, { bytes: pdf('bast-1b'), filename: 'BAST termin 1 rev.pdf' })
+  d = await detail(p.id)
+  check('BAST diunggah ulang → versi 2,1 per termin', d.pelaksanaan.termin[0].bast.map((x) => x.versi).join(',') === '2,1' && d.pelaksanaan.termin[1].bast.map((x) => x.versi).join(',') === '1')
+  check('termin Kontrak dikurangi padahal termin 2 ber-BAST → 409 termin_ber_bast', (await call(op, 'PUT', `${K(p.id)}/termin`,
+    { termin: [{ persen: 100, tanggal: '2027-01-10' }], version: d.item.version })).body?.error === 'termin_ber_bast')
+  log('   hapus & ubah')
+  check('hapus lewat id versi pengganti → 409', (await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/berkas/${gp.body.id}`)).body?.error === 'status_tidak_sesuai')
+  check('hapus berkas rapat oleh kabag → 403', (await call(kabag, 'DELETE', `${P2(p.id)}/pelaksanaan/berkas/${pp1.body.id}`)).status === 403)
+  check('hapus BAST lewat rute dokumen Pemilihan → 409', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${bs.body.id}`)).body?.error === 'status_tidak_sesuai')
+  let hp = await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/berkas/${pp1.body.id}`)
+  check('hapus paparan kick off (2 versi) → 200, kick off belum lengkap (75%)', hp.status === 200 && hp.body.item.fisik === 75 &&
+    (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE (id=$1::uuid OR induk_id=$1::uuid) AND dihapus_at IS NOT NULL', [pp1.body.id])).rows[0].n === 2, short(hp))
+  await unggahPel(op, p.id, { butir: 'paparan', rapatId: ko.body.id })
+  hp = await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/bast/2`)
+  check('hapus BAST termin 2 → 200, progres 75%', hp.status === 200 && hp.body.item.fisik === 75, short(hp))
+  check('hapus BAST termin 2 ulang → 404', (await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/bast/2`)).status === 404)
+  check('hapus BAST termin 13 → 404', (await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/bast/13`)).status === 404)
+  await unggahPel(op, p.id, { butir: 'bast', terminKe: '2' })
+  d = await detail(p.id)
+  check('ubah rapat versi usang → 409', (await call(op, 'PATCH', `${P2(p.id)}/rapat/${rp2.body.id}`, { tanggal: '2027-01-16', uraian: 'x', version: d.item.version - 1 })).status === 409)
+  const ur = await call(op, 'PATCH', `${P2(p.id)}/rapat/${rp2.body.id}`, { tanggal: '2027-01-16', uraian: 'Rapat pengendalian awal', version: d.item.version })
+  check('ubah rapat → 200', ur.status === 200 && (await detail(p.id)).pelaksanaan.pengendalian[0].uraian === 'Rapat pengendalian awal', short(ur))
+  check('hapus rapat lewat paket lain yang belum Pelaksanaan → 409, rapat tetap', (await call(op, 'DELETE', `${P2(awalPemilihan.id)}/rapat/${rp2.body.id}`)).status === 409 &&
+    (await sql.query('SELECT dihapus_at IS NULL AS a FROM sdl_sumda_pengadaan_rapat WHERE id=$1::uuid', [rp2.body.id])).rows[0].a)
+  check('hapus rapat pengendalian kosong → 200', (await call(op, 'DELETE', `${P2(p.id)}/rapat/${rp2.body.id}`)).status === 200)
+  d = await detail(p.id)
+  ps = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 3, version: d.item.version })
+  check('Pelaksanaan lengkap → tahap 4, progres 80%', ps.status === 200 && ps.body.item.tahap === 4 && ps.body.item.fisik === 80, short(ps))
+  t = ps.body.item
+  check('setelah selesai, hapus paparan kick off satu-satunya → 409 pelaksanaan_terkunci',
+    (await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/berkas/${(await detail(p.id)).pelaksanaan.kickoff.paparan[0].id}`)).body?.error === 'pelaksanaan_terkunci')
+  check('setelah selesai, hapus BAST → 409 pelaksanaan_terkunci', (await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/bast/1`)).body?.error === 'pelaksanaan_terkunci')
+  check('setelah selesai, hapus satu-satunya rapat pengendalian → 409', (await call(op, 'DELETE', `${P2(p.id)}/rapat/${rp1.body.id}`)).body?.error === 'pelaksanaan_terkunci')
+  check('setelah selesai, rapat pengendalian baru tetap boleh → 201', (await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'pengendalian', tanggal: '2027-03-01', uraian: '' })).status === 201)
+  t = (await detail(p.id)).item
   check('tahap-selesai di tahap 4 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: t.version })).status === 400)
 
   log('\n7. Paket Dibatalkan & paket lama')
@@ -394,7 +496,7 @@ async function main() {
   const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND subject_id = ANY($1::text[])", [ids])).rows
   const keys = new Set(ev.map((x) => x.event_key.replace('subbagsumda.pengadaan.', '')))
   check('audit unggah Pemilihan memuat butir', ev.some((x) => x.event_key.endsWith('persiapan.berkas.add') && x.m.includes('"kualif"')))
-  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete', 'persiapan.berkas.update'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
+  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete', 'persiapan.berkas.update', 'pelaksanaan.rapat.add', 'pelaksanaan.rapat.update', 'pelaksanaan.rapat.delete', 'pelaksanaan.berkas.add', 'pelaksanaan.berkas.delete', 'pelaksanaan.bast.delete'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
   check('event audit Persiapan tercatat', ['persiapan.sph.add', 'persiapan.sph.update', 'persiapan.sph.delete', 'persiapan.berkas.add', 'persiapan.berkas.download',
     'persiapan.hps', 'persiapan.durasi', 'tahap_selesai'].every((k) => keys.has(k)), [...keys].join(','))
   check('metadata audit tanpa penyedia/nilai/nama berkas', ev.every((x) => !x.m.includes('CV ') && !x.m.includes('96000000') && !x.m.includes('.pdf')))

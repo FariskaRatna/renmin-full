@@ -703,6 +703,37 @@ test('R5H51 099: hanya satu ADD COLUMN induk_id (FK RESTRICT) pada tabel berkas 
     'UPDATE sdl_sumda_pengadaan_berkas SET induk_id = id;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
 
+test('R5H51 101: hanya memperlebar kolom butir (16) dan batas ukuran berkas (10 MB), satu pernyataan persis', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H51F_STATEMENTS } = await import('../src/migrations/safety.js')
+  const nama = 'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  assert.deepEqual(pernyataanTernormal(isi), R5H51F_STATEMENTS)
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan_berkas ALTER COLUMN butir TYPE VARCHAR(4);',
+    'ALTER TABLE sdl_sumda_pengadaan_berkas ALTER COLUMN body TYPE TEXT;',
+    'ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_size_bytes_check;',
+    'ALTER TABLE sdl_sumda_pengadaan_berkas ALTER COLUMN butir TYPE VARCHAR(16);']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
+test('R5H51 100: CHECK butir diperlebar persis, tabel rapat baru (FK RESTRICT, kick off unik), ADD COLUMN rapat_id + termin_ke', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H51E_STATEMENTS } = await import('../src/migrations/safety.js')
+  const nama = 'sql/100_sumda_pengadaan_pelaksanaan.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const st = pernyataanTernormal(isi)
+  assert.equal(st[0], R5H51E_STATEMENTS[0])
+  assert.ok(R5H51E_STATEMENTS[0].includes("'KONTRAK','ADENDUM','PAPARAN','DOKUMENTASI','BAST'"))
+  assert.equal(st.filter((x) => x.startsWith('ALTER TABLE')).length, 2)
+  assert.equal(st.filter((x) => x.startsWith('CREATE TABLE')).length, 1)
+  assert.match(isi, /CREATE UNIQUE INDEX sdl_sumda_pengadaan_rapat_kickoff_uq ON sdl_sumda_pengadaan_rapat\(paket_id\) WHERE jenis = 'kickoff' AND dihapus_at IS NULL;/)
+  assert.ok(!/ON DELETE CASCADE/i.test(isi))
+  for (const x of ['ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check;',
+    'ALTER TABLE sdl_sumda_pengadaan_berkas DROP COLUMN body;', 'ALTER TABLE sdl_sumda_pengadaan ADD COLUMN x INT;',
+    'DELETE FROM sdl_sumda_pengadaan_berkas;', 'UPDATE sdl_sumda_pengadaan_berkas SET termin_ke = 1;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
 test('R5H51 098: CHECK butir diperlebar persis, tabel Kontrak baru (FK RESTRICT), satu ADD COLUMN', async () => {
   const { readFile } = await import('node:fs/promises')
   const { pernyataanTernormal, R5H51D_STATEMENTS } = await import('../src/migrations/safety.js')

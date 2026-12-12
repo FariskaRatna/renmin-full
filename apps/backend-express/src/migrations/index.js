@@ -162,6 +162,10 @@ export const MANIFEST = [
   'sql/098_sumda_pengadaan_kontrak.sql',
   // R5H51 bagian C3: versi PDF dokumen Pemilihan (induk_id) — ADD COLUMN saja.
   'sql/099_sumda_pengadaan_pemilihan_versi.sql',
+  // R5H51 bagian E: isian tahap Pelaksanaan (rapat, BAST termin) — CHECK butir diperlebar + tabel baru + ADD COLUMN.
+  'sql/100_sumda_pengadaan_pelaksanaan.sql',
+  // R5H51 bagian E: berkas Pelaksanaan — kolom butir 16 huruf, batas 10 MB (memperlebar saja).
+  'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql',
 ]
 
 /**

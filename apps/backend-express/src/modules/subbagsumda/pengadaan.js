@@ -7,6 +7,7 @@ import { parseGoInt, respond } from '../subbagren/shared.js'
 import { berkasCsv, pasangHeaderCsv } from './csv.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { muatKontrak, pasangKontrak } from './pengadaan-kontrak.js'
+import { muatPelaksanaan, pasangPelaksanaan } from './pengadaan-pelaksanaan.js'
 import { muatPersiapan, pasangPersiapan, progresSql, segarkanProgres } from './pengadaan-persiapan.js'
 import { HARI_INI, HttpError, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
@@ -387,10 +388,12 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     const hist = (await pool.query(
       `SELECT h.peristiwa,h.ringkasan,h.catatan,u.display_name,h.pada FROM sdl_sumda_pengadaan_riwayat h
          LEFT JOIN sdl_users u ON u.id=h.oleh WHERE h.paket_id=$1::uuid ORDER BY h.id DESC LIMIT ${MAKS_RIWAYAT + 1}`, [id])).rows
+    const kon = await muatKontrak(pool, id, item)
     respond(res, 200, {
       item,
       ...(await muatPersiapan(pool, id, item)),
-      ...(await muatKontrak(pool, id, item)),
+      ...kon,
+      ...(await muatPelaksanaan(pool, id, item, kon.kontrak.termin)),
       dokumen: dokumen.map((d) => ({
         id: d.id, nama: d.nama, nomor: d.nomor, jenis: d.jenis, jenisLabel: JENIS_DOKUMEN[d.jenis], tanggal: d.tanggal,
         createdAt: d.created_at, createdByName: d.created_name ?? '',
@@ -568,6 +571,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     pool, store, evidenceKey, json, handle, need, needRead, kunci, naikVersi, riwayat, audit, versi, nilaiRupiah, ambil, TAHAP, P,
   })
   pasangKontrak(router, { pool, json, handle, need, kunci, naikVersi, riwayat, audit, versi, ambil, segarkanProgres, P })
+  pasangPelaksanaan(router, { pool, store, evidenceKey, json, handle, need, kunci, naikVersi, riwayat, audit, versi, ambil, segarkanProgres, P })
 
   return router
 }

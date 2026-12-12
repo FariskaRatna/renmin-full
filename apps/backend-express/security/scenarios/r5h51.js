@@ -12,7 +12,7 @@ import { Browser } from '../browser.js'
  * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
  * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
  * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak, ganti PDF + ubah keterangan (guard/CSRF/IDOR) tanpa jejak · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak, ganti PDF + ubah keterangan (guard/CSRF/IDOR) tanpa jejak · Pelaksanaan (bagian E): guard 6 rute tanpa jejak, IDOR rapat/berkas antar-paket 404, tipe dari isi, belum lengkap 409, terkunci 409 · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
  */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -64,6 +64,7 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
       (SELECT count(*) FROM sdl_sumda_pengadaan_tahap_selesai)::int AS t,
       (SELECT count(*) FROM sdl_sumda_pengadaan_kontrak)::int AS k, (SELECT count(*) FROM sdl_sumda_pengadaan_termin)::int AS tm,
       (SELECT count(*) FROM sdl_sumda_pengadaan_adendum WHERE dihapus_at IS NULL)::int AS ad,
+      (SELECT count(*) FROM sdl_sumda_pengadaan_rapat WHERE dihapus_at IS NULL)::int AS rp,
       (SELECT count(*) FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan')::int AS a`)).rows[0]
 
   // Data sah milik akun penuh (target serangan).
@@ -251,6 +252,62 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   contains(await penuh.call('PUT', `${P}/${a.id}/kontrak`, { nomor: '', tanggal: null, nilai: '1000', version: a.version }, true), 'kontrak_terkunci', 'tanggal dikosongkan setelah selesai')
   for (const r of ['kontrak', 'kontrak/dokumen', 'termin']) contains(await penuh.call('DELETE', `${P}/${a.id}/${r}`, null, true), 'kontrak_terkunci', `hapus ${r} setelah selesai`)
   equal(JSON.stringify(await jejak()), JSON.stringify(jk2), 'penolakan terkunci tanpa jejak')
+
+  // ---- 4d. Pelaksanaan (bagian E): guard 6 rute tanpa jejak, IDOR rapat/berkas antar-paket, tipe dari isi, kunci setelah selesai ----
+  const pel = (s, id, fields, opsi = {}) => s.upload(`${P}/${id}/pelaksanaan/berkas`, { filename: opsi.filename ?? 'b.pdf', data: opsi.data ?? PDF,
+    csrf: opsi.csrf ?? true, fields })
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  equal(a.tahap, 3, 'paket A di tahap Pelaksanaan')
+  contains(await penuh.call('POST', `${P}/${lainK.id}/rapat`, { jenis: 'kickoff', tanggal: '2026-07-01', uraian: '' }, true), 'tahap_belum_dimulai', 'rapat sebelum tahapnya')
+  const rk = await penuh.call('POST', `${P}/${a.id}/rapat`, { jenis: 'kickoff', tanggal: '2026-07-01', uraian: '' }, true)
+  status(rk, 201, 'kick off sah'); const rid1 = JSON.parse(rk.text).id
+  const pp = await pel(penuh, a.id, { butir: 'paparan', rapatId: rid1 }); status(pp, 201, 'paparan sah'); const pid1 = JSON.parse(pp.text).id
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  const mutasiE = (pk, v) => [
+    ['POST', `${P}/${pk}/rapat`, { jenis: 'pengendalian', tanggal: '2026-07-02', uraian: '' }],
+    ['PATCH', `${P}/${pk}/rapat/${rid1}`, { tanggal: '2026-07-03', uraian: 'x', version: v }], ['DELETE', `${P}/${pk}/rapat/${rid1}`],
+    ['DELETE', `${P}/${pk}/pelaksanaan/berkas/${pid1}`], ['DELETE', `${P}/${pk}/pelaksanaan/bast/1`]]
+  const je = await jejak()
+  for (const [m, path, b] of mutasiE(a.id, a.version)) status(await anon.call(m, path, b ?? null, true), 401, `anonim ${m} ${path}`)
+  status(await pel(anon, a.id, { butir: 'bast', terminKe: '1' }), 401, 'anonim unggah BAST')
+  for (const [ss, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
+    for (const [m, path, b] of mutasiE(a.id, a.version)) status(await ss.call(m, path, b ?? null, true), 403, `${label} ${m} ${path}`)
+    status(await pel(ss, a.id, { butir: 'bast', terminKe: '1' }, { data: Buffer.alloc(11 * 1024 * 1024, 0x41) }), 403, `${label} unggah > 10 MB → 403 dahulu`)
+  }
+  for (const [m, path, b] of mutasiE(a.id, a.version)) status(await penuh.call(m, path, b ?? null, false), 403, `tanpa CSRF ${m} ${path}`)
+  status(await pel(penuh, a.id, { butir: 'bast', terminKe: '1' }, { csrf: false }), 403, 'unggah BAST tanpa CSRF')
+  // IDOR: rapat/berkas paket A lewat paket lain yang juga di tahap Pelaksanaan → 404.
+  await env.pool.query('UPDATE sdl_sumda_pengadaan SET tahap=3 WHERE id=$1::uuid', [lainK.id])
+  const lainE = item(await penuh.call('GET', `${P}/${lainK.id}`))
+  const rLain = JSON.parse((await penuh.call('POST', `${P}/${lainK.id}/rapat`, { jenis: 'kickoff', tanggal: '2026-07-01', uraian: '' }, true)).text).id
+  const je2 = await jejak()
+  status(await penuh.call('PATCH', `${P}/${lainK.id}/rapat/${rid1}`, { tanggal: '2026-07-03', uraian: 'x', version: lainE.version + 1 }, true), 404, 'ubah rapat A lewat paket lain')
+  status(await penuh.call('DELETE', `${P}/${lainK.id}/rapat/${rid1}`, null, true), 404, 'hapus rapat A lewat paket lain')
+  status(await penuh.call('DELETE', `${P}/${lainK.id}/pelaksanaan/berkas/${pid1}`, null, true), 404, 'hapus paparan A lewat paket lain')
+  status(await pel(penuh, lainK.id, { butir: 'paparan', rapatId: rid1 }), 404, 'unggah ke rapat A lewat paket lain')
+  status(await pel(penuh, lainK.id, { butir: 'paparan', rapatId: rLain, gantiId: pid1 }), 404, 'ganti paparan A dari rapat paket lain')
+  status(await pel(penuh, lainK.id, { butir: 'bast', terminKe: '2' }), 404, 'BAST termin yang tidak ada')
+  contains(await pel(penuh, a.id, { butir: 'dokumentasi', rapatId: rid1 }, { filename: 'foto.png' }), 'invalid_file_type', 'isi PDF bernama .png')
+  contains(await pel(penuh, a.id, { butir: 'dokumentasi', rapatId: rid1 }, { filename: 'x.html', data: Buffer.from('<html><script>alert(1)</script></html>') }), 'invalid_file_type', 'HTML ditolak')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${pid1}`, null, true), 'status_tidak_sesuai', 'paparan tidak bisa dihapus lewat rute dokumen Pemilihan')
+  equal(JSON.stringify(await jejak()), JSON.stringify(je2), 'penolakan Pelaksanaan (IDOR/tipe) tanpa jejak')
+  equal(JSON.stringify({ ...je2, rp: je.rp, a: 0 }), JSON.stringify({ ...je, a: 0 }), 'penolakan guard Pelaksanaan tanpa jejak (selain rapat sah paket lain)')
+  contains(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 3, version: a.version }, true), 'pelaksanaan_belum_lengkap', 'Pelaksanaan belum lengkap ditolak')
+  // Lengkapi lalu selesai; sesudahnya tidak boleh jadi tidak lengkap.
+  status(await pel(penuh, a.id, { butir: 'dokumentasi', rapatId: rid1 }), 201, 'dokumentasi kick off')
+  const rp = JSON.parse((await penuh.call('POST', `${P}/${a.id}/rapat`, { jenis: 'pengendalian', tanggal: '2026-07-05', uraian: '' }, true)).text).id
+  status(await pel(penuh, a.id, { butir: 'paparan', rapatId: rp }), 201, 'paparan pengendalian')
+  status(await pel(penuh, a.id, { butir: 'dokumentasi', rapatId: rp }), 201, 'dokumentasi pengendalian')
+  status(await pel(penuh, a.id, { butir: 'bast', terminKe: '1' }), 201, 'BAST termin 1')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  equal(a.fisik, 80, 'Pelaksanaan lengkap = 80%')
+  a = item(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 3, version: a.version }, true))
+  equal(a.tahap, 4, 'Pelaksanaan ditandai selesai')
+  const je3 = await jejak()
+  contains(await penuh.call('DELETE', `${P}/${a.id}/pelaksanaan/bast/1`, null, true), 'pelaksanaan_terkunci', 'hapus BAST setelah selesai')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/rapat/${rp}`, null, true), 'pelaksanaan_terkunci', 'hapus satu-satunya rapat pengendalian setelah selesai')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/pelaksanaan/berkas/${pid1}`, null, true), 'pelaksanaan_terkunci', 'hapus paparan kick off setelah selesai')
+  equal(JSON.stringify(await jejak()), JSON.stringify(je3), 'penolakan Pelaksanaan terkunci tanpa jejak')
 
   // ---- 5. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })

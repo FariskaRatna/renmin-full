@@ -219,6 +219,10 @@ export function pasangKontrak(router, d) {
         await c.query('INSERT INTO sdl_sumda_pengadaan_termin(paket_id,ke,persen,tanggal) VALUES($1::uuid,$2,$3::numeric,$4)', [id, r.ke, r.persen, r.tanggal])
       }
       await terkunciBila(c, id, k, 'termin')
+      // Bagian E (K-E5): termin yang sudah ber-BAST tidak boleh hilang karena jumlah termin dikurangi.
+      if ((await c.query(
+        "SELECT 1 FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND dihapus_at IS NULL AND termin_ke > $2 LIMIT 1",
+        [id, rows.length])).rowCount) throw new HttpError(409, 'termin_ber_bast')
       return selesai(c, id, req.actor, `Termin pembayaran diperbarui: ${rows.length} termin`, 'subbagsumda.pengadaan.kontrak.termin',
         { jumlah: rows.length, version: version + 1 })
     })

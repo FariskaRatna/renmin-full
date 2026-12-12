@@ -133,6 +133,16 @@ export const R5H51D_SQL = [
   "ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check CHECK (butir IN ('sph','spektek','hps','kualif','tawar','kontrak','adendum'))",
 ]
 export const R5H51D_STATEMENTS = R5H51D_SQL.map((x) => pernyataanTernormal(x)[0])
+// R5H51 bagian E (migrasi 100): CHECK butir berkas diperlebar dengan butir Pelaksanaan — persis, tidak lebih.
+export const R5H51E_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check CHECK (butir IN ('sph','spektek','hps','kualif','tawar','kontrak','adendum','paparan','dokumentasi','bast'))",
+]
+export const R5H51E_STATEMENTS = R5H51E_SQL.map((x) => pernyataanTernormal(x)[0])
+// R5H51 bagian E (migrasi 101): kolom butir diperlebar 8 → 16 dan batas ukuran 5 → 10 MB — persis, tidak lebih.
+export const R5H51F_SQL = [
+  'ALTER TABLE sdl_sumda_pengadaan_berkas ALTER COLUMN butir TYPE VARCHAR(16), DROP CONSTRAINT sdl_sumda_pengadaan_berkas_size_bytes_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_size_bytes_check CHECK (size_bytes BETWEEN 1 AND 10485760)',
+]
+export const R5H51F_STATEMENTS = R5H51F_SQL.map((x) => pernyataanTernormal(x)[0])
 
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
@@ -151,6 +161,10 @@ const REVIEWED_STATEMENTS = {
   'sql/096_sumda_pengadaan_pemilihan.sql': R5H51C_STATEMENTS,
   // R5H51 bagian D: butir Kontrak (lihat R5H51D_STATEMENTS).
   'sql/098_sumda_pengadaan_kontrak.sql': R5H51D_STATEMENTS,
+  // R5H51 bagian E: butir Pelaksanaan (lihat R5H51E_STATEMENTS).
+  'sql/100_sumda_pengadaan_pelaksanaan.sql': R5H51E_STATEMENTS,
+  // R5H51 bagian E: kolom butir + batas ukuran berkas diperlebar (lihat R5H51F_STATEMENTS).
+  'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql': R5H51F_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.
@@ -200,6 +214,8 @@ export const REVIEWED_ALTERS = {
   'sql/098_sumda_pengadaan_kontrak.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
   // R5H51 bagian C3: versi PDF dokumen Pemilihan (ADD COLUMN nullable saja).
   'sql/099_sumda_pengadaan_pemilihan_versi.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
+  // R5H51 bagian E: tautan berkas ke rapat dan termin (ADD COLUMN nullable, CHECK tanpa koma).
+  'sql/100_sumda_pengadaan_pelaksanaan.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
 }
 
 /** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */
