@@ -52,7 +52,7 @@ const ERRORS: Record<string, string> = {
   pemilihan_belum_lengkap: 'Pemilihan belum lengkap.',
   pemilihan_terkunci: 'Pemilihan sudah ditandai selesai: minimal satu dokumen kualifikasi dan satu dokumen penawaran harus tetap ada.',
   kontrak_belum_lengkap: 'Kontrak belum lengkap.',
-  kontrak_terkunci: 'Kontrak sudah ditandai selesai: tanggal, nilai, dan termin 100% harus tetap terisi.',
+  kontrak_terkunci: 'Kontrak sudah ditandai selesai: dokumen, tanggal, nilai, dan termin 100% harus tetap terisi.',
   termin_lebih_100: 'Total persen termin melebihi 100%.',
   batas_adendum: 'Batas 20 addendum per paket tercapai.',
   tahap_belum_dimulai: 'Tahap ini dimulai setelah tahap sebelumnya ditandai selesai.',
@@ -358,6 +358,15 @@ function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontra
     if (!(await confirmDialog(`Hapus addendum ${a.ke}${a.nomor ? ` (${a.nomor})` : ''}? PDF-nya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/adendum/${enc(a.id)}`, 'DELETE'); showToast('Addendum dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
+  // Setelah Kontrak selesai isiannya terkunci (K-D7), jadi Hapus hanya ditawarkan selama tahap Kontrak masih aktif.
+  const bisaHapus = bisaUbah && p.tahap === 2 && p.status !== 'Selesai'
+  async function hapusIsian(apa: 'dokumen' | 'data' | 'termin') {
+    const teks = { dokumen: ['Hapus dokumen kontrak? PDF-nya tetap tersimpan di riwayat.', `/pengadaan/${enc(p.id)}/kontrak/dokumen`, 'Dokumen kontrak dihapus.'],
+      data: ['Hapus nomor, tanggal, dan nilai kontrak?', `/pengadaan/${enc(p.id)}/kontrak`, 'Data kontrak dihapus.'],
+      termin: ['Hapus seluruh termin pembayaran?', `/pengadaan/${enc(p.id)}/termin`, 'Termin pembayaran dihapus.'] }[apa]
+    if (!(await confirmDialog(teks[0], { confirmLabel: 'Hapus', danger: true }))) return
+    try { await api(teks[1], 'DELETE'); showToast(teks[2]); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  }
   const kurang = (Object.keys(d.lengkap) as (keyof Kontrak['lengkap'])[]).filter(k => !d.lengkap[k])
   const sisaMinus = d.sisaPagu !== null && d.sisaPagu.startsWith('-')
   return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-kontrak-h">
@@ -372,11 +381,13 @@ function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontra
     {!mulai ? <p className="sdl-sumda__muted">Dimulai setelah tahap Pemilihan ditandai selesai.</p> : <>
       <div className="sdl-r5h51__register">
         <Baris no={1} judul="Dokumen kontrak" sub="PDF kontrak / surat pesanan" ok={d.lengkap.dokumen}
-          aksi={bisaUbah && <AksiBaris konteks="dokumen kontrak" aksi={[{ label: d.dokumen.length ? 'Ganti PDF' : 'Unggah PDF', ikon: 'unggah', pdf: f => void unggah('kontrak', f) }]} />}>
+          aksi={bisaUbah && <AksiBaris konteks="dokumen kontrak" aksi={[{ label: d.dokumen.length ? 'Ganti PDF' : 'Unggah PDF', ikon: 'unggah', pdf: f => void unggah('kontrak', f) },
+            bisaHapus && d.dokumen.length > 0 && { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => void hapusIsian('dokumen') }]} />}>
           <Berkas versi={d.dokumen} onBuka={setPreview} />
         </Baris>
         <Baris no={2} judul="Tanggal dan nilai kontrak" sub="Nomor kontrak opsional" ok={d.lengkap.tanggal && d.lengkap.nilai}
-          aksi={bisaUbah && <AksiBaris konteks="tanggal dan nilai kontrak" aksi={[{ label: d.tanggal || d.nilai ? 'Ubah data kontrak' : 'Isi data kontrak', ikon: 'ubah', onClick: () => setDialog({ jenis: 'data' }) }]} />}>
+          aksi={bisaUbah && <AksiBaris konteks="tanggal dan nilai kontrak" aksi={[{ label: d.tanggal || d.nilai ? 'Ubah' : 'Isi', ikon: 'ubah', onClick: () => setDialog({ jenis: 'data' }) },
+            bisaHapus && !!(d.tanggal || d.nilai || d.nomor) && { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => void hapusIsian('data') }]} />}>
           {d.tanggal || d.nilai || d.nomor
             ? <dl className="sdl-r5h51__dl">
               {d.nomor && <><dt>Nomor</dt><dd className="sdl-sumda__mono">{d.nomor}</dd></>}
@@ -388,7 +399,8 @@ function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontra
             : <span className="sdl-sumda__muted">Belum diisi</span>}
         </Baris>
         <Baris no={3} judul="Termin pembayaran" sub="Total 100%, tiap termin bertanggal" ok={d.lengkap.termin}
-          aksi={bisaUbah && <AksiBaris konteks="termin pembayaran" aksi={[{ label: d.termin.length ? 'Ubah termin' : 'Atur termin', ikon: 'ubah', onClick: () => setDialog({ jenis: 'termin' }) }]} />}>
+          aksi={bisaUbah && <AksiBaris konteks="termin pembayaran" aksi={[{ label: d.termin.length ? 'Ubah' : 'Atur', ikon: 'ubah', onClick: () => setDialog({ jenis: 'termin' }) },
+            bisaHapus && d.termin.length > 0 && { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => void hapusIsian('termin') }]} />}>
           {d.termin.length === 0 ? <span className="sdl-sumda__muted">Belum diatur</span>
             : <div className="sdl-r5h51__gulir"><table className="sdl-r5h51__tabel sdl-r5h51__termin">
               <thead><tr><th>Termin</th><th className="is-num">Persen</th><th className="is-num">Jumlah</th><th className="is-num">Tanggal</th></tr></thead>
@@ -577,7 +589,7 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
         <Berkas versi={d.spektek.versi} onBuka={setPreview} />
       </Baris>
       <Baris no={3} judul="HPS" sub="Harga perkiraan sendiri · nilai dan PDF" ok={d.lengkap.hps}
-        aksi={boleh && <AksiBaris konteks="HPS" aksi={[{ label: d.hps.nilai !== null ? 'Ubah nilai HPS' : 'Isi nilai HPS', ikon: 'ubah', onClick: () => setDialog({ jenis: 'hps' }) },
+        aksi={boleh && <AksiBaris konteks="HPS" aksi={[{ label: d.hps.nilai !== null ? 'Ubah nilai' : 'Isi nilai', ikon: 'ubah', onClick: () => setDialog({ jenis: 'hps' }) },
           { label: d.hps.versi.length ? 'Ganti PDF' : 'Unggah PDF', ikon: 'unggah', pdf: f => void unggah('hps', f) }]} />}>
         <div className="sdl-r5h51__duo">
           <span className="sdl-sumda__mono">{d.hps.nilai !== null ? <strong>{rupiah(d.hps.nilai)}</strong> : <span className="sdl-sumda__muted">Nilai belum diisi</span>}</span>

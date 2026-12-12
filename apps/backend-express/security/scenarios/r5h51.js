@@ -12,7 +12,7 @@ import { Browser } from '../browser.js'
  * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
  * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
  * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak · Kontrak (bagian D): guard 5 rute tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
  */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -187,7 +187,8 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
     ['PUT', `${P}/${pk}/kontrak`, { nomor: '', tanggal: '2026-05-01', nilai: '10', version: v }],
     ['PUT', `${P}/${pk}/termin`, { termin: [{ persen: 100, tanggal: '2026-06-01' }], version: v }],
     ['POST', `${P}/${pk}/adendum`, { tanggal: '2026-06-02' }],
-    ['PATCH', `${P}/${pk}/adendum/${ad1}`, { tanggal: '2026-06-02', version: v }], ['DELETE', `${P}/${pk}/adendum/${ad1}`]]
+    ['PATCH', `${P}/${pk}/adendum/${ad1}`, { tanggal: '2026-06-02', version: v }], ['DELETE', `${P}/${pk}/adendum/${ad1}`],
+    ['DELETE', `${P}/${pk}/kontrak`], ['DELETE', `${P}/${pk}/kontrak/dokumen`], ['DELETE', `${P}/${pk}/termin`]]
   const jk = await jejak()
   for (const [m, path, b] of mutasiK(a.id, a.version)) status(await anon.call(m, path, b ?? null, true), 401, `anonim ${m} ${path}`)
   for (const [ss, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
@@ -217,6 +218,7 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   const jk2 = await jejak()
   contains(await penuh.call('PUT', `${P}/${a.id}/termin`, { termin: [{ persen: 40, tanggal: '2026-06-01' }], version: a.version }, true), 'kontrak_terkunci', 'termin < 100% setelah selesai')
   contains(await penuh.call('PUT', `${P}/${a.id}/kontrak`, { nomor: '', tanggal: null, nilai: '1000', version: a.version }, true), 'kontrak_terkunci', 'tanggal dikosongkan setelah selesai')
+  for (const r of ['kontrak', 'kontrak/dokumen', 'termin']) contains(await penuh.call('DELETE', `${P}/${a.id}/${r}`, null, true), 'kontrak_terkunci', `hapus ${r} setelah selesai`)
   equal(JSON.stringify(await jejak()), JSON.stringify(jk2), 'penolakan terkunci tanpa jejak')
 
   // ---- 5. Kunci evidence kosong: fail-closed ----

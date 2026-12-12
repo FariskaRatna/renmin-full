@@ -278,11 +278,41 @@ async function main() {
   check('hapus ulang → 404', (await call(op, 'DELETE', `${K(p.id)}/adendum/${a2.body.id}`)).status === 404)
   check('PDF ke addendum terhapus → 404', (await unggah(op, p.id, 'adendum', { extra: [{ name: 'adendumId', value: a2.body.id }] })).status === 404)
   check('PDF kontrak tidak bisa dihapus lewat rute dokumen → 409', (await call(op, 'DELETE', `${B}/${p.id}/berkas/${kd.body.id}`)).status === 409)
+  log('   hapus isian Kontrak (pemilik 2026-12-12)')
+  check('hapus sebelum tahap Kontrak → 409 tahap_belum_dimulai', (await call(op, 'DELETE', `${K(awalPemilihan.id)}/termin`)).body?.error === 'tahap_belum_dimulai')
+  for (const r of ['kontrak', 'kontrak/dokumen', 'termin']) {
+    check(`kabag hapus ${r} → 403`, (await call(kabag, 'DELETE', `${K(p.id)}/${r}`)).status === 403)
+    check(`hapus ${r} dengan query → 400`, (await call(op, 'DELETE', `${K(p.id)}/${r}?x=1`)).status === 400)
+  }
+  await unggah(op, p.id, 'kontrak', { bytes: pdf('kontrak-v2') })
+  let hz = await call(op, 'DELETE', `${K(p.id)}/kontrak/dokumen`)
+  d = await detail(p.id)
+  check('hapus PDF kontrak (semua versi) → 200, progres 55%', hz.status === 200 && d.kontrak.dokumen.length === 0 && !d.kontrak.lengkap.dokumen && d.item.fisik === 55, short(hz))
+  check('hapus PDF kontrak ulang → 404', (await call(op, 'DELETE', `${K(p.id)}/kontrak/dokumen`)).status === 404)
+  check('tahap-selesai tanpa PDF kontrak → kurang dokumen', (await call(op, 'POST', `${K(p.id)}/tahap-selesai`, { tahap: 2, version: d.item.version })).body?.kurang?.join(',') === 'dokumen')
+  await unggah(op, p.id, 'kontrak', { bytes: pdf('kontrak-v3') })
+  d = await detail(p.id)
+  check('unggah lagi → versi tampil mulai v1, progres 60%', d.kontrak.dokumen.map((x) => x.versi).join(',') === '1' && d.item.fisik === 60, JSON.stringify(d.kontrak.dokumen.map((x) => x.versi)))
+  hz = await call(op, 'DELETE', `${K(p.id)}/termin`)
+  d = await detail(p.id)
+  check('hapus termin → 200, termin kosong, progres 55%', hz.status === 200 && d.kontrak.termin.length === 0 && d.item.fisik === 55, short(hz))
+  check('hapus termin ulang → 404', (await call(op, 'DELETE', `${K(p.id)}/termin`)).status === 404)
+  await call(op, 'PUT', `${K(p.id)}/termin`, { termin: [{ persen: '33.33', tanggal: '2027-01-10' }, { persen: '33.33', tanggal: '2027-02-10' }, { persen: '33.34', tanggal: '2027-03-10' }], version: d.item.version })
+  hz = await call(op, 'DELETE', `${K(p.id)}/kontrak`)
+  d = await detail(p.id)
+  check('hapus data kontrak → 200, nomor/tanggal/nilai kosong, progres 50%', hz.status === 200 && d.kontrak.nomor === '' && d.kontrak.tanggal === null &&
+    d.kontrak.nilai === null && d.item.fisik === 50, short(hz))
+  check('hapus data kontrak ulang → 404', (await call(op, 'DELETE', `${K(p.id)}/kontrak`)).status === 404)
+  kr = await call(op, 'PUT', `${K(p.id)}/kontrak`, { nomor: 'SPK/01/XII/2026', tanggal: '2026-12-15', nilai: '90000000', version: d.item.version })
+  check('isi lagi → progres 60%', kr.body?.item?.fisik === 60, short(kr))
   t = (await detail(p.id)).item
   kt = await call(op, 'POST', `${K(p.id)}/tahap-selesai`, { tahap: 2, version: t.version })
   check('Kontrak lengkap → tahap 3, progres 60%', kt.status === 200 && kt.body.item.tahap === 3 && kt.body.item.fisik === 60, short(kt))
   t = kt.body.item
   check('setelah selesai, termin < 100% → 409 kontrak_terkunci', (await call(op, 'PUT', `${K(p.id)}/termin`, { termin: [{ persen: 50, tanggal: '2027-01-10' }], version: t.version })).body?.error === 'kontrak_terkunci')
+  for (const r of ['kontrak', 'kontrak/dokumen', 'termin']) {
+    check(`setelah selesai, hapus ${r} → 409 kontrak_terkunci`, (await call(op, 'DELETE', `${K(p.id)}/${r}`)).body?.error === 'kontrak_terkunci')
+  }
   check('setelah selesai, kosongkan nilai → 409 kontrak_terkunci', (await call(op, 'PUT', `${K(p.id)}/kontrak`, { nomor: '', tanggal: '2026-12-15', nilai: null, version: t.version })).body?.error === 'kontrak_terkunci')
   const tub = await call(op, 'PUT', `${K(p.id)}/termin`, { termin: [{ persen: 50, tanggal: '2027-01-10' }, { persen: 50, tanggal: '2027-03-10' }], version: t.version })
   check('setelah selesai, termin tetap lengkap boleh diubah → 200', tub.status === 200, short(tub))
@@ -312,7 +342,7 @@ async function main() {
   const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND subject_id = ANY($1::text[])", [ids])).rows
   const keys = new Set(ev.map((x) => x.event_key.replace('subbagsumda.pengadaan.', '')))
   check('audit unggah Pemilihan memuat butir', ev.some((x) => x.event_key.endsWith('persiapan.berkas.add') && x.m.includes('"kualif"')))
-  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
+  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
   check('event audit Persiapan tercatat', ['persiapan.sph.add', 'persiapan.sph.update', 'persiapan.sph.delete', 'persiapan.berkas.add', 'persiapan.berkas.download',
     'persiapan.hps', 'persiapan.durasi', 'tahap_selesai'].every((k) => keys.has(k)), [...keys].join(','))
   check('metadata audit tanpa penyedia/nilai/nama berkas', ev.every((x) => !x.m.includes('CV ') && !x.m.includes('96000000') && !x.m.includes('.pdf')))

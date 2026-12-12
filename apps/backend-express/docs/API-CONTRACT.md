@@ -2573,6 +2573,9 @@ Semua rute di bawah: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_s
 | `POST /:id/adendum` | `{nomor, tanggal (wajib), uraian(0–500), nilai|null}` | 201 `{id, item}`; > 20 → 409 `batas_adendum` |
 | `PATCH /:id/adendum/:adendumId` | sama + `version` | 200 `{item}`; addendum paket lain/terhapus → 404 |
 | `DELETE /:id/adendum/:adendumId` | — | 200 `{item}` (hapus lunak) |
+| `DELETE /:id/kontrak` (2026-12-12) | — | 200 `{item}` (nomor/tanggal/nilai dikosongkan); belum pernah diisi → 404; setelah selesai → 409 `kontrak_terkunci` |
+| `DELETE /:id/kontrak/dokumen` (2026-12-12) | — | 200 `{item}` (semua versi PDF kontrak dihapus lunak; PDF tetap tersimpan); tidak ada → 404; setelah selesai → 409 `kontrak_terkunci` |
+| `DELETE /:id/termin` (2026-12-12) | — | 200 `{item}` (seluruh termin); tidak ada → 404; setelah selesai → 409 `kontrak_terkunci` |
 
 - `POST /:id/berkas`: `butir` juga `kontrak` (berversi) dan `adendum` (wajib `adendumId` UUID; bentuk salah 400; addendum paket lain/terhapus 404).
 - `POST /:id/tahap-selesai` `{tahap:2}`: 409 `kontrak_belum_lengkap` `{kurang:['dokumen','tanggal','nilai','termin']}`.
@@ -2580,6 +2583,8 @@ Semua rute di bawah: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_s
   totalPersen, adendum[{id,ke,nomor,tanggal,uraian,nilai,versi[]}], lengkap{dokumen,tanggal,nilai,termin}, jumlahLengkap, jumlahButir:4, bisaSelesai}`.
   Rupiah sebagai string; `sisaPagu` bisa negatif.
 - `fisik` saat tahap 2: 40 + 5 per butir.
+- Kelengkapan `dokumen` hanya menghitung PDF kontrak yang belum dihapus; `kontrak.dokumen[].versi` dinomori ulang dari PDF aktif (v1 lagi setelah dihapus lalu diunggah).
+- Kueri asing pada ketiga rute hapus → 400 `invalid_input`. Audit: `kontrak.delete`, `kontrak.dokumen.delete {jumlah}`, `kontrak.termin.delete {jumlah}`.
 - **Rollback** image ke sebelum bagian D: tabel 098 diabaikan; Kontrak kembali tanpa syarat.
 
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)

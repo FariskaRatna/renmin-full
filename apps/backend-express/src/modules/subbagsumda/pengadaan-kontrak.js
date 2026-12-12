@@ -12,10 +12,14 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
  *   POST   /:id/adendum                 {nomor, tanggal, uraian, nilai}  (nilai = nilai kontrak baru, opsional)
  *   PATCH  /:id/adendum/:adendumId      {nomor, tanggal, uraian, nilai, version}
  *   DELETE /:id/adendum/:adendumId      hapus lunak; PDF-nya tetap tersimpan
+ *   DELETE /:id/kontrak                 kosongkan nomor/tanggal/nilai kontrak (pemilik 2026-12-12)
+ *   DELETE /:id/kontrak/dokumen         hapus lunak PDF kontrak (semua versinya); PDF tetap tersimpan untuk riwayat
+ *   DELETE /:id/termin                  hapus seluruh termin pembayaran
  *   PDF kontrak/addendum lewat POST /:id/berkas (butir kontrak | adendum + adendumId) di pengadaan-persiapan.js.
  *
  * Semua rute hanya saat tahap ≥ 2 (Pemilihan sudah selesai) → selain itu 409 tahap_belum_dimulai.
  * K-D7: setelah Kontrak ditandai selesai, tanggal/nilai tidak boleh dikosongkan dan termin harus tetap lengkap → 409 kontrak_terkunci.
+ *   Berlaku juga untuk ketiga rute hapus; yang belum pernah diisi → 404 not_found.
  */
 
 const MAKS_TERMIN = 12
@@ -26,7 +30,7 @@ const PERSEN_RE = /^\d{1,3}(\.\d{1,2})?$/
 /** Kelengkapan Kontrak (SQL, alias paket `p`). Termin lengkap = ada, total tepat 100%, semua bertanggal. */
 export function lengkapKontrakSql(p = 'p') {
   return {
-    dokumen: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='kontrak')`,
+    dokumen: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='kontrak' AND b.dihapus_at IS NULL)`,
     tanggal: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_kontrak k WHERE k.paket_id=${p}.id AND k.tanggal IS NOT NULL)`,
     nilai: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_kontrak k WHERE k.paket_id=${p}.id AND k.nilai IS NOT NULL)`,
     termin: `coalesce((SELECT sum(t.persen)=100 AND bool_and(t.tanggal IS NOT NULL) FROM sdl_sumda_pengadaan_termin t WHERE t.paket_id=${p}.id),false)`,
@@ -76,7 +80,8 @@ export async function muatKontrak(q, id, item) {
     `SELECT b.id::text,b.butir,b.adendum_id::text AS adendum_id,b.versi,b.filename,b.size_bytes,b.created_at,u.display_name
        FROM sdl_sumda_pengadaan_berkas b LEFT JOIN sdl_users u ON u.id=b.created_by
       WHERE b.paket_id=$1::uuid AND b.butir IN ('kontrak','adendum') AND b.dihapus_at IS NULL ORDER BY b.versi DESC,b.created_at DESC`, [id])).rows
-  const dokumen = berkas.filter((b) => b.butir === 'kontrak').map(petaBerkas)
+  // Versi PDF kontrak dinomori ulang dari yang aktif (setelah dihapus lalu diunggah lagi, mulai dari v1 lagi).
+  const dokumen = berkas.filter((b) => b.butir === 'kontrak').map((b, j, all) => ({ ...petaBerkas(b), versi: all.length - j }))
   // K-D5: nilai berlaku = nilai addendum terakhir yang mengubah nilai; selain itu nilai kontrak.
   const ubahNilai = adendum.filter((a) => a.nilai !== null)
   const berlaku = ubahNilai.length ? ubahNilai[ubahNilai.length - 1].nilai : (k?.nilai ?? null)
@@ -152,6 +157,44 @@ export function pasangKontrak(router, d) {
     })
     respond(res, 200, { item })
   }))
+
+  /** Pemilik 2026-12-12: hapus isian Kontrak (data, PDF, termin). Tanpa `version`, seperti hapus addendum. */
+  function ruteHapus(path, jalankan) {
+    router.delete(path, handle(async (req, res) => {
+      await need(req, d.P.manage)
+      const id = idParam(req.params.id)
+      if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
+      const item = await withTransaction(pool, async (c) => {
+        const k = await kunciKontrak(c, id)
+        return jalankan(c, id, k, req.actor)
+      })
+      respond(res, 200, { item })
+    }))
+  }
+
+  ruteHapus('/:id/kontrak', async (c, id, k, actor) => {
+    const r = await c.query('DELETE FROM sdl_sumda_pengadaan_kontrak WHERE paket_id=$1::uuid', [id])
+    if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
+    await terkunciBila(c, id, k, 'tanggal'); await terkunciBila(c, id, k, 'nilai')
+    return selesai(c, id, actor, 'Data kontrak dihapus', 'subbagsumda.pengadaan.kontrak.delete')
+  })
+
+  ruteHapus('/:id/kontrak/dokumen', async (c, id, k, actor) => {
+    const r = await c.query(
+      `UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at=now(),dihapus_by=$2
+        WHERE paket_id=$1::uuid AND butir='kontrak' AND dihapus_at IS NULL RETURNING filename,versi`, [id, actor])
+    if (r.rowCount === 0) throw new HttpError(404, 'not_found')
+    await terkunciBila(c, id, k, 'dokumen')
+    const baru = r.rows.reduce((a, x) => (x.versi > a.versi ? x : a))
+    return selesai(c, id, actor, `Dokumen kontrak dihapus: ${baru.filename}`, 'subbagsumda.pengadaan.kontrak.dokumen.delete', { jumlah: r.rowCount })
+  })
+
+  ruteHapus('/:id/termin', async (c, id, k, actor) => {
+    const r = await c.query('DELETE FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid', [id])
+    if (r.rowCount === 0) throw new HttpError(404, 'not_found')
+    await terkunciBila(c, id, k, 'termin')
+    return selesai(c, id, actor, 'Termin pembayaran dihapus', 'subbagsumda.pengadaan.kontrak.termin.delete', { jumlah: r.rowCount })
+  })
 
   router.put('/:id/termin', json, handle(async (req, res) => {
     await need(req, d.P.manage)
