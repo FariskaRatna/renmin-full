@@ -21,7 +21,8 @@ export type Persiapan = {
   durasi: { mulai: string; selesai: string } | null; lengkap: Record<Butir, boolean>; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
 type JenisPemilihan = 'kualif' | 'tawar'
-export type DokumenPemilihan = Versi & { jenis: JenisPemilihan; keterangan: string }
+/** C3: satu dokumen Pemilihan dengan versi PDF-nya (terbaru dulu); `id` = id dokumen (versi pertama). */
+export type DokumenPemilihan = { id: string; jenis: JenisPemilihan; keterangan: string; versi: Versi[] }
 export type Pemilihan = {
   dokumen: DokumenPemilihan[]; lengkap: Record<JenisPemilihan, boolean>
   jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
@@ -75,13 +76,14 @@ const enc = encodeURIComponent
 const rupiah = (n: string) => { try { return `Rp ${BigInt(n).toLocaleString('id-ID')}` } catch { return 'Rp 0' } }
 const hariDurasi = (a: string, b: string) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86400000) + 1
 
-async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps' | JenisPemilihan | 'kontrak' | 'adendum', f: File, sphId?: string, keterangan?: string, adendumId?: string) {
+async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps' | JenisPemilihan | 'kontrak' | 'adendum', f: File, sphId?: string, keterangan?: string, adendumId?: string, gantiId?: string) {
   if (f.size > MAKS_PDF) throw new Error('Berkas lebih dari 5 MB.')
   const fd = new FormData()
   fd.append('butir', butir)
   if (sphId) fd.append('sphId', sphId)
   if (keterangan) fd.append('keterangan', keterangan)
   if (adendumId) fd.append('adendumId', adendumId)
+  if (gantiId) fd.append('gantiId', gantiId)
   fd.append('file', f, f.name.replace(/[^\x20-\x7e]/g, '_'))
   await api(`/pengadaan/${enc(paketId)}/berkas`, 'POST', fd)
 }
@@ -250,11 +252,15 @@ const JENIS: Record<JenisPemilihan, string> = { kualif: 'Dokumen kualifikasi', t
 /** Bagian C/C2 (pemilik 2026-12-11): tahap Pemilihan = daftar dokumen bebas (kualifikasi/penawaran), tambah lewat form, bisa lebih dari satu. */
 function LembarPemilihan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pemilihan; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {
   const [preview, setPreview] = useState<Versi | null>(null)
-  const [tambah, setTambah] = useState(false)
+  const [dialog, setDialog] = useState<null | { x: DokumenPemilihan | null }>(null)
   const mulai = p.tahap >= 1 || p.status === 'Selesai'
   const bisaUbah = boleh && p.tahap >= 1
+  const nama = (x: DokumenPemilihan) => x.versi[0]?.filename ?? ''
+  async function ganti(x: DokumenPemilihan, f: File) {
+    try { await unggahButir(p.id, x.jenis, f, undefined, undefined, undefined, x.id); showToast('PDF diunggah sebagai versi baru.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
+  }
   async function hapus(x: DokumenPemilihan) {
-    if (!(await confirmDialog(`Hapus ${JENIS[x.jenis].toLowerCase()} "${x.filename}"? Berkasnya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
+    if (!(await confirmDialog(`Hapus ${JENIS[x.jenis].toLowerCase()} "${nama(x)}"${x.versi.length > 1 ? ` beserta ${x.versi.length} versinya` : ''}? Berkasnya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/berkas/${enc(x.id)}`, 'DELETE'); showToast('Dokumen dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
   return <section className="panel sdl-sumda__block sdl-r5h51__lembar" aria-labelledby="r5h51-pemilihan-h">
@@ -276,44 +282,52 @@ function LembarPemilihan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pemi
         <tbody>
           {d.dokumen.map(x => <tr key={x.id}>
             <td className="is-utama"><strong>{JENIS[x.jenis]}</strong></td>
-            <td data-label="Dokumen"><button type="button" className="sdl-sumda__link sdl-r5h51__nama-berkas" onClick={() => setPreview(x)}>{x.filename}</button></td>
+            <td data-label="Dokumen"><Berkas versi={x.versi} onBuka={setPreview} /></td>
             <td data-label="Keterangan">{x.keterangan || <span className="sdl-sumda__muted">—</span>}</td>
-            <td data-label="Diunggah" className="sdl-sumda__muted">{waktu(x.uploadedAt)}{x.uploadedByName && ` · ${x.uploadedByName}`}</td>
-            {bisaUbah && <td className="is-aksi"><AksiBaris konteks={`${JENIS[x.jenis].toLowerCase()} ${x.filename}`}
-              aksi={[{ label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => void hapus(x) }]} /></td>}
+            <td data-label="Diunggah" className="sdl-sumda__muted">{x.versi[0] && <>{waktu(x.versi[0].uploadedAt)}{x.versi[0].uploadedByName && ` · ${x.versi[0].uploadedByName}`}</>}</td>
+            {bisaUbah && <td className="is-aksi"><AksiBaris konteks={`${JENIS[x.jenis].toLowerCase()} ${nama(x)}`} aksi={[
+              { label: 'Ganti PDF', ikon: 'unggah', pdf: f => void ganti(x, f) },
+              { label: 'Ubah keterangan', ikon: 'ubah', onClick: () => setDialog({ x }) },
+              { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => void hapus(x) }]} /></td>}
           </tr>)}
         </tbody></table></div>}
-    {bisaUbah && <button type="button" className="sdl-r5h51__tambah" onClick={() => setTambah(true)}>+ Tambah dokumen</button>}
-    <p className="sdl-sumda__rule">PDF maks. 5 MB. Dokumen yang dihapus tetap tersimpan di riwayat.</p>
-    {tambah && <DialogDokumen p={p} onClose={() => setTambah(false)} onSaved={() => { setTambah(false); onChanged() }} />}
+    {bisaUbah && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => setDialog({ x: null })}>+ Tambah dokumen</button></div>}
+    <p className="sdl-sumda__rule">PDF maks. 5 MB. "Ganti PDF" menyimpan versi baru; versi lama dan dokumen yang dihapus tetap tersimpan di riwayat.</p>
+    {dialog && <DialogDokumen p={p} x={dialog.x} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); onChanged() }} />}
     {preview && <LampiranPreviewR5F15 stored={{ url: `${SUMDA_BASE}/pengadaan/${enc(p.id)}/berkas/${enc(preview.id)}`, name: preview.filename, mime: 'application/pdf' }}
       maxBytes={MAKS_PDF} title={preview.filename} note="Dokumen Pemilihan paket." onClose={() => setPreview(null)} />}
   </section>
 }
 
-function DialogDokumen({ p, onClose, onSaved }: { p: PaketMini; onClose: () => void; onSaved: () => void }) {
-  const [jenis, setJenis] = useState<JenisPemilihan>('kualif')
-  const [keterangan, setKeterangan] = useState('')
+/** Tambah dokumen (x = null) atau ubah keterangan dokumen yang ada (jenis dan PDF tidak berubah di sini). */
+function DialogDokumen({ p, x, onClose, onSaved }: { p: PaketMini; x: DokumenPemilihan | null; onClose: () => void; onSaved: () => void }) {
+  const [jenis, setJenis] = useState<JenisPemilihan>(x?.jenis ?? 'kualif')
+  const [keterangan, setKeterangan] = useState(x?.keterangan ?? '')
   const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   async function submit(e: FormEvent) {
     e.preventDefault(); if (busy) return
-    if (!file) return setError('Pilih berkas PDF.')
+    if (!x && !file) return setError('Pilih berkas PDF.')
     setBusy(true); setError('')
-    try { await unggahButir(p.id, jenis, file, undefined, keterangan.trim()); showToast('Dokumen ditambahkan.'); onSaved() }
+    try {
+      if (x) { await api(`/pengadaan/${enc(p.id)}/berkas/${enc(x.id)}`, 'PATCH', { keterangan: keterangan.trim(), version: p.version }); showToast('Keterangan disimpan.') }
+      else { await unggahButir(p.id, jenis, file as File, undefined, keterangan.trim()); showToast('Dokumen ditambahkan.') }
+      onSaved()
+    }
     catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
-  return <Shade onClose={onClose} label="Tambah dokumen Pemilihan" busy={busy}>
+  return <Shade onClose={onClose} label={x ? 'Ubah keterangan dokumen Pemilihan' : 'Tambah dokumen Pemilihan'} busy={busy}>
     <form className="sdl-sumda__form sdl-r5h51__dialog" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>Tambah dokumen</h2><p>Tahap Pemilihan / Proses.</p></header>
+      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>{x ? 'Ubah keterangan' : 'Tambah dokumen'}</h2>
+        <p>{x ? `${JENIS[x.jenis]} · ${x.versi[0]?.filename ?? ''}. Untuk mengganti PDF, pakai ikon unggah di baris dokumen.` : 'Tahap Pemilihan / Proses.'}</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
-        <Field label="Jenis dokumen" wajib wide><select value={jenis} onChange={e => setJenis(e.target.value as JenisPemilihan)}>
-          <option value="kualif">Dokumen kualifikasi</option><option value="tawar">Dokumen penawaran</option></select></Field>
+        {!x && <Field label="Jenis dokumen" wajib wide><select value={jenis} onChange={e => setJenis(e.target.value as JenisPemilihan)}>
+          <option value="kualif">Dokumen kualifikasi</option><option value="tawar">Dokumen penawaran</option></select></Field>}
         <Field label="Keterangan" wide hint="Opsional, mis. nama penyedia."><input value={keterangan} maxLength={200} onChange={e => setKeterangan(e.target.value)} /></Field>
-        <Field label="Berkas PDF" wajib wide hint="Maks. 5 MB."><input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></Field>
+        {!x && <Field label="Berkas PDF" wajib wide hint="Maks. 5 MB."><input type="file" accept="application/pdf,.pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></Field>}
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Mengunggah…' : 'Tambah'}</button></footer>
+      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? (x ? 'Menyimpan…' : 'Mengunggah…') : (x ? 'Simpan' : 'Tambah')}</button></footer>
     </form>
   </Shade>
 }
