@@ -253,6 +253,11 @@ cuma dokumen bast, format bisa bebas" — "kamu bisa bantu sesuaikan". Diputuska
 - **K-E5c** (pemilik 2026-12-12: "`design/referensi.png` … jadikan acuan, lebih proporsional") Lembar Pelaksanaan berupa tiga kartu
   bernomor (01–03) dengan pil status di kanan; berkas tampil sebagai baris abu-abu berikon jenis + lencana versi + ikon unggah; rapat
   punya tombol bergaris "Edit" dan ikon hapus di sampingnya (K-E5b); tabel termin penuh selebar kartu dengan kepala abu-abu.
+- **K-UI-kartu** (pemilik 2026-12-12: "yang lain bisa dibuat begitu") Gaya kartu K-E5c dipakai juga di Persiapan (4 kartu; SPH tabel
+  selebar kartu + "Tambah SPH"; spektek/HPS baris berkas dengan Ganti/Hapus PDF; nilai HPS dan durasi dengan tombol Edit), Pemilihan
+  (kartu kualifikasi dan penawaran; tiap dokumen baris berkas + keterangan, aksi ganti/ubah/hapus tetap; "Tambah …" langsung memilih
+  jenisnya), dan Kontrak (dokumen, tanggal & nilai dengan Edit + hapus, termin tabel selebar kartu + "Edit termin", addendum berupa
+  blok seperti rapat dengan pil "Opsional"). Aksi dan aturan hapus tiap tahap tidak berubah. Tanpa perubahan backend.
 - **K-E9** Tab "Hasil & Serah Terima" (R5H36) tidak berubah; BAST serah terima akhir tetap dicatat di sana. BAST per termin di
   Pelaksanaan adalah BAST pembayaran.
 - Uji (2026-12-12): `npm test` 192/192, verify r5h51 224 OK, r5h36 99 OK, keamanan 51/51 (x30 bagian 4d: guard 6 rute anonim/Superadmin/
