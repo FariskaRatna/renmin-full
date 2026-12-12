@@ -21,7 +21,7 @@ import './SumdaR5H36.css'
  * Dashboard Pengadaan gabungan memuat blok Belanja Rutin; menu `rutin` dirender App.tsx (SumdaBelanjaRutinR5H50).
  */
 
-export type ViewPengadaan = 'dashboard' | 'paket' | 'dokumen' | 'rekap' | 'rutin'
+export type ViewPengadaan = 'dashboard' | 'paket' | 'rekap' | 'rutin'
 type Status = 'Persiapan' | 'Berjalan' | 'Tertunda' | 'Selesai' | 'Dibatalkan'
 type Paket = {
   id: string; nomor: string; nama: string; jenis: string; referensiRen: string; nilai: string; penanggungJawab: string; penyedia: string
@@ -121,7 +121,6 @@ export default function SumdaPengadaanR5H36({ view, tab, initialID, onNavigate }
   const id = initialID && UUID_RE.test(initialID) ? initialID : undefined
   if (view === 'paket' && id) return <DetailPaket key={id} id={id} caps={caps} tab={tab} onNavigate={onNavigate} onLost={lost} />
   if (view === 'paket') return <DaftarPaket key={tab ?? ''} caps={caps} tab={tab} onNavigate={onNavigate} onLost={lost} />
-  if (view === 'dokumen') return <RegisterDokumen caps={caps} onNavigate={onNavigate} onLost={lost} />
   if (view === 'rekap') return <Rekap caps={caps} onNavigate={onNavigate} onLost={lost} />
   return <Dashboard caps={caps} onNavigate={onNavigate} onLost={lost} />
 }
@@ -287,7 +286,7 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
     try { setD(await api<Detail>(`/pengadaan/${enc(id)}`)); setError('') } catch (e) { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }
   }, [id, onLost])
   useEffect(() => { void muat() }, [muat])
-  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate('paket')}>← Kembali ke Paket Almatsus</button>
+  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate('paket')}>← Kembali ke Belanja Modal Almatsus</button>
   if (!d) return <section className="sdl-sumda">{kembali}<p className={error ? 'sdl-progar__error' : 'sdl-sumda__muted'} role={error ? 'alert' : undefined}>{error || 'Memuat…'}</p></section>
   const p = d.item
   const kelola = caps.canManage
@@ -479,72 +478,7 @@ function FormDokumen({ caps, p, onClose, onSaved }: { caps: Caps; p: Paket; onCl
   </Shade>
 }
 
-/* ---------------------------------------------------------------------------- register dokumen */
-
-type DokRegister = { id: string; paketId: string; paketNomor: string; paketNama: string; nama: string; nomor: string; jenisLabel: string; tanggal: string; berkas: { filename: string } | null }
-
-function RegisterDokumen({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPengadaan; onLost: () => void }) {
-  const [qLive, setQLive] = useState(''); const [q, setQ] = useState(''); const [jenis, setJenis] = useState('')
-  const [page, setPage] = useState(1); const [size, setSize] = useState(25)
-  const [data, setData] = useState<Halaman<DokRegister> | null>(null)
-  const [error, setError] = useState('')
-  const [pilih, setPilih] = useState(false)
-  useEffect(() => { const t = setTimeout(() => setQ(qLive.trim()), 300); return () => clearTimeout(t) }, [qLive])
-  useEffect(() => { setPage(1) }, [q, jenis, size])
-  useEffect(() => {
-    const p = new URLSearchParams({ page: String(page), size: String(size) }); if (q) p.set('q', q); if (jenis) p.set('jenis', jenis)
-    api<Halaman<DokRegister>>(`/pengadaan/dokumen?${p}`).then(d => { setData(d); setError('') }).catch(e => { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) })
-  }, [q, jenis, page, size, onLost])
-  const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
-  return <section className="sdl-sumda">
-    <p className="sdl-sumda__rule">Register dokumen pengadaan per paket. Berkas PDF disimpan terenkripsi dan hanya dibuka oleh pemegang hak Pengadaan.</p>
-    <div className="sdl-sumda__toolbar">
-      <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari dokumen</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama/nomor dokumen atau paket…" onChange={e => setQLive(e.target.value)} /></label>
-      <label><span className="sdl-sumda__sr">Jenis dokumen</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{caps.opsi.jenisDokumen.map(j => <option key={j.kode} value={j.kode}>{j.label}</option>)}</select></label>
-      <span className="sdl-sumda__grow" />
-      {caps.canManage && <button type="button" className="btn primary" onClick={() => setPilih(true)}>Tambah dokumen</button>}
-    </div>
-    {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-    <div className="panel table-panel">
-      <div className="table-scroll"><table className="data-table sdl-sumda__table">
-        <thead><tr><th>Dokumen</th><th>Jenis</th><th className="is-num">Tanggal</th><th>Paket</th><th>Berkas</th></tr></thead>
-        <tbody>{data === null ? <tr><td colSpan={5} className="sdl-sumda__muted">Memuat…</td></tr>
-          : data.items.length === 0 ? <tr><td colSpan={5} className="sdl-sumda__empty"><strong>Belum ada dokumen.</strong></td></tr>
-            : data.items.map(x => <tr key={x.id} className="sdl-sumda__click" onClick={() => onNavigate('paket', { recordID: x.paketId, tab: 'dokumen' })}>
-              <td><div className="sdl-sumda__who"><strong>{x.nama}</strong><span className="sdl-sumda__mono">{x.nomor || 'Tanpa nomor'}</span></div></td>
-              <td>{x.jenisLabel}</td><td className="is-num sdl-sumda__mono">{tgl(x.tanggal)}</td>
-              <td><div className="sdl-sumda__who"><strong>{x.paketNama}</strong><span className="sdl-sumda__mono">{x.paketNomor}</span></div></td>
-              <td>{x.berkas ? 'PDF' : <span className="sdl-sumda__muted">Metadata</span>}</td>
-            </tr>)}</tbody>
-      </table></div>
-      <Pager pager={pager} label="dokumen" />
-    </div>
-    {pilih && <PilihPaket onClose={() => setPilih(false)} onPilih={id => onNavigate('paket', { recordID: id, tab: 'dokumen' })} />}
-  </section>
-}
-
-/** Mockup chooseDoc: dokumen selalu dicatat pada paket terkait. */
-function PilihPaket({ onClose, onPilih }: { onClose: () => void; onPilih: (id: string) => void }) {
-  const [q, setQ] = useState('')
-  const [items, setItems] = useState<Paket[]>([])
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const p = new URLSearchParams({ size: '10' }); if (q.trim()) p.set('q', q.trim())
-      api<Halaman<Paket>>(`/pengadaan?${p}`).then(r => setItems(r.items)).catch(() => setItems([]))
-    }, 250)
-    return () => clearTimeout(t)
-  }, [q])
-  return <Shade onClose={onClose} label="Pilih paket pengadaan">
-    <header><span className="sdl-progar__eyebrow">DOKUMEN PENGADAAN</span><h2>Pilih paket</h2><p>Dokumen selalu dicatat pada paket terkait.</p></header>
-    <div className="sdl-progar__fields"><label><span>Cari paket</span><input type="search" value={q} autoFocus placeholder="Nomor atau nama paket…" onChange={e => setQ(e.target.value)} /></label></div>
-    <ul className="sdl-karier__hasil" role="listbox" aria-label="Paket">{items.map(p => <li key={p.id}><button type="button" role="option" aria-selected={false} onClick={() => onPilih(p.id)}>
-      <strong>{p.nama}</strong> <span className="sdl-sumda__mono">{p.nomor}</span><small>{p.status}</small></button></li>)}</ul>
-    <footer><button type="button" className="btn" onClick={onClose}>Batal</button></footer>
-  </Shade>
-}
-
-/* ------------------------------------------------------------------------------- laporan & rekap */
+/* Pemilik 2026-12-12: menu "Dokumen Paket" (RegisterDokumen) dihapus — dokumen dikelola per tahap; tab Dokumen di detail paket tetap. */
 
 function Rekap({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPengadaan; onLost: () => void }) {
   const { data: r, error } = useRingkasan(onLost)

@@ -104,7 +104,7 @@ export default function SumdaBelanjaRutinR5H50() {
   if (lost) return <section className="sdl-sumda"><div className="panel sdl-sumda__notice is-warn" role="alert">
     <strong>Modul Belanja Rutin tidak tersedia di server saat ini.</strong><p>Data tidak hilang; coba lagi beberapa saat lagi atau hubungi admin sistem.</p></div></section>
   if (opsi && !opsi.canRead) return <section className="sdl-sumda"><div className="panel sdl-sumda__notice" role="note">
-    <strong>Akun ini tidak memegang hak baca Pengadaan.</strong><p>RPD Belanja Rutin memakai hak yang sama dengan menu Pengadaan.</p></div></section>
+    <strong>Akun ini tidak memegang hak baca Pengadaan.</strong><p>Belanja Rutin Pengadaan memakai hak yang sama dengan menu Pengadaan.</p></div></section>
   if (!opsi || tahun === null) return <p className="sdl-sumda__muted" aria-live="polite">Memuat…</p>
   if (layar === 'impor' && opsi.canManage) return <ImporRutin opsi={opsi} tahunAwal={tahun} onLost={onLost} onBatal={() => setLayar('rpd')}
     onSelesai={t => { setTahun(t); setLayar('rpd'); void muatOpsi() }} />
@@ -472,7 +472,7 @@ function ImporRutin({ opsi, tahunAwal, onSelesai, onBatal, onLost }: {
   const r = p?.ringkasan
   return <section className="sdl-sumda sdl-impor">
     <div className="sdl-impor__head">
-      <button type="button" className="sdl-r5h36__kembali" onClick={onBatal}>← Kembali ke RPD Belanja Rutin</button>
+      <button type="button" className="sdl-r5h36__kembali" onClick={onBatal}>← Kembali ke Belanja Rutin Pengadaan</button>
     </div>
     <ol className="sdl-impor__steps">
       <li className="panel">
@@ -569,7 +569,7 @@ export function BlokBelanjaRutin({ onBuka }: { onBuka: () => void }) {
     })
   }, [])
   if (keadaan === 'sembunyi') return null
-  const kepala = <header><h2 id="rutin-h">Belanja Rutin{r ? ` · T.A. ${r.tahun}` : ''}</h2><button type="button" className="sdl-sumda__link" onClick={onBuka}>Buka RPD Belanja Rutin</button></header>
+  const kepala = <header><h2 id="rutin-h">Belanja Rutin Pengadaan{r ? ` · T.A. ${r.tahun}` : ''}</h2><button type="button" className="sdl-sumda__link" onClick={onBuka}>Buka Belanja Rutin Pengadaan</button></header>
   if (keadaan !== 'ok' || !r) return <section className="panel sdl-sumda__block" aria-labelledby="rutin-h">{kepala}
     <p className={keadaan === 'galat' ? 'sdl-progar__error' : 'sdl-sumda__muted'} role={keadaan === 'galat' ? 'alert' : undefined}>
       {keadaan === 'galat' ? 'Ringkasan Belanja Rutin gagal dimuat. Bagian lain dashboard tidak terpengaruh.' : 'Memuat ringkasan Belanja Rutin…'}</p></section>

@@ -307,3 +307,15 @@ Diputuskan Claude (tunggu koreksi pemilik):
 - **C2** audit menyimpan `termin`, `ganti`, `lewat`. **D3–D6** dokumen kontrak, rollback F/G, R2D5 diperbarui.
 - Dibiarkan atas keputusan pemilik: **C1** berkas yang sudah dihapus tetap bisa diunduh lewat id-nya ("tetap tersimpan di riwayat");
   **C3** paket Selesai tetap bisa ditambah/diganti berkasnya.
+
+## Menu Pengadaan (pemilik 2026-12-12)
+
+"menu dokumen paket hapus saja karena kan kita cuma ada dua, terus ga usah ada nama belanja modal almatsus dan belanja rutin, langsung aja nama
+menunya belanja rutin pengadaan dan belanja modal almatsus":
+
+- Sidebar Pengadaan: RINGKASAN (Dashboard) · MENU UTAMA (**Belanja Rutin Pengadaan**, **Belanja Modal Almatsus**) · DUKUNGAN & LAPORAN.
+  Judul grup "BELANJA MODAL ALMATSUS" dan "BELANJA RUTIN" dihapus; "Paket Almatsus" → Belanja Modal Almatsus, "RPD Belanja Rutin" →
+  Belanja Rutin Pengadaan (juga judul blok dan tautan di dashboard).
+- Menu **Dokumen Paket** (register lintas paket) dihapus dari frontend; URL lamanya jatuh ke dashboard Pengadaan. API `GET /pengadaan/dokumen`
+  dan tab **Dokumen** di detail paket (dokumen R5H36, termasuk BAST lama) tetap ada.
+
