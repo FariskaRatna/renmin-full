@@ -12,7 +12,7 @@ import { Browser } from '../browser.js'
  * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
  * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
  * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak, ganti PDF + ubah keterangan (guard/CSRF/IDOR) tanpa jejak · Pelaksanaan (bagian E): guard 6 rute tanpa jejak, IDOR rapat/berkas antar-paket 404, tipe dari isi, belum lengkap 409, terkunci 409 · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
+ * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak, ganti PDF + ubah keterangan (guard/CSRF/IDOR) tanpa jejak · Serah Terima (bagian F): guard unggah BAST + tandai selesai tanpa jejak, belum lengkap 409 · Pelaksanaan (bagian E): guard 6 rute tanpa jejak, IDOR rapat/berkas antar-paket 404, tipe dari isi, belum lengkap 409, terkunci 409 · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
  */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -308,6 +308,30 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   contains(await penuh.call('DELETE', `${P}/${a.id}/rapat/${rp}`, null, true), 'pelaksanaan_terkunci', 'hapus satu-satunya rapat pengendalian setelah selesai')
   contains(await penuh.call('DELETE', `${P}/${a.id}/pelaksanaan/berkas/${pid1}`, null, true), 'pelaksanaan_terkunci', 'hapus paparan kick off setelah selesai')
   equal(JSON.stringify(await jejak()), JSON.stringify(je3), 'penolakan Pelaksanaan terkunci tanpa jejak')
+
+  // ---- 4e. Serah Terima (bagian F): BAST saja lalu selesai; guard rute unggah + tahap-selesai 4 tanpa jejak ----
+  const st = (ss, id, opsi = {}) => ss.upload(`${P}/${id}/serah-terima/berkas`, { filename: opsi.filename ?? 'bast.pdf', data: opsi.data ?? PDF,
+    csrf: opsi.csrf ?? true, fields: opsi.fields ?? {} })
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  const je4 = await jejak()
+  status(await st(anon, a.id), 401, 'anonim unggah BAST serah terima')
+  for (const [ss, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [sTanpaUnit, 'grant tanpa keanggotaan unit'], [baca, 'baca saja']]) {
+    status(await st(ss, a.id), 403, `${label} unggah BAST serah terima`)
+    status(await st(ss, a.id, { data: Buffer.alloc(11 * 1024 * 1024, 0x41) }), 403, `${label} BAST serah terima > 10 MB → 403 dahulu`)
+    status(await ss.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 4, version: a.version }, true), 403, `${label} tandai Serah Terima`)
+  }
+  status(await st(penuh, a.id, { csrf: false }), 403, 'unggah BAST serah terima tanpa CSRF')
+  status(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 4, version: a.version }, false), 403, 'tandai Serah Terima tanpa CSRF')
+  contains(await st(penuh, lainK.id), 'tahap_belum_dimulai', 'BAST serah terima sebelum tahapnya')
+  contains(await st(penuh, a.id, { fields: { terminKe: '1' } }), 'invalid_input', 'field asing pada BAST serah terima')
+  contains(await st(penuh, a.id, { filename: 'x.html', data: Buffer.from('<html><script>alert(1)</script></html>') }), 'invalid_file_type', 'HTML ditolak')
+  contains(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 4, version: a.version }, true), 'serah_terima_belum_lengkap', 'Serah Terima tanpa BAST')
+  equal(JSON.stringify(await jejak()), JSON.stringify(je4), 'penolakan Serah Terima tanpa jejak')
+  status(await st(penuh, a.id), 201, 'BAST serah terima sah')
+  a = item(await penuh.call('GET', `${P}/${a.id}`))
+  equal(a.fisik, 90, 'BAST serah terima ada = 90%')
+  a = item(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 4, version: a.version }, true))
+  equal(`${a.status}/${a.fisik}`, 'Selesai/100', 'Serah Terima selesai menutup paket')
 
   // ---- 5. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })

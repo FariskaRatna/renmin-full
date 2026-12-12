@@ -219,7 +219,7 @@ async function main() {
   const st = (a, p, o = {}) => call(a, 'POST', `${B}/${p.id}/serah-terima`, { tanggal: hari, catatan: 'Barang diterima lengkap', version: p.version, ...o })
   check('tahap Serah Terima belum aktif → 409 tahap_belum_selesai', (await st(op, p1)).body?.error === 'tahap_belum_selesai')
   p1 = await majuSampai(p1, 4)
-  check('Pelaksanaan selesai → tahap 4, progres 80%', p1.tahap === 4 && p1.fisik === 80)
+  check('Pelaksanaan selesai → tahap 4, progres 90% (BAST jenis Serah terima ber-PDF sudah ada, R5H51 bagian F)', p1.tahap === 4 && p1.fisik === 90, String(p1.fisik))
   const tanpa = (await buat(op, { nama: `${PREFIX}Tanpa BAST` })).body.item
   let tb = await majuSampai(tanpa, 4)
   check('tanpa BAST → 409 bast_wajib', (await st(op, tb)).body?.error === 'bast_wajib')
@@ -234,7 +234,7 @@ async function main() {
   p1 = s1.body.item
   check('hapus BAST paket Selesai → 409', (await call(op, 'DELETE', `${B}/${p1.id}/dokumen/${d1.body.item.id}`)).status === 409)
   g = await progres(op, p1, { status: 'Berjalan', catatan: 'Koreksi: serah terima belum lengkap' })
-  check('progres dari Selesai (koreksi) → Berjalan, tanggal kosong, tahap 4, progres 80%', g.status === 200 && g.body.item.status === 'Berjalan' && g.body.item.tanggalSerahTerima === '' && g.body.item.tahap === 4 && g.body.item.fisik === 80, short(g))
+  check('progres dari Selesai (koreksi) → Berjalan, tanggal kosong, tahap 4, progres 90% (BAST masih ada)', g.status === 200 && g.body.item.status === 'Berjalan' && g.body.item.tanggalSerahTerima === '' && g.body.item.tahap === 4 && g.body.item.fisik === 90, short(g))
   p1 = g.body.item
   // Balapan serah terima ‖ hapus BAST: tidak pernah ada paket Selesai tanpa BAST ber-PDF.
   for (let i = 0; i < 8; i++) {

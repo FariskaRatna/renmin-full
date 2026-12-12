@@ -53,6 +53,10 @@ const unggahPel = (a, id, fields, { bytes = pdf('pel'), filename = 'paparan.pdf'
   call(a, 'POST', `${B}/${id}/pelaksanaan/berkas`, undefined, { multipart: [
     ...Object.entries(fields).map(([name, value]) => ({ name, value })), { name: 'file', filename, contentType, bytes }] })
 
+const unggahST = (a, id, { bytes = pdf('bast-akhir'), filename = 'BAST serah terima.pdf', contentType = 'application/pdf', fields = {} } = {}) =>
+  call(a, 'POST', `${B}/${id}/serah-terima/berkas`, undefined, { multipart: [
+    ...Object.entries(fields).map(([name, value]) => ({ name, value })), { name: 'file', filename, contentType, bytes }] })
+
 async function bersihkan() {
   const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_pengadaan WHERE nama LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
   for (const t of ['sdl_sumda_pengadaan_berkas', 'sdl_sumda_pengadaan_rapat', 'sdl_sumda_pengadaan_adendum', 'sdl_sumda_pengadaan_termin', 'sdl_sumda_pengadaan_kontrak', 'sdl_sumda_pengadaan_sph', 'sdl_sumda_pengadaan_persiapan', 'sdl_sumda_pengadaan_tahap_selesai', 'sdl_sumda_pengadaan_dokumen']) {
@@ -181,7 +185,8 @@ async function main() {
   const tk = await call(op, 'POST', `${B}/${kosong.id}/tahap-selesai`, { tahap: 0, version: kosong.version })
   check('Persiapan belum lengkap → 409 + daftar kurang', tk.status === 409 && tk.body?.error === 'persiapan_belum_lengkap' && tk.body.kurang?.join(',') === 'sph,spektek,hps,durasi', short(tk))
   check('tahap ≠ tahap aktif → 409 tahap_tidak_sesuai', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 1, version: p.version })).body?.error === 'tahap_tidak_sesuai')
-  check('tahap 4 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: p.version })).status === 400)
+  check('tahap 4 saat tahap aktif 0 → 409 tahap_tidak_sesuai; tahap 5 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: p.version })).body?.error === 'tahap_tidak_sesuai' &&
+    (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 5, version: p.version })).status === 400)
   check('kabag tandai selesai → 403', (await call(kabag, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 0, version: p.version })).status === 403)
   const [r1, r2] = await Promise.all([
     call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 0, version: p.version }),
@@ -473,7 +478,40 @@ async function main() {
   check('setelah selesai, hapus satu-satunya rapat pengendalian → 409', (await call(op, 'DELETE', `${P2(p.id)}/rapat/${rp1.body.id}`)).body?.error === 'pelaksanaan_terkunci')
   check('setelah selesai, rapat pengendalian baru tetap boleh → 201', (await call(op, 'POST', `${P2(p.id)}/rapat`, { jenis: 'pengendalian', tanggal: '2027-03-01', uraian: '' })).status === 201)
   t = (await detail(p.id)).item
-  check('tahap-selesai di tahap 4 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: t.version })).status === 400)
+
+  log('\n6e. Serah Terima (bagian F): cukup BAST, lalu selesai')
+  check('BAST serah terima sebelum tahapnya → 409 tahap_belum_dimulai', (await unggahST(op, awalPemilihan.id)).body?.error === 'tahap_belum_dimulai')
+  d = await detail(p.id)
+  check('detail serahTerima kosong, progres 80%', d.serahTerima?.bast.length === 0 && d.serahTerima.lengkap === false && d.serahTerima.bisaSelesai === false &&
+    d.item.fisik === 80, JSON.stringify(d.serahTerima))
+  let st = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: t.version })
+  check('Serah Terima tanpa BAST → 409 + kurang bast', st.body?.error === 'serah_terima_belum_lengkap' && st.body.kurang?.join(',') === 'bast', short(st))
+  check('tahap-selesai tahap 5 → 400', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 5, version: t.version })).status === 400)
+  check('kabag unggah BAST serah terima → 403', (await unggahST(kabag, p.id)).status === 403)
+  check('field asing → 400', (await unggahST(op, p.id, { fields: { terminKe: '1' } })).status === 400)
+  check('.exe → 400', (await unggahST(op, p.id, { filename: 'x.exe' })).body?.error === 'invalid_file_type')
+  check('PDF bernama .png → 400', (await unggahST(op, p.id, { filename: 'x.png' })).body?.error === 'invalid_file_type')
+  st = await unggahST(op, p.id, { bytes: PNG, filename: 'BAST serah terima.png', contentType: 'image/png' })
+  check('BAST serah terima (gambar) → 201, progres 90%', st.status === 201 && st.body.item.fisik === 90 && st.body.item.status !== 'Selesai', short(st))
+  st = await unggahST(op, p.id)
+  d = await detail(p.id)
+  check('unggah ulang → versi 2,1; BAST termin tidak tercampur', d.serahTerima.bast.map((x) => x.versi).join(',') === '2,1' && d.serahTerima.bast[0].tipe === 'pdf' &&
+    d.serahTerima.bisaSelesai === true && d.pelaksanaan.termin.every((x) => x.bast.every((v) => v.id !== st.body.id)))
+  check('BAST serah terima tidak bisa dihapus lewat rute lain → 404/409', (await call(op, 'DELETE', `${P2(p.id)}/pelaksanaan/berkas/${st.body.id}`)).status === 404 &&
+    (await call(op, 'DELETE', `${B}/${p.id}/berkas/${st.body.id}`)).status === 409)
+  check('BAST serah terima terunduh', (await call(kabag, 'GET', `${B}/${p.id}/berkas/${st.body.id}`)).status === 200)
+  check('tandai Serah Terima versi usang → 409', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: d.item.version - 1 })).status === 409)
+  check('kabag tandai Serah Terima → 403', (await call(kabag, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: d.item.version })).status === 403)
+  st = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: d.item.version })
+  const hariWib = (await sql.query("SELECT ((now() AT TIME ZONE 'Asia/Jakarta')::date)::text AS d")).rows[0].d
+  check('Serah Terima selesai → paket Selesai, 100%, tanggal serah terima hari ini', st.status === 200 && st.body.item.status === 'Selesai' &&
+    st.body.item.fisik === 100 && st.body.item.tanggalSerahTerima === hariWib, short(st))
+  t = st.body.item
+  check('tandai lagi setelah Selesai → 409', (await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 4, version: t.version })).status === 409)
+  st = await unggahST(op, p.id, { bytes: pdf('bast-akhir-3') })
+  check('setelah Selesai BAST tetap bisa diunggah ulang (versi 3), tetap 100%', st.status === 201 && st.body.item.fisik === 100 && st.body.item.status === 'Selesai', short(st))
+  check('riwayat serah terima tercatat', (await detail(p.id)).riwayat.some((h) => h.ringkasan.includes('Serah Terima ditandai selesai')))
+  t = st.body.item
 
   log('\n7. Paket Dibatalkan & paket lama')
   const bt = await buat('Batal')
@@ -496,7 +534,7 @@ async function main() {
   const ev = (await sql.query("SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND subject_id = ANY($1::text[])", [ids])).rows
   const keys = new Set(ev.map((x) => x.event_key.replace('subbagsumda.pengadaan.', '')))
   check('audit unggah Pemilihan memuat butir', ev.some((x) => x.event_key.endsWith('persiapan.berkas.add') && x.m.includes('"kualif"')))
-  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete', 'persiapan.berkas.update', 'pelaksanaan.rapat.add', 'pelaksanaan.rapat.update', 'pelaksanaan.rapat.delete', 'pelaksanaan.berkas.add', 'pelaksanaan.berkas.delete', 'pelaksanaan.bast.delete'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
+  check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete', 'persiapan.berkas.update', 'pelaksanaan.rapat.add', 'pelaksanaan.rapat.update', 'pelaksanaan.rapat.delete', 'pelaksanaan.berkas.add', 'pelaksanaan.berkas.delete', 'pelaksanaan.bast.delete', 'serah_terima.berkas.add', 'serah_terima'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
   check('event audit Persiapan tercatat', ['persiapan.sph.add', 'persiapan.sph.update', 'persiapan.sph.delete', 'persiapan.berkas.add', 'persiapan.berkas.download',
     'persiapan.hps', 'persiapan.durasi', 'tahap_selesai'].every((k) => keys.has(k)), [...keys].join(','))
   check('metadata audit tanpa penyedia/nilai/nama berkas', ev.every((x) => !x.m.includes('CV ') && !x.m.includes('96000000') && !x.m.includes('.pdf')))

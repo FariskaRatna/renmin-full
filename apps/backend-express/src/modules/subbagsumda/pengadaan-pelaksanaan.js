@@ -19,7 +19,11 @@ import { HttpError, body, idParam, tanggal, teks } from './umum.js'
  *   POST   /:id/pelaksanaan/berkas          multipart file + butir (paparan|dokumentasi + rapatId [+ gantiId] | bast + terminKe)
  *   DELETE /:id/pelaksanaan/berkas/:berkasId hapus lunak satu berkas rapat (semua versinya)
  *   DELETE /:id/pelaksanaan/bast/:ke        hapus lunak BAST satu termin (semua versinya)
+ *   POST   /:id/serah-terima/berkas         bagian F: multipart file = BAST serah terima (butir bast tanpa termin_ke), berversi
  *   Unduh lewat GET /:id/berkas/:berkasId (pengadaan-persiapan.js; selalu attachment + nosniff + CSP sandbox).
+ *
+ * Bagian F (pemilik 2026-12-12: "serah terima cukup upload dokumen bast doang, habis itu selesai"): BAST serah terima = baris berkas
+ * butir 'bast' dengan termin_ke NULL (tanpa migrasi; BAST termin selalu ber-termin_ke). Hanya saat tahap 4 atau paket Selesai.
  *
  * Berkas: PDF, JPG, PNG, DOCX, XLSX, PPTX ≤ 10 MB; tipe diputus dari ISI (tipeBerkasDariIsi: PDF terenkripsi/berbahaya dan
  * Office bermakro/bertautan eksternal ditolak), lalu disegel (SDL1) seperti PDF Persiapan.
@@ -39,6 +43,12 @@ const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|jpe?g|png|docx|xlsx|pptx
 const TIPE = Object.freeze(['pdf', 'jpg', 'png', 'docx', 'xlsx', 'pptx'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const LABEL = Object.freeze({ kickoff: 'Kick off meeting', pengendalian: 'Rapat pengendalian kontrak', paparan: 'paparan', dokumentasi: 'dokumentasi kegiatan', bast: 'BAST' })
+
+/** Bagian F: BAST serah terima ada (berkas baru) atau dokumen R5H36 jenis SERAH_TERIMA ber-PDF (paket lama). SQL, alias paket `p`. */
+export function serahTerimaAdaSql(p = 'p') {
+  return `(EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='bast' AND b.termin_ke IS NULL AND b.dihapus_at IS NULL)
+    OR EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_dokumen d WHERE d.paket_id=${p}.id AND d.jenis='SERAH_TERIMA' AND d.sha256 IS NOT NULL))`
+}
 
 /** Kelengkapan Pelaksanaan (SQL, alias paket `p`). */
 export function lengkapPelaksanaanSql(p = 'p') {
@@ -101,7 +111,15 @@ export async function muatPelaksanaan(q, id, item, termin) {
     bast: daftarTermin.length > 0 && daftarTermin.every((t) => t.bast.length > 0),
   }
   const jumlahLengkap = Object.values(lengkap).filter(Boolean).length
+  const bastAkhir = urutUlang(berkas.filter((b) => b.butir === 'bast' && b.termin_ke === null).map(petaBerkas))
+  const dokumenLama = (await q.query(
+    "SELECT EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_dokumen WHERE paket_id=$1::uuid AND jenis='SERAH_TERIMA' AND sha256 IS NOT NULL) AS ada", [id])).rows[0].ada
+  const lengkapST = bastAkhir.length > 0 || dokumenLama
   return {
+    serahTerima: {
+      bast: bastAkhir, dokumenLama, lengkap: lengkapST, tanggal: item.tanggalSerahTerima || null,
+      bisaSelesai: item.tahap === 4 && lengkapST && !['Selesai', 'Dibatalkan'].includes(item.status),
+    },
     pelaksanaan: {
       kickoff, pengendalian, termin: daftarTermin, lengkap, jumlahLengkap, jumlahButir: 3,
       bastAda: daftarTermin.filter((t) => t.bast.length > 0).length,
@@ -268,6 +286,35 @@ export function pasangPelaksanaan(router, d) {
       await segarkanProgres(c, id)
       await riwayat(c, id, 'berkas_unggah', ringkas, '', req.actor)
       await audit(c, req.actor, 'subbagsumda.pengadaan.pelaksanaan.berkas.add', id, { butir, ...(terminKe ? { termin: terminKe } : {}), ...(gantiId ? { ganti: true } : {}) })
+      return { id: berkasId, item: await ambil(c, id) }
+    }))
+    respond(res, 201, out)
+  }))
+
+  /** Bagian F: BAST serah terima (≤ 10 MB, bebas format). Unggah ulang = versi baru; tidak ada hapus (pemilik: cukup unggah). */
+  router.post('/:id/serah-terima/berkas', handle(async (req, res) => {
+    await need(req, d.P.manage)
+    const id = idParam(req.params.id)
+    if ((await pool.query('SELECT 1 FROM sdl_sumda_pengadaan WHERE id=$1::uuid', [id])).rowCount !== 1) throw new HttpError(404, 'not_found')
+    const { blob, filename, sealed, digest, fields } = await bacaBerkas(req)
+    if (Object.keys(fields).length) throw new HttpError(400, 'invalid_input')
+    const out = await simpanLampiran(store, 'sdl_sumda_pengadaan_berkas', sealed, (s) => withTransaction(pool, async (c) => {
+      const k = await kunci(c, id)
+      if (k.status === 'Dibatalkan') throw new HttpError(409, 'status_tidak_sesuai')
+      if (k.tahap < 4) throw new HttpError(409, 'tahap_belum_dimulai')
+      const n = (await c.query(
+        "SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND termin_ke IS NULL", [id])).rows[0].n
+      if (n >= MAKS_VERSI_BAST) throw new HttpError(409, 'batas_berkas')
+      const ke = (await c.query(
+        "SELECT coalesce(max(versi),0)+1 AS v FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND sph_id IS NULL", [id])).rows[0].v
+      const berkasId = (await c.query(
+        `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,versi,filename,size_bytes,sha256,body,storage_key,created_by)
+         VALUES($1::uuid,'bast',$2,$3,$4,$5,$6,$7,$8) RETURNING id::text`,
+        [id, ke, filename, blob.length, digest, s.body, s.storageKey, req.actor])).rows[0].id
+      await naikVersi(c, id, req.actor)
+      await segarkanProgres(c, id)
+      await riwayat(c, id, 'berkas_unggah', `BAST serah terima diunggah (${filename})`, '', req.actor)
+      await audit(c, req.actor, 'subbagsumda.pengadaan.serah_terima.berkas.add', id, { versi: n + 1 })
       return { id: berkasId, item: await ambil(c, id) }
     }))
     respond(res, 201, out)

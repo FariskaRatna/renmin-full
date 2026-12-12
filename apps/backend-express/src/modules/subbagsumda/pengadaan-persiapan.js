@@ -2,7 +2,7 @@ import { withTransaction } from '../../db.js'
 import { respond } from '../subbagren/shared.js'
 import { bacaPdf, bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { lengkapKontrakSql } from './pengadaan-kontrak.js'
-import { lengkapPelaksanaanSql } from './pengadaan-pelaksanaan.js'
+import { lengkapPelaksanaanSql, serahTerimaAdaSql } from './pengadaan-pelaksanaan.js'
 import { HttpError, body, idParam, tanggal, teks } from './umum.js'
 
 /**
@@ -76,6 +76,7 @@ export function progresSql(p = 'p') {
   return `(CASE WHEN ${p}.status='Selesai' THEN 100 WHEN ${p}.tahap=1 THEN 20+10*((${m.kualif})::int+(${m.tawar})::int)
     WHEN ${p}.tahap=2 THEN 40+5*((${k.dokumen})::int+(${k.tanggal})::int+(${k.nilai})::int+(${k.termin})::int)
     WHEN ${p}.tahap=3 THEN 60+5*((${e.kickoff})::int+(${e.pengendalian})::int)+(${e.bastPoin})
+    WHEN ${p}.tahap=4 THEN 80+10*(${serahTerimaAdaSql(p)})::int
     WHEN ${p}.tahap>1 THEN ${p}.tahap*20
     ELSE 5*((${l.sph})::int+(${l.spektek})::int+(${l.hps})::int+(${l.durasi})::int) END)`
 }
@@ -433,7 +434,7 @@ export function pasangPersiapan(router, d) {
     const id = idParam(req.params.id)
     const b = body(req, ['tahap', 'version'])
     const version = versi(b.version)
-    if (!Number.isSafeInteger(b.tahap) || b.tahap < 0 || b.tahap > 3) throw new HttpError(400, 'invalid_input')
+    if (!Number.isSafeInteger(b.tahap) || b.tahap < 0 || b.tahap > 4) throw new HttpError(400, 'invalid_input')
     const item = await withTransaction(pool, async (c) => {
       const k = await kunciAktif(c, id, version)
       if (k.status === 'Selesai') throw new HttpError(409, 'status_tidak_sesuai')
@@ -457,6 +458,17 @@ export function pasangPersiapan(router, d) {
           `SELECT ${l.dokumen} AS dokumen,${l.tanggal} AS tanggal,${l.nilai} AS nilai,${l.termin} AS termin FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
         const kurang = Object.keys(r).filter((x) => r[x] !== true)
         if (kurang.length) throw new HttpError(409, 'kontrak_belum_lengkap', { kurang })
+      }
+      // Bagian F: Serah Terima cukup BAST; menandainya selesai menutup paket (Selesai, 100%, tanggal serah terima = hari ini WIB).
+      if (b.tahap === 4) {
+        const ok = (await c.query(`SELECT ${serahTerimaAdaSql('p')} AS ok FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0].ok
+        if (!ok) throw new HttpError(409, 'serah_terima_belum_lengkap', { kurang: ['bast'] })
+        await c.query(
+          `UPDATE sdl_sumda_pengadaan SET status='Selesai',fisik=100,tanggal_serah_terima=(now() AT TIME ZONE 'Asia/Jakarta')::date,
+                  updated_by=$2,updated_at=now(),version=version+1 WHERE id=$1::uuid`, [id, req.actor])
+        await riwayat(c, id, 'serah_terima', 'Tahap Serah Terima ditandai selesai: paket selesai', '', req.actor)
+        await audit(c, req.actor, 'subbagsumda.pengadaan.serah_terima', id, { status: 'Selesai', tahap: 4, fisik: 100, version: version + 1, lewat: 'tahap' })
+        return ambil(c, id)
       }
       if (b.tahap === 3) {
         const l = lengkapPelaksanaanSql('p')
