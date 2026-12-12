@@ -42,6 +42,7 @@ import { createSumdaAnimoRouter } from './modules/subbagsumda/animo.js'
 import { createSumdaUkpRouter } from './modules/subbagsumda/ukp.js'
 import { createSumdaKgbRouter } from './modules/subbagsumda/kgb.js'
 import { createSumdaSatyalancanaRouter } from './modules/subbagsumda/satyalancana.js'
+import { createSumdaAbsenRouter } from './modules/subbagsumda/absen.js'
 import { createPerencanaanRouter } from './modules/subbagren/perencanaan.js'
 import { createUsulanRouter } from './modules/subbagren/usulan.js'
 import { createExecutiveRouter } from './modules/executive/index.js'
@@ -181,6 +182,8 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagsumda/kgb', operational, createSumdaKgbRouter({ pool }))
   // R5H40: Satyalancana — calon dari Master, register penerimaan, rekap (migrasi 083, Express saja).
   v1.use('/subbagsumda/satyalancana', operational, createSumdaSatyalancanaRouter({ pool }))
+  // R5H52: Absen tahap 1 — nominatif per bagian, Gabungan, formasi/DSP jabatan (migrasi 102, Express saja).
+  v1.use('/subbagsumda/absen', operational, createSumdaAbsenRouter({ pool }))
   // R5H7: tanda tangan tersimpan Kabagrenmin (Express saja).
   v1.use('/urmin/ttd', operational, createTtdRouter({ pool, config, files }))
   v1.use('/unit-work', operational, createUnitWorkRouter({ pool, config, files }))
