@@ -3,6 +3,8 @@ import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { Pager, type PagerState } from './PaginationR5H5'
 import { MAKS_PDF, SUMDA_BASE, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
 import { hariIniWib } from './SumdaCutiR5H30'
+import { BlokBelanjaRutin } from './SumdaBelanjaRutinR5H50'
+import { TahapPaket, type Kontrak, type Pelaksanaan, type Pemilihan, type Persiapan, type SerahTerima, type TahapSelesai } from './SumdaAlmatsusPersiapanR5H51'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -15,9 +17,11 @@ import './SumdaR5H36.css'
  * Backend /api/v1/subbagsumda/pengadaan (Express saja, migrasi 076). Alur mengikuti mockup pemilik
  * docs/reference/sumda-pengadaan.html, dengan tampilan disesuaikan ke sistem desain SDL (tabel/daftar, tanpa hero).
  * Otorisasi diputus server; `canManage` hanya menyembunyikan tombol.
+ * R5H50 (K2): alur paket ini menjadi menu "Belanja Modal Almatsus" (akun 532111) — label saja, alur tidak berubah.
+ * Dashboard Pengadaan gabungan memuat blok Belanja Rutin; menu `rutin` dirender App.tsx (SumdaBelanjaRutinR5H50).
  */
 
-export type ViewPengadaan = 'dashboard' | 'paket' | 'dokumen' | 'rekap'
+export type ViewPengadaan = 'dashboard' | 'paket' | 'rekap' | 'rutin'
 type Status = 'Persiapan' | 'Berjalan' | 'Tertunda' | 'Selesai' | 'Dibatalkan'
 type Paket = {
   id: string; nomor: string; nama: string; jenis: string; referensiRen: string; nilai: string; penanggungJawab: string; penyedia: string
@@ -29,7 +33,7 @@ type Dokumen = {
   id: string; nama: string; nomor: string; jenis: string; jenisLabel: string; tanggal: string; createdByName: string
   berkas: { filename: string; size: number; uploadedAt: string; uploadedByName: string } | null
 }
-type Detail = { item: Paket; dokumen: Dokumen[]; riwayat: { peristiwa: string; ringkasan: string; catatan: string; oleh: string; pada: string }[]; riwayatTerpotong: boolean }
+type Detail = { item: Paket; persiapan: Persiapan; pemilihan: Pemilihan; kontrak: Kontrak; pelaksanaan: Pelaksanaan; serahTerima: SerahTerima; tahapSelesai: TahapSelesai[]; dokumen: Dokumen[]; riwayat: { peristiwa: string; ringkasan: string; catatan: string; oleh: string; pada: string }[]; riwayatTerpotong: boolean }
 type Caps = {
   canRead: boolean; canManage: boolean; canExport: boolean; ambangHari: number; maksLampiran: number
   opsi: { jenis: string[]; status: Status[]; tahap: { kode: number; label: string }[]; jenisDokumen: { kode: string; label: string }[] }
@@ -56,7 +60,7 @@ const ERRORS: Record<string, string> = {
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
   selesai_wajib_serah_terima: 'Paket hanya bisa Selesai lewat "Catat Hasil / Serah Terima".',
   alasan_wajib: 'Pembatalan harus disertai alasan (minimal 3 karakter).',
-  fisik_belum_100: 'Perbarui progres fisik menjadi 100% sebelum serah terima.',
+  tahap_belum_selesai: 'Tandai tahap Pelaksanaan selesai (Ringkasan) sebelum serah terima.',
   bast_wajib: 'Unggah PDF Berita Acara Serah Terima (dokumen berjenis "Serah terima") lebih dulu.',
   tanggal_masa_depan: 'Tanggal serah terima tidak boleh di masa depan.',
   status_tidak_sesuai: 'Tindakan ini tidak berlaku untuk status paket sekarang.',
@@ -90,7 +94,7 @@ const sisaTeks = (n: number) => n < 0 ? `lewat ${-n} hari` : n === 0 ? 'hari ini
 
 export function StatusPaket({ s }: { s: Status }) { return <span className={`sdl-r5h36__status is-${s.toLowerCase()}`}>{s}</span> }
 function Fisik({ n }: { n: number }) {
-  return <span className="sdl-r5h36__fisik" role="img" aria-label={`Progres fisik ${n}%`}><span><i style={{ width: `${n}%` }} /></span><b>{n}%</b></span>
+  return <span className="sdl-r5h36__fisik" role="img" aria-label={`Progres ${n}%`}><span><i style={{ width: `${n}%` }} /></span><b>{n}%</b></span>
 }
 
 /** Filter awal dari segmen alamat `tab` (tautan dashboard): status-Berjalan, tahap-2, bulan-2026-11, perhatian. */
@@ -117,7 +121,6 @@ export default function SumdaPengadaanR5H36({ view, tab, initialID, onNavigate }
   const id = initialID && UUID_RE.test(initialID) ? initialID : undefined
   if (view === 'paket' && id) return <DetailPaket key={id} id={id} caps={caps} tab={tab} onNavigate={onNavigate} onLost={lost} />
   if (view === 'paket') return <DaftarPaket key={tab ?? ''} caps={caps} tab={tab} onNavigate={onNavigate} onLost={lost} />
-  if (view === 'dokumen') return <RegisterDokumen caps={caps} onNavigate={onNavigate} onLost={lost} />
   if (view === 'rekap') return <Rekap caps={caps} onNavigate={onNavigate} onLost={lost} />
   return <Dashboard caps={caps} onNavigate={onNavigate} onLost={lost} />
 }
@@ -160,17 +163,19 @@ function Dashboard({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPe
   const maxG = Math.max(...tg.map(x => x[1])); const maxB = Math.max(...r.tren.map(x => x.jumlah))
   const keadaan = r.perluPerhatian ? `${r.perluPerhatian} paket membutuhkan perhatian.` : r.mendekati ? `${r.mendekati} paket mendekati batas waktu.` : 'Tidak ada paket terlambat atau tertunda yang tercatat.'
   return <section className="sdl-sumda">
+    <BlokBelanjaRutin onBuka={() => onNavigate('rutin')} />
+    <h2 className="sdl-r5h50__grup">Belanja Modal Almatsus <small>akun 532111 · paket pengadaan</small></h2>
     <div className="sdl-sumda__toolbar">
       <p className="sdl-sumda__rule"><strong>{keadaan}</strong> Data per {tgl(r.hariIni)} (WIB).</p>
       <span className="sdl-sumda__grow" />
-      {caps.canManage && <button type="button" className="btn primary" onClick={() => onNavigate('paket', { tab: 'baru' })}>Registrasi paket</button>}
+      {caps.canManage && <button type="button" className="btn primary" onClick={() => onNavigate('paket', { tab: 'baru' })}>Registrasi paket Almatsus</button>}
     </div>
     <Ringkas4 r={r} onNavigate={onNavigate} />
     <section className="panel sdl-sumda__block" aria-labelledby="ada-tl-h">
       <header><h2 id="ada-tl-h">Yang perlu ditindaklanjuti</h2><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('paket')}>Semua paket</button></header>
       {r.tindakLanjut.length === 0 ? <p className="sdl-sumda__muted">Tidak ada paket tertunda, terlambat, atau mendekati target dalam {caps.ambangHari} hari.</p>
         : <div className="table-scroll"><table className="data-table sdl-sumda__table">
-          <thead><tr><th>Paket</th><th>Tahap</th><th>Progres fisik</th><th className="is-num">Target</th><th>Status</th></tr></thead>
+          <thead><tr><th>Paket</th><th>Tahap</th><th>Progres</th><th className="is-num">Target</th><th>Status</th></tr></thead>
           <tbody>{r.tindakLanjut.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => onNavigate('paket', { recordID: p.id })}>
             <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nomor}</span></div></td>
             <td>{p.tahapLabel}</td><td><Fisik n={p.fisik} /></td>
@@ -230,28 +235,28 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
   const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
   const filterDashboard = tahap !== '' || bulan !== '' || perhatian
   return <section className="sdl-sumda">
-    <p className="sdl-sumda__rule">Kelola paket berdasarkan penugasan atau referensi REN. Pencatatan di sini bukan pengajuan kebutuhan baru.</p>
+    <p className="sdl-sumda__rule">Paket Belanja Modal Almatsus (akun 532111). Kelola paket berdasarkan penugasan atau referensi REN. Pencatatan di sini bukan pengajuan kebutuhan baru.</p>
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari paket</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nomor, nama paket, referensi REN, penyedia…" onChange={e => setQLive(e.target.value)} /></label>
+        <input type="search" value={qLive} maxLength={100} placeholder="Cari nomor, nama paket, referensi REN…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{caps.opsi.jenis.map(s => <option key={s}>{s}</option>)}</select></label>
       <label><span className="sdl-sumda__sr">Tahap</span><select value={tahap} onChange={e => setTahap(e.target.value)}><option value="">Semua tahap</option>{TAHAP.map((t, i) => <option key={t} value={String(i)}>{t}</option>)}</select></label>
       <span className="sdl-sumda__grow" />
       {caps.canExport && <a className="btn" href={`${SUMDA_BASE}/pengadaan/ekspor.csv${filter.size ? `?${filter}` : ''}`} download>Ekspor CSV</a>}
-      {caps.canManage && <button type="button" className="btn primary" onClick={() => setForm(true)}>Registrasi paket</button>}
+      {caps.canManage && <button type="button" className="btn primary" onClick={() => setForm(true)}>Registrasi paket Almatsus</button>}
     </div>
     {filterDashboard && <p className="sdl-sumda__notice">Filter dari dashboard aktif: {[perhatian && 'perlu perhatian', bulan && `mulai ${labelBulan(bulan)}`, tahap !== '' && `tahap ${TAHAP[Number(tahap)]}`].filter(Boolean).join(' · ')}.{' '}
       <button type="button" className="sdl-sumda__link" onClick={() => { setTahap(''); setBulan(''); setPerhatian(false) }}>Hapus filter</button></p>}
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
     <div className="panel table-panel">
       <div className="table-scroll"><table className="data-table sdl-sumda__table">
-        <thead><tr><th>Paket pengadaan</th><th>Referensi REN</th><th className="is-num">Nilai</th><th>Tahap aktif</th><th>Progres fisik</th><th>Status</th></tr></thead>
+        <thead><tr><th>Paket pengadaan</th><th>Referensi REN</th><th className="is-num">Nilai</th><th>Tahap aktif</th><th>Progres</th><th>Status</th></tr></thead>
         <tbody>{data === null ? <tr><td colSpan={6} className="sdl-sumda__muted">Memuat…</td></tr>
           : data.items.length === 0 ? <tr><td colSpan={6} className="sdl-sumda__empty"><strong>Tidak ada paket.</strong> Coba filter atau kata kunci lain.</td></tr>
             : data.items.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => onNavigate('paket', { recordID: p.id })}>
               <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nomor} · {p.jenis}</span></div></td>
-              <td className="sdl-sumda__mono">{p.referensiRen}</td>
+              <td className="sdl-sumda__mono">{p.referensiRen || <span className="sdl-sumda__muted">—</span>}</td>
               <td className="is-num sdl-sumda__mono">{rupiah(p.nilai)}</td>
               <td>{p.tahapLabel}<small className="sdl-sumda__sub">Target {tgl(p.targetSelesai)}{p.perhatian && <> · <span className="sdl-r5h36__alasan">{p.status === 'Tertunda' ? 'tertunda' : sisaTeks(p.sisaHari)}</span></>}</small></td>
               <td><Fisik n={p.fisik} /></td>
@@ -266,26 +271,27 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
 
 /* ------------------------------------------------------------------------------------- detail */
 
-const TAB_DETAIL = [['ringkasan', 'Ringkasan'], ['tahapan', 'Tahapan'], ['dokumen', 'Dokumen'], ['hasil', 'Hasil & Serah Terima'], ['riwayat', 'Riwayat Aktivitas']] as const
+// R5H51 (pemilik 2026-12-10): tab Tahapan dihapus. Ringkasan memuat tahapan yang bisa diklik + lembar isian tahap
+// (SumdaAlmatsusPersiapanR5H51); tahap maju lewat "Tandai … selesai", Update progres hanya status/keterangan.
+const TAB_DETAIL = [['ringkasan', 'Ringkasan'], ['dokumen', 'Dokumen'], ['hasil', 'Hasil & Serah Terima'], ['riwayat', 'Riwayat Aktivitas']] as const
 type TabDetail = typeof TAB_DETAIL[number][0]
 
 function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: Caps; tab?: string; onNavigate: NavPengadaan; onLost: () => void }) {
   const [d, setD] = useState<Detail | null>(null)
   const [error, setError] = useState('')
-  const [dialog, setDialog] = useState<null | 'ubah' | 'progres' | 'dokumen' | 'serah'>(null)
+  const [dialog, setDialog] = useState<null | 'ubah' | 'progres' | 'dokumen'>(null)
   const [preview, setPreview] = useState<Dokumen | null>(null)
   const aktif: TabDetail = TAB_DETAIL.some(([k]) => k === tab) ? tab as TabDetail : 'ringkasan'
   const muat = useCallback(async () => {
     try { setD(await api<Detail>(`/pengadaan/${enc(id)}`)); setError('') } catch (e) { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }
   }, [id, onLost])
   useEffect(() => { void muat() }, [muat])
-  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate('paket')}>← Kembali ke Daftar Pengadaan</button>
+  const kembali = <button type="button" className="sdl-r5h36__kembali" onClick={() => onNavigate('paket')}>← Kembali ke Belanja Modal Almatsus</button>
   if (!d) return <section className="sdl-sumda">{kembali}<p className={error ? 'sdl-progar__error' : 'sdl-sumda__muted'} role={error ? 'alert' : undefined}>{error || 'Memuat…'}</p></section>
   const p = d.item
   const kelola = caps.canManage
   const ke = (t: TabDetail) => onNavigate('paket', { recordID: p.id, tab: t === 'ringkasan' ? undefined : t })
   const selesai = () => { setDialog(null); void muat() }
-  const bastPdf = d.dokumen.some(x => x.jenis === 'SERAH_TERIMA' && x.berkas)
   async function hapusDok(x: Dokumen) {
     if (!(await confirmDialog(`Hapus dokumen "${x.nama}"${x.berkas ? ' beserta berkas PDF-nya' : ''}?`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/dokumen/${enc(x.id)}`, 'DELETE'); showToast('Dokumen dihapus.'); void muat() } catch (e) { showToast((e as Error).message, 'error') }
@@ -296,7 +302,7 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
   return <section className="sdl-sumda">
     {kembali}
     <div className="sdl-r5h36__head">
-      <div><span className="sdl-progar__eyebrow">{p.nomor} / {p.referensiRen}</span><h2>{p.nama}</h2>
+      <div><h2>{p.nama}</h2>
         <p><StatusPaket s={p.status} /><span>{p.jenis}</span><span>· diperbarui {waktu(p.updatedAt)}{p.updatedByName && ` oleh ${p.updatedByName}`}</span></p></div>
       {kelola && <div className="sdl-r5h36__aksi">
         <button type="button" className="btn" onClick={() => setDialog('ubah')}>Edit paket</button>
@@ -306,28 +312,14 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
       <div><dt>Nilai paket</dt><dd className="sdl-sumda__mono" style={{ fontSize: 18 }}>{rupiah(p.nilai)}</dd></div>
       <div className={p.perhatian ? 'is-attention' : ''}><dt>Target selesai</dt><dd style={{ fontSize: 18 }}>{tgl(p.targetSelesai)}</dd>
         {!['Selesai', 'Dibatalkan'].includes(p.status) && <small>{sisaTeks(p.sisaHari)}</small>}</div>
-      <div><dt>Penyedia</dt><dd style={{ fontSize: 15 }}>{p.penyedia || 'Belum ditetapkan'}</dd></div>
-      <div><dt>Progres fisik</dt><dd>{p.fisik}%</dd></div>
+      <div><dt>Progres</dt><dd>{p.fisik}%</dd></div>
     </dl>
     <nav className="sdl-sumda__tabs" aria-label="Bagian paket">
       {TAB_DETAIL.map(([k, l]) => <button key={k} type="button" className={aktif === k ? 'is-on' : ''} aria-pressed={aktif === k} onClick={() => ke(k)}>{l}{k === 'dokumen' && <span>{d.dokumen.length}</span>}</button>)}
     </nav>
     {aktif === 'ringkasan' && <>
-      <Langkah tahap={p.tahap} selesai={p.status === 'Selesai'} />
-      <p className="sdl-sumda__rule">Progres fisik dan tahap administrasi dicatat terpisah. Progres 100% tidak otomatis berarti serah terima selesai.</p>
-      <section className="panel sdl-sumda__block" aria-label="Informasi paket"><header><h2>Informasi paket</h2></header>
-        <dl className="sdl-sumda__detail">
-          <div><dt>Referensi REN</dt><dd className="sdl-sumda__mono">{p.referensiRen}</dd></div><div><dt>Jenis pengadaan</dt><dd>{p.jenis}</dd></div>
-          <div><dt>Penanggung jawab</dt><dd>{p.penanggungJawab}</dd></div><div><dt>Tanggal mulai</dt><dd>{p.tanggalMulai ? tgl(p.tanggalMulai) : '—'}</dd></div>
-          <div><dt>Status</dt><dd>{p.status}</dd></div><div><dt>Dicatat oleh</dt><dd>{p.createdByName || '—'}</dd></div>
-        </dl>
-        {p.catatan && <div className="sdl-sumda__catatan"><strong>Catatan</strong><p>{p.catatan}</p></div>}
-      </section></>}
-    {aktif === 'tahapan' && <section className="panel sdl-sumda__block" aria-label="Tahapan pengadaan">
-      <header><h2>Tahapan pengadaan</h2>{kelola && <button type="button" className="btn primary" onClick={() => setDialog('progres')}>Update tahap</button>}</header>
-      <Langkah tahap={p.tahap} selesai={p.status === 'Selesai'} />
-      <p className="sdl-sumda__rule">Tahapan ini pemetaan kerja internal, bukan pengganti metode maupun keputusan pengadaan resmi. Tahap Serah Terima tercapai lewat pencatatan hasil.</p>
-    </section>}
+      <TahapPaket key={p.id} p={p} persiapan={d.persiapan} pemilihan={d.pemilihan} kontrak={d.kontrak} pelaksanaan={d.pelaksanaan} serahTerima={d.serahTerima} tahapSelesai={d.tahapSelesai} kelola={kelola} onChanged={() => void muat()} />
+    </>}
     {aktif === 'dokumen' && <section className="panel sdl-sumda__block" aria-label="Dokumen paket">
       <header><h2>Dokumen paket</h2>{kelola && <button type="button" className="btn primary" onClick={() => setDialog('dokumen')}>Tambah dokumen</button>}</header>
       {d.dokumen.length === 0 ? <p className="sdl-sumda__muted">Belum ada dokumen. Tambahkan dokumen yang terkait paket ini.</p>
@@ -345,19 +337,12 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
     {aktif === 'hasil' && <section className="panel sdl-sumda__block" aria-label="Hasil dan serah terima">
       <header><h2>Hasil pengadaan</h2></header>
       <dl className="sdl-sumda__detail">
-        <div><dt>Status paket</dt><dd>{p.status}</dd></div><div><dt>Progres fisik</dt><dd>{p.fisik}%</dd></div>
+        <div><dt>Status paket</dt><dd>{p.status}</dd></div><div><dt>Progres</dt><dd>{p.fisik}%</dd></div>
         <div><dt>Tanggal serah terima</dt><dd>{p.tanggalSerahTerima ? tgl(p.tanggalSerahTerima) : '—'}</dd></div>
         {p.tanggalSerahTerima && <div><dt>Ketepatan</dt><dd>{p.tanggalSerahTerima <= p.targetSelesai ? 'Tepat waktu' : 'Terlambat'}</dd></div>}
       </dl>
       {p.catatan && <div className="sdl-sumda__catatan"><strong>Catatan</strong><p>{p.catatan}</p></div>}
-      {p.status !== 'Selesai' && p.status !== 'Dibatalkan' && <>
-        <strong style={{ fontSize: 13 }}>Pencatatan penyelesaian</strong>
-        <ul className="sdl-r5h36__syarat" aria-label="Syarat serah terima">
-          <li className={p.fisik === 100 ? 'is-ok' : ''}>Progres fisik 100% (sekarang {p.fisik}%)</li>
-          <li className={bastPdf ? 'is-ok' : ''}>PDF Berita Acara Serah Terima diunggah di tab Dokumen (jenis "Serah terima")</li>
-        </ul>
-        {kelola && <div><button type="button" className="btn primary" disabled={p.fisik !== 100 || !bastPdf} onClick={() => setDialog('serah')}>Catat hasil / serah terima</button></div>}
-      </>}
+      {p.status !== 'Selesai' && p.status !== 'Dibatalkan' && <p className="sdl-sumda__muted">Serah terima dicatat di tab Ringkasan, tahap <strong>Serah Terima</strong>: unggah BAST lalu tandai selesai (sekarang: {p.tahapLabel}).</p>}
       {p.status === 'Dibatalkan' && <p className="sdl-sumda__notice">Paket dibatalkan. Untuk melanjutkan, ubah status lewat "Update progres".</p>}
     </section>}
     {aktif === 'riwayat' && <section className="panel sdl-sumda__block" aria-label="Riwayat aktivitas">
@@ -368,19 +353,9 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
     {dialog === 'ubah' && <FormPaket caps={caps} item={p} onClose={() => setDialog(null)} onSaved={selesai} />}
     {dialog === 'progres' && <FormProgres p={p} onClose={() => setDialog(null)} onSaved={selesai} />}
     {dialog === 'dokumen' && <FormDokumen caps={caps} p={p} onClose={() => setDialog(null)} onSaved={() => { selesai(); if (aktif !== 'dokumen') ke('dokumen') }} />}
-    {dialog === 'serah' && <FormSerahTerima p={p} onClose={() => setDialog(null)} onSaved={selesai} />}
     {preview?.berkas && <LampiranPreviewR5F15 stored={{ url: `${SUMDA_BASE}/pengadaan/${enc(p.id)}/dokumen/${enc(preview.id)}/berkas`, name: preview.berkas.filename, mime: 'application/pdf' }}
       maxBytes={MAKS_PDF} title={preview.nama} note="Dokumen pengadaan." onClose={() => setPreview(null)} />}
   </section>
-}
-
-function Langkah({ tahap, selesai }: { tahap: number; selesai: boolean }) {
-  return <ol className="sdl-r5h36__langkah" aria-label="Tahapan pelaksanaan">{TAHAP.map((t, i) => {
-    const lewat = i < tahap || (selesai && i === tahap)
-    const s = lewat ? 'lewat' : i === tahap ? 'aktif' : ''
-    return <li key={t} className={s ? `is-${s}` : ''} aria-current={s === 'aktif' ? 'step' : undefined}>
-      <small>{String(i + 1).padStart(2, '0')} / 05</small><strong>{t}</strong><em>{lewat ? 'Dilalui' : i === tahap ? 'Aktif' : 'Belum'}</em></li>
-  })}</ol>
 }
 
 /* ------------------------------------------------------------------------------------ formulir */
@@ -403,7 +378,7 @@ function Field({ label, wajib, wide, children, hint }: { label: string; wajib?: 
 function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket | null; onClose: () => void; onSaved: (p: Paket) => void }) {
   const [v, setV] = useState({
     nama: item?.nama ?? '', referensiRen: item?.referensiRen ?? '', jenis: item?.jenis ?? 'Barang', nilai: item?.nilai ?? '',
-    penanggungJawab: item?.penanggungJawab ?? '', penyedia: item?.penyedia ?? '', tanggalMulai: item ? item.tanggalMulai : hariIniWib(),
+    tanggalMulai: item ? item.tanggalMulai : hariIniWib(),
     targetSelesai: item?.targetSelesai ?? '', catatan: item?.catatan ?? '',
   })
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
@@ -420,18 +395,16 @@ function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket |
       showToast(item ? 'Perubahan paket disimpan.' : `Paket ${r.item.nomor} berhasil diregistrasi.`); onSaved(r.item)
     } catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
-  return <Shade onClose={onClose} label={item ? 'Edit paket pengadaan' : 'Registrasi paket pengadaan'} busy={busy}>
+  return <Shade onClose={onClose} label={item ? 'Edit paket Almatsus' : 'Registrasi paket Almatsus'} busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">PENGADAAN</span><h2>{item ? 'Edit paket pengadaan' : 'Registrasi paket pengadaan'}</h2>
-        <p>Catat pelaksanaan paket. Referensi REN merupakan identitas penghubung, bukan pengajuan baru.{!item && ' Nomor paket dibuat otomatis.'}</p></header>
+      <header><span className="sdl-progar__eyebrow">BELANJA MODAL ALMATSUS · 532111</span><h2>{item ? 'Edit paket Almatsus' : 'Registrasi paket Almatsus'}</h2>
+        <p>Catat pelaksanaan paket. Referensi REN boleh dikosongkan.{!item && ' Nomor paket dibuat otomatis.'}</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <Field label="Nama paket" wajib wide><input value={v.nama} maxLength={200} autoFocus onChange={set('nama')} /></Field>
-        <Field label="Referensi REN / penugasan" wajib><input value={v.referensiRen} maxLength={200} placeholder="mis. REN-2026-014" onChange={set('referensiRen')} /></Field>
+        <Field label="Referensi REN / penugasan" hint="Opsional."><input value={v.referensiRen} maxLength={200} placeholder="mis. REN-2026-014" onChange={set('referensiRen')} /></Field>
         <Field label="Jenis" wajib><select value={v.jenis} onChange={set('jenis')}>{caps.opsi.jenis.map(j => <option key={j}>{j}</option>)}</select></Field>
         <Field label="Nilai paket (Rp)" wajib hint={v.nilai.replace(/\D/g, '') ? rupiah(v.nilai.replace(/\D/g, '')) : undefined}>
           <input inputMode="numeric" value={v.nilai} maxLength={20} placeholder="185000000" onChange={set('nilai')} /></Field>
-        <Field label="Petugas penanggung jawab" wajib><input value={v.penanggungJawab} maxLength={200} onChange={set('penanggungJawab')} /></Field>
-        <Field label="Penyedia" hint="Kosongkan bila belum ditetapkan."><input value={v.penyedia} maxLength={200} onChange={set('penyedia')} /></Field>
         <Field label="Tanggal mulai"><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalMulai} onChange={set('tanggalMulai')} /></Field>
         <Field label="Target penyelesaian" wajib><input type="date" min={v.tanggalMulai || '2000-01-01'} max="2100-12-31" value={v.targetSelesai} onChange={set('targetSelesai')} /></Field>
         <Field label="Catatan" wide><textarea rows={3} maxLength={2000} value={v.catatan} onChange={set('catatan')} /></Field>
@@ -444,31 +417,27 @@ function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket |
 }
 
 function FormProgres({ p, onClose, onSaved }: { p: Paket; onClose: () => void; onSaved: () => void }) {
-  const [v, setV] = useState({ tahap: String(Math.min(p.tahap, 3)), fisik: String(p.fisik), status: p.status === 'Selesai' ? 'Berjalan' : p.status, catatan: p.catatan })
+  const [v, setV] = useState({ status: p.status === 'Selesai' ? 'Berjalan' : p.status, catatan: p.catatan })
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
   async function submit(e: FormEvent) {
     e.preventDefault(); if (busy) return
-    const fisik = Number(v.fisik)
-    if (!Number.isInteger(fisik) || fisik < 0 || fisik > 100) return setError('Progres harus 0–100%.')
     if (v.status === 'Dibatalkan' && [...v.catatan.trim()].length < 3) return setError('Pembatalan harus disertai alasan di keterangan.')
-    if (p.status === 'Selesai' && !(await confirmDialog('Paket ini sudah Selesai. Menyimpan progres akan membuka kembali paket dan mengosongkan tanggal serah terima. Lanjutkan?', { confirmLabel: 'Buka kembali' }))) return
+    if (p.status === 'Selesai' && !(await confirmDialog('Paket ini sudah Selesai. Menyimpan status akan membuka kembali paket dan mengosongkan tanggal serah terima. Lanjutkan?', { confirmLabel: 'Buka kembali' }))) return
     setBusy(true); setError('')
-    try { await api(`/pengadaan/${enc(p.id)}/progres`, 'POST', { tahap: Number(v.tahap), fisik, status: v.status, catatan: v.catatan, version: p.version }); showToast('Progres berhasil diperbarui.'); onSaved() }
+    try { await api(`/pengadaan/${enc(p.id)}/progres`, 'POST', { status: v.status, catatan: v.catatan, version: p.version }); showToast('Status berhasil diperbarui.'); onSaved() }
     catch (err) { setError((err as Error).message) } finally { setBusy(false) }
   }
-  return <Shade onClose={onClose} label="Update tahapan dan progres" busy={busy}>
+  return <Shade onClose={onClose} label="Update status paket" busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>Update tahapan &amp; progres</h2><p>Progres fisik, tahapan administratif, dan status dicatat terpisah. Status Selesai dicatat lewat "Catat hasil / serah terima".</p></header>
+      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>Update status paket</h2><p>Tahap maju lewat "Tandai … selesai" di Ringkasan dan progres dihitung otomatis. Status Selesai dicatat lewat "Catat hasil / serah terima".</p></header>
       <div className="sdl-progar__fields sdl-sumda__grid">
-        <Field label="Tahap aktif" wajib wide><select value={v.tahap} onChange={set('tahap')}>{TAHAP.slice(0, 4).map((t, i) => <option key={t} value={String(i)}>{i + 1}. {t}</option>)}</select></Field>
-        <Field label="Progres fisik (%)" wajib><input type="number" min={0} max={100} step={1} value={v.fisik} onChange={set('fisik')} /></Field>
-        <Field label="Status pekerjaan" wajib><select value={v.status} onChange={set('status')}>{STATUS.filter(s => s !== 'Selesai').map(s => <option key={s}>{s}</option>)}</select></Field>
+        <Field label="Status pekerjaan" wajib wide><select value={v.status} onChange={set('status')}>{STATUS.filter(s => s !== 'Selesai').map(s => <option key={s}>{s}</option>)}</select></Field>
         <Field label={v.status === 'Dibatalkan' ? 'Alasan pembatalan' : 'Keterangan perkembangan'} wajib={v.status === 'Dibatalkan'} wide>
           <textarea rows={3} maxLength={2000} value={v.catatan} onChange={set('catatan')} /></Field>
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan progres'}</button></footer>
+      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan status'}</button></footer>
     </form>
   </Shade>
 }
@@ -509,95 +478,7 @@ function FormDokumen({ caps, p, onClose, onSaved }: { caps: Caps; p: Paket; onCl
   </Shade>
 }
 
-function FormSerahTerima({ p, onClose, onSaved }: { p: Paket; onClose: () => void; onSaved: () => void }) {
-  const [v, setV] = useState({ tanggal: hariIniWib(), catatan: '' })
-  const [busy, setBusy] = useState(false); const [error, setError] = useState('')
-  async function submit(e: FormEvent) {
-    e.preventDefault(); if (busy) return
-    if ([...v.catatan.trim()].length < 3) return setError('Keterangan hasil wajib diisi.')
-    setBusy(true); setError('')
-    try { await api(`/pengadaan/${enc(p.id)}/serah-terima`, 'POST', { ...v, version: p.version }); showToast('Hasil dan serah terima dicatat. Paket Selesai.'); onSaved() }
-    catch (err) { setError((err as Error).message) } finally { setBusy(false) }
-  }
-  return <Shade onClose={onClose} label="Catat hasil dan serah terima" busy={busy}>
-    <form className="sdl-sumda__form" onSubmit={e => void submit(e)}>
-      <header><span className="sdl-progar__eyebrow">{p.nomor}</span><h2>Catat hasil &amp; serah terima</h2><p>Paket menjadi Selesai (tahap Serah Terima). Syarat: progres fisik 100% dan PDF BAST sudah diunggah.</p></header>
-      <div className="sdl-progar__fields sdl-sumda__grid">
-        <Field label="Tanggal serah terima" wajib><input type="date" min={p.tanggalMulai || '2000-01-01'} max={hariIniWib()} value={v.tanggal} onChange={e => setV(s => ({ ...s, tanggal: e.target.value }))} /></Field>
-        <Field label="Keterangan hasil" wajib wide><textarea rows={3} maxLength={2000} value={v.catatan} autoFocus onChange={e => setV(s => ({ ...s, catatan: e.target.value }))} /></Field>
-      </div>
-      {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-      <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button><button type="submit" className="btn primary" disabled={busy}>{busy ? 'Menyimpan…' : 'Simpan hasil'}</button></footer>
-    </form>
-  </Shade>
-}
-
-/* ---------------------------------------------------------------------------- register dokumen */
-
-type DokRegister = { id: string; paketId: string; paketNomor: string; paketNama: string; nama: string; nomor: string; jenisLabel: string; tanggal: string; berkas: { filename: string } | null }
-
-function RegisterDokumen({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPengadaan; onLost: () => void }) {
-  const [qLive, setQLive] = useState(''); const [q, setQ] = useState(''); const [jenis, setJenis] = useState('')
-  const [page, setPage] = useState(1); const [size, setSize] = useState(25)
-  const [data, setData] = useState<Halaman<DokRegister> | null>(null)
-  const [error, setError] = useState('')
-  const [pilih, setPilih] = useState(false)
-  useEffect(() => { const t = setTimeout(() => setQ(qLive.trim()), 300); return () => clearTimeout(t) }, [qLive])
-  useEffect(() => { setPage(1) }, [q, jenis, size])
-  useEffect(() => {
-    const p = new URLSearchParams({ page: String(page), size: String(size) }); if (q) p.set('q', q); if (jenis) p.set('jenis', jenis)
-    api<Halaman<DokRegister>>(`/pengadaan/dokumen?${p}`).then(d => { setData(d); setError('') }).catch(e => { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) })
-  }, [q, jenis, page, size, onLost])
-  const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
-  return <section className="sdl-sumda">
-    <p className="sdl-sumda__rule">Register dokumen pengadaan per paket. Berkas PDF disimpan terenkripsi dan hanya dibuka oleh pemegang hak Pengadaan.</p>
-    <div className="sdl-sumda__toolbar">
-      <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari dokumen</span>
-        <input type="search" value={qLive} maxLength={100} placeholder="Cari nama/nomor dokumen atau paket…" onChange={e => setQLive(e.target.value)} /></label>
-      <label><span className="sdl-sumda__sr">Jenis dokumen</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{caps.opsi.jenisDokumen.map(j => <option key={j.kode} value={j.kode}>{j.label}</option>)}</select></label>
-      <span className="sdl-sumda__grow" />
-      {caps.canManage && <button type="button" className="btn primary" onClick={() => setPilih(true)}>Tambah dokumen</button>}
-    </div>
-    {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-    <div className="panel table-panel">
-      <div className="table-scroll"><table className="data-table sdl-sumda__table">
-        <thead><tr><th>Dokumen</th><th>Jenis</th><th className="is-num">Tanggal</th><th>Paket</th><th>Berkas</th></tr></thead>
-        <tbody>{data === null ? <tr><td colSpan={5} className="sdl-sumda__muted">Memuat…</td></tr>
-          : data.items.length === 0 ? <tr><td colSpan={5} className="sdl-sumda__empty"><strong>Belum ada dokumen.</strong></td></tr>
-            : data.items.map(x => <tr key={x.id} className="sdl-sumda__click" onClick={() => onNavigate('paket', { recordID: x.paketId, tab: 'dokumen' })}>
-              <td><div className="sdl-sumda__who"><strong>{x.nama}</strong><span className="sdl-sumda__mono">{x.nomor || 'Tanpa nomor'}</span></div></td>
-              <td>{x.jenisLabel}</td><td className="is-num sdl-sumda__mono">{tgl(x.tanggal)}</td>
-              <td><div className="sdl-sumda__who"><strong>{x.paketNama}</strong><span className="sdl-sumda__mono">{x.paketNomor}</span></div></td>
-              <td>{x.berkas ? 'PDF' : <span className="sdl-sumda__muted">Metadata</span>}</td>
-            </tr>)}</tbody>
-      </table></div>
-      <Pager pager={pager} label="dokumen" />
-    </div>
-    {pilih && <PilihPaket onClose={() => setPilih(false)} onPilih={id => onNavigate('paket', { recordID: id, tab: 'dokumen' })} />}
-  </section>
-}
-
-/** Mockup chooseDoc: dokumen selalu dicatat pada paket terkait. */
-function PilihPaket({ onClose, onPilih }: { onClose: () => void; onPilih: (id: string) => void }) {
-  const [q, setQ] = useState('')
-  const [items, setItems] = useState<Paket[]>([])
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const p = new URLSearchParams({ size: '10' }); if (q.trim()) p.set('q', q.trim())
-      api<Halaman<Paket>>(`/pengadaan?${p}`).then(r => setItems(r.items)).catch(() => setItems([]))
-    }, 250)
-    return () => clearTimeout(t)
-  }, [q])
-  return <Shade onClose={onClose} label="Pilih paket pengadaan">
-    <header><span className="sdl-progar__eyebrow">DOKUMEN PENGADAAN</span><h2>Pilih paket</h2><p>Dokumen selalu dicatat pada paket terkait.</p></header>
-    <div className="sdl-progar__fields"><label><span>Cari paket</span><input type="search" value={q} autoFocus placeholder="Nomor atau nama paket…" onChange={e => setQ(e.target.value)} /></label></div>
-    <ul className="sdl-karier__hasil" role="listbox" aria-label="Paket">{items.map(p => <li key={p.id}><button type="button" role="option" aria-selected={false} onClick={() => onPilih(p.id)}>
-      <strong>{p.nama}</strong> <span className="sdl-sumda__mono">{p.nomor}</span><small>{p.status}</small></button></li>)}</ul>
-    <footer><button type="button" className="btn" onClick={onClose}>Batal</button></footer>
-  </Shade>
-}
-
-/* ------------------------------------------------------------------------------- laporan & rekap */
+/* Pemilik 2026-12-12: menu "Dokumen Paket" (RegisterDokumen) dihapus — dokumen dikelola per tahap; tab Dokumen di detail paket tetap. */
 
 function Rekap({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPengadaan; onLost: () => void }) {
   const { data: r, error } = useRingkasan(onLost)
@@ -633,10 +514,10 @@ function Rekap({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPengad
     <section className="panel sdl-sumda__block" aria-labelledby="rk-sr-h"><header><h2 id="rk-sr-h">Serah terima</h2><span className="sdl-sumda__muted">Paket selesai beserta tanggal serah terima</span></header>
       {selesai === null ? <p className="sdl-sumda__muted">Memuat…</p> : selesai.length === 0 ? <p className="sdl-sumda__muted">Belum ada paket selesai.</p>
         : <div className="table-scroll"><table className="data-table sdl-sumda__table">
-          <thead><tr><th>Paket</th><th>Penyedia</th><th className="is-num">Nilai</th><th className="is-num">Target</th><th className="is-num">Serah terima</th><th>Ketepatan</th></tr></thead>
+          <thead><tr><th>Paket</th><th className="is-num">Nilai</th><th className="is-num">Target</th><th className="is-num">Serah terima</th><th>Ketepatan</th></tr></thead>
           <tbody>{selesai.map(p => <tr key={p.id} className="sdl-sumda__click" onClick={() => onNavigate('paket', { recordID: p.id, tab: 'hasil' })}>
             <td><div className="sdl-sumda__who"><strong>{p.nama}</strong><span className="sdl-sumda__mono">{p.nomor}</span></div></td>
-            <td>{p.penyedia || '—'}</td><td className="is-num sdl-sumda__mono">{rupiah(p.nilai)}</td>
+            <td className="is-num sdl-sumda__mono">{rupiah(p.nilai)}</td>
             <td className="is-num sdl-sumda__mono">{tgl(p.targetSelesai)}</td><td className="is-num sdl-sumda__mono">{tgl(p.tanggalSerahTerima)}</td>
             <td>{p.tanggalSerahTerima <= p.targetSelesai ? 'Tepat waktu' : <span className="sdl-r5h36__alasan">Terlambat</span>}</td></tr>)}</tbody>
         </table></div>}

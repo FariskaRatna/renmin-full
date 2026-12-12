@@ -97,6 +97,54 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 | C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+| C32 | **R5H51** isian tahap Persiapan + Pemilihan Paket Almatsus (Express saja) | **095**–**101** | 8 rute baru; `fisik` dihitung; progres tanpa `tahap`/`fisik`; serah terima `tahap_belum_selesai`; bagian C: butir berkas `kualif`/`tawar`, Pemilihan wajib dua dokumen (`pemilihan_belum_lengkap`); C2: dokumen Pemilihan berupa daftar + keterangan + hapus lunak; C3 (099): ganti PDF berversi (`gantiId`/`induk_id`) + ubah keterangan; D: Kontrak (data, termin, addendum, `kontrak_belum_lengkap`/`kontrak_terkunci`); E (100–101): Pelaksanaan (rapat, berkas bebas format ≤ 10 MB, BAST per termin, `pelaksanaan_belum_lengkap`/`pelaksanaan_terkunci`/`termin_ber_bast`); F: Serah Terima = BAST lalu `tahap-selesai {tahap:4}` menutup paket (`serah_terima_belum_lengkap`); G: spektek/HPS/kontrak/BAST termin/BAST serah terima berupa daftar dokumen (`gantiId`, hapus per dokumen dengan kunci dokumen terakhir) | rollback image: progres manual kembali, isian Persiapan tidak terbaca; sebelum F: `tahap-selesai {tahap:4}` ditolak, BAST serah terima tersimpan tapi tak tampil; sebelum G: dokumen terpisah tampil sebagai satu daftar versi, hapus per dokumen hanya kualif/tawar (data tidak hilang) |
+| C31 | **R5H51** Paket Almatsus dirampingkan (Express saja) | **094** | `referensiRen` opsional; PJ/penyedia tidak dikirim = pertahankan; CHECK 076 diperlebar | rollback image: PATCH paket ber-REN/PJ kosong 400 |
+| C30 | **R5H50** Belanja Rutin Pengadaan Subbagsumda (Express saja) | **093** | prefix baru `/subbagsumda/pengadaan/rutin` (14 rute) di-mount sebelum paket R5H36; tanpa permission baru (`pengadaan.read/.manage`); tabel berkas ke-29 `sd-rt`; endpoint paket tidak berubah | rollback image: `/pengadaan/rutin` 404, data tetap |
+
+### C32 — R5H51 isian tahap Persiapan (aturan kontrak no. 3)
+
+Disetujui pemilik 2026-12-10 (`docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md`, K-P1–K-P11, U1–U5).
+- **Kontrak lama berubah dengan sengaja**: `POST /progres` menolak `tahap`/`fisik` (strict body → 400 `invalid_body`), dan serah terima
+  memakai `tahap_belum_selesai` alih-alih `fisik_belum_100`. Satu-satunya klien (frontend) ikut diubah di rilis yang sama.
+- `fisik` tidak lagi dibaca dari kolom melainkan dihitung di SQL (`progresSql`), supaya paket lama ikut rumus baru tanpa migrasi
+  data (095 tanpa UPDATE). Kolom tetap ditulis ulang di setiap mutasi untuk konsumen lama dan CHECK `selesai_fisik`.
+- Riwayat paket memakai peristiwa yang sudah ada (`ubah`, `berkas_unggah`, `progres`) karena CHECK peristiwa 076 tertutup; ALTER CHECK
+  itu tidak sepadan.
+- SPH dihapus lunak (`dihapus_at`): baris versi berkasnya tetap tercatat (FK RESTRICT); berkas tidak pernah dihapus.
+- `sphId` di multipart berbentuk salah → 400 (isian body), bukan 404 seperti id di path.
+- Tidak ada kolom "terendah"/pemenang SPH (pemilik: belum diputuskan).
+- Uji: verify r5h51 (62 OK), verify r5h36 disesuaikan (99 OK), x30 baru + x15 disesuaikan; suite 51/51; mutasi gerbang kelengkapan → x30 merah.
+- **Bagian E (2026-12-12, migrasi 100–101)**: berkas Pelaksanaan boleh selain PDF (JPG/PNG/DOCX/XLSX/PPTX, `tipeBerkasDariIsi` milik
+  Binfung) dan sampai 10 MB — pertama kalinya tabel berkas pengadaan menyimpan non-PDF; 101 memakai `ALTER COLUMN … TYPE` (memperlebar
+  VARCHAR, tanpa penulisan ulang) sehingga dicatat persis di `R5H51F_STATEMENTS`. `PUT /termin` (bagian D) kini bisa 409 `termin_ber_bast`.
+  "Pelaksanaan tanpa syarat" (K-D6) diganti syarat K-E1; verify r5h36 `majuSampai` ikut mengisi Pelaksanaan.
+
+### C31 — R5H51 Paket Almatsus: REN opsional, penanggung jawab/penyedia dihapus dari UI (aturan kontrak no. 3)
+
+Permintaan pemilik 2026-12-10 (langsung, tanpa dokumen rilis tersendiri; rangkaian perubahan Almatsus yang dijanjikan di R5H50 K2).
+- Migrasi **094**: dua ALTER persis (`R5H51_STATEMENTS`, diuji `npm test`) yang hanya memperlebar CHECK `referensi_ren` dan
+  `penanggung_jawab` agar `''` diterima. Kolom tidak dihapus: data lama tetap ada dan tetap ikut CSV.
+- Kunci PJ/penyedia yang tidak dikirim = pertahankan isi lama (`coalesce`), supaya mengedit paket lama dari UI baru tidak menghapus
+  data tanpa sengaja.
+- Tampilan: halaman Paket Almatsus tanpa judul kecil/penjelasan, baris nomor/REN di detail, "Informasi paket", tab Tahapan, ubin
+  Penyedia, kolom Penyedia di rekap serah terima.
+- Uji: verify r5h36 bagian 9 (+ dua cek lama "REN/PJ wajib" diganti "1 karakter → 400"), x15 disesuaikan; suite 50/50.
+
+### C30 — R5H50 Belanja Rutin: temuan dan penyimpangan (aturan kontrak no. 3)
+
+Rincian di `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` § Rencana Implementasi 10 (T1–T15) dan § Menyimpang dari rencana.
+- **T1** Sebelum rilis ini `GET /pengadaan/rutin` dijawab `/:id` paket: 404 `not_found` (pemegang R) atau 403 — bukan 400 seperti di dokumen
+  rilis. Router rutin kini dipasang lebih dulu dan diakhiri `notFound` (T2).
+- **K-R1** Opsi rutin di endpoint baru `/rutin/opsi`, bukan di `/pengadaan/capabilities` (menyimpang dari § Endpoint dokumen rilis) supaya
+  kontrak paket tetap beku dan `capabilities` tetap tanpa query data.
+- **T9** Unduh berkas paket R5H36 masih menerima `HEAD` (Express memetakan HEAD ke GET) dan menulis audit unduhan tanpa isi terkirim. Tidak
+  diubah di rilis ini (alur Almatsus tidak disentuh); rutin memakai 405. Catatan: guard operasional memperlakukan `HEAD` sebagai non-GET,
+  jadi tanpa token CSRF guard sudah menjawab 403 — celahnya hanya untuk klien yang mengirim CSRF.
+- **T15** Penangkal formula CSV memberi awalan `'` pada **string** berawalan `-`; sisa pagu negatif dikirim sebagai `BigInt`.
+- **Nama berkas ber-path**: busboy (`preservePath=false`) memangkas `../b.pdf` menjadi `b.pdf` sebelum validasi nama — yang tersimpan
+  hanya nama dasar. Diuji x29.
+- **Excel acuan**: kolom SISA PAGU berisi 0 (rumus Excel berbeda dari K6 pagu − Total RPD) → peringatan `sisa_pagu_beda`, tidak memblokir.
+- Nomor: migrasi **093**, skenario **x29**, entri ini **C30**.
 
 ### C29 — R5H49 Peta Proses Bisnis: temuan dan penyimpangan (aturan kontrak no. 3)
 

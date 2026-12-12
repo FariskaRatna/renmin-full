@@ -1,0 +1,87 @@
+/* R5H50: Belanja Rutin (RPD per item). Memakai kelas sdl-sumda__* (R5H27–R5H36); hanya tambahan khusus RPD.
+   Arah A: register tabel penuh. Kolom No + Uraian tetap saat tabel digeser; angka tabular, rata kanan. */
+
+.sdl-r5h50__grup{margin:10px 0 0;font-size:15px;font-weight:800;color:var(--ink)}
+.sdl-r5h50__grup small{font-size:11.5px;font-weight:600;color:var(--muted);margin-left:8px}
+.sdl-r5h50__rp{font-size:17px!important;white-space:nowrap}
+
+.sdl-r5h50__sakelar{display:inline-flex;border:1px solid var(--border);border-radius:8px;overflow:hidden;background:var(--card)}
+.sdl-r5h50__sakelar button{border:0;background:none;padding:7px 12px;font-size:12px;font-weight:700;color:var(--muted);min-height:36px}
+.sdl-r5h50__sakelar button+button{border-left:1px solid var(--border)}
+.sdl-r5h50__sakelar button[aria-pressed=true]{background:var(--subtle);color:var(--ink);box-shadow:inset 0 -2px 0 #c9a227}
+.sdl-r5h50__sakelar button:focus-visible{outline:2px solid #c9a227;outline-offset:-2px}
+
+.sdl-r5h50 .sdl-sumda__toolbar .sdl-sumda__search{flex:1 1 140px;min-width:120px;width:auto;max-width:none}
+.sdl-r5h50 .sdl-sumda__toolbar .sdl-sumda__search input{width:100%}
+.sdl-r5h50 .sdl-sumda__toolbar select{max-width:190px}
+.sdl-r5h50__legenda{margin:0;padding:8px 14px;font-size:11.5px;color:var(--muted);border-bottom:1px solid var(--border)}
+
+.sdl-r5h50__gulir{max-height:calc(100dvh - 220px);overflow:auto}
+.sdl-r5h50__gulir:focus-visible{outline:2px solid #c9a227;outline-offset:-2px}
+.sdl-r5h50__tabel{min-width:0;border-collapse:separate;border-spacing:0}
+.sdl-r5h50__tabel th,.sdl-r5h50__tabel td{padding:8px 10px;font-size:12px;border-bottom:1px solid var(--border);white-space:nowrap;vertical-align:top;background:var(--card)}
+.sdl-r5h50__tabel thead th{position:sticky;top:0;z-index:2;background:var(--subtle);font-size:10px}
+.sdl-r5h50__tabel .is-num{text-align:right;font-variant-numeric:tabular-nums}
+.sdl-r5h50__tabel .is-no{position:sticky;left:0;z-index:1;width:44px;min-width:44px;text-align:right}
+.sdl-r5h50__tabel .is-uraian{position:sticky;left:44px;z-index:1;min-width:260px;max-width:320px;white-space:normal;text-align:left;
+  box-shadow:inset -1px 0 0 var(--border)}
+.sdl-r5h50__tabel thead .is-no,.sdl-r5h50__tabel thead .is-uraian{z-index:3}
+.sdl-r5h50__tabel tbody th,.sdl-r5h50__tabel tfoot th{text-transform:none;letter-spacing:0;font-size:12px;color:var(--ink);padding:8px 10px}
+.sdl-r5h50__tabel tbody th{background:var(--card)}
+.sdl-r5h50__tabel tbody .is-uraian strong{display:block;font-size:12.5px;font-weight:650;color:var(--ink);line-height:1.4}
+.sdl-r5h50__tabel tbody .is-uraian small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.sdl-r5h50__tabel tbody tr:hover td,.sdl-r5h50__tabel tbody tr:hover th{background:var(--subtle)}
+.sdl-r5h50__tabel tbody tr:focus-visible{outline:2px solid #c9a227;outline-offset:-2px}
+.sdl-r5h50__tabel .is-total{font-weight:700}
+.sdl-r5h50__tabel .is-dua span{display:block}
+.sdl-r5h50__tabel th.is-kini{box-shadow:inset 0 -2px 0 #c9a227;color:var(--ink)}
+.sdl-r5h50__tabel tfoot td,.sdl-r5h50__tabel tfoot th{position:sticky;bottom:0;background:var(--subtle);font-weight:800;border-top:2px solid var(--border);border-bottom:0}
+.sdl-r5h50__tabel tfoot .is-no,.sdl-r5h50__tabel tfoot .is-uraian{z-index:3}
+.sdl-r5h50__z{color:#1d6a48}
+.sdl-r5h50__lebih{color:#9b2c22;font-weight:700}
+.sdl-r5h50__lebih small{display:block;font-size:10.5px;font-weight:700}
+.sdl-r5h50__pdf{font-size:10.5px;font-weight:800;color:#5d6b7e;border:1px solid var(--border);border-radius:4px;padding:1px 5px}
+
+/* Dialog item */
+.sdl-sumda__dialog:has(.sdl-r5h50__dialog){width:min(760px,100%)}
+.sdl-r5h50__dialog footer{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.sdl-r5h50__set{border:0;border-top:1px solid var(--border);margin:0;padding:14px 0 0;min-width:0;display:grid;gap:12px}
+.sdl-r5h50__set legend,.sdl-r5h50__set h3{font-size:13px;font-weight:800;color:var(--ink);padding:0 8px 0 0;margin:0}
+.sdl-r5h50__set h3 small{font-size:11px;font-weight:600;color:var(--muted);margin-left:6px}
+.sdl-r5h50__aksi{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.sdl-r5h50__berkas{margin:0;display:flex;gap:10px;flex-wrap:wrap;align-items:baseline;font-size:12.5px}
+.sdl-r5h50__bulan{min-width:0}
+.sdl-r5h50__bulan th,.sdl-r5h50__bulan td{padding:4px 8px;font-size:12px;border-bottom:1px solid var(--border)}
+.sdl-r5h50__bulan tbody th{font-weight:600;color:var(--ink);text-align:left;text-transform:none;letter-spacing:0;font-size:12.5px;background:none}
+.sdl-r5h50__bulan tfoot th{text-transform:none;letter-spacing:0;font-size:12.5px}
+.sdl-r5h50__bulan .is-num{text-align:right}
+.sdl-r5h50__bulan input{width:100%;min-width:120px;text-align:right;font-variant-numeric:tabular-nums;border:1px solid var(--border);border-radius:6px;padding:6px 8px;background:var(--card);color:var(--ink);font:inherit}
+.sdl-r5h50__bulan input::placeholder{color:var(--muted)}
+.sdl-r5h50__bulan input:focus-visible{outline:2px solid #c9a227;outline-offset:0}
+.sdl-r5h50__bulan tfoot th,.sdl-r5h50__bulan tfoot td{font-weight:800;background:var(--subtle)}
+
+/* Pratinjau impor */
+.sdl-r5h50__st{display:inline-block;font-size:11px;font-weight:750;padding:2px 8px;border-radius:6px;white-space:nowrap;background:#eef2f7;color:#5d6b7e}
+.sdl-r5h50__st.is-baru{background:#e4eefa;color:#24548f}
+.sdl-r5h50__st.is-ubah{background:#fdf2dc;color:#8a5a06}
+.sdl-r5h50__st.is-galat{background:#fbe6e4;color:#9b2c22}
+.sdl-r5h50__pratinjau select.is-kosong{border-color:#c9a227;box-shadow:0 0 0 1px #c9a227}
+.sdl-r5h50__pratinjau tr.is-galat td{color:#9b2c22}
+.sdl-r5h50__ket{max-width:280px;white-space:normal}
+
+@media (max-width:720px){
+  .sdl-r5h50__tabel .is-uraian{min-width:150px;max-width:170px}
+  .sdl-r5h50__gulir{max-height:75dvh}
+  .sdl-r5h50__sakelar{width:100%}
+  .sdl-r5h50__sakelar button{flex:1}
+}
+
+:root[data-theme=dark] .sdl-r5h50__z{color:#8fd6b0}
+:root[data-theme=dark] .sdl-r5h50__lebih{color:#f0a39b}
+:root[data-theme=dark] .sdl-r5h50__st.is-baru{background:#1c2f4a;color:#9cc0ef}
+:root[data-theme=dark] .sdl-r5h50__st.is-ubah{background:#3b2f14;color:#f0c46c}
+:root[data-theme=dark] .sdl-r5h50__st.is-galat{background:#3e1f1c;color:#f0a39b}
+
+/* Blok dashboard: judul baris kategori bukan judul kolom. */
+.sdl-r5h50__ringkas tbody th,.sdl-r5h50__ringkas tfoot th{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:650;color:var(--ink);background:none}
+.sdl-r5h50__ringkas tfoot th,.sdl-r5h50__ringkas tfoot td{font-weight:800;border-top:2px solid var(--border)}

@@ -6,6 +6,9 @@ import { createFileStore } from '../../storage/files.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { berkasCsv, pasangHeaderCsv } from './csv.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
+import { muatKontrak, pasangKontrak } from './pengadaan-kontrak.js'
+import { muatPelaksanaan, pasangPelaksanaan } from './pengadaan-pelaksanaan.js'
+import { muatPersiapan, pasangPersiapan, progresSql, segarkanProgres } from './pengadaan-persiapan.js'
 import { HARI_INI, HttpError, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -26,6 +29,7 @@ import { HARI_INI, HttpError, body, idParam, makeHandle, permit, pilihan, tangga
  *   POST   /api/v1/subbagsumda/pengadaan/:id/dokumen                         metadata (JSON)
  *   POST · GET  /api/v1/subbagsumda/pengadaan/:id/dokumen/:dokId/berkas       PDF (multipart / unduh)
  *   DELETE /api/v1/subbagsumda/pengadaan/:id/dokumen/:dokId
+ *   R5H51: rute isian Persiapan + tahap-selesai di pengadaan-persiapan.js (dipasang di router ini).
  *
  * OTORISASI: bukan Engine A/B — PERMIT_SQL Subbagsumda (umum.js), diputus seluruhnya di SQL. Baca = pengadaan.read
  * ATAU pengadaan.manage. Satu unit pemilik, tanpa visibilitas per baris: bila kelak ada, predikatnya WAJIB masuk
@@ -59,7 +63,7 @@ export const perhatianSql = (p = 'p') =>
   `(${p}.status NOT IN ('Selesai','Dibatalkan') AND (${p}.status='Tertunda' OR ${p}.target_selesai < ${HARI_INI}))`
 
 const KOLOM = `p.id::text,p.nomor,p.nama,p.jenis,p.referensi_ren,p.nilai::text AS nilai,p.penanggung_jawab,p.penyedia,
-  p.tanggal_mulai::text AS mulai,p.target_selesai::text AS target,p.catatan,p.tahap,p.fisik,p.status,
+  p.tanggal_mulai::text AS mulai,p.target_selesai::text AS target,p.catatan,p.tahap,${progresSql()} AS fisik,p.status,
   p.tanggal_serah_terima::text AS serah_terima,(p.target_selesai - ${HARI_INI}) AS sisa_hari,${perhatianSql()} AS perhatian,
   p.version,p.created_at,p.updated_at,cu.display_name AS created_name,uu.display_name AS updated_name,
   (SELECT count(*)::int FROM sdl_sumda_pengadaan_dokumen d WHERE d.paket_id=p.id) AS jumlah_dokumen,
@@ -88,7 +92,8 @@ async function ambil(c, id) {
 /** Audit tanpa nilai rupiah, nama penyedia, atau teks bebas: hanya kunci daftar putih. */
 async function audit(c, actor, event, subject, meta = {}) {
   const out = {}
-  for (const k of ['status', 'tahap', 'fisik', 'jenis', 'version', 'jumlah']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
+  // Review C2 (2026-12-12): + termin, ganti, lewat — konteks unggah BAST/ganti versi/serah terima; bukan data sensitif.
+  for (const k of ['status', 'tahap', 'fisik', 'jenis', 'version', 'jumlah', 'butir', 'versi', 'termin', 'ganti', 'lewat']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
   await c.query(
     'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
     [actor, event, 'subbagsumda.pengadaan', subject, out])
@@ -126,15 +131,28 @@ function nilaiRupiah(v) {
 
 const FIELD_PAKET = ['nama', 'referensiRen', 'jenis', 'nilai', 'penanggungJawab', 'penyedia', 'tanggalMulai', 'targetSelesai', 'catatan']
 
-/** Isian paket (mockup packageForm): nama, referensi REN, jenis, nilai, PJ, target wajib; penyedia, mulai, catatan opsional. */
+/** Teks opsional: '' boleh; bila diisi, minimal `min` karakter (CHECK 094). */
+function opsional(v, min, max) {
+  const t = teks(v, 0, max)
+  if (t && [...t].length < min) throw new HttpError(400, 'invalid_input')
+  return t
+}
+
+/**
+ * Isian paket: nama, jenis, nilai, target wajib; mulai dan catatan opsional.
+ * R5H51 (pemilik 2026-12-10): referensi REN opsional; penanggung jawab dan penyedia tidak lagi diisi dari UI. Keduanya
+ * tetap diterima (klien lama); bila kuncinya TIDAK dikirim, nilainya null = buat '' / ubah: pertahankan isi lama.
+ */
 function nilaiPaket(b) {
   const mulai = tanggal(b.tanggalMulai, 2000, 2100)
   const target = tanggal(b.targetSelesai, 2000, 2100)
   if (!target) throw new HttpError(400, 'invalid_input')
   if (mulai && target < mulai) throw new HttpError(400, 'target_sebelum_mulai')
   return {
-    nama: teks(b.nama, 3, 200), referensiRen: teks(b.referensiRen, 2, 200), jenis: pilihan(b.jenis, JENIS_PAKET),
-    nilai: nilaiRupiah(b.nilai), penanggungJawab: teks(b.penanggungJawab, 2, 200), penyedia: teks(b.penyedia, 0, 200),
+    nama: teks(b.nama, 3, 200), referensiRen: opsional(b.referensiRen, 2, 200), jenis: pilihan(b.jenis, JENIS_PAKET),
+    nilai: nilaiRupiah(b.nilai),
+    penanggungJawab: b.penanggungJawab === undefined ? null : opsional(b.penanggungJawab, 2, 200),
+    penyedia: b.penyedia === undefined ? null : teks(b.penyedia, 0, 200),
     mulai, target, catatan: teks(b.catatan, 0, 2000, { multiline: true }),
   }
 }
@@ -258,7 +276,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
       await c.query("SET LOCAL statement_timeout = '5s'")
       const h = await hariIni(c)
       const r = (await c.query(
-        `SELECT p.id::text,p.nomor,p.nama,p.status,p.tahap,p.fisik,p.nilai::text AS nilai,p.tanggal_mulai::text AS mulai,
+        `SELECT p.id::text,p.nomor,p.nama,p.status,p.tahap,${progresSql()} AS fisik,p.nilai::text AS nilai,p.tanggal_mulai::text AS mulai,
                 p.target_selesai::text AS target,p.tanggal_serah_terima::text AS serah_terima,(p.target_selesai - ${HARI_INI}) AS sisa_hari
            FROM sdl_sumda_pengadaan p`)).rows
       return { rows: r, hari: h }
@@ -350,7 +368,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
         `INSERT INTO sdl_sumda_pengadaan(tahun,urut,nomor,nama,jenis,referensi_ren,nilai,penanggung_jawab,penyedia,tanggal_mulai,
                                          target_selesai,catatan,created_by,updated_by)
          VALUES($1,$2,$3,$4,$5,$6,$7::numeric,$8,$9,$10,$11,$12,$13,$13) RETURNING id::text`,
-        [tahun, urut, nomor, v.nama, v.jenis, v.referensiRen, v.nilai, v.penanggungJawab, v.penyedia, v.mulai, v.target, v.catatan, req.actor])).rows[0].id
+        [tahun, urut, nomor, v.nama, v.jenis, v.referensiRen, v.nilai, v.penanggungJawab ?? '', v.penyedia ?? '', v.mulai, v.target, v.catatan, req.actor])).rows[0].id
       await riwayat(c, id, 'registrasi', 'Paket pengadaan diregistrasikan', '', req.actor)
       await audit(c, req.actor, 'subbagsumda.pengadaan.create', id, { status: 'Persiapan', jenis: v.jenis })
       return ambil(c, id)
@@ -371,8 +389,12 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     const hist = (await pool.query(
       `SELECT h.peristiwa,h.ringkasan,h.catatan,u.display_name,h.pada FROM sdl_sumda_pengadaan_riwayat h
          LEFT JOIN sdl_users u ON u.id=h.oleh WHERE h.paket_id=$1::uuid ORDER BY h.id DESC LIMIT ${MAKS_RIWAYAT + 1}`, [id])).rows
+    const kon = await muatKontrak(pool, id, item)
     respond(res, 200, {
       item,
+      ...(await muatPersiapan(pool, id, item)),
+      ...kon,
+      ...(await muatPelaksanaan(pool, id, item, kon.kontrak.termin)),
       dokumen: dokumen.map((d) => ({
         id: d.id, nama: d.nama, nomor: d.nomor, jenis: d.jenis, jenisLabel: JENIS_DOKUMEN[d.jenis], tanggal: d.tanggal,
         createdAt: d.created_at, createdByName: d.created_name ?? '',
@@ -394,7 +416,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
       if (k.status === 'Dibatalkan' && [...v.catatan].length < 3) throw new HttpError(400, 'alasan_wajib')
       await c.query(
-        `UPDATE sdl_sumda_pengadaan SET nama=$2,jenis=$3,referensi_ren=$4,nilai=$5::numeric,penanggung_jawab=$6,penyedia=$7,
+        `UPDATE sdl_sumda_pengadaan SET nama=$2,jenis=$3,referensi_ren=$4,nilai=$5::numeric,penanggung_jawab=coalesce($6,penanggung_jawab),penyedia=coalesce($7,penyedia),
                 tanggal_mulai=$8,target_selesai=$9,catatan=$10,updated_by=$11,updated_at=now(),version=version+1 WHERE id=$1::uuid`,
         [id, v.nama, v.jenis, v.referensiRen, v.nilai, v.penanggungJawab, v.penyedia, v.mulai, v.target, v.catatan, req.actor])
       await riwayat(c, id, 'ubah', 'Data paket diperbarui', '', req.actor)
@@ -405,16 +427,15 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
   }))
 
   /**
-   * Mockup progressForm: tahap aktif, progres fisik, status, keterangan. "Selesai" hanya lewat serah terima;
-   * Dibatalkan wajib alasan. Meninggalkan Selesai (koreksi) mengosongkan tanggal serah terima (CHECK DB).
+   * Update progres (R5H51 K-P10): hanya status + keterangan. Tahap maju lewat /tahap-selesai, progres dihitung (K-P7).
+   * "Selesai" hanya lewat serah terima; Dibatalkan wajib alasan. Meninggalkan Selesai (koreksi) mengosongkan tanggal
+   * serah terima; tahap tetap (Serah Terima aktif, progres 80%).
    */
   router.post('/:id/progres', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
-    const b = body(req, ['tahap', 'fisik', 'status', 'catatan', 'version'])
+    const b = body(req, ['status', 'catatan', 'version'])
     const version = versi(b.version)
-    if (!Number.isSafeInteger(b.tahap) || b.tahap < 0 || b.tahap > 3) throw new HttpError(400, 'invalid_input')
-    if (!Number.isSafeInteger(b.fisik) || b.fisik < 0 || b.fisik > 100) throw new HttpError(400, 'invalid_input')
     const status = pilihan(b.status, STATUS_PAKET)
     if (status === 'Selesai') throw new HttpError(400, 'selesai_wajib_serah_terima')
     const catatan = teks(b.catatan, 0, 2000, { multiline: true })
@@ -423,20 +444,20 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
       const k = await kunci(c, id)
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
       await c.query(
-        `UPDATE sdl_sumda_pengadaan SET tahap=$2,fisik=$3,status=$4,catatan=$5,tanggal_serah_terima=NULL,
-                updated_by=$6,updated_at=now(),version=version+1 WHERE id=$1::uuid`,
-        [id, b.tahap, b.fisik, status, catatan, req.actor])
-      const ringkas = `Tahap ${TAHAP[b.tahap]}; progres ${b.fisik}%; status ${status}` +
-        (k.status === 'Selesai' ? ' (serah terima dibuka kembali)' : '')
+        `UPDATE sdl_sumda_pengadaan SET status=$2,catatan=$3,tanggal_serah_terima=NULL,
+                updated_by=$4,updated_at=now(),version=version+1 WHERE id=$1::uuid`,
+        [id, status, catatan, req.actor])
+      await segarkanProgres(c, id)
+      const ringkas = `Status ${status}` + (k.status === 'Selesai' ? ' (serah terima dibuka kembali)' : '')
       await riwayat(c, id, 'progres', ringkas, catatan, req.actor)
       await audit(c, req.actor, status === 'Dibatalkan' && k.status !== 'Dibatalkan' ? 'subbagsumda.pengadaan.batal' : 'subbagsumda.pengadaan.progres',
-        id, { status, tahap: b.tahap, fisik: b.fisik, version: version + 1 })
+        id, { status, tahap: k.tahap, version: version + 1 })
       return ambil(c, id)
     })
     respond(res, 200, { item })
   }))
 
-  /** Mockup handoverForm + keputusan pemilik: fisik 100% dan BAST ber-PDF wajib; hasil: tahap 4, status Selesai. */
+  /** Mockup handoverForm: BAST ber-PDF wajib; R5H51 U4: tahap Pelaksanaan sudah ditandai selesai (tahap aktif 4). Hasil: Selesai, 100%. */
   router.post('/:id/serah-terima', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
@@ -451,13 +472,13 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
       if (k.status === 'Dibatalkan') throw new HttpError(409, 'status_tidak_sesuai')
       if (tgl > await hariIni(c)) throw new HttpError(400, 'tanggal_masa_depan')
       if (k.mulai && tgl < k.mulai) throw new HttpError(400, 'invalid_input')
-      if (k.fisik !== 100) throw new HttpError(409, 'fisik_belum_100')
+      if (k.tahap !== 4) throw new HttpError(409, 'tahap_belum_selesai')
       // Diperiksa SETELAH kunci paket dipegang: hapus BAST bersamaan juga mengunci paket lebih dulu.
       const bast = (await c.query(
         "SELECT EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_dokumen WHERE paket_id=$1::uuid AND jenis='SERAH_TERIMA' AND sha256 IS NOT NULL) AS ok", [id])).rows[0].ok
       if (!bast) throw new HttpError(409, 'bast_wajib')
       await c.query(
-        `UPDATE sdl_sumda_pengadaan SET tahap=4,status='Selesai',tanggal_serah_terima=$2,catatan=$3,updated_by=$4,updated_at=now(),
+        `UPDATE sdl_sumda_pengadaan SET tahap=4,fisik=100,status='Selesai',tanggal_serah_terima=$2,catatan=$3,updated_by=$4,updated_at=now(),
                 version=version+1 WHERE id=$1::uuid`, [id, tgl, catatan, req.actor])
       await riwayat(c, id, 'serah_terima', 'Hasil pengadaan dan serah terima dicatat', catatan, req.actor)
       await audit(c, req.actor, 'subbagsumda.pengadaan.serah_terima', id, { status: 'Selesai', tahap: 4, fisik: 100, version: version + 1 })
@@ -546,6 +567,12 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     })
     respond(res, 200, { ok: true })
   }))
+
+  pasangPersiapan(router, {
+    pool, store, evidenceKey, json, handle, need, needRead, kunci, naikVersi, riwayat, audit, versi, nilaiRupiah, ambil, TAHAP, P,
+  })
+  pasangKontrak(router, { pool, json, handle, need, kunci, naikVersi, riwayat, audit, versi, ambil, segarkanProgres, P })
+  pasangPelaksanaan(router, { pool, store, evidenceKey, json, handle, need, kunci, naikVersi, riwayat, audit, versi, ambil, segarkanProgres, P })
 
   return router
 }

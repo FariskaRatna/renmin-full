@@ -5,7 +5,7 @@
  *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h36-sumda-pengadaan.js
  *
  * Hak & capabilities · registrasi + nomor ADA-YYYY-NNN paralel · validasi · progres (maju/mundur, Selesai ditolak,
- * batal wajib alasan) · serah terima (fisik 100% + BAST ber-PDF) + balapan hapus BAST · dokumen + PDF (unduh byte-identik,
+ * batal wajib alasan) · serah terima (tahap Serah Terima aktif [R5H51] + BAST ber-PDF) + balapan hapus BAST · dokumen + PDF (unduh byte-identik,
  * IDOR, batas) · daftar/filter/ringkasan · ekspor CSV · riwayat · audit tanpa data paket.
  *
  * MENULIS KE DATABASE (paket berawalan UJI-R5H36-, dihapus di awal dan di akhir beserta dokumen/riwayat/auditnya).
@@ -48,6 +48,10 @@ const tambah = (d, n) => new Date(Date.parse(`${d}T00:00:00Z`) + n * 86400000).t
 
 async function bersihkan() {
   const ids = (await sql.query(`SELECT id::text FROM sdl_sumda_pengadaan WHERE nama LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
+  // R5H51: isian Persiapan (FK RESTRICT) dihapus lebih dulu.
+  for (const t of ['sdl_sumda_pengadaan_berkas', 'sdl_sumda_pengadaan_rapat', 'sdl_sumda_pengadaan_adendum', 'sdl_sumda_pengadaan_termin', 'sdl_sumda_pengadaan_kontrak', 'sdl_sumda_pengadaan_sph', 'sdl_sumda_pengadaan_persiapan', 'sdl_sumda_pengadaan_tahap_selesai']) {
+    await sql.query(`DELETE FROM ${t} WHERE paket_id = ANY($1::uuid[])`, [ids])
+  }
   await sql.query('DELETE FROM sdl_sumda_pengadaan_dokumen WHERE paket_id = ANY($1::uuid[])', [ids])
   await sql.query('DELETE FROM sdl_sumda_pengadaan WHERE id = ANY($1::uuid[])', [ids]) // riwayat CASCADE
   await sql.query("DELETE FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan' AND (subject_id = ANY($1::text[]) OR subject_id='ekspor')", [ids])
@@ -71,7 +75,54 @@ async function main() {
   })
   const buat = (a, o) => call(a, 'POST', B, isi(o))
   const detail = async (id, a = kabag) => (await call(a, 'GET', `${B}/${id}`)).body
-  const progres = (a, p, o = {}) => call(a, 'POST', `${B}/${p.id}/progres`, { tahap: 3, fisik: 50, status: 'Berjalan', catatan: '', version: p.version, ...o })
+  const progres = (a, p, o = {}) => call(a, 'POST', `${B}/${p.id}/progres`, { status: 'Berjalan', catatan: '', version: p.version, ...o })
+  // R5H51: tahap maju hanya lewat tahap-selesai; Persiapan wajib lengkap lebih dulu.
+  const unggahButir = (a, id, butir, sphId) => call(a, 'POST', `${B}/${id}/berkas`, undefined, { multipart: [
+    { name: 'butir', value: butir }, ...(sphId ? [{ name: 'sphId', value: sphId }] : []),
+    { name: 'file', filename: 'butir.pdf', contentType: 'application/pdf', bytes: PDF }] })
+  const unggahPel = (a, id, fields) => call(a, 'POST', `${B}/${id}/pelaksanaan/berkas`, undefined, { multipart: [
+    ...Object.entries(fields).map(([name, value]) => ({ name, value })), { name: 'file', filename: 'berkas.pdf', contentType: 'application/pdf', bytes: PDF }] })
+  const majuSampai = async (p, t) => {
+    let v = (await detail(p.id)).item
+    if (v.tahap === 0 && t > 0) {
+      for (let i = 0; i < 3; i++) {
+        const s = (await call(op, 'POST', `${B}/${p.id}/sph`, { penyedia: `Penyedia ${i}`, nomor: '', tanggal: hari, nilai: '1000' })).body
+        await unggahButir(op, p.id, 'sph', s.id)
+      }
+      await unggahButir(op, p.id, 'spektek'); await unggahButir(op, p.id, 'hps')
+      v = (await detail(p.id)).item
+      v = (await call(op, 'PUT', `${B}/${p.id}/hps`, { nilai: '1000', version: v.version })).body.item
+      v = (await call(op, 'PUT', `${B}/${p.id}/durasi`, { mulai: hari, selesai: hari, version: v.version })).body.item
+    }
+    while (v.tahap < t) {
+      if (v.tahap === 1) { // R5H51 bagian C: Pemilihan wajib dua dokumen.
+        await unggahButir(op, p.id, 'kualif'); await unggahButir(op, p.id, 'tawar')
+        v = (await detail(p.id)).item
+      }
+      if (v.tahap === 2) { // R5H51 bagian D: Kontrak wajib dokumen, tanggal, nilai, termin 100%.
+        await unggahButir(op, p.id, 'kontrak')
+        v = (await detail(p.id)).item
+        v = (await call(op, 'PUT', `${B}/${p.id}/kontrak`, { nomor: '', tanggal: hari, nilai: '1000', version: v.version })).body.item
+        v = (await call(op, 'PUT', `${B}/${p.id}/termin`, { termin: [{ persen: 100, tanggal: hari }], version: v.version })).body.item
+      }
+      if (v.tahap === 3) { // R5H51 bagian E: Pelaksanaan wajib kick off, rapat pengendalian, BAST semua termin.
+        for (const jenis of ['kickoff', 'pengendalian']) {
+          const rr = await call(op, 'POST', `${B}/${p.id}/rapat`, { jenis, tanggal: hari, uraian: '' })
+          if (rr.status !== 201) throw new Error(`majuSampai rapat: ${short(rr)}`)
+          for (const butir of ['paparan', 'dokumentasi']) {
+            const u = await unggahPel(op, p.id, { butir, rapatId: rr.body.id })
+            if (u.status !== 201) throw new Error(`majuSampai ${butir}: ${short(u)}`)
+          }
+        }
+        await unggahPel(op, p.id, { butir: 'bast', terminKe: '1' })
+        v = (await detail(p.id)).item
+      }
+      const r = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: v.tahap, version: v.version })
+      if (r.status !== 200) throw new Error(`majuSampai: ${short(r)}`)
+      v = r.body.item
+    }
+    return v
+  }
 
   log('\n1. Hak & capabilities')
   const capOp = (await call(op, 'GET', `${B}/capabilities`)).body
@@ -104,8 +155,8 @@ async function main() {
   log('\n3. Validasi')
   for (const [lbl, o] of [
     ['target < mulai', { targetSelesai: tambah(hari, -40) }], ['tanpa target', { targetSelesai: '' }], ['nama 2 huruf', { nama: 'ab' }],
-    ['referensi kosong (mockup wajib)', { referensiRen: '' }], ['jenis asing', { jenis: 'Konstruksi' }], ['nilai negatif', { nilai: '-1' }],
-    ['nilai pecahan', { nilai: '1.5' }], ['nilai ≥ 10^15', { nilai: '1000000000000000' }], ['PJ kosong', { penanggungJawab: '' }],
+    ['referensi 1 huruf', { referensiRen: 'X' }], ['jenis asing', { jenis: 'Konstruksi' }], ['nilai negatif', { nilai: '-1' }],
+    ['nilai pecahan', { nilai: '1.5' }], ['nilai ≥ 10^15', { nilai: '1000000000000000' }], ['PJ 1 huruf', { penanggungJawab: 'X' }],
     ['karakter kendali', { nama: `${PREFIX}a\u0007b` }], ['RTL override', { nama: `${PREFIX}‮abc` }],
   ]) check(`${lbl} → 400`, (await buat(op, o)).status === 400)
   check('field asing → 400 invalid_body', (await call(op, 'POST', B, { ...isi(), asing: 1 })).body?.error === 'invalid_body')
@@ -119,14 +170,13 @@ async function main() {
   check('PATCH → 200, versi naik', e1.status === 200 && e1.body.item.nama === `${PREFIX}Paket Diubah` && e1.body.item.version === p1.version + 1, short(e1))
   check('PATCH versi usang → 409', (await call(op, 'PATCH', `${B}/${p1.id}`, { ...isi(), version: p1.version })).status === 409)
   p1 = e1.body.item
-  let g = await progres(op, p1, { tahap: 1, fisik: 10, status: 'Berjalan', catatan: 'Proses pemilihan' })
-  check('progres maju tahap 1 → 200', g.status === 200 && g.body.item.tahap === 1 && g.body.item.status === 'Berjalan' && g.body.item.catatan === 'Proses pemilihan', short(g)); p1 = g.body.item
-  g = await progres(op, p1, { tahap: 3, fisik: 60 }); p1 = g.body.item
-  g = await progres(op, p1, { tahap: 2, fisik: 40 })
-  check('progres mundur tahap 2 → 200', g.status === 200 && g.body.item.tahap === 2); p1 = g.body.item
-  check('status Selesai lewat progres → 400 selesai_wajib_serah_terima', (await progres(op, p1, { status: 'Selesai', fisik: 100 })).body?.error === 'selesai_wajib_serah_terima')
-  check('tahap 4 lewat progres → 400', (await progres(op, p1, { tahap: 4 })).status === 400)
-  check('fisik 101 → 400', (await progres(op, p1, { fisik: 101 })).status === 400)
+  let g = await progres(op, p1, { status: 'Berjalan', catatan: 'Proses pemilihan' })
+  check('progres status + keterangan → 200, tahap tetap (R5H51)', g.status === 200 && g.body.item.tahap === 0 && g.body.item.status === 'Berjalan' && g.body.item.catatan === 'Proses pemilihan', short(g)); p1 = g.body.item
+  check('status Selesai lewat progres → 400 selesai_wajib_serah_terima', (await progres(op, p1, { status: 'Selesai' })).body?.error === 'selesai_wajib_serah_terima')
+  check('kunci tahap lewat progres → 400 invalid_body (R5H51)', (await progres(op, p1, { tahap: 1 })).body?.error === 'invalid_body')
+  check('kunci fisik lewat progres → 400 invalid_body (R5H51)', (await progres(op, p1, { fisik: 50 })).body?.error === 'invalid_body')
+  p1 = await majuSampai(p1, 2)
+  check('tahap-selesai: tahap 2, progres 40%', p1.tahap === 2 && p1.fisik === 40, JSON.stringify({ t: p1.tahap, f: p1.fisik }))
   check('batal tanpa alasan → 400 alasan_wajib', (await progres(op, p1, { status: 'Dibatalkan', catatan: ' ' })).body?.error === 'alasan_wajib')
   check('kabag progres → 403', (await progres(kabag, p1)).status === 403)
   check('progres versi usang → 409', (await progres(op, { ...p1, version: 1 })).status === 409)
@@ -167,10 +217,11 @@ async function main() {
   log('\n6. Serah terima')
   p1 = (await detail(p1.id)).item
   const st = (a, p, o = {}) => call(a, 'POST', `${B}/${p.id}/serah-terima`, { tanggal: hari, catatan: 'Barang diterima lengkap', version: p.version, ...o })
-  check('fisik 40% → 409 fisik_belum_100', (await st(op, p1)).body?.error === 'fisik_belum_100')
-  g = await progres(op, p1, { tahap: 3, fisik: 100 }); p1 = g.body.item
+  check('tahap Serah Terima belum aktif → 409 tahap_belum_selesai', (await st(op, p1)).body?.error === 'tahap_belum_selesai')
+  p1 = await majuSampai(p1, 4)
+  check('Pelaksanaan selesai → tahap 4, progres 90% (BAST jenis Serah terima ber-PDF sudah ada, R5H51 bagian F)', p1.tahap === 4 && p1.fisik === 90, String(p1.fisik))
   const tanpa = (await buat(op, { nama: `${PREFIX}Tanpa BAST` })).body.item
-  let tb = (await progres(op, tanpa, { fisik: 100 })).body.item
+  let tb = await majuSampai(tanpa, 4)
   check('tanpa BAST → 409 bast_wajib', (await st(op, tb)).body?.error === 'bast_wajib')
   await dok(op, tb, { nomor: 'BAST-TANPA-PDF' })
   tb = (await detail(tb.id)).item
@@ -179,18 +230,18 @@ async function main() {
   check('tanggal sebelum mulai → 400', (await st(op, p1, { tanggal: tambah(hari, -60) })).status === 400)
   check('keterangan hasil kosong → 400', (await st(op, p1, { catatan: '' })).status === 400)
   const s1 = await st(op, p1)
-  check('lengkap → Selesai, tahap 4, tanggal terisi', s1.status === 200 && s1.body.item.status === 'Selesai' && s1.body.item.tahap === 4 && s1.body.item.tanggalSerahTerima === hari, short(s1))
+  check('lengkap → Selesai, tahap 4, tanggal terisi, progres 100%', s1.status === 200 && s1.body.item.status === 'Selesai' && s1.body.item.tahap === 4 && s1.body.item.fisik === 100 && s1.body.item.tanggalSerahTerima === hari, short(s1))
   p1 = s1.body.item
   check('hapus BAST paket Selesai → 409', (await call(op, 'DELETE', `${B}/${p1.id}/dokumen/${d1.body.item.id}`)).status === 409)
-  g = await progres(op, p1, { tahap: 3, fisik: 100, status: 'Berjalan', catatan: 'Koreksi: serah terima belum lengkap' })
-  check('progres dari Selesai (koreksi, sesuai mockup) → Berjalan, tanggal serah terima kosong', g.status === 200 && g.body.item.status === 'Berjalan' && g.body.item.tanggalSerahTerima === '', short(g))
+  g = await progres(op, p1, { status: 'Berjalan', catatan: 'Koreksi: serah terima belum lengkap' })
+  check('progres dari Selesai (koreksi) → Berjalan, tanggal kosong, tahap 4, progres 90% (BAST masih ada)', g.status === 200 && g.body.item.status === 'Berjalan' && g.body.item.tanggalSerahTerima === '' && g.body.item.tahap === 4 && g.body.item.fisik === 90, short(g))
   p1 = g.body.item
   // Balapan serah terima ‖ hapus BAST: tidak pernah ada paket Selesai tanpa BAST ber-PDF.
   for (let i = 0; i < 8; i++) {
     const pk = (await buat(op, { nama: `${PREFIX}Balapan ${i}` })).body.item
     const dk = (await dok(op, pk)).body.item
     await unggah(op, `${B}/${pk.id}/dokumen/${dk.id}/berkas`)
-    const pv = (await progres(op, (await detail(pk.id)).item, { fisik: 100 })).body.item
+    const pv = await majuSampai(pk, 4)
     await Promise.all([st(op, pv), call(staf, 'DELETE', `${B}/${pk.id}/dokumen/${dk.id}`)])
   }
   const rusak = (await sql.query(`SELECT count(*)::int AS n FROM sdl_sumda_pengadaan p WHERE p.nama LIKE '${PREFIX}%' AND p.status='Selesai'
@@ -206,12 +257,12 @@ async function main() {
   check('filter status Selesai', (await daftar('status=Selesai&size=100')).items.every((x) => x.status === 'Selesai'))
   check('filter q nomor', (await daftar(`q=${p1.nomor}`)).items.some((x) => x.id === p1.id))
   check('q "%" tidak menjadi wildcard', (await daftar('q=%25')).total === 0)
-  check('filter tahap 3 + jenis Barang', (await daftar('tahap=3&jenis=Barang&size=100')).items.every((x) => x.tahap === 3 && x.jenis === 'Barang'))
+  check('filter tahap 4 + jenis Barang', (await daftar('tahap=4&jenis=Barang&size=100')).items.every((x) => x.tahap === 4 && x.jenis === 'Barang'))
   check('filter bulan (tanggal mulai)', (await daftar(`bulan=${tambah(hari, -30).slice(0, 7)}&size=100`)).items.some((x) => x.id === p1.id))
   check('bulan tidak sah → 400', (await call(kabag, 'GET', `${B}?bulan=2026-13`)).status === 400)
   check('size tidak sah → 400', (await call(kabag, 'GET', `${B}?size=7`)).status === 400)
   const tunda = (await buat(op, { nama: `${PREFIX}Tunda`, targetSelesai: tambah(hari, 60) })).body.item
-  await progres(op, tunda, { status: 'Tertunda', fisik: 70 })
+  await progres(op, tunda, { status: 'Tertunda' })
   const lewat = (await buat(op, { nama: `${PREFIX}Lewat`, tanggalMulai: tambah(hari, -60), targetSelesai: tambah(hari, -1) })).body.item
   const per = (await daftar('perhatian=1&size=100')).items
   check('perhatian: Tertunda dan lewat target masuk, Selesai/aktif lain tidak', per.some((x) => x.id === tunda.id) && per.some((x) => x.id === lewat.id) && !per.some((x) => x.id === p1.id) && per.every((x) => x.perhatian))
@@ -239,6 +290,23 @@ async function main() {
   const keys = new Set(ev.map((e) => e.event_key.replace('subbagsumda.pengadaan.', '')))
   check('event audit tercatat', ['create', 'update', 'progres', 'batal', 'serah_terima', 'dokumen.add', 'dokumen.delete', 'berkas.add', 'berkas.download', 'export'].every((k) => keys.has(k)), [...keys].join(','))
   check('metadata audit tanpa nama/nilai/penyedia', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('185000000') && !e.m.includes('Penyedia A')))
+
+  log('\n9. R5H51: REN opsional, penanggung jawab/penyedia tidak lagi diisi')
+  const kosong = { nama: `${PREFIX}Tanpa REN`, jenis: 'Jasa', nilai: '1000', tanggalMulai: '', targetSelesai: tambah(hari, 10), catatan: '' }
+  const t1 = await call(op, 'POST', B, kosong)
+  check('registrasi tanpa REN/PJ/penyedia → 201', t1.status === 201, short(t1))
+  check('REN/PJ/penyedia tersimpan kosong', t1.body?.item?.referensiRen === '' && t1.body.item.penanggungJawab === '' && t1.body.item.penyedia === '', JSON.stringify(t1.body?.item ?? {}).slice(0, 160))
+  check('REN 1 karakter → 400', (await call(op, 'POST', B, { ...kosong, referensiRen: 'X' })).status === 400)
+  check('PJ 1 karakter (klien lama) → 400', (await call(op, 'POST', B, { ...kosong, penanggungJawab: 'X' })).status === 400)
+  const lama = (await buat(op, { nama: `${PREFIX}Paket Lama` })).body.item
+  const ub = await call(op, 'PATCH', `${B}/${lama.id}`, { ...kosong, nama: `${PREFIX}Paket Lama`, referensiRen: '', version: lama.version })
+  check('ubah tanpa kunci PJ/penyedia → 200', ub.status === 200, short(ub))
+  check('ubah tanpa kunci PJ/penyedia mempertahankan isi lama; REN boleh dikosongkan',
+    ub.body?.item?.penanggungJawab === 'Staf ADA' && ub.body.item.penyedia === 'Penyedia A' && ub.body.item.referensiRen === '', JSON.stringify(ub.body?.item ?? {}).slice(0, 200))
+  const ub2 = await call(op, 'PATCH', `${B}/${lama.id}`, { ...kosong, nama: `${PREFIX}Paket Lama`, penanggungJawab: '', penyedia: '', version: ub.body.item.version })
+  check('klien yang mengirim PJ/penyedia kosong mengosongkannya', ub2.status === 200 && ub2.body.item.penanggungJawab === '' && ub2.body.item.penyedia === '', short(ub2))
+  const csv9 = await call(kabag, 'GET', `${B}/ekspor.csv?q=${encodeURIComponent('Tanpa REN')}`)
+  check('ekspor tetap 200 untuk paket tanpa REN/PJ', csv9.status === 200, short(csv9))
 
   await bersihkan()
 }

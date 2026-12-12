@@ -46,7 +46,7 @@ const PERMIT_SQL = `SELECT EXISTS(
      AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sr WHERE sr.user_id=u.id AND sr.role_key='superadmin')
 ) AS ok`
 
-const EXTRA_GALAT = ['id', 'sheets'] // R5H33: sheet_tidak_ditemukan membawa daftar sheet
+const EXTRA_GALAT = ['id', 'sheets', 'kurang'] // R5H33: sheet_tidak_ditemukan membawa daftar sheet; R5H51: butir Persiapan yang kurang
 
 /**
  * Review R5H30 S2: syarat maker-checker "pernah mengubah" — pemutus tidak boleh pernah mengubah isian atau
@@ -175,3 +175,15 @@ export const NIP_RE = /^[0-9]{18}$/
 /** R5H37: potongan WHERE pencarian nomor (NRP atau NIP) untuk alias personel `a` dan parameter `n` (mis. `$1`). */
 // Dikurung di sini agar `WHERE ${boleh} AND ${cariNomorSql(...)}` tidak pernah melompati filter hak (review S3).
 export const cariNomorSql = (a, n) => `(${a}.nrp ILIKE ${n} OR ${a}.nip ILIKE ${n})`
+
+/**
+ * R5H51 bagian G: kelompokkan baris berkas pengadaan (urut versi terbaru dulu) jadi dokumen {id, versi[]} menurut urutan unggah
+ * (`urut`: Map id → posisi, ditetapkan SQL). Baris induk_id NULL = dokumen; pengganti (induk_id) = versi berikutnya. Versi dinomori ulang.
+ */
+export function kelompokDokumen(rows, urut, peta) {
+  return rows.filter((b) => b.induk_id === null).sort((x, y) => urut.get(x.id) - urut.get(y.id))
+    .map((b) => {
+      const v = rows.filter((x) => x.id === b.id || x.induk_id === b.id)
+      return { id: b.id, versi: v.map((x, j) => ({ ...peta(x), versi: v.length - j })) }
+    })
+}

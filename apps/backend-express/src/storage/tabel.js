@@ -48,6 +48,10 @@ export const FILE_TABLES = Object.freeze({
   sdl_binfung_abk_impor: { prefix: 'bf-ab', column: 'body', segel: 'evidence' },
   // R5H49: versi berkas Peta Proses Bisnis (versi hanya ditambah, tidak pernah dihapus).
   sdl_binfung_peta_proses_versi: { prefix: 'bf-pb', column: 'body', segel: 'evidence' },
+  // R5H50: PDF kontrak Belanja Rutin (satu per item, boleh diganti/dihapus).
+  sdl_sumda_rutin_item: { prefix: 'sd-rt', column: 'body', segel: 'evidence' },
+  // R5H51: versi PDF butir Persiapan Paket Almatsus (SPH, spektek, HPS); tidak pernah dihapus.
+  sdl_sumda_pengadaan_berkas: { prefix: 'sd-pb', column: 'body', segel: 'evidence' },
 })
 
 /** Pola kunci objek yang sah (dipakai sebelum GET/DELETE agar kunci asing tidak pernah diteruskan). */

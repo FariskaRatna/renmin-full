@@ -53,6 +53,8 @@ export const FILE_TABLES_SESUDAH_074 = [
   ['sdl_binfung_spip_berkas_versi', 'body'],
   ['sdl_binfung_abk_impor', 'body'],
   ['sdl_binfung_peta_proses_versi', 'body'],
+  ['sdl_sumda_rutin_item', 'body'],
+  ['sdl_sumda_pengadaan_berkas', 'body'],
 ]
 
 const r6cStatements = R6C_FILE_TABLES.map(([table, col]) => {
@@ -110,6 +112,38 @@ export const R5H45_SQL = [
 ]
 export const R5H45_STATEMENTS = R5H45_SQL.map((x) => pernyataanTernormal(x)[0])
 
+/**
+ * R5H51 (2026-12-10): Paket Almatsus — referensi REN opsional, penanggung jawab tidak lagi diisi. Dua ALTER persis
+ * (diuji) yang HANYA memperlebar CHECK supaya '' diterima; tidak ada pengubahan/penghapusan data atau kolom.
+ */
+export const R5H51_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_referensi_ren_check, ADD CONSTRAINT sdl_sumda_pengadaan_referensi_ren_check CHECK (referensi_ren = '' OR length(btrim(referensi_ren)) BETWEEN 2 AND 200)",
+  "ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_penanggung_jawab_check, ADD CONSTRAINT sdl_sumda_pengadaan_penanggung_jawab_check CHECK (penanggung_jawab = '' OR length(btrim(penanggung_jawab)) BETWEEN 2 AND 200)",
+]
+export const R5H51_STATEMENTS = R5H51_SQL.map((x) => pernyataanTernormal(x)[0])
+
+/** R5H51 bagian C (2026-12-11): butir Pemilihan. Satu ALTER persis yang hanya memperlebar CHECK butir berkas (diuji). */
+export const R5H51C_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check CHECK (butir IN ('sph','spektek','hps','kualif','tawar'))",
+]
+export const R5H51C_STATEMENTS = R5H51C_SQL.map((x) => pernyataanTernormal(x)[0])
+
+/** R5H51 bagian D (2026-12-11): butir Kontrak. Satu ALTER persis yang hanya memperlebar CHECK butir berkas (diuji). */
+export const R5H51D_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check CHECK (butir IN ('sph','spektek','hps','kualif','tawar','kontrak','adendum'))",
+]
+export const R5H51D_STATEMENTS = R5H51D_SQL.map((x) => pernyataanTernormal(x)[0])
+// R5H51 bagian E (migrasi 100): CHECK butir berkas diperlebar dengan butir Pelaksanaan — persis, tidak lebih.
+export const R5H51E_SQL = [
+  "ALTER TABLE sdl_sumda_pengadaan_berkas DROP CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_butir_check CHECK (butir IN ('sph','spektek','hps','kualif','tawar','kontrak','adendum','paparan','dokumentasi','bast'))",
+]
+export const R5H51E_STATEMENTS = R5H51E_SQL.map((x) => pernyataanTernormal(x)[0])
+// R5H51 bagian E (migrasi 101): kolom butir diperlebar 8 → 16 dan batas ukuran 5 → 10 MB — persis, tidak lebih.
+export const R5H51F_SQL = [
+  'ALTER TABLE sdl_sumda_pengadaan_berkas ALTER COLUMN butir TYPE VARCHAR(16), DROP CONSTRAINT sdl_sumda_pengadaan_berkas_size_bytes_check, ADD CONSTRAINT sdl_sumda_pengadaan_berkas_size_bytes_check CHECK (size_bytes BETWEEN 1 AND 10485760)',
+]
+export const R5H51F_STATEMENTS = R5H51F_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -121,6 +155,16 @@ const REVIEWED_STATEMENTS = {
   'sql/078_sumda_personel_nrp_nip.sql': R5H37_NOMOR_STATEMENTS,
   // R5H45: menu Perkap dan SOP (lihat R5H45_STATEMENTS).
   'sql/088_binfung_perkap_sop.sql': R5H45_STATEMENTS,
+  // R5H51: REN/penanggung jawab Paket Almatsus boleh kosong (lihat R5H51_STATEMENTS).
+  'sql/094_sumda_pengadaan_opsional.sql': R5H51_STATEMENTS,
+  // R5H51 bagian C: butir Pemilihan (lihat R5H51C_STATEMENTS).
+  'sql/096_sumda_pengadaan_pemilihan.sql': R5H51C_STATEMENTS,
+  // R5H51 bagian D: butir Kontrak (lihat R5H51D_STATEMENTS).
+  'sql/098_sumda_pengadaan_kontrak.sql': R5H51D_STATEMENTS,
+  // R5H51 bagian E: butir Pelaksanaan (lihat R5H51E_STATEMENTS).
+  'sql/100_sumda_pengadaan_pelaksanaan.sql': R5H51E_STATEMENTS,
+  // R5H51 bagian E: kolom butir + batas ukuran berkas diperlebar (lihat R5H51F_STATEMENTS).
+  'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql': R5H51F_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.
@@ -164,6 +208,14 @@ export const REVIEWED_ALTERS = {
   'sql/082_binfung_perkasatfung_jenis_lampiran.sql': ['SDL_BINFUNG_PERKASATFUNG_LAMPIRAN', 'SDL_BINFUNG_PERKASATFUNG_LAMPIRAN_VERSI'],
   // R5H42 K2/K4: lima kolom Master (ADD COLUMN ber-DEFAULT konstan, CHECK regex tanpa koma).
   'sql/085_sumda_ukp_lanjutan.sql': ['SDL_SUMDA_PERSONEL'],
+  // R5H51 bagian C2: keterangan + hapus lunak dokumen Pemilihan (ADD COLUMN nullable saja).
+  'sql/097_sumda_pengadaan_pemilihan_dokumen.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
+  // R5H51 bagian D: tautan PDF addendum (ADD COLUMN nullable saja).
+  'sql/098_sumda_pengadaan_kontrak.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
+  // R5H51 bagian C3: versi PDF dokumen Pemilihan (ADD COLUMN nullable saja).
+  'sql/099_sumda_pengadaan_pemilihan_versi.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
+  // R5H51 bagian E: tautan berkas ke rapat dan termin (ADD COLUMN nullable, CHECK tanpa koma).
+  'sql/100_sumda_pengadaan_pelaksanaan.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
 }
 
 /** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */

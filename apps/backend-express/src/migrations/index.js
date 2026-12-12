@@ -148,6 +148,24 @@ export const MANIFEST = [
   'sql/091_binfung_abk.sql',
   // R5H49: Peta Proses Bisnis Subbagbinfung (flowchart berversi).
   'sql/092_binfung_peta_proses.sql',
+  // R5H50: Belanja Rutin Pengadaan Subbagsumda (RPD per item, rencana/realisasi bulanan).
+  'sql/093_sumda_belanja_rutin.sql',
+  // R5H51: referensi REN + penanggung jawab Paket Almatsus boleh kosong (memperlebar CHECK saja).
+  'sql/094_sumda_pengadaan_opsional.sql',
+  // R5H51 bagian B: isian tahap Persiapan (SPH, spektek, HPS, durasi), versi berkas, tahap selesai.
+  'sql/095_sumda_pengadaan_persiapan.sql',
+  // R5H51 bagian C: butir berkas Pemilihan (dokumen kualifikasi, dokumen penawaran) — memperlebar CHECK saja.
+  'sql/096_sumda_pengadaan_pemilihan.sql',
+  // R5H51 bagian C2: dokumen Pemilihan berupa daftar (keterangan, hapus lunak) — ADD COLUMN saja.
+  'sql/097_sumda_pengadaan_pemilihan_dokumen.sql',
+  // R5H51 bagian D: isian tahap Kontrak (kontrak, termin, addendum) — CHECK butir diperlebar + tabel baru + ADD COLUMN.
+  'sql/098_sumda_pengadaan_kontrak.sql',
+  // R5H51 bagian C3: versi PDF dokumen Pemilihan (induk_id) — ADD COLUMN saja.
+  'sql/099_sumda_pengadaan_pemilihan_versi.sql',
+  // R5H51 bagian E: isian tahap Pelaksanaan (rapat, BAST termin) — CHECK butir diperlebar + tabel baru + ADD COLUMN.
+  'sql/100_sumda_pengadaan_pelaksanaan.sql',
+  // R5H51 bagian E: berkas Pelaksanaan — kolom butir 16 huruf, batas 10 MB (memperlebar saja).
+  'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql',
 ]
 
 /**

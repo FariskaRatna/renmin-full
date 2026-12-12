@@ -2115,8 +2115,8 @@ Guard operasional (**O**). Hak: `R` = `read` **atau** `manage`, `M` = `manage`, 
 | POST | `/` | M | `{nama,referensiRen,jenis,nilai,penanggungJawab,penyedia,tanggalMulai,targetSelesai,catatan}` → 201 `{item}`. Nomor `ADA-YYYY-NNN` (tahun registrasi WIB, tanpa celah, tidak dipakai ulang). **Referensi REN wajib** (2–200). `nilai` string digit (bilangan bulat aman juga diterima) < 10^15. Target < mulai → 400 `target_sebelum_mulai` |
 | GET | `/:id` | R | `{item,dokumen[],riwayat[] (≤ 200),riwayatTerpotong}` |
 | PATCH | `/:id` | M | Badan sama dengan POST + `version`; 409 `version_conflict`. Status/tahap/fisik tidak diubah di sini. Paket `Dibatalkan` dengan catatan < 3 karakter → 400 `alasan_wajib` (catatan = alasan batal). Paket Selesai tetap boleh disunting (mockup) |
-| POST | `/:id/progres` | M | `{tahap 0–3, fisik 0–100, status, catatan, version}`. `status=Selesai` → 400 `selesai_wajib_serah_terima`; `Dibatalkan` tanpa alasan ≥ 3 → 400 `alasan_wajib`. Catatan menggantikan catatan paket (mockup). Paket Selesai **boleh dibuka kembali** lewat jalur ini (tanggal serah terima dikosongkan; UI meminta konfirmasi). Audit `.progres` atau `.batal` |
-| POST | `/:id/serah-terima` | M | `{tanggal,catatan≥3,version}`. Dibatalkan → 409 `status_tidak_sesuai`; fisik ≠ 100 → 409 `fisik_belum_100`; tanpa dokumen `SERAH_TERIMA` ber-PDF → 409 `bast_wajib`; tanggal > hari ini WIB → 400 `tanggal_masa_depan`; < mulai → 400. Sukses: tahap 4, Selesai |
+| POST | `/:id/progres` | M | **Diubah R5H51 (lihat R5H51 bagian B):** kini tanpa `tahap`/`fisik` (400). Rumusan asli: `{tahap 0–3, fisik 0–100, status, catatan, version}`. `status=Selesai` → 400 `selesai_wajib_serah_terima`; `Dibatalkan` tanpa alasan ≥ 3 → 400 `alasan_wajib`. Catatan menggantikan catatan paket (mockup). Paket Selesai **boleh dibuka kembali** lewat jalur ini (tanggal serah terima dikosongkan; UI meminta konfirmasi). Audit `.progres` atau `.batal` |
+| POST | `/:id/serah-terima` | M | `{tanggal,catatan≥3,version}`. Dibatalkan → 409 `status_tidak_sesuai`; fisik ≠ 100 → 409 `fisik_belum_100` (**diubah R5H51:** kini 409 `tahap_belum_selesai`, lihat R5H51 bagian B); tanpa dokumen `SERAH_TERIMA` ber-PDF → 409 `bast_wajib`; tanggal > hari ini WIB → 400 `tanggal_masa_depan`; < mulai → 400. Sukses: tahap 4, Selesai |
 | POST | `/:id/dokumen` | M | `{nama,nomor,jenis(kode),tanggal}` → 201 `{item:{id}}`; ≤ 50 per paket (409 `batas_dokumen`). Juga diterima pada paket Selesai (mockup tidak membatasi; hanya hapus yang diblokir) |
 | POST | `/:id/dokumen/:dokId/berkas` | M | → 201 `{id,sha256}`. Dokumen bukan milik paket ini → 404. multipart satu PDF ≤ 5 MB (413 `file_too_large`); hak diperiksa **sebelum** body dibaca; satu berkas per dokumen (409 `berkas_sudah_ada`); ≤ 10 PDF per paket (409 `batas_lampiran`). Disegel `SDL_EVIDENCE_KEY` (mode db) atau objek RustFS `sd-pg/` (mode s3) |
 | GET | `/:id/dokumen/:dokId/berkas` | R | PDF `inline`; objek diambil setelah query ber-RBAC; dokumen paket lain → 404. Audit `.berkas.download` |
@@ -2510,6 +2510,196 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
 - **Rollback** ke image Express sebelumnya: `/perkap/*` dan `/sop/*` → 404; image tanpa filter hierarki menampilkan Perkap/SOP
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
+
+## R5H51 — Subbagsumda: Paket Almatsus, isian dirampingkan (2026-12-10, EXPRESS SAJA)
+
+Deviasi **C31**; migrasi **094** (hanya memperlebar dua CHECK `sdl_sumda_pengadaan`). Rute R5H36 tidak bertambah/berkurang.
+- `POST /pengadaan` dan `PATCH /pengadaan/:id`: `referensiRen` **opsional** (`''` atau 2–200 karakter; 1 karakter → 400 `invalid_input`).
+- `penanggungJawab` dan `penyedia` tidak lagi diisi dari UI, tetapi kuncinya tetap **diterima** (klien lama): `''` atau 2–200 (PJ) /
+  0–200 (penyedia). Kunci **tidak dikirim** → `POST` menyimpan `''`, `PATCH` **mempertahankan** isi lama; kunci dikirim `''` → dikosongkan.
+- Respons, CSV ekspor, dan pencarian `q` tidak berubah (kolom PJ/penyedia tetap ada, bisa kosong).
+- **Rollback** image ke sebelum R5H51: paket ber-REN/PJ kosong tetap terbaca, tetapi `PATCH`-nya ditolak 400 sampai REN dan PJ diisi.
+
+### Bagian B — isian tahap Persiapan (deviasi **C32**, migrasi **095**)
+
+Dokumen: `docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md`. Hak sama dengan R5H36 (manage = mutasi, read/manage = baca/unduh).
+
+| Metode | Path (prefix `/api/v1/subbagsumda/pengadaan`) | Body / hasil |
+|---|---|---|
+| POST | `/:id/sph` | `{penyedia 2–200, nomor 0–100, tanggal, nilai}` → 201 `{id, item}`; 50 SPH aktif → 409 `batas_sph` |
+| PATCH | `/:id/sph/:sphId` | isian SPH + `version` paket → 200 `{item}` |
+| DELETE | `/:id/sph/:sphId` | hapus lunak → 200 `{item}`; Persiapan sudah selesai dan SPH ber-PDF jadi < 3 → 409 `persiapan_terkunci` |
+| POST | `/:id/berkas` | multipart `file` (PDF ≤ 5 MB) + `butir` ∈ {sph, spektek, hps} (+ `sphId` UUID hanya untuk sph; field lain → 400) → 201 `{id, versi, sha256, item}`; 200 berkas/paket → 409 `batas_berkas` |
+| GET | `/:id/berkas/:berkasId` | unduh satu versi (header aman R5H36); query apa pun → 400 |
+| PUT | `/:id/hps` | `{nilai, version}` → 200 `{item}` |
+| PUT | `/:id/durasi` | `{mulai, selesai, version}`; selesai < mulai → 400 `durasi_terbalik` |
+| POST | `/:id/tahap-selesai` | `{tahap 0–3, version}`; tahap ≠ tahap aktif → 409 `tahap_tidak_sesuai`; tahap 0 belum lengkap → 409 `{error:'persiapan_belum_lengkap', kurang:[sph,spektek,hps,durasi]}` |
+
+Semua mutasi: paket Dibatalkan → 409 `status_tidak_sesuai`; tahap-selesai juga menolak paket Selesai.
+
+**Berubah:**
+- `GET /:id` menambah `persiapan {minSph, sph[{…, versi[]}], spektek{versi[]}, hps{nilai, versi[]}, durasi, lengkap, jumlahLengkap,
+  jumlahButir, bisaSelesai}` dan `tahapSelesai[4] {tahap, selesai, pada, oleh, dataLama}` (aditif).
+- `fisik` di semua respons (daftar, detail, ringkasan, CSV) **dihitung**: Selesai 100; tahap aktif t > 0 → t × 20; tahap 0 → 5 × butir lengkap.
+  Nilai manual lama tidak lagi tampil (U2).
+- `POST /:id/progres`: body hanya `{status, catatan, version}`; kunci `tahap`/`fisik` → 400 `invalid_body`. Meninggalkan Selesai
+  tidak mengubah tahap (tetap 4, progres 80).
+- `POST /:id/serah-terima`: syarat `fisik_belum_100` diganti 409 `tahap_belum_selesai` (tahap aktif harus 4 = Pelaksanaan selesai).
+- **Rollback** image ke sebelum bagian B: tabel 095 diabaikan; `fisik` kembali kolom (berisi hitungan terakhir); klien lama mengirim
+  `tahap`/`fisik` lagi lewat progres.
+
+### Bagian C — isian tahap Pemilihan (2026-12-11, deviasi **C32** diperluas, migrasi **096**)
+
+- `POST /:id/berkas`: `butir` kini juga `kualif` (dokumen kualifikasi) dan `tawar` (dokumen penawaran); `sphId` untuk keduanya → 400.
+  Sebelum Persiapan selesai (tahap 0) → 409 `tahap_belum_dimulai`, tanpa jejak.
+- `POST /:id/tahap-selesai` `{tahap:1}`: kedua dokumen wajib ada → selain itu 409 `pemilihan_belum_lengkap` `{kurang:['kualif','tawar']}`.
+- `GET /:id`: tambahan `pemilihan: {kualifikasi:{versi[]}, penawaran:{versi[]}, lengkap:{kualif,tawar}, jumlahLengkap, jumlahButir:2, bisaSelesai}`.
+- `fisik` saat tahap 1: 20 + 10 per dokumen (daftar, ringkasan, detail).
+- **Rollback** image ke sebelum bagian C: baris `kualif`/`tawar` diabaikan; Pemilihan kembali tanpa syarat.
+- **C2 (migrasi 097)**: tiap unggahan `kualif`/`tawar` = dokumen tersendiri; field multipart `keterangan` opsional (0–200, hanya untuk
+  kualif/tawar, selain itu 400). `GET /:id` → `pemilihan.dokumen[]` (`jenis`, `keterangan`, …) menggantikan `kualifikasi`/`penawaran`.
+  `DELETE /:id/berkas/:berkasId` (manage, CSRF): hapus lunak dokumen Pemilihan → 200 `{item}`; butir Persiapan 409 `status_tidak_sesuai`;
+  sudah terhapus/paket lain 404; setelah Pemilihan selesai dan jenisnya jadi kosong 409 `pemilihan_terkunci`. PDF terhapus tetap
+  terunduh lewat `GET /:id/berkas/:berkasId`.
+- **C3 (2026-12-12, migrasi 099)**: `GET /:id` → `pemilihan.dokumen[]` berbentuk `{id, jenis, keterangan, versi[]}` (`id` = id dokumen =
+  versi pertama; `versi[]` terbaru dulu, dinomori ulang per dokumen) — menggantikan bentuk datar C2. `POST /:id/berkas` menerima field
+  `gantiId` (UUID dokumen Pemilihan, hanya `kualif`/`tawar`, jenis harus sama, tanpa `keterangan`; bentuk salah 400) → versi baru dokumen
+  itu; dokumen tidak ada/terhapus/paket lain/id versi pengganti → 404. `PATCH /:id/berkas/:berkasId` `{keterangan(0–200), version}`
+  (manage, CSRF, strict) → 200 `{item}`; butir bukan Pemilihan atau id versi pengganti → 409 `status_tidak_sesuai`. `DELETE` dokumen
+  menghapus lunak semua versinya; id versi pengganti → 409 `status_tidak_sesuai`. Audit `persiapan.berkas.update {butir}`,
+  `persiapan.berkas.add {…, ganti:true}`.
+- **Hapus PDF Persiapan (2026-12-12, tanpa migrasi)**: `DELETE /:id/spektek` dan `DELETE /:id/hps/dokumen` (manage, CSRF, tanpa body;
+  kueri asing 400 `invalid_input`) → 200 `{item}`; semua versi aktif butir itu dihapus lunak (PDF tetap tersimpan dan terunduh, nilai
+  HPS tidak tersentuh); tidak ada PDF aktif → 404; setelah Persiapan selesai butirnya jadi tidak lengkap → 409 `persiapan_terkunci` (U1).
+  Kelengkapan spektek/HPS hanya menghitung PDF yang belum dihapus; `persiapan.spektek.versi[]`/`hps.versi[]` dinomori ulang dari PDF aktif.
+  Audit `persiapan.berkas.delete {butir, jumlah}`.
+
+### Bagian D — isian tahap Kontrak (2026-12-11, deviasi **C32** diperluas, migrasi **098**)
+
+Semua rute di bawah: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`; tahap < 2 → 409 `tahap_belum_dimulai`.
+
+| Rute | Body | Hasil |
+|---|---|---|
+| `PUT /:id/kontrak` | `{nomor(0–100), tanggal|null, nilai|null, version}` | 200 `{item}`; setelah Kontrak selesai, tanggal/nilai kosong → 409 `kontrak_terkunci` |
+| `PUT /:id/termin` | `{termin:[{persen, tanggal|null}] (1–12), version}`; persen angka/teks ≤ 2 desimal, 0 < p ≤ 100 | 200 `{item}`; total > 100 → 400 `termin_lebih_100`; kunci asing di termin → 400 `invalid_body`; setelah selesai tidak lengkap → 409 `kontrak_terkunci` |
+| `POST /:id/adendum` | `{nomor, tanggal (wajib), uraian(0–500), nilai|null}` | 201 `{id, item}`; > 20 → 409 `batas_adendum` |
+| `PATCH /:id/adendum/:adendumId` | sama + `version` | 200 `{item}`; addendum paket lain/terhapus → 404 |
+| `DELETE /:id/adendum/:adendumId` | — | 200 `{item}` (hapus lunak) |
+| `DELETE /:id/kontrak` (2026-12-12) | — | 200 `{item}` (nomor/tanggal/nilai dikosongkan); belum pernah diisi → 404; setelah selesai → 409 `kontrak_terkunci` |
+| `DELETE /:id/kontrak/dokumen` (2026-12-12) | — | 200 `{item}` (semua versi PDF kontrak dihapus lunak; PDF tetap tersimpan); tidak ada → 404; setelah selesai → 409 `kontrak_terkunci` |
+| `DELETE /:id/termin` (2026-12-12) | — | 200 `{item}` (seluruh termin); tidak ada → 404; setelah selesai → 409 `kontrak_terkunci` |
+
+- `POST /:id/berkas`: `butir` juga `kontrak` (berversi) dan `adendum` (wajib `adendumId` UUID; bentuk salah 400; addendum paket lain/terhapus 404).
+- `POST /:id/tahap-selesai` `{tahap:2}`: 409 `kontrak_belum_lengkap` `{kurang:['dokumen','tanggal','nilai','termin']}`.
+- `GET /:id`: tambahan `kontrak: {nomor, tanggal, nilai, dokumen[versi], nilaiBerlaku, sisaPagu, termin[{ke,persen,tanggal,jumlah}],
+  totalPersen, adendum[{id,ke,nomor,tanggal,uraian,nilai,versi[]}], lengkap{dokumen,tanggal,nilai,termin}, jumlahLengkap, jumlahButir:4, bisaSelesai}`.
+  Rupiah sebagai string; `sisaPagu` bisa negatif.
+- `fisik` saat tahap 2: 40 + 5 per butir.
+- Kelengkapan `dokumen` hanya menghitung PDF kontrak yang belum dihapus; `kontrak.dokumen[].versi` dinomori ulang dari PDF aktif (v1 lagi setelah dihapus lalu diunggah).
+- Kueri asing pada ketiga rute hapus → 400 `invalid_input`. Audit: `kontrak.delete`, `kontrak.dokumen.delete {jumlah}`, `kontrak.termin.delete {jumlah}`.
+- **Rollback** image ke sebelum bagian D: tabel 098 diabaikan; Kontrak kembali tanpa syarat.
+
+### Bagian E — isian tahap Pelaksanaan (2026-12-12, deviasi **C32** diperluas, migrasi **100–101**)
+
+Semua mutasi: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`; tahap < 3 → 409 `tahap_belum_dimulai`; id bukan UUID 404.
+- `GET /:id` → `pelaksanaan {kickoff: Rapat|null, pengendalian: Rapat[], termin: [{ke, persen, tanggal, jumlah, bast: Versi[]}], bastAda,
+  lengkap{kickoff,pengendalian,bast}, jumlahLengkap, jumlahButir:3, bisaSelesai}`; `Rapat = {id, jenis, ke, tanggal, uraian,
+  paparan: Dok[], dokumentasi: Dok[], lengkap}`, `Dok = {id, versi[]}`; tiap versi juga membawa `tipe` (`pdf|jpg|png|docx|xlsx|pptx`).
+  Termin = termin Kontrak (nilai berlaku).
+- `POST /:id/rapat` `{jenis: kickoff|pengendalian, tanggal, uraian(0–500)}` → 201 `{id, item}`; kick off kedua 409 `kickoff_sudah_ada`;
+  > 24 rapat 409 `batas_rapat`. `PATCH /:id/rapat/:rapatId` `{tanggal, uraian, version}` → 200 `{item}`. `DELETE /:id/rapat/:rapatId`
+  → 200 `{item}` (rapat + berkasnya dihapus lunak). Rapat paket lain/terhapus → 404.
+- `POST /:id/pelaksanaan/berkas` multipart: `butir` (`paparan|dokumentasi` + `rapatId`, opsional `gantiId`; atau `bast` + `terminKe` 1–12),
+  satu `file` ≤ 10 MB (PDF/JPG/PNG/DOCX/XLSX/PPTX, tipe dari isi; selain itu 400 `invalid_file_type`) → 201 `{id, versi, sha256, item}`.
+  Field asing/salah pasangan 400; rapat/termin/`gantiId` tidak ada, terhapus, beda rapat/jenis, atau paket lain → 404/400. Butir
+  Pelaksanaan lewat `POST /:id/berkas` → 400; butir lama lewat rute ini → 400.
+- `DELETE /:id/pelaksanaan/berkas/:berkasId` → 200 `{item}` (semua versi berkas itu, lunak); id versi pengganti → 409 `status_tidak_sesuai`.
+  `DELETE /:id/pelaksanaan/bast/:ke` → 200 `{item}`; tidak ada BAST aktif → 404. Berkas Pelaksanaan lewat `DELETE /:id/berkas/:id` → 409.
+- Unduh: `GET /:id/berkas/:berkasId` (sudah ada) melayani berkas Pelaksanaan dengan Content-Type sesuai tipe.
+- `POST /:id/tahap-selesai {tahap:3}` → 409 `pelaksanaan_belum_lengkap {kurang}` bila belum lengkap. Setelah selesai, mutasi yang membuat
+  butir tidak lengkap → 409 `pelaksanaan_terkunci`. `PUT /:id/termin` yang menghilangkan termin ber-BAST → 409 `termin_ber_bast`.
+- Progres tahap 3 = 60 + 5 + 5 + 0–10 (BAST). Audit `pelaksanaan.rapat.add|update|delete`, `pelaksanaan.berkas.add|delete`,
+  `pelaksanaan.bast.delete`.
+- **Rollback** image ke sebelum bagian E: tabel/kolom 100–101 diabaikan; Pelaksanaan kembali tanpa syarat.
+
+### Bagian F — tahap Serah Terima (2026-12-12, deviasi **C32** diperluas, tanpa migrasi)
+
+- `POST /:id/serah-terima/berkas` (manage, CSRF) multipart satu `file` tanpa field lain (field apa pun → 400) ≤ 10 MB, tipe dari isi
+  (PDF/JPG/PNG/DOCX/XLSX/PPTX, selain itu 400 `invalid_file_type`) → 201 `{id, versi, sha256, item}`; tahap < 4 → 409 `tahap_belum_dimulai`;
+  Dibatalkan 409 `status_tidak_sesuai`; > 20 versi 409 `batas_berkas`. (**Diubah bagian G:** field opsional `gantiId`, batas 40 berkas.) Boleh juga setelah Selesai (versi baru). Tidak ada rute hapus;
+  rute hapus Pelaksanaan/Persiapan menolaknya (404/409). Unduh lewat `GET /:id/berkas/:berkasId`.
+- `POST /:id/tahap-selesai` kini menerima `tahap` 0–4 (5 → 400). `tahap:4` wajib BAST serah terima (atau dokumen R5H36 jenis
+  `SERAH_TERIMA` ber-PDF) → 409 `serah_terima_belum_lengkap {kurang:['bast']}`; sukses → `status:'Selesai'`, `fisik:100`,
+  `tanggalSerahTerima` = hari ini WIB; riwayat `serah_terima`, audit `subbagsumda.pengadaan.serah_terima {lewat:'tahap'}`.
+- `GET /:id` → `serahTerima {bast: Versi[] (dengan tipe), dokumenLama, lengkap, tanggal, bisaSelesai}`. Progres tahap 4 = 80 + 10 bila BAST ada.
+- `POST /:id/serah-terima` (R5H36) tidak berubah.
+- **Rollback** image ke sebelum bagian F: `tahap-selesai {tahap:4}` → 400 dan rute unggah BAST serah terima tidak ada (404); BAST yang
+  sudah diunggah tetap tersimpan (butir `bast`, `termin_ke` NULL) tetapi tidak tampil; paket yang sudah Selesai tetap Selesai.
+
+### Bagian G — dokumen bisa lebih dari satu (2026-12-12, deviasi **C32** diperluas, tanpa migrasi)
+
+- Butir `spektek`, `hps`, `kontrak` (lewat `POST /:id/berkas`), BAST termin (`POST /:id/pelaksanaan/berkas {butir:'bast',terminKe}`) dan
+  BAST serah terima (`POST /:id/serah-terima/berkas`) kini berupa **daftar dokumen**: unggah tanpa `gantiId` = dokumen baru; dengan field
+  `gantiId` (UUID baris induk butir yang sama — untuk BAST: `termin_ke` yang sama / NULL) = versi baru dokumen itu (`induk_id`, 099).
+  `gantiId` salah butir/termin/paket → 404 (`POST /:id/berkas` dengan butir berbeda → 400 seperti C3); bentuk salah → 400.
+  Batas BAST per termin dan serah terima: 40 berkas (`batas_berkas`). Serah terima kini menerima satu field opsional `gantiId`.
+- `DELETE /:id/berkas/:berkasId` kini juga untuk dokumen `spektek`/`hps`/`kontrak` (id baris induk; id versi pengganti → 409
+  `status_tidak_sesuai`); kontrak sebelum tahap 2 → 409 `tahap_belum_dimulai`. Tahap yang sudah ditandai selesai tidak boleh kehilangan
+  dokumen terakhir butir itu → 409 `persiapan_terkunci` / `kontrak_terkunci` / `pemilihan_terkunci` (transaksi dibatalkan). BAST tetap
+  tanpa hapus. `DELETE /:id/spektek`, `/:id/hps/dokumen`, `/:id/kontrak/dokumen` (hapus semua) tetap ada, tidak lagi dipakai UI.
+- `GET /:id` menambah `persiapan.spektek.dokumen`, `persiapan.hps.dokumen`, `kontrak.daftarDokumen`, `pelaksanaan.termin[].bastDokumen`,
+  `serahTerima.dokumen`, masing-masing `[{id, versi: Versi[]}]` urut unggah, versi dinomori ulang per dokumen (terbaru dulu). Larik datar lama
+  (`versi`, `dokumen`, `bast`) tetap ada dan kini berisi semua berkas aktif butir itu.
+- **Review D1** (2026-12-12): berkas rapat (paparan/dokumentasi) dibatasi juga **500 per paket**, termasuk rapat dan berkas yang sudah
+  dihapus lunak → 409 `batas_berkas` (selain 40 per rapat). **C2**: metadata audit kini menyimpan `termin`, `ganti`, `lewat`.
+- **Rollback** image ke sebelum bagian G: data tidak hilang; dokumen spektek/HPS/kontrak/BAST yang terpisah tampil sebagai satu larik versi
+  datar; `gantiId` untuk butir selain kualif/tawar → 400; hapus per dokumen hanya untuk kualif/tawar.
+
+## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
+
+Rancangan `docs/R5H50-SUMDA-PENGADAAN-RUTIN.md` (K1–K18, K-R1–K-R6); deviasi **C30**; migrasi **093**; skenario **x29**. Prefix baru
+`/api/v1/subbagsumda/pengadaan/rutin`, di-mount **sebelum** router paket R5H36 dan diakhiri `notFound` (path `/rutin/...` tak dikenal →
+plain 404, tidak pernah ke `/:id` paket). Guard operasional **O**, strict (kunci body asing → 400 `invalid_body`, kueri asing → 400
+`invalid_input`), id bukan UUID → 404, semua respons `no-store`. Hak memakai permission R5H36 (tanpa permission baru): **R** =
+`subbagsumda.pengadaan.read` ∨ `.manage`; **M** = `.manage`. Endpoint paket R5H36 (termasuk `/capabilities`) **tidak berubah**.
+
+| Method | Path | Hak | Ringkas |
+|---|---|---|---|
+| GET | `/opsi` | — | `{canRead,canManage,canExport,kategori:[{kode,label}×5],tahun:[…],tahunBerjalan,tahunBawaan,maksItem:500,maksPdf}`; tanpa R `tahun:[]` |
+| GET | `/?tahun=&kategori=&q=` | R | `{tahun,items:[Item],subtotal:Subtotal,jumlah}`; satu tahun (bawaan K-R2), urut `urut, uraian`, `q` cari uraian/no kontrak (ILIKE ter-escape); subtotal mengikuti filter |
+| GET | `/ringkasan?tahun=` | R | `{tahun,tahunTersedia,tahunBerjalan,jumlahItem,pagu,totalRpd,totalRealisasi,sisaPagu,penyerapan,melebihiPagu,perBulan:[{bulan,rencana,realisasi}×12],perKategori:[{kode,label,jumlah,pagu,totalRpd,totalRealisasi}×5]}` |
+| GET | `/ekspor.csv?tahun=&kategori=&q=` | R | CSV BOM `;`: NO…SATUAN, PAGU RKAKL, NILAI KONTRAK, 12 rencana, TOTAL RPD, SISA PAGU, 12 realisasi, TOTAL REALISASI, PENYERAPAN %, baris SUBTOTAL; audit lebih dulu (gagal → 503) |
+| POST | `/impor/pratinjau?tahun=&sheet=` | M | multipart `file` .xlsx ≤ 5 MB, tanpa field lain; **tidak menulis**. → `{sidik,harap,tahun,tahunJudul,sheet,sheets,kolom:{dikenali,diabaikan},ringkasan:{baris,baru,ubah,sama,galat,peringatan},itemTersimpan,baris:[…],peringatan:[{barisExcel,kode}]}` |
+| POST | `/impor/terapkan?tahun=&sheet=&sidik=&harap=` | M | berkas yang sama + field `koreksi` opsional (JSON `{"<barisExcel>":"<KATEGORI>"}`, hanya baris `baru`, sekali) → `{tahun,baru,ubah,sama}` |
+| POST | `/` | M | `{tahun,kategori,uraian,noKontrak?,volume?,satuan?,pagu,nilaiKontrak?,catatan?,urut?}` → 201 `{item}` (12 bulan bernilai 0) |
+| GET | `/:id` | R | `{item}` |
+| PATCH | `/:id` | M | isian POST **tanpa `tahun`** + `version` → `{item}` |
+| PUT | `/:id/bulan` | M | `{version,bulan:[{bulan,rencana,realisasi}×12]}` (tepat 12, bulan 1–12 unik) → `{item}` |
+| DELETE | `/:id?version=` | M | `{ok:true}`; 409 `ada_realisasi` bila ada realisasi > 0 (K13) |
+| POST | `/:id/kontrak` | M | multipart PDF ≤ 5 MB (pemeriksa `bacaPdf`), mengganti yang lama → 201 `{item}` |
+| GET | `/:id/kontrak` | R | octet-stream + attachment + nosniff + CSP sandbox + no-store; audit. `HEAD` → 405 `method_not_allowed` tanpa query/audit (tanpa CSRF, guard menjawab 403 lebih dulu) |
+| DELETE | `/:id/kontrak` | M | → `{item}`; 404 bila tidak ada kontrak |
+
+- `Item = {id,tahun,urut,kategori,kategoriLabel,uraian,noKontrak,volume,satuan,pagu,nilaiKontrak,catatan,bulan:[{bulan,rencana,realisasi}×12],
+  totalRpd,totalRealisasi,sisaPagu,melebihiPagu,penyerapan,kontrak:{filename,size,uploadedAt,uploadedByName}|null,version,createdAt,
+  createdByName,updatedAt,updatedByName}`. Rupiah = string digit (< 10^15); `sisaPagu` boleh negatif; `penyerapan` = string 2 desimal
+  atau `null` bila pagu 0; `volume` string desimal (≤ 3 angka di belakang titik) atau `null`.
+- **Rumus (K6)**: Total RPD = Σ rencana; sisa pagu = pagu − Total RPD; melebihi = Total RPD > pagu (tidak ditolak, K7). Dihitung SQL.
+- **Impor**: tabel dicari lewat judul berawalan `I. BELANJA RUTIN`; kolom menurut teks judul; berhenti di SUBTOTAL/JUMLAH/TOTAL atau
+  judul `II.` (tabel II tidak dibaca); bulan Excel = **rencana**; realisasi tidak pernah ditulis impor (K9); cocok = (tahun, `lower(uraian)`);
+  kosong di berkas tidak menghapus no kontrak/volume/nilai kontrak (K-R3); kategori & urut item lama tetap (K-R5). Tahun = `?tahun` atau
+  judul `T.A. NNNN`.
+- **Kode galat baru**: `uraian_ganda` (409), `ada_realisasi` (409), `batas_item` (409, > 500 item/tahun), `tahun_wajib`, `kategori_wajib`,
+  `berkas_bergalat`, `tabel_rutin_tidak_ditemukan`, `kolom_wajib_hilang`, `kolom_ganda`, `kolom_terlalu_banyak` (400),
+  `berkas_berubah`, `pratinjau_kedaluwarsa` (409), `method_not_allowed` (405). Galat per baris pratinjau: `uraian_tidak_sah`,
+  `nilai_tidak_sah`, `pagu_kosong`, `volume_tidak_sah`, `satuan_tidak_sah`, `uraian_ganda_berkas`. Peringatan: `tahun_judul_beda`,
+  `subtotal_tidak_ditemukan`, `baris_tanpa_nilai`, `total_rpd_beda`, `sisa_pagu_beda`, `melebihi_pagu`.
+- **Otorisasi**: PERMIT_SQL Subbagsumda (bukan Engine A/B), hak diputus sebelum query data dan sebelum body dibaca. Audit
+  `subbagsumda.pengadaan.rutin.{create,update,bulan,delete,impor,impor_create,impor_update,kontrak.add,kontrak.delete,kontrak.download,export}`,
+  metadata hanya `tahun,kategori,version,jumlah,baru,ubah,sama,filter`.
+- **Object storage** `sd-rt/` (tabel berkas ke-29). **Rollback** ke image sebelumnya: `GET /pengadaan/rutin` → 404 `not_found` (pemegang R,
+  ditangkap `/:id` paket) atau 403; path lebih dalam → plain 404; data dan objek tetap. Rollback ke Go tidak didukung.
+- Golden: tidak berubah (tanpa permission/grant baru; pengadaan di luar harness).
 
 ## R5H49 — Subbagbinfung: Peta Proses Bisnis (2026-12-10, EXPRESS SAJA)
 

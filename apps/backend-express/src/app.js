@@ -31,6 +31,7 @@ import { createSumdaKendaraanRouter } from './modules/subbagsumda/kendaraan.js'
 import { createSumdaArsipRouter } from './modules/subbagsumda/arsip.js'
 import { createSumdaLaporanRouter } from './modules/subbagsumda/laporan.js'
 import { createSumdaPengadaanRouter } from './modules/subbagsumda/pengadaan.js'
+import { createSumdaRutinRouter } from './modules/subbagsumda/pengadaan-rutin.js'
 import { createPerkapRouter, createPerkasatfungRouter, createSopRouter } from './modules/subbagbinfung/perkasatfung.js'
 import { createDokumenHukumRouter } from './modules/subbagbinfung/dokumen-hukum.js'
 import { createPerpolRouter } from './modules/subbagbinfung/perpol.js'
@@ -171,6 +172,9 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   // R5H34: Animo SIP (impor terpisah, migrasi 077) + Prediksi & Rekap UKP dari Master Personel. Express saja.
   v1.use('/subbagsumda/animo', operational, createSumdaAnimoRouter({ pool }))
   v1.use('/subbagsumda/ukp', operational, createSumdaUkpRouter({ pool }))
+  // R5H50: Belanja Rutin Pengadaan (migrasi 093, Express saja). Mount spesifik SEBELUM paket R5H36; router diakhiri notFound,
+  // sehingga /pengadaan/rutin/... tidak pernah sampai ke `/:id` paket.
+  v1.use('/subbagsumda/pengadaan/rutin', operational, createSumdaRutinRouter({ pool, config, files }))
   // R5H36: Pengadaan barang dan jasa (migrasi 076, Express saja).
   v1.use('/subbagsumda/pengadaan', operational, createSumdaPengadaanRouter({ pool, config, files }))
   // R5H39: KGB — jadwal dari Master, register KGB selesai, rekap, impor RAKAP (migrasi 081, Express saja).

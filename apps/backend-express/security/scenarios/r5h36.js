@@ -67,7 +67,7 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   for (const path of [`${P}/capabilities`, `${P}/ringkasan`, P, `${P}/dokumen`, `${P}/ekspor.csv`, `${P}/${PALSU}`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   status(await anon.call('POST', P, isi(), true), 401, 'anonim POST paket')
   for (const [m, path, b] of [['GET', P], ['GET', `${P}/ringkasan`], ['GET', `${P}/ekspor.csv`], ['POST', P, isi()],
-    ['POST', `${P}/${PALSU}/progres`, { tahap: 1, fisik: 0, status: 'Berjalan', catatan: '', version: 1 }]]) {
+    ['POST', `${P}/${PALSU}/progres`, { status: 'Berjalan', catatan: '', version: 1 }]]) {
     status(await sa.call(m, path, b ?? null, m !== 'GET'), 403, `Superadmin ${m} ${path}`)
   }
   const demo = await appLain(env, { demoSuperadminWorkspace: true })
@@ -91,7 +91,7 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   const b2 = item(await penuh.call('POST', P, isi({ nama: 'Paket Uji Kedua' }), true))
   status(await baca.call('POST', P, isi(), true), 403, 'baca saja registrasi')
   status(await baca.call('PATCH', `${P}/${a.id}`, { ...isi(), version: a.version }, true), 403, 'baca saja ubah')
-  status(await baca.call('POST', `${P}/${a.id}/progres`, { tahap: 1, fisik: 10, status: 'Berjalan', catatan: '', version: a.version }, true), 403, 'baca saja progres')
+  status(await baca.call('POST', `${P}/${a.id}/progres`, { status: 'Berjalan', catatan: '', version: a.version }, true), 403, 'baca saja progres')
   status(await baca.call('POST', `${P}/${a.id}/serah-terima`, { tanggal: '2026-02-01', catatan: 'Hasil', version: a.version }, true), 403, 'baca saja serah terima')
   status(await baca.call('POST', `${P}/${a.id}/dokumen`, dok(), true), 403, 'baca saja catat dokumen')
   status(await baca.call('GET', `${P}/${a.id}`), 200, 'baca saja detail')
@@ -120,14 +120,17 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
 
   // ---- 4. Serah terima hanya dengan BAST ber-PDF ----
   let bb = item(await kelola.call('GET', `${P}/${b2.id}`))
-  bb = item(await kelola.call('POST', `${P}/${b2.id}/progres`, { tahap: 3, fisik: 100, status: 'Berjalan', catatan: '', version: bb.version }, true))
+  // R5H51: tahap Serah Terima disiapkan langsung di DB (alur tahap-selesai dibuktikan di x30).
+  await env.pool.query("UPDATE sdl_sumda_pengadaan SET tahap=4,fisik=80,status='Berjalan',version=version+1 WHERE id=$1::uuid", [b2.id])
+  bb = item(await kelola.call('POST', `${P}/${b2.id}/progres`, { status: 'Berjalan', catatan: '', version: bb.version + 1 }, true))
   const up = await kelola.upload(`${P}/${b2.id}/dokumen/${dLain.id}/berkas`, { filename: 'kontrak.pdf', data: PDF })
   status(up, 201, 'unggah kontrak')
   bb = item(await kelola.call('GET', `${P}/${b2.id}`))
   contains(await kelola.call('POST', `${P}/${b2.id}/serah-terima`, { tanggal: '2026-02-01', catatan: 'Hasil diterima', version: bb.version }, true), 'bast_wajib', 'PDF bukan BAST tidak cukup')
-  status(await kelola.call('POST', `${P}/${b2.id}/progres`, { tahap: 3, fisik: 100, status: 'Selesai', catatan: '', version: bb.version }, true), 400, 'Selesai lewat progres ditolak')
+  status(await kelola.call('POST', `${P}/${b2.id}/progres`, { status: 'Selesai', catatan: '', version: bb.version }, true), 400, 'Selesai lewat progres ditolak')
+  status(await kelola.call('POST', `${P}/${b2.id}/progres`, { tahap: 4, fisik: 100, status: 'Berjalan', catatan: '', version: bb.version }, true), 400, 'R5H51: tahap/fisik lewat progres ditolak')
   a = item(await kelola.call('GET', `${P}/${a.id}`))
-  contains(await kelola.call('POST', `${P}/${a.id}/serah-terima`, { tanggal: '2026-02-01', catatan: 'Hasil diterima', version: a.version }, true), 'fisik_belum_100', 'fisik < 100 ditolak')
+  contains(await kelola.call('POST', `${P}/${a.id}/serah-terima`, { tanggal: '2026-02-01', catatan: 'Hasil diterima', version: a.version }, true), 'tahap_belum_selesai', 'R5H51: tahap Serah Terima belum aktif ditolak')
 
   // ---- 5. CSRF / Origin / bentuk ----
   status(await penuh.call('POST', P, isi(), false), 403, 'registrasi tanpa CSRF')
@@ -136,7 +139,7 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   status(await penuh.call('POST', P, { ...isi(), x: 1 }, true), 400, 'field asing')
   status(await penuh.call('POST', P, raw('{"__proto__":{"polluted":1},"nama":"Paket"}'), true), 400, 'kunci __proto__')
   status(await penuh.call('POST', P, isi({ nilai: 1.5 }), true), 400, 'nilai pecahan')
-  status(await penuh.call('POST', P, isi({ referensiRen: '' }), true), 400, 'referensi REN wajib')
+  status(await penuh.call('POST', P, isi({ referensiRen: 'X' }), true), 400, 'referensi REN 1 karakter (R5H51: kosong boleh)')
   status(await penuh.call('POST', P, isi({ catatan: 'x'.repeat(33000) }), true), 400, 'body JSON > 32 KB')
   for (const qs of ['size=7', 'page=0', 'status=Aktif', 'tahap=9', 'bulan=2026-13', 'perhatian=true', 'x=1', 'q=a&q=b']) status(await penuh.call('GET', `${P}?${qs}`), 400, `query daftar ${qs}`)
   status(await penuh.call('GET', `${P}/ringkasan?x=1`), 400, 'query ringkasan')
