@@ -491,6 +491,16 @@ async function main() {
   check('hapus rapat lewat paket lain yang belum Pelaksanaan → 409, rapat tetap', (await call(op, 'DELETE', `${P2(awalPemilihan.id)}/rapat/${rp2.body.id}`)).status === 409 &&
     (await sql.query('SELECT dihapus_at IS NULL AS a FROM sdl_sumda_pengadaan_rapat WHERE id=$1::uuid', [rp2.body.id])).rows[0].a)
   check('hapus rapat pengendalian kosong → 200', (await call(op, 'DELETE', `${P2(p.id)}/rapat/${rp2.body.id}`)).status === 200)
+  log('   review D1: batas berkas rapat per paket (termasuk rapat/berkas yang sudah dihapus)')
+  // 500 baris tiruan (salinan berkas dokumentasi rapat I, kunci storage unik) di rapat yang sudah dihapus → unggah ke rapat lain ditolak.
+  await sql.query(
+    `INSERT INTO sdl_sumda_pengadaan_berkas(paket_id,butir,versi,filename,size_bytes,sha256,body,storage_key,created_by,rapat_id,dihapus_at,dihapus_by)
+     SELECT paket_id,butir,10000+g,filename,size_bytes,sha256,body,CASE WHEN storage_key IS NULL THEN NULL ELSE storage_key||'-uji-d1-'||g END,
+            created_by,$2::uuid,now(),created_by
+       FROM sdl_sumda_pengadaan_berkas, generate_series(1,500) g WHERE id=$1::uuid`, [dp.body.id, rp2.body.id])
+  const d1 = await unggahPel(op, p.id, { butir: 'dokumentasi', rapatId: ko.body.id }, { bytes: PNG, filename: 'd1.png', contentType: 'image/png' })
+  check('berkas rapat ke-501 per paket (siklus hapus rapat) → 409 batas_berkas', d1.body?.error === 'batas_berkas', short(d1))
+  await sql.query("DELETE FROM sdl_sumda_pengadaan_berkas WHERE rapat_id=$1::uuid AND versi > 10000", [rp2.body.id])
   d = await detail(p.id)
   ps = await call(op, 'POST', `${B}/${p.id}/tahap-selesai`, { tahap: 3, version: d.item.version })
   check('Pelaksanaan lengkap → tahap 4, progres 80%', ps.status === 200 && ps.body.item.tahap === 4 && ps.body.item.fisik === 80, short(ps))
@@ -574,6 +584,8 @@ async function main() {
   check('audit Kontrak tercatat', ['kontrak.update', 'kontrak.termin', 'kontrak.adendum.add', 'kontrak.adendum.delete', 'kontrak.delete', 'kontrak.dokumen.delete', 'kontrak.termin.delete', 'persiapan.berkas.update', 'pelaksanaan.rapat.add', 'pelaksanaan.rapat.update', 'pelaksanaan.rapat.delete', 'pelaksanaan.berkas.add', 'pelaksanaan.berkas.delete', 'pelaksanaan.bast.delete', 'serah_terima.berkas.add', 'serah_terima'].every((k) => ev.some((x) => x.event_key.endsWith(k))))
   check('event audit Persiapan tercatat', ['persiapan.sph.add', 'persiapan.sph.update', 'persiapan.sph.delete', 'persiapan.berkas.add', 'persiapan.berkas.download',
     'persiapan.hps', 'persiapan.durasi', 'tahap_selesai'].every((k) => keys.has(k)), [...keys].join(','))
+  check('review C2: audit unggah BAST termin mencatat termin, ganti versi mencatat ganti', ev.some((x) => x.event_key === 'subbagsumda.pengadaan.pelaksanaan.berkas.add' && x.m.includes('"termin"')) &&
+    ev.some((x) => x.event_key.endsWith('.berkas.add') && x.m.includes('"ganti": true')))
   check('metadata audit tanpa penyedia/nilai/nama berkas', ev.every((x) => !x.m.includes('CV ') && !x.m.includes('96000000') && !x.m.includes('.pdf')))
   await bersihkan()
 }

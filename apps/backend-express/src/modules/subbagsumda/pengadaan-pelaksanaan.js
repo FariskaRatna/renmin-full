@@ -38,6 +38,11 @@ const JENIS_RAPAT = Object.freeze(['kickoff', 'pengendalian'])
 const MAKS_BERKAS = 10 << 20
 const MAKS_PENGENDALIAN = 24
 const MAKS_BERKAS_RAPAT = 40
+/**
+ * Review D1 (2026-12-12): batas berkas rapat per PAKET, termasuk yang sudah dihapus lunak (rapat maupun berkasnya). Tanpa ini batas per
+ * rapat bisa diakali dengan siklus buat rapat → unggah 40 berkas → hapus rapat. 500 > kebutuhan wajar (kick off + belasan pengendalian).
+ */
+const MAKS_BERKAS_RAPAT_PAKET = 500
 const MAKS_VERSI_BAST = 40
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|jpe?g|png|docx|xlsx|pptx)$/iu
 const TIPE = Object.freeze(['pdf', 'jpg', 'png', 'docx', 'xlsx', 'pptx'])
@@ -266,8 +271,10 @@ export function pasangPelaksanaan(router, d) {
           if (!induk) throw new HttpError(404, 'not_found')
           if (induk.butir !== butir) throw new HttpError(400, 'invalid_input')
         }
-        const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_berkas WHERE rapat_id=$1::uuid', [rapatId])).rows[0].n
-        if (n >= MAKS_BERKAS_RAPAT) throw new HttpError(409, 'batas_berkas')
+        const n = (await c.query(
+          `SELECT count(*) FILTER (WHERE rapat_id=$2::uuid)::int AS n, count(*)::int AS total FROM sdl_sumda_pengadaan_berkas
+            WHERE paket_id=$1::uuid AND rapat_id IS NOT NULL`, [id, rapatId])).rows[0]
+        if (n.n >= MAKS_BERKAS_RAPAT || n.total >= MAKS_BERKAS_RAPAT_PAKET) throw new HttpError(409, 'batas_berkas')
         ringkas = `${namaRapat(r)}: ${LABEL[butir]} ${gantiId ? 'diganti' : 'ditambahkan'} (${filename})`
       } else {
         if ((await c.query('SELECT 1 FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid AND ke=$2', [id, terminKe])).rowCount !== 1) {

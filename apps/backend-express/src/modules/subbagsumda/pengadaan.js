@@ -92,7 +92,8 @@ async function ambil(c, id) {
 /** Audit tanpa nilai rupiah, nama penyedia, atau teks bebas: hanya kunci daftar putih. */
 async function audit(c, actor, event, subject, meta = {}) {
   const out = {}
-  for (const k of ['status', 'tahap', 'fisik', 'jenis', 'version', 'jumlah', 'butir', 'versi']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
+  // Review C2 (2026-12-12): + termin, ganti, lewat — konteks unggah BAST/ganti versi/serah terima; bukan data sensitif.
+  for (const k of ['status', 'tahap', 'fisik', 'jenis', 'version', 'jumlah', 'butir', 'versi', 'termin', 'ganti', 'lewat']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
   await c.query(
     'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
     [actor, event, 'subbagsumda.pengadaan', subject, out])

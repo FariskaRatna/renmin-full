@@ -207,6 +207,11 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   for (const [ss, label] of [[sa, 'Superadmin'], [sLuar, 'grant unit lain'], [baca, 'baca saja']]) {
     status(await ss.call('DELETE', `${P}/${a.id}/berkas/${spA}`, null, true), 403, `${label} hapus dokumen spektek`)
   }
+  // Review D2: kunci dokumen terakhir lewat DELETE /:id/berkas/:id (Persiapan sudah ditandai selesai) — 409, transaksi dibatalkan.
+  const prsA = JSON.parse((await penuh.call('GET', `${P}/${a.id}`)).text).persiapan
+  equal(prsA.spektek.dokumen.length, 1, 'paket A punya satu dokumen spektek')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${spA}`, null, true), 'persiapan_terkunci', 'hapus satu-satunya spektek setelah Persiapan selesai')
+  if (prsA.hps.dokumen.length === 1) contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${prsA.hps.dokumen[0].id}`, null, true), 'persiapan_terkunci', 'hapus satu-satunya PDF HPS setelah Persiapan selesai')
   equal(JSON.stringify(await jejak()), JSON.stringify(jg), 'penolakan ganti/hapus spektek tanpa jejak')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   equal(a.fisik, 40, 'Pemilihan lengkap = 40%')
@@ -260,6 +265,10 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   contains(await penuh.call('PUT', `${P}/${a.id}/termin`, { termin: [{ persen: 40, tanggal: '2026-06-01' }], version: a.version }, true), 'kontrak_terkunci', 'termin < 100% setelah selesai')
   contains(await penuh.call('PUT', `${P}/${a.id}/kontrak`, { nomor: '', tanggal: null, nilai: '1000', version: a.version }, true), 'kontrak_terkunci', 'tanggal dikosongkan setelah selesai')
   for (const r of ['kontrak', 'kontrak/dokumen', 'termin']) contains(await penuh.call('DELETE', `${P}/${a.id}/${r}`, null, true), 'kontrak_terkunci', `hapus ${r} setelah selesai`)
+  // Review D2: dokumen kontrak terakhir lewat rute hapus per dokumen (bagian G).
+  const dkA = JSON.parse((await penuh.call('GET', `${P}/${a.id}`)).text).kontrak.daftarDokumen
+  equal(dkA.length, 1, 'paket A punya satu dokumen kontrak')
+  contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${dkA[0].id}`, null, true), 'kontrak_terkunci', 'hapus satu-satunya dokumen kontrak per dokumen setelah selesai')
   equal(JSON.stringify(await jejak()), JSON.stringify(jk2), 'penolakan terkunci tanpa jejak')
 
   // ---- 4d. Pelaksanaan (bagian E): guard 6 rute tanpa jejak, IDOR rapat/berkas antar-paket, tipe dari isi, kunci setelah selesai ----

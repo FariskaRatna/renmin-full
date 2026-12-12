@@ -148,7 +148,7 @@ body). Berkas diambil hanya SETELAH query berhak mengembalikan baris (R6C).
 - `verify/r5h36-*`: disesuaikan dengan Update progres baru dan syarat serah terima.
 - Suite keamanan: skenario **x30** (guard tanpa jejak, matriks manage/read/unit lain, CSRF/strict, berkas non-PDF dan
   berkas paket lain lewat id silang → 404, balapan tahap-selesai ganda, evidence key kosong → 503); x15 disesuaikan.
-- Harness golden: bentuk detail paket berubah (aditif) → rekam ulang oleh pemilik.
+- Harness golden: pengadaan tidak ada di registry harness → tidak terdampak (compare 2026-12-12: 299 cocok, 2 beda lama n:127/128).
 
 ### Di luar cakupan
 
@@ -299,3 +299,11 @@ Diputuskan Claude (tunggu koreksi pemilik):
 - **K-G4** Kolom Aksi tabel termin: "+" = tambah BAST untuk termin itu; ganti per dokumen di baris berkasnya.
 - Uji (2026-12-12): verify r5h51 257 OK, r5h36 99 OK, keamanan 51/51 (x30: ganti/hapus spektek lintas paket 404, guard hapus tanpa jejak);
   Edge 1440/390 (tambah 2 spektek sekaligus → 3 dokumen → hapus satu → 2; termin, serah terima 2 dokumen, kontrak; lebar 390 tanpa geser).
+
+### Review 2026-12-12 (tanpa temuan Wajib)
+
+- **D1** batas berkas rapat juga 500 per paket, termasuk rapat/berkas yang sudah dihapus (siklus buat–unggah–hapus rapat tidak lagi tanpa batas).
+- **D2** suite keamanan x30 menguji `persiapan_terkunci` (spektek/HPS terakhir) dan `kontrak_terkunci` lewat hapus per dokumen.
+- **C2** audit menyimpan `termin`, `ganti`, `lewat`. **D3–D6** dokumen kontrak, rollback F/G, R2D5 diperbarui.
+- Dibiarkan atas keputusan pemilik: **C1** berkas yang sudah dihapus tetap bisa diunduh lewat id-nya ("tetap tersimpan di riwayat");
+  **C3** paket Selesai tetap bisa ditambah/diganti berkasnya.

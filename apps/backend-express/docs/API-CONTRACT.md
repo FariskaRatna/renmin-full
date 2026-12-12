@@ -2115,8 +2115,8 @@ Guard operasional (**O**). Hak: `R` = `read` **atau** `manage`, `M` = `manage`, 
 | POST | `/` | M | `{nama,referensiRen,jenis,nilai,penanggungJawab,penyedia,tanggalMulai,targetSelesai,catatan}` → 201 `{item}`. Nomor `ADA-YYYY-NNN` (tahun registrasi WIB, tanpa celah, tidak dipakai ulang). **Referensi REN wajib** (2–200). `nilai` string digit (bilangan bulat aman juga diterima) < 10^15. Target < mulai → 400 `target_sebelum_mulai` |
 | GET | `/:id` | R | `{item,dokumen[],riwayat[] (≤ 200),riwayatTerpotong}` |
 | PATCH | `/:id` | M | Badan sama dengan POST + `version`; 409 `version_conflict`. Status/tahap/fisik tidak diubah di sini. Paket `Dibatalkan` dengan catatan < 3 karakter → 400 `alasan_wajib` (catatan = alasan batal). Paket Selesai tetap boleh disunting (mockup) |
-| POST | `/:id/progres` | M | `{tahap 0–3, fisik 0–100, status, catatan, version}`. `status=Selesai` → 400 `selesai_wajib_serah_terima`; `Dibatalkan` tanpa alasan ≥ 3 → 400 `alasan_wajib`. Catatan menggantikan catatan paket (mockup). Paket Selesai **boleh dibuka kembali** lewat jalur ini (tanggal serah terima dikosongkan; UI meminta konfirmasi). Audit `.progres` atau `.batal` |
-| POST | `/:id/serah-terima` | M | `{tanggal,catatan≥3,version}`. Dibatalkan → 409 `status_tidak_sesuai`; fisik ≠ 100 → 409 `fisik_belum_100`; tanpa dokumen `SERAH_TERIMA` ber-PDF → 409 `bast_wajib`; tanggal > hari ini WIB → 400 `tanggal_masa_depan`; < mulai → 400. Sukses: tahap 4, Selesai |
+| POST | `/:id/progres` | M | **Diubah R5H51 (lihat R5H51 bagian B):** kini tanpa `tahap`/`fisik` (400). Rumusan asli: `{tahap 0–3, fisik 0–100, status, catatan, version}`. `status=Selesai` → 400 `selesai_wajib_serah_terima`; `Dibatalkan` tanpa alasan ≥ 3 → 400 `alasan_wajib`. Catatan menggantikan catatan paket (mockup). Paket Selesai **boleh dibuka kembali** lewat jalur ini (tanggal serah terima dikosongkan; UI meminta konfirmasi). Audit `.progres` atau `.batal` |
+| POST | `/:id/serah-terima` | M | `{tanggal,catatan≥3,version}`. Dibatalkan → 409 `status_tidak_sesuai`; fisik ≠ 100 → 409 `fisik_belum_100` (**diubah R5H51:** kini 409 `tahap_belum_selesai`, lihat R5H51 bagian B); tanpa dokumen `SERAH_TERIMA` ber-PDF → 409 `bast_wajib`; tanggal > hari ini WIB → 400 `tanggal_masa_depan`; < mulai → 400. Sukses: tahap 4, Selesai |
 | POST | `/:id/dokumen` | M | `{nama,nomor,jenis(kode),tanggal}` → 201 `{item:{id}}`; ≤ 50 per paket (409 `batas_dokumen`). Juga diterima pada paket Selesai (mockup tidak membatasi; hanya hapus yang diblokir) |
 | POST | `/:id/dokumen/:dokId/berkas` | M | → 201 `{id,sha256}`. Dokumen bukan milik paket ini → 404. multipart satu PDF ≤ 5 MB (413 `file_too_large`); hak diperiksa **sebelum** body dibaca; satu berkas per dokumen (409 `berkas_sudah_ada`); ≤ 10 PDF per paket (409 `batas_lampiran`). Disegel `SDL_EVIDENCE_KEY` (mode db) atau objek RustFS `sd-pg/` (mode s3) |
 | GET | `/:id/dokumen/:dokId/berkas` | R | PDF `inline`; objek diambil setelah query ber-RBAC; dokumen paket lain → 404. Audit `.berkas.download` |
@@ -2626,13 +2626,15 @@ Semua mutasi: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`;
 
 - `POST /:id/serah-terima/berkas` (manage, CSRF) multipart satu `file` tanpa field lain (field apa pun → 400) ≤ 10 MB, tipe dari isi
   (PDF/JPG/PNG/DOCX/XLSX/PPTX, selain itu 400 `invalid_file_type`) → 201 `{id, versi, sha256, item}`; tahap < 4 → 409 `tahap_belum_dimulai`;
-  Dibatalkan 409 `status_tidak_sesuai`; > 20 versi 409 `batas_berkas`. Boleh juga setelah Selesai (versi baru). Tidak ada rute hapus;
+  Dibatalkan 409 `status_tidak_sesuai`; > 20 versi 409 `batas_berkas`. (**Diubah bagian G:** field opsional `gantiId`, batas 40 berkas.) Boleh juga setelah Selesai (versi baru). Tidak ada rute hapus;
   rute hapus Pelaksanaan/Persiapan menolaknya (404/409). Unduh lewat `GET /:id/berkas/:berkasId`.
 - `POST /:id/tahap-selesai` kini menerima `tahap` 0–4 (5 → 400). `tahap:4` wajib BAST serah terima (atau dokumen R5H36 jenis
   `SERAH_TERIMA` ber-PDF) → 409 `serah_terima_belum_lengkap {kurang:['bast']}`; sukses → `status:'Selesai'`, `fisik:100`,
   `tanggalSerahTerima` = hari ini WIB; riwayat `serah_terima`, audit `subbagsumda.pengadaan.serah_terima {lewat:'tahap'}`.
 - `GET /:id` → `serahTerima {bast: Versi[] (dengan tipe), dokumenLama, lengkap, tanggal, bisaSelesai}`. Progres tahap 4 = 80 + 10 bila BAST ada.
 - `POST /:id/serah-terima` (R5H36) tidak berubah.
+- **Rollback** image ke sebelum bagian F: `tahap-selesai {tahap:4}` → 400 dan rute unggah BAST serah terima tidak ada (404); BAST yang
+  sudah diunggah tetap tersimpan (butir `bast`, `termin_ke` NULL) tetapi tidak tampil; paket yang sudah Selesai tetap Selesai.
 
 ### Bagian G — dokumen bisa lebih dari satu (2026-12-12, deviasi **C32** diperluas, tanpa migrasi)
 
@@ -2648,6 +2650,10 @@ Semua mutasi: manage + CSRF, strict; paket Dibatalkan 409 `status_tidak_sesuai`;
 - `GET /:id` menambah `persiapan.spektek.dokumen`, `persiapan.hps.dokumen`, `kontrak.daftarDokumen`, `pelaksanaan.termin[].bastDokumen`,
   `serahTerima.dokumen`, masing-masing `[{id, versi: Versi[]}]` urut unggah, versi dinomori ulang per dokumen (terbaru dulu). Larik datar lama
   (`versi`, `dokumen`, `bast`) tetap ada dan kini berisi semua berkas aktif butir itu.
+- **Review D1** (2026-12-12): berkas rapat (paparan/dokumentasi) dibatasi juga **500 per paket**, termasuk rapat dan berkas yang sudah
+  dihapus lunak → 409 `batas_berkas` (selain 40 per rapat). **C2**: metadata audit kini menyimpan `termin`, `ganti`, `lewat`.
+- **Rollback** image ke sebelum bagian G: data tidak hilang; dokumen spektek/HPS/kontrak/BAST yang terpisah tampil sebagai satu larik versi
+  datar; `gantiId` untuk butir selain kualif/tawar → 400; hapus per dokumen hanya untuk kualif/tawar.
 
 ## R5H50 — Subbagsumda: Pengadaan Belanja Rutin (RPD per item) (2026-12-10, EXPRESS SAJA)
 
