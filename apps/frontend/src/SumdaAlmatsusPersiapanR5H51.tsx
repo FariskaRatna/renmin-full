@@ -103,13 +103,16 @@ async function unggahButir(paketId: string, butir: 'sph' | 'spektek' | 'hps' | J
   await api(`/pengadaan/${enc(paketId)}/berkas`, 'POST', fd)
 }
 
-type IkonNama = 'unggah' | 'ubah' | 'hapus' | 'lagi' | 'tanggal'
+type IkonNama = 'unggah' | 'ubah' | 'hapus' | 'lagi' | 'tanggal' | 'berkas' | 'gambar' | 'tambah'
 const IKON: Record<IkonNama, ReactNode> = {
   unggah: <><path d="M12 15V4" /><path d="m7 9 5-5 5 5" /><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3" /></>,
   ubah: <><path d="M4 20h4L19 9a2.1 2.1 0 0 0-4-4L4 16v4Z" /><path d="m13.5 6.5 4 4" /></>,
   hapus: <><path d="M4 7h16" /><path d="M9 7V4h6v3" /><path d="M6 7l1 13h10l1-13" /><path d="M10 11v6M14 11v6" /></>,
   lagi: <><circle cx="5" cy="12" r="1.4" /><circle cx="12" cy="12" r="1.4" /><circle cx="19" cy="12" r="1.4" /></>,
   tanggal: <><rect x="4" y="5" width="16" height="15" rx="2" /><path d="M4 10h16M9 3v4M15 3v4" /></>,
+  berkas: <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
+  gambar: <><rect x="3" y="4" width="18" height="16" rx="2" /><circle cx="9" cy="10" r="1.8" /><path d="m21 16-5-5-9 9" /></>,
+  tambah: <><path d="M12 5v14M5 12h14" /></>,
 }
 function Ikon({ n }: { n: IkonNama }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{IKON[n]}</svg>
@@ -290,26 +293,60 @@ async function unduhBerkas(paketId: string, v: VersiPel) {
   setTimeout(() => URL.revokeObjectURL(href), 1000)
 }
 
-/** Daftar berkas satu jenis dalam satu rapat: tiap berkas berversi, dengan Ganti/Hapus. */
+/** Status butir sebagai pil (referensi pemilik 2026-12-12). */
+function Pil({ ok }: { ok: boolean }) {
+  return <span className={`sdl-r5h51__pil${ok ? ' is-ok' : ''}`}>{ok ? 'Lengkap' : 'Belum lengkap'}</span>
+}
+
+/** Kartu satu butir Pelaksanaan: nomor, judul, keterangan, pil status; isi di bawah garis. */
+function KartuButir({ no, judul, sub, ok, rata, children }: { no: number; judul: string; sub: string; ok: boolean; rata?: boolean; children: ReactNode }) {
+  const id = `r5h51-pel-${no}`
+  return <section className="sdl-r5h51__kartu" aria-labelledby={id}>
+    <header>
+      <span className="sdl-r5h51__no" aria-hidden="true">{String(no).padStart(2, '0')}</span>
+      <div><h3 id={id}>{judul}</h3><small>{sub}</small></div>
+      <Pil ok={ok} />
+    </header>
+    <div className={`sdl-r5h51__kartu-isi${rata ? ' is-rata' : ''}`}>{children}</div>
+  </section>
+}
+
+/** Satu berkas sebagai baris abu-abu: ikon jenis, nama (buka), lencana versi, aksi. Versi lama dilipat di bawahnya. */
+function BarisBerkas({ versi, onBuka, aksi }: { versi: VersiPel[]; onBuka: (v: VersiPel) => void; aksi?: ReactNode }) {
+  const [baru, ...lama] = versi
+  if (!baru) return null
+  return <li className="sdl-r5h51__file">
+    <div>
+      <Ikon n={baru.tipe === 'jpg' || baru.tipe === 'png' ? 'gambar' : 'berkas'} />
+      <button type="button" className="sdl-r5h51__file-nama" title={baru.filename} onClick={() => onBuka(baru)}>{baru.filename}</button>
+      <small className="sdl-r5h51__versi">v{baru.versi}</small>
+      {aksi}
+    </div>
+    {lama.length > 0 && <details><summary>{lama.length} versi lama</summary>
+      <ul>{lama.map(v => <li key={v.id}><button type="button" className="sdl-sumda__link" onClick={() => onBuka(v)}>v{v.versi} · {v.filename}</button>
+        <span className="sdl-sumda__muted"> {waktu(v.uploadedAt)}{v.uploadedByName && ` · ${v.uploadedByName}`}</span></li>)}</ul></details>}
+  </li>
+}
+
+/** Daftar berkas satu jenis dalam satu rapat: per berkas hanya ganti (K-E5b), plus "Tambah …". */
 function DaftarBerkasRapat({ judul, docs, bisaUbah, konteks, onBuka, onGanti, onTambah }: {
   judul: string; docs: DokPel[]; bisaUbah: boolean; konteks: string
   onBuka: (v: VersiPel) => void; onGanti: (x: DokPel, f: File) => void; onTambah: (f: File[]) => void
 }) {
   const tambah = useRef<HTMLInputElement>(null)
   return <div className="sdl-r5h51__pel-berkas">
-    <div className="sdl-r5h51__pel-judul"><strong>{judul}</strong>{docs.length === 0 && <span className="sdl-r5h51__belum">Belum ada</span>}</div>
-    {docs.length > 0 && <ul>{docs.map(x => <li key={x.id}>
-      <Berkas versi={x.versi} onBuka={v => onBuka(v as VersiPel)} />
-      {bisaUbah && <AksiBaris konteks={`${judul.toLowerCase()} ${x.versi[0]?.filename ?? ''} ${konteks}`} aksi={[
-        { label: 'Ganti berkas', ikon: 'unggah', pdf: f => onGanti(x, f) }]} terima={TERIMA_PEL} />}
-    </li>)}</ul>}
-    {bisaUbah && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => tambah.current?.click()}>+ Tambah {judul.toLowerCase()}</button>
+    <h4>{judul}</h4>
+    {docs.length === 0 && !bisaUbah && <p className="sdl-r5h51__belum">Belum ada</p>}
+    {docs.length > 0 && <ul>{docs.map(x => <BarisBerkas key={x.id} versi={x.versi} onBuka={onBuka}
+      aksi={bisaUbah && <AksiBaris konteks={`${judul.toLowerCase()} ${x.versi[0]?.filename ?? ''} ${konteks}`} terima={TERIMA_PEL}
+        aksi={[{ label: 'Ganti berkas', ikon: 'unggah', pdf: f => onGanti(x, f) }]} />} />)}</ul>}
+    {bisaUbah && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => tambah.current?.click()}><Ikon n="tambah" />Tambah {judul.toLowerCase()}</button>
       <input ref={tambah} type="file" accept={TERIMA_PEL} multiple hidden tabIndex={-1}
         onChange={e => { const f = [...(e.target.files ?? [])]; e.target.value = ''; if (f.length) onTambah(f) }} /></div>}
   </div>
 }
 
-/** Satu rapat (kick off atau pengendalian): tanggal, uraian, paparan, dokumentasi. */
+/** Satu rapat (kick off atau pengendalian): tanggal, uraian, paparan, dokumentasi. Edit + hapus rapat di kanan (K-E5b). */
 function BlokRapat({ p, r, judul, bisaUbah, bisaHapus, onBuka, onUbah, onChanged }: {
   p: PaketMini; r: Rapat; judul: string; bisaUbah: boolean; bisaHapus: boolean; onBuka: (v: VersiPel) => void; onUbah: () => void; onChanged: () => void
 }) {
@@ -329,14 +366,17 @@ function BlokRapat({ p, r, judul, bisaUbah, bisaHapus, onBuka, onUbah, onChanged
     try { await api(`/pengadaan/${enc(p.id)}/rapat/${enc(r.id)}`, 'DELETE'); showToast(`${judul} dihapus.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
   const konteks = `${judul.toLowerCase()} ${tgl(r.tanggal)}`
-  // Kick off cukup bertanggal: nama butirnya sudah tertulis di kolom kiri.
   return <article className="sdl-r5h51__rapat">
     <header>
-      <div>{r.jenis === 'pengendalian' ? <><strong>{judul}</strong><span className="sdl-sumda__mono">{tgl(r.tanggal)}</span></>
-        : <strong className="sdl-sumda__mono">{tgl(r.tanggal)}</strong>}<Tanda ok={r.lengkap} /></div>
-      {bisaUbah && <AksiBaris konteks={konteks} aksi={[
-        { label: 'Ubah tanggal dan uraian', ikon: 'ubah', onClick: onUbah },
-        bisaHapus && { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => void hapusRapat() }]} />}
+      <div>
+        {r.jenis === 'pengendalian' && <strong>{judul}</strong>}
+        <span className="sdl-r5h51__tgl"><Ikon n="tanggal" />{tgl(r.tanggal)}</span>
+        <span className={`sdl-r5h51__mini${r.lengkap ? ' is-ok' : ''}`}>· {r.lengkap ? 'Lengkap' : 'Belum lengkap'}</span>
+      </div>
+      {bisaUbah && <div className="sdl-r5h51__rapat-aksi">
+        <button type="button" className="sdl-r5h51__btn-garis" aria-label={`Edit ${konteks}`} onClick={onUbah}><Ikon n="ubah" />Edit</button>
+        {bisaHapus && <button type="button" className="sdl-r5h51__ikon is-bahaya" aria-label={`Hapus ${konteks}`} title="Hapus rapat" onClick={() => void hapusRapat()}><Ikon n="hapus" /></button>}
+      </div>}
     </header>
     {r.uraian && <p className="sdl-r5h51__uraian">{r.uraian}</p>}
     <div className="sdl-r5h51__pel-duo">
@@ -348,7 +388,7 @@ function BlokRapat({ p, r, judul, bisaUbah, bisaHapus, onBuka, onUbah, onChanged
   </article>
 }
 
-/** Bagian E (pemilik 2026-12-12): tahap Pelaksanaan. */
+/** Bagian E (pemilik 2026-12-12): tahap Pelaksanaan, tata letak kartu sesuai design/referensi.png. */
 function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pelaksanaan; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {
   const [dialog, setDialog] = useState<null | { jenis: 'kickoff' | 'pengendalian'; r: Rapat | null }>(null)
   const [preview, setPreview] = useState<VersiPel | null>(null)
@@ -376,22 +416,22 @@ function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pe
             onClick={() => void tandaiSelesai(p, 3, onChanged)}>Tandai Pelaksanaan selesai</button></div>}
     </header>
     {!mulai ? <p className="sdl-sumda__muted">Dimulai setelah tahap Kontrak ditandai selesai.</p> : <>
-      <div className="sdl-r5h51__register">
-        <Baris no={1} judul="Kick off meeting" sub="Paparan dan dokumentasi kegiatan" ok={d.lengkap.kickoff} lebar>
+      <div className="sdl-r5h51__kartu-daftar">
+        <KartuButir no={1} judul="Kick off meeting" sub="Paparan dan dokumentasi kegiatan" ok={d.lengkap.kickoff}>
           {d.kickoff
             ? <BlokRapat p={p} r={d.kickoff} judul={LABEL_RAPAT.kickoff} bisaUbah={bisaUbah} bisaHapus={aktif} onBuka={buka}
               onUbah={() => setDialog({ jenis: 'kickoff', r: d.kickoff })} onChanged={onChanged} />
-            : <>{<p className="sdl-r5h51__kosong-teks">Belum dicatat.</p>}
-              {bisaUbah && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => setDialog({ jenis: 'kickoff', r: null })}>+ Catat kick off meeting</button></div>}</>}
-        </Baris>
-        <Baris no={2} judul="Rapat pengendalian kontrak" sub={`Bisa lebih dari satu kali${d.pengendalian.length ? ` · ${lengkapPengendalian} dari ${d.pengendalian.length} lengkap` : ''}`} ok={d.lengkap.pengendalian} lebar>
+            : <div className="sdl-r5h51__kosong-baris"><p className="sdl-r5h51__kosong-teks">Belum dicatat.</p>
+              {bisaUbah && <button type="button" className="sdl-r5h51__btn-garis" onClick={() => setDialog({ jenis: 'kickoff', r: null })}><Ikon n="tambah" />Catat kick off meeting</button>}</div>}
+        </KartuButir>
+        <KartuButir no={2} judul="Rapat pengendalian kontrak" sub={`Bisa lebih dari satu kali${d.pengendalian.length ? ` · ${lengkapPengendalian} dari ${d.pengendalian.length} lengkap` : ''}`} ok={d.lengkap.pengendalian}>
           {d.pengendalian.length === 0 && <p className="sdl-r5h51__kosong-teks">Belum ada rapat.</p>}
           {d.pengendalian.map(r => <BlokRapat key={r.id} p={p} r={r} judul={`Rapat ke-${r.ke}`} bisaUbah={bisaUbah}
             bisaHapus={aktif || d.pengendalian.filter(x => x.lengkap && x.id !== r.id).length > 0} onBuka={buka}
             onUbah={() => setDialog({ jenis: 'pengendalian', r })} onChanged={onChanged} />)}
-          {bisaUbah && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => setDialog({ jenis: 'pengendalian', r: null })}>+ Tambah rapat pengendalian</button></div>}
-        </Baris>
-        <Baris no={3} judul="Termin pembayaran" sub={`Termin dan nilai dari Kontrak · BAST ${d.bastAda} dari ${d.termin.length}`} ok={d.lengkap.bast} lebar>
+          {bisaUbah && <div className="sdl-r5h51__kartu-kaki"><button type="button" className="sdl-r5h51__btn-garis" onClick={() => setDialog({ jenis: 'pengendalian', r: null })}><Ikon n="tambah" />Tambah rapat pengendalian</button></div>}
+        </KartuButir>
+        <KartuButir no={3} judul="Termin pembayaran" sub={`Termin dan nilai dari Kontrak · BAST ${d.bastAda} dari ${d.termin.length}`} ok={d.lengkap.bast} rata={d.termin.length > 0}>
           {d.termin.length === 0 ? <p className="sdl-r5h51__kosong-teks">Termin belum diatur di tahap Kontrak.</p>
             : <div className="sdl-r5h51__gulir"><table className="sdl-r5h51__tabel sdl-r5h51__bast">
               <thead><tr><th>Termin</th><th className="is-num">Persen</th><th className="is-num">Jumlah</th><th className="is-num">Rencana</th><th>BAST</th>
@@ -401,11 +441,11 @@ function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pe
                 <td data-label="Persen" className="is-num sdl-sumda__mono">{t.persen}%</td>
                 <td data-label="Jumlah" className="is-num sdl-sumda__mono">{t.jumlah !== null ? rupiah(t.jumlah) : <span className="sdl-sumda__muted">—</span>}</td>
                 <td data-label="Rencana" className="is-num sdl-sumda__mono">{t.tanggal ? tgl(t.tanggal) : <span className="sdl-sumda__muted">—</span>}</td>
-                <td data-label="BAST">{t.bast.length ? <Berkas versi={t.bast} onBuka={v => buka(v as VersiPel)} /> : <span className="sdl-r5h51__belum">Belum ada</span>}</td>
+                <td data-label="BAST">{t.bast.length ? <ul className="sdl-r5h51__file-satu"><BarisBerkas versi={t.bast} onBuka={buka} /></ul> : <span className="sdl-r5h51__belum">Belum ada</span>}</td>
                 {bisaUbah && <td className="is-aksi"><AksiBaris konteks={`BAST termin ${t.ke}`} terima={TERIMA_PEL} aksi={[
                   { label: t.bast.length ? 'Ganti BAST' : 'Unggah BAST', ikon: 'unggah', pdf: f => void unggahBast(t.ke, f) }]} /></td>}
               </tr>)}</tbody></table></div>}
-        </Baris>
+        </KartuButir>
       </div>
       <p className="sdl-sumda__rule">Berkas boleh PDF, JPG, PNG, DOCX, XLSX, atau PPTX (maks. 10 MB). PDF dan gambar bisa dipratinjau; berkas Office diunduh. Berkas yang diganti tetap tersimpan sebagai versi lama; menghapus rapat ikut menghapus berkasnya (tetap tersimpan di riwayat).</p>
     </>}

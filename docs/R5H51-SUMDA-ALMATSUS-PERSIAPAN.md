@@ -250,6 +250,9 @@ cuma dokumen bast, format bisa bebas" — "kamu bisa bantu sesuaikan". Diputuska
 - **K-E5b** (pemilik 2026-12-12: "aksi hapus buat keseluruhannya aja, samping icon edit") Tampilan: per berkas hanya ikon unggah
   (ganti = versi baru), BAST per termin hanya unggah/ganti; hapus hanya untuk rapat secara keseluruhan, di samping ikon ubah. Rute
   `DELETE /:id/pelaksanaan/berkas/:id` dan `/bast/:ke` tetap ada dan teruji, tetapi tidak dipakai tampilan.
+- **K-E5c** (pemilik 2026-12-12: "`design/referensi.png` … jadikan acuan, lebih proporsional") Lembar Pelaksanaan berupa tiga kartu
+  bernomor (01–03) dengan pil status di kanan; berkas tampil sebagai baris abu-abu berikon jenis + lencana versi + ikon unggah; rapat
+  punya tombol bergaris "Edit" dan ikon hapus di sampingnya (K-E5b); tabel termin penuh selebar kartu dengan kepala abu-abu.
 - **K-E9** Tab "Hasil & Serah Terima" (R5H36) tidak berubah; BAST serah terima akhir tetap dicatat di sana. BAST per termin di
   Pelaksanaan adalah BAST pembayaran.
 - Uji (2026-12-12): `npm test` 192/192, verify r5h51 224 OK, r5h36 99 OK, keamanan 51/51 (x30 bagian 4d: guard 6 rute anonim/Superadmin/
