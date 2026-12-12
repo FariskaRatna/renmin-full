@@ -291,9 +291,9 @@ async function unduhBerkas(paketId: string, v: VersiPel) {
 }
 
 /** Daftar berkas satu jenis dalam satu rapat: tiap berkas berversi, dengan Ganti/Hapus. */
-function DaftarBerkasRapat({ judul, docs, bisaUbah, konteks, onBuka, onGanti, onHapus, onTambah }: {
+function DaftarBerkasRapat({ judul, docs, bisaUbah, konteks, onBuka, onGanti, onTambah }: {
   judul: string; docs: DokPel[]; bisaUbah: boolean; konteks: string
-  onBuka: (v: VersiPel) => void; onGanti: (x: DokPel, f: File) => void; onHapus: (x: DokPel) => void; onTambah: (f: File[]) => void
+  onBuka: (v: VersiPel) => void; onGanti: (x: DokPel, f: File) => void; onTambah: (f: File[]) => void
 }) {
   const tambah = useRef<HTMLInputElement>(null)
   return <div className="sdl-r5h51__pel-berkas">
@@ -301,8 +301,7 @@ function DaftarBerkasRapat({ judul, docs, bisaUbah, konteks, onBuka, onGanti, on
     {docs.length > 0 && <ul>{docs.map(x => <li key={x.id}>
       <Berkas versi={x.versi} onBuka={v => onBuka(v as VersiPel)} />
       {bisaUbah && <AksiBaris konteks={`${judul.toLowerCase()} ${x.versi[0]?.filename ?? ''} ${konteks}`} aksi={[
-        { label: 'Ganti berkas', ikon: 'unggah', pdf: f => onGanti(x, f) },
-        { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => onHapus(x) }]} />}
+        { label: 'Ganti berkas', ikon: 'unggah', pdf: f => onGanti(x, f) }]} terima={TERIMA_PEL} />}
     </li>)}</ul>}
     {bisaUbah && <div><button type="button" className="sdl-r5h51__tambah" onClick={() => tambah.current?.click()}>+ Tambah {judul.toLowerCase()}</button>
       <input ref={tambah} type="file" accept={TERIMA_PEL} multiple hidden tabIndex={-1}
@@ -325,10 +324,6 @@ function BlokRapat({ p, r, judul, bisaUbah, bisaHapus, onBuka, onUbah, onChanged
   async function ganti(butir: 'paparan' | 'dokumentasi', x: DokPel, f: File) {
     try { await unggahPel(p.id, { butir, rapatId: r.id, gantiId: x.id }, f); showToast('Berkas diunggah sebagai versi baru.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
-  async function hapusBerkas(x: DokPel) {
-    if (!(await confirmDialog(`Hapus "${x.versi[0]?.filename ?? ''}"${x.versi.length > 1 ? ` beserta ${x.versi.length} versinya` : ''}? Berkasnya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
-    try { await api(`/pengadaan/${enc(p.id)}/pelaksanaan/berkas/${enc(x.id)}`, 'DELETE'); showToast('Berkas dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
-  }
   async function hapusRapat() {
     if (!(await confirmDialog(`Hapus ${judul.toLowerCase()} tanggal ${tgl(r.tanggal)} beserta berkasnya? Berkas tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/rapat/${enc(r.id)}`, 'DELETE'); showToast(`${judul} dihapus.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
@@ -346,9 +341,9 @@ function BlokRapat({ p, r, judul, bisaUbah, bisaHapus, onBuka, onUbah, onChanged
     {r.uraian && <p className="sdl-r5h51__uraian">{r.uraian}</p>}
     <div className="sdl-r5h51__pel-duo">
       <DaftarBerkasRapat judul="Paparan" docs={r.paparan} bisaUbah={bisaUbah} konteks={konteks} onBuka={onBuka}
-        onGanti={(x, f) => void ganti('paparan', x, f)} onHapus={x => void hapusBerkas(x)} onTambah={f => void unggahBanyak('paparan', f)} />
+        onGanti={(x, f) => void ganti('paparan', x, f)} onTambah={f => void unggahBanyak('paparan', f)} />
       <DaftarBerkasRapat judul="Dokumentasi kegiatan" docs={r.dokumentasi} bisaUbah={bisaUbah} konteks={konteks} onBuka={onBuka}
-        onGanti={(x, f) => void ganti('dokumentasi', x, f)} onHapus={x => void hapusBerkas(x)} onTambah={f => void unggahBanyak('dokumentasi', f)} />
+        onGanti={(x, f) => void ganti('dokumentasi', x, f)} onTambah={f => void unggahBanyak('dokumentasi', f)} />
     </div>
   </article>
 }
@@ -368,10 +363,6 @@ function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pe
   }
   async function unggahBast(ke: number, f: File) {
     try { await unggahPel(p.id, { butir: 'bast', terminKe: String(ke) }, f); showToast(`BAST termin ${ke} diunggah.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
-  }
-  async function hapusBast(ke: number) {
-    if (!(await confirmDialog(`Hapus BAST termin ${ke} (semua versinya)? Berkasnya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
-    try { await api(`/pengadaan/${enc(p.id)}/pelaksanaan/bast/${ke}`, 'DELETE'); showToast(`BAST termin ${ke} dihapus.`); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
   const kurang = (Object.keys(d.lengkap) as (keyof Pelaksanaan['lengkap'])[]).filter(k => !d.lengkap[k])
   const lengkapPengendalian = d.pengendalian.filter(r => r.lengkap).length
@@ -412,12 +403,11 @@ function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pe
                 <td data-label="Rencana" className="is-num sdl-sumda__mono">{t.tanggal ? tgl(t.tanggal) : <span className="sdl-sumda__muted">—</span>}</td>
                 <td data-label="BAST">{t.bast.length ? <Berkas versi={t.bast} onBuka={v => buka(v as VersiPel)} /> : <span className="sdl-r5h51__belum">Belum ada</span>}</td>
                 {bisaUbah && <td className="is-aksi"><AksiBaris konteks={`BAST termin ${t.ke}`} terima={TERIMA_PEL} aksi={[
-                  { label: t.bast.length ? 'Ganti BAST' : 'Unggah BAST', ikon: 'unggah', pdf: f => void unggahBast(t.ke, f) },
-                  aktif && t.bast.length > 0 && { label: 'Hapus', ikon: 'hapus', bahaya: true, onClick: () => void hapusBast(t.ke) }]} /></td>}
+                  { label: t.bast.length ? 'Ganti BAST' : 'Unggah BAST', ikon: 'unggah', pdf: f => void unggahBast(t.ke, f) }]} /></td>}
               </tr>)}</tbody></table></div>}
         </Baris>
       </div>
-      <p className="sdl-sumda__rule">Berkas boleh PDF, JPG, PNG, DOCX, XLSX, atau PPTX (maks. 10 MB). PDF dan gambar bisa dipratinjau; berkas Office diunduh. Berkas yang diganti atau dihapus tetap tersimpan di riwayat.</p>
+      <p className="sdl-sumda__rule">Berkas boleh PDF, JPG, PNG, DOCX, XLSX, atau PPTX (maks. 10 MB). PDF dan gambar bisa dipratinjau; berkas Office diunduh. Berkas yang diganti tetap tersimpan sebagai versi lama; menghapus rapat ikut menghapus berkasnya (tetap tersimpan di riwayat).</p>
     </>}
     {dialog && <DialogRapat p={p} jenis={dialog.jenis} r={dialog.r} onClose={() => setDialog(null)} onSaved={ok} />}
     {preview && <LampiranPreviewR5F15 stored={{ url: `${SUMDA_BASE}/pengadaan/${enc(p.id)}/berkas/${enc(preview.id)}`, name: preview.filename, mime: preview.tipe === 'pdf' ? 'application/pdf' : preview.tipe === 'png' ? 'image/png' : 'image/jpeg' }}

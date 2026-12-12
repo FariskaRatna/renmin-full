@@ -247,6 +247,9 @@ cuma dokumen bast, format bisa bebas" — "kamu bisa bantu sesuaikan". Diputuska
 - **K-E8** Migrasi **100**: CHECK butir berkas diperlebar (`paparan`, `dokumentasi`, `bast`), tabel `sdl_sumda_pengadaan_rapat`
   (kick off unik per paket lewat indeks parsial), `ADD COLUMN rapat_id`, `termin_ke`. Migrasi **101**: kolom `butir` VARCHAR(8) → (16)
   (`dokumentasi` 11 huruf) dan batas ukuran 5 → 10 MB; butir lama tetap 5 MB di kode. Kode: `src/modules/subbagsumda/pengadaan-pelaksanaan.js`.
+- **K-E5b** (pemilik 2026-12-12: "aksi hapus buat keseluruhannya aja, samping icon edit") Tampilan: per berkas hanya ikon unggah
+  (ganti = versi baru), BAST per termin hanya unggah/ganti; hapus hanya untuk rapat secara keseluruhan, di samping ikon ubah. Rute
+  `DELETE /:id/pelaksanaan/berkas/:id` dan `/bast/:ke` tetap ada dan teruji, tetapi tidak dipakai tampilan.
 - **K-E9** Tab "Hasil & Serah Terima" (R5H36) tidak berubah; BAST serah terima akhir tetap dicatat di sana. BAST per termin di
   Pelaksanaan adalah BAST pembayaran.
 - Uji (2026-12-12): `npm test` 192/192, verify r5h51 224 OK, r5h36 99 OK, keamanan 51/51 (x30 bagian 4d: guard 6 rute anonim/Superadmin/
