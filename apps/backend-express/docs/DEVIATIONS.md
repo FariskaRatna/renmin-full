@@ -122,6 +122,20 @@ Yang mengubah kontrak atau kebiasaan:
 - **T34** `HEAD /absen/unduh` → 405 tanpa query/audit (pola R5H50).
 - Nomor: migrasi **102**, skenario **x31**, entri ini **C33**.
 
+Ditemukan saat `/implementasi` (2026-12-12):
+- **I1** `POST /absen/formasi/urutan` tanpa `bagianId` menomori bagian **1, 2, 3, …** (rencana § 1.2: `(i+1)*10`), agar nilai
+  `urutan` sama dengan kolom `URUTAN BAGIAN` di Excel dan impor ulang hasil unduhan tidak menghasilkan peringatan
+  `urutan_bagian_beda`. Jabatan tetap 10, 20, 30, …. **Menunggu persetujuan pemilik** (dicatat di dokumen rilis).
+- **I2** Uji x31 menemukan impor Absen menerima field teks multipart asing tanpa galat. Diperbaiki (`7f5988f`): field teks apa pun
+  atau bagian berlebih → 400 `invalid_body` (pola R5H50).
+
+Hasil uji (2026-12-12): `npm test` 217/217 · verify `r5h52-sumda-absen.js` LULUS (117 pemeriksaan, round-trip unduh → impor nol
+perubahan; berkas DESEMBER dummy 4.394 slot = 2.973 terisi + 1.421 lowong, 0 galat) · keamanan **52/52** (x31) · uji mutasi § 7.3
+8/8 merah sesuai harapan lalu dibatalkan (need(U), need(M) sesudah body, need(R) `GET /`, DSP menghitung `LEBIH` → uji unit; impor
+menulis `jabatan`, urutan nama sebelum pangkat, `KOLOM` memuat kolom baru, saringan `keadaan` di JS → verify) · regresi verify r5h32,
+r5h33, r5h37, r5h39, r5h40, r5h42 LULUS; r5h27 1 gagal **bawaan data dev** (7 baris gladi `GLADI-R5H27-*` 2026-11-23 yang registry
+asalnya sudah hilang; tidak terkait R5H52) · `npm run verify` LULUS (paritas email 16/16).
+
 ### C32 — R5H51 isian tahap Persiapan (aturan kontrak no. 3)
 
 Disetujui pemilik 2026-12-10 (`docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md`, K-P1–K-P11, U1–U5).

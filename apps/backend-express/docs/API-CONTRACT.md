@@ -1654,6 +1654,8 @@ perlu dibalik.
 
 ## R5H27 — Subbagsumda: Master Personel & Monitoring Pensiun (2026-11-23, EXPRESS SAJA)
 
+**+R5H52:** isian opsional `statusPenugasan` (≤ 30) dan `jabatanLama` (≤ 200) di daftar/detail/POST/PATCH (PATCH: kunci absen = tetap). Lihat § R5H52.
+
 **+R5H42:** lima isian pendidikan/percepatan opsional (PATCH: kunci absen = tetap), `totals.ukpBerkasBelumLengkap`. Lihat § R5H42.
 
 **Berubah R5H33:** status `Aktif`\|`Tidak aktif`; `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `catatan` dihapus, kolom kepegawaian baru, `totals.mpp`→`totals.tidakAktif`. Lihat § R5H33.
@@ -1988,6 +1990,8 @@ dikembalikan, arsip tetap jalan (membaca tabel 064 langsung). Rollback sempit:
 /api/v1/subbagsumda/opsi-dropdown/*`.
 
 ## R5H33 — Subbagsumda: Master Personel versi notulen + impor Excel (2026-12-02, EXPRESS SAJA)
+
+**+R5H52:** impor Master **tidak** mengenali kolom `STATUS`/`JABATAN LAMA`; keduanya diisi lewat formulir Master atau impor Absen (`/subbagsumda/absen/impor`). Lihat § R5H52.
 
 **+R5H42:** kolom impor `STATUS DIKUM`, `AKREDITASI`, `DIKJUR` (`ESELON` = alias `NIVELERING`); `/personel/opsi` + `ukp`. Lihat § R5H42.
 
@@ -2510,6 +2514,62 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
 - **Rollback** ke image Express sebelumnya: `/perkap/*` dan `/sop/*` → 404; image tanpa filter hierarki menampilkan Perkap/SOP
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
+
+## R5H52 — Subbagsumda: Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan) (2026-12-12, EXPRESS SAJA)
+
+Dokumen: `docs/R5H52-SUMDA-ABSEN.md` (K1–K13, T1–T34, R1–R23). Deviasi **C33**; migrasi **102**; skenario keamanan **x31**.
+Prefix `/api/v1/subbagsumda/absen`, guard operasional, `PERMIT_SQL` Sumda (`umum.js`): hak diputus di SQL **sebelum** data atau body
+dibaca. Tanpa scope/klasifikasi per baris (K4). `R` = `subbagsumda.absen.read`, `M` = `subbagsumda.absen.manage`,
+`U` = `subbagsumda.personel.update`. Grant migrasi 102: operator/staf/kasubbag Sumda R+M, kabag R.
+
+Penempatan (K1) dihitung di SQL (`absen-tempat.js`) dari Master Personel aktif + formasi: personel menempati slot jabatan di
+bagiannya menurut pangkat (Polri sebelum PNS, lalu nama); slot sisa = **Lowong**; personel melebihi DSP = **Lebih**; jabatan
+tanpa formasi = **Di luar formasi**; bagian Master tanpa formasi = kelompok "Tanpa formasi".
+
+| Method | Path | Hak | Body / hasil |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead, canManage, canImport}`; `canImport` = R∧M∧U |
+| GET | `/bagian` | R | `{items:[{id,nama,namaSingkat,urutan,version,dsp,terisi,lowong,lebih,diLuarFormasi}], tanpaFormasi:[{nama,jumlah}], total:{…}}` |
+| GET | `/` | R | Kueri `bagian` (UUID \| `tanpa-formasi`; kosong = Gabungan), `pangkat`, `keadaan∈terisi\|lowong\|lebih\|luar`, `tanda`, `status∈ada\|kosong`, `q` (≤ 100, wildcard di-escape), `page`, `size∈{5,10,50,100}`; kunci lain/ganda → 400 `invalid_input`. → `{items:[{keadaan,slot,bagian:{id,nama},formasiId,jabatan,nivelering,personel:{id,nama,jenis,pangkat,pangkatLabel,nrp,nip,tanda,statusPenugasan,jabatanLama}\|null}], total, page, size, ringkasan}`. Saringan, hitungan, paginasi di SQL; `REPEATABLE READ READ ONLY` + `statement_timeout` 5 s |
+| HEAD | `/unduh` | — | 405 + `Allow: GET`, tanpa query/audit |
+| GET | `/unduh` | R | `.xlsx`. `?bagian=` → satu sheet; tanpa → `Gabungan` + satu sheet per bagian (+ `Tanpa formasi`). 11 kolom Excel (T1) + `KEADAAN` (R3). Sel teks `inlineStr`, tanpa `<f>`, tanpa awalan `'` (R2). `URUTAN PANGKAT`: Polri = urutan master + 12, PNS kosong, lowong 0. Audit `subbagsumda.absen.export {jumlah, semua}` ditulis **sebelum** dikirim (gagal → 503). `nosniff` + `no-store` + `attachment` |
+| GET | `/formasi` | R | `?bagian=` → `{bagian:[{id,nama,namaSingkat,urutan,version,jumlahJabatan,dsp}], jabatan:[{id,bagianId,jabatan,nivelering,dsp,urutan,version}], saran:{jabatan:[…]}}`; tanpa `bagian`: `jabatan:[]` |
+| POST | `/formasi/bagian` | M | `{nama 2–200, namaSingkat 0–31 (nama sheet sah), urutan 0–9999}` → 201 `{item}`; 409 `bagian_ganda`/`nama_singkat_ganda` |
+| PATCH | `/formasi/bagian/:id` | M | `{nama,namaSingkat,urutan,version}` → `{item}`; 409 `version_conflict` |
+| DELETE | `/formasi/bagian/:id?version=` | M | masih punya jabatan → 409 `bagian_berisi` |
+| POST | `/formasi/jabatan` | M | `{bagianId, jabatan 1–200, nivelering 0–100, dsp 0–999 (bilangan bulat), urutan?}` → 201; bagian tidak ada → 400; 409 `jabatan_ganda` |
+| PATCH | `/formasi/jabatan/:id` | M | `{jabatan,nivelering,dsp,urutan,version}`; `bagianId` tidak diterima (400) |
+| DELETE | `/formasi/jabatan/:id?version=` | M | hapus fisik + audit |
+| POST | `/formasi/urutan` | M | `{bagianId?, ids:[≤ 1000 UUID unik]}`: harus **tepat** seluruh bagian (tanpa `bagianId`) atau seluruh jabatan bagian itu, kalau tidak 409 `urutan_tidak_lengkap`. Bagian dinomori 1, 2, 3, … (= `URUTAN BAGIAN` Excel); jabatan 10, 20, 30, … |
+| POST | `/impor?mode=pratinjau\|simpan[&sheet=][&sidik=&harap=]` | R+M (simpan +U) | multipart **hanya** satu berkas `file` (`.xlsx` ≤ 10 MB; field teks/bagian lain → 400 `invalid_body`). Hak diperiksa **sebelum** body dibaca (body 11 MB tanpa hak → 403, bukan 413) |
+
+Semua mutasi formasi dan impor simpan memegang `pg_advisory_xact_lock(hashtext('sdl_sumda_absen_formasi'))` (K11).
+
+**Impor.** Sheet nominatif dikenali dari baris judul (kolom wajib `JABATAN` dan `BAGIAN`); `Gabungan` diabaikan bila ada sheet per
+bagian (R11). Pratinjau → `{sidik, harap, sheets:{dibaca,diabaikan}, kolom:{dikenali,diabaikan}, ringkasan:{baris,slot,terisi,lowong,
+bagianBaru,bagianBerubah,formasiBaru,formasiBerubah,formasiSama,personelBerubah,personelSama,selisih,peringatan,galat}, bagian[],
+bagianTidakAdaDiBerkas[], formasiTidakAdaDiBerkas[], perubahanMaster[], selisih[], galat[], peringatan[] (+ `*Terpotong`)}`.
+Simpan menulis bagian/formasi (tambah/ubah; yang tidak ada di berkas **tidak dihapus**) dan hanya `status_penugasan` + `jabatan_lama`
+Master (K2; sel kosong tidak menghapus, R7). Kolom lain yang berbeda dari Master dilaporkan sebagai `selisih`, tidak ditulis.
+
+- Galat baris (simpan ditolak 409 `impor_bergalat`): `bagian_kosong`, `bagian_tidak_sah`, `jabatan_kosong`, `teks_tidak_sah`,
+  `teks_terlalu_panjang`, `dsp_terlalu_besar`.
+- Peringatan: `bagian_diisi`, `gabungan_diabaikan`, `nivelering_beda`, `urutan_bagian_beda`, `nama_singkat_dipakai`,
+  `bagian_tanpa_personel_master`, `nomor_tidak_dikenal`, `nomor_ambigu`, `personel_tidak_aktif`, `nomor_ganda_beda_isi`.
+- Galat permintaan: 400 `bukan_xlsx`, `sheet_nominatif_tidak_ada`, `sheet_tidak_ditemukan`, `kolom_terlalu_banyak` (> 64),
+  `one_file_required`, `invalid_file_type`, `invalid_body`, `invalid_input`; 409 `berkas_berubah`, `pratinjau_kedaluwarsa`,
+  `impor_bergalat`; 413 `file_too_large`, `terlalu_banyak` (> 10.000 baris, > 100 sheet, > 200 bagian, > 5.000 formasi).
+
+**Audit** (K12, metadata daftar putih, tanpa nama/NRP/NIP/status/jabatan/bagian): `subject_type='subbagsumda.absen'`, event
+`subbagsumda.absen.{bagian.create|bagian.update|bagian.delete|formasi.create|formasi.update|formasi.delete|urutan|impor|export}`;
+per personel yang berubah lewat impor `subbagsumda.personel.absen_impor {fields, version}` (tidak tampil di aktivitas dashboard).
+
+**Berubah (aditif) di Master Personel** (§ R5H27): `statusPenugasan` (≤ 30) dan `jabatanLama` (≤ 200), teks tanpa karakter kendali/
+bidi/zero-width, `''` = kosong; ada di `GET /personel`, `GET /personel/:id`, respons `POST`/`PATCH`; `POST`/`PATCH` menerimanya
+sebagai kunci opsional (PATCH: kunci absen = nilai lama). `/pensiun/alert`, `/dashboard`, dan impor R5H33 **tidak** berubah.
+
+**Rollback** image ke sebelum R5H52 di atas skema 102: rute `/absen` hilang (404), dua kolom Master tetap tersimpan tetapi tidak
+tampil; `PATCH /personel/:id` lama tidak menyentuh kedua kolom (tidak hilang). Tabel 102 dibiarkan; tidak perlu migrasi balik.
 
 ## R5H51 — Subbagsumda: Paket Almatsus, isian dirampingkan (2026-12-10, EXPRESS SAJA)
 

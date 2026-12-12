@@ -1,7 +1,17 @@
 # R5H52 — Subbagsumda: Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP)
 
-Status: **`/rencana` selesai (2026-12-12), menunggu persetujuan R1–R23.** K1–K5 diputuskan pemilik 2026-12-12 ("aku ikut
-saran kamu dulu ya"). Belum ada kode. Branch `feat/r5h52-sumda-absen` dari `main` (4f30a48, setelah R5H51 PR #25).
+Status: **`/implementasi` — backend selesai (2026-12-12), frontend menunggu pilihan arah tampilan.** K1–K13 dan R1–R23 disetujui
+pemilik 2026-12-12 sesuai rekomendasi (R7: sel kosong tidak menghapus). Branch `feat/r5h52-sumda-absen`, belum di-push.
+- Selesai: migrasi 102 + seed, Master (2 kolom), modul `absen*.js` (13 rute + impor), uji unit, verify, x31, dokumen kontrak.
+- Hasil: `npm test` 217/217 · verify r5h52 LULUS · keamanan 52/52 · uji mutasi 8/8 · regresi verify Sumda LULUS (lihat C33).
+- Berikutnya: langkah 9 (arah wireframe → halaman Absen/Impor/isian Master → build → browser), lalu `/verifikasi` dan `/review`.
+
+### Menyimpang dari rencana
+
+| # | Rencana | Dikerjakan | Status |
+|---|---|---|---|
+| I1 | `/formasi/urutan` menomori bagian `(i+1)*10` (§ 1.2) | bagian 1, 2, 3, … (= `URUTAN BAGIAN` Excel, supaya unduh → impor ulang tanpa peringatan `urutan_bagian_beda`); jabatan tetap 10, 20, 30 | **menunggu persetujuan pemilik** |
+| I2 | — | impor menolak field teks multipart asing (400 `invalid_body`), temuan x31 | perbaikan keamanan, sesuai pola R5H50 |
 
 Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
 - migrasi **102** (main berakhir di 101 = R5H51);
