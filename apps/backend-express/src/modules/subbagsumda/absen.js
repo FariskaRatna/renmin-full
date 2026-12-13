@@ -385,7 +385,7 @@ export function createSumdaAbsenRouter({ pool }) {
     res.status(204).end()
   }))
 
-  /** Urutan: `ids` harus TEPAT seluruh bagian (tanpa bagianId) atau seluruh jabatan satu bagian; urutan = (i+1)×10. */
+  /** Urutan: `ids` harus TEPAT seluruh bagian (tanpa bagianId) atau seluruh jabatan satu bagian; bagian 1, 2, 3 …, jabatan (i+1)×10 (I1). */
   router.post('/formasi/urutan', json, handle(async (req, res) => {
     await need(req, P.manage)
     const b = body(req, ['bagianId', 'ids'])

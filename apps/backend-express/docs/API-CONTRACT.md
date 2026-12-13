@@ -2554,7 +2554,8 @@ Master (K2; sel kosong tidak menghapus, R7). Kolom lain yang berbeda dari Master
 
 - Galat baris (simpan ditolak 409 `impor_bergalat`): `bagian_kosong`, `bagian_tidak_sah`, `jabatan_kosong`, `teks_tidak_sah`,
   `teks_terlalu_panjang`, `dsp_terlalu_besar`.
-- Peringatan: `bagian_diisi`, `gabungan_diabaikan`, `nivelering_beda`, `urutan_bagian_beda`, `nama_singkat_dipakai`,
+- Peringatan: `bagian_diisi`, `gabungan_diabaikan`, `nivelering_beda`, `urutan_bagian_beda`, `urutan_bagian_tidak_sah`,
+  `nama_singkat_dipakai`, `keadaan_tidak_dikenal`, `nomor_kosong`, `nomor_tidak_sah`, `isian_master_tidak_sah`,
   `bagian_tanpa_personel_master`, `nomor_tidak_dikenal`, `nomor_ambigu`, `personel_tidak_aktif`, `nomor_ganda_beda_isi`.
 - Galat permintaan: 400 `bukan_xlsx`, `sheet_nominatif_tidak_ada`, `sheet_tidak_ditemukan`, `kolom_terlalu_banyak` (> 64),
   `one_file_required`, `invalid_file_type`, `invalid_body`, `invalid_input`; 409 `berkas_berubah`, `pratinjau_kedaluwarsa`,

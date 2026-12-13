@@ -1,10 +1,16 @@
 # R5H52 — Subbagsumda: Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP)
 
-Status: **`/implementasi` — backend selesai (2026-12-12), frontend menunggu pilihan arah tampilan.** K1–K13 dan R1–R23 disetujui
+Status: **`/implementasi` selesai (2026-12-13): backend + frontend tampilan B, menunggu persetujuan UI pemilik.** K1–K13 dan R1–R23 disetujui
 pemilik 2026-12-12 sesuai rekomendasi (R7: sel kosong tidak menghapus). Branch `feat/r5h52-sumda-absen`, belum di-push.
 - Selesai: migrasi 102 + seed, Master (2 kolom), modul `absen*.js` (13 rute + impor), uji unit, verify, x31, dokumen kontrak.
 - Hasil: `npm test` 217/217 · verify r5h52 LULUS · keamanan 52/52 · uji mutasi 8/8 · regresi verify Sumda LULUS (lihat C33).
-- Berikutnya: langkah 9 (arah wireframe → halaman Absen/Impor/isian Master → build → browser), lalu `/verifikasi` dan `/review`.
+- Frontend (2026-12-13, arah **B** dipilih pemilik: satu tabel, bagian lewat saringan): `SumdaAbsenR5H52.tsx` (tab Per bagian, Gabungan,
+  Formasi (DSP), Impor Excel; dua terakhir hanya `canManage`), `SumdaAbsenImporR5H52.tsx`, `SumdaR5H52.css`, menu Absen di MENU UTAMA SDM,
+  isian Status (penugasan) + Jabatan lama di Master. `npm run build` lulus. Browser Edge 1440/390 (sesi demo): impor DESEMBER dummy
+  (4.394/2.973/1.421, 49 bagian, 1.918 jabatan) → simpan → Per bagian/Gabungan, ubah DSP + geser urutan, unduh (51 sheet), kabag hanya
+  2 tab, isian Master tersimpan. Perbaikan dari kritik sendiri: kolom jabatan membungkus (1440), tombol aksi formasi diringkas, judul
+  kolom Nama lengket di 390. Formasi demo dibiarkan di DB dev untuk ditinjau pemilik; isian Master [UJI] dikembalikan.
+- Berikutnya: persetujuan UI + I1 oleh pemilik, lalu `/verifikasi` dan `/review`.
 
 ### Menyimpang dari rencana
 
