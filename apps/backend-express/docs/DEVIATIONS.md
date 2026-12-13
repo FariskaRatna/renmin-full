@@ -97,10 +97,36 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 | C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+| C34 | **R5H53** Absen tahap 2: lima rekap + tutup buku bulanan (Express saja) | **103** | 8 rute baru di `/subbagsumda/absen` (`/rekap`, `/rekap/unduh`, `/dsp-golongan`, `/tutup-buku`, `/tutup-buku/:periode`); bagian formasi + `dspResmi`, `kelompok`, `kelompokOtomatis`, `alias` (aditif); tanpa permission baru | rollback image: rute baru 404, kolom/tabel 103 diam; frontend ikut di-rollback |
 | C33 | **R5H52** Absen tahap 1: nominatif per bagian, Gabungan, formasi/DSP jabatan (Express saja) | **102** | prefix baru `/subbagsumda/absen` (13 rute); permission `subbagsumda.absen.read/.manage`; Master Personel + `statusPenugasan`, `jabatanLama` (daftar/detail/POST/PATCH, aditif; alert/dashboard/impor R5H33 tidak berubah); batas `BODY_LIMITS.SUMDA_ABSEN_IMPOR` 10 MB; `bacaXlsxBanyak` aditif | rollback image: `/absen` 404, kolom Master baru diam, data tetap |
 | C32 | **R5H51** isian tahap Persiapan + Pemilihan Paket Almatsus (Express saja) | **095**–**101** | 8 rute baru; `fisik` dihitung; progres tanpa `tahap`/`fisik`; serah terima `tahap_belum_selesai`; bagian C: butir berkas `kualif`/`tawar`, Pemilihan wajib dua dokumen (`pemilihan_belum_lengkap`); C2: dokumen Pemilihan berupa daftar + keterangan + hapus lunak; C3 (099): ganti PDF berversi (`gantiId`/`induk_id`) + ubah keterangan; D: Kontrak (data, termin, addendum, `kontrak_belum_lengkap`/`kontrak_terkunci`); E (100–101): Pelaksanaan (rapat, berkas bebas format ≤ 10 MB, BAST per termin, `pelaksanaan_belum_lengkap`/`pelaksanaan_terkunci`/`termin_ber_bast`); F: Serah Terima = BAST lalu `tahap-selesai {tahap:4}` menutup paket (`serah_terima_belum_lengkap`); G: spektek/HPS/kontrak/BAST termin/BAST serah terima berupa daftar dokumen (`gantiId`, hapus per dokumen dengan kunci dokumen terakhir) | rollback image: progres manual kembali, isian Persiapan tidak terbaca; sebelum F: `tahap-selesai {tahap:4}` ditolak, BAST serah terima tersimpan tapi tak tampil; sebelum G: dokumen terpisah tampil sebagai satu daftar versi, hapus per dokumen hanya kualif/tawar (data tidak hilang) |
 | C31 | **R5H51** Paket Almatsus dirampingkan (Express saja) | **094** | `referensiRen` opsional; PJ/penyedia tidak dikirim = pertahankan; CHECK 076 diperlebar | rollback image: PATCH paket ber-REN/PJ kosong 400 |
 | C30 | **R5H50** Belanja Rutin Pengadaan Subbagsumda (Express saja) | **093** | prefix baru `/subbagsumda/pengadaan/rutin` (14 rute) di-mount sebelum paket R5H36; tanpa permission baru (`pengadaan.read/.manage`); tabel berkas ke-29 `sd-rt`; endpoint paket tidak berubah | rollback image: `/pengadaan/rutin` 404, data tetap |
+
+### C34 — R5H53 Absen tahap 2: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Disetujui pemilik 2026-12-13 (`docs/R5H53-SUMDA-ABSEN-REKAP.md`, K1–K5 dan R1–R25 sesuai rekomendasi; T11–T29 di § Rencana
+Implementasi 0). Yang menyimpang dari dokumen `/fitur` atau dari rumus Excel:
+- **R1 / T11 / T13** `kelompok NULL` = otomatis dari nama (dihitung Express, `kelompokBawaan`), bukan DEFAULT `'Bag/Dit'` + UPDATE di
+  migrasi: penjaga menolak `UPDATE `, dan bagian baru dari impor R5H52 langsung benar tanpa mengubah impor.
+- **R2 / T12** Alias = kolom `TEXT[]` dengan CHECK `cardinality ≤ 5` saja (penjaga memecah klausa ALTER per koma). Aturan per elemen
+  (2–60, rapat, tanpa Cf) dan keunikan lintas bagian ditegakkan aplikasi di bawah kunci formasi (409 `alias_ganda`).
+- **R3 / R4** `JUMLAH` per bagian = terisi + lebih + di luar formasi; personel di bagian Master tanpa formasi masuk baris/kolom
+  "Tanpa formasi" sendiri di kelima rekap, supaya total = Master aktif.
+- **R6 / T16** "Pinjam di dalam" hanya slot berpersonel (K2). Excel `COUNTIF(JABATAN,"*PENUGASAN*")` ikut menghitung slot lowong,
+  jadi angka sistem bisa lebih kecil.
+- **R7** Penugasan ke bagian sendiri tidak dihitung "pinjam di luar"; tujuan tak dikenal/ganda dilaporkan per nama jabatan.
+- **R8 / T17** Pangkat/golongan di luar daftar Excel (KOMJEN, JENDERAL, IV/e, kosong) → kolom "Lain".
+- **R9** Nivelering dinormalkan (huruf besar, tanpa spasi/titik/tanda hubung); pemetaan grup dari judul baris 4–5 sheet REKAP JABATAN.
+- **R13** Body `POST /tutup-buku` memuat `versi` (konkurensi optimistis); `/fitur` tidak menyebutnya.
+- **R18** Rekap arsip disimpan (JSONB + `rumus_versi`), tidak dihitung ulang.
+- **R19 / T7 / T25** NRP ganda Excel tidak ada padanannya (satu personel = satu baris); angka dummy bisa berbeda dari Excel.
+- **R20 / T19** DSP golongan di unduhan tidak digabung selnya; ditulis di baris pertama tiap golongan.
+- **R22** `PUT /dsp-golongan` memakai `version` per butir (pola UKP), event `dsp_golongan.update` (bukan `dsp.update`).
+- **T14** `PATCH /formasi/bagian` R5H52 mengosongkan `namaSingkat` yang tidak dikirim; tidak diubah (kontrak), tetapi tiga kunci
+  baru R5H53 = nilai lama bila tidak dikirim.
+- **T18** Tutup buku memakai READ COMMITTED (kunci formasi dulu, baris dibaca satu pernyataan sesudahnya), bukan `bacaTerkunci`.
+- Nomor: migrasi **103**, skenario **x32**, entri ini **C34**.
 
 ### C33 — R5H52 Absen tahap 1: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
 
