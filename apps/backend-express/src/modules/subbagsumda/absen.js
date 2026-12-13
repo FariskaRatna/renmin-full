@@ -9,7 +9,8 @@ import { parseGoInt, respond } from '../subbagren/shared.js'
 import { KUNCI_FORMASI, pasangImporAbsen } from './absen-impor.js'
 import { JUDUL_XLSX, LEBAR_XLSX, RINGKAS_SQL, audit, barisXlsx, kueriNominatif, penamaSheet, ringkas } from './absen-baca.js'
 import { PENEMPATAN_CTE, URUT_SQL, mapBaris } from './absen-tempat.js'
-import { GABUNGAN, MAKS_BAGIAN, MAKS_DSP, MAKS_FORMASI, MAKS_SLOT, namaSheetDari, namaSheetSah } from './absen-urai.js'
+import { KELOMPOK, kelompokEfektif } from './absen-rekap.js'
+import { GABUNGAN, MAKS_BAGIAN, MAKS_DSP, MAKS_FORMASI, MAKS_SLOT, kunciNama, namaSheetDari, namaSheetSah } from './absen-urai.js'
 import { namaRapat } from './personel-opsi.js'
 import { bacaTerkunci } from './ukp.js'
 import { HttpError, UUID_RE, body, idParam, makeHandle, permit, teks } from './umum.js'
@@ -68,8 +69,38 @@ const versiKueri = (req) => {
   return v
 }
 
+/** R5H53 (aditif): + dspResmi, kelompok (efektif), kelompokOtomatis, alias. */
 function mapBagian(r) {
-  return { id: r.id, nama: r.nama, namaSingkat: r.nama_singkat, urutan: r.urutan, version: r.version }
+  return { id: r.id, nama: r.nama, namaSingkat: r.nama_singkat, urutan: r.urutan, version: r.version,
+    dspResmi: r.dsp_resmi ?? null, kelompok: kelompokEfektif({ nama: r.nama, kelompok: r.kelompok ?? null }),
+    kelompokOtomatis: (r.kelompok ?? null) === null, alias: r.alias ?? [] }
+}
+const KOLOM_BAGIAN = 'id::text, nama, nama_singkat, urutan, version, dsp_resmi, kelompok, alias'
+
+/** R5H53 K1–K3: tiga isian bagian. `undefined` = tidak dikirim. */
+const dspResmiSah = (v) => (v === null ? null : bulat(v, 0, 99999))
+const kelompokSah = (v) => {
+  if (v === null) return null
+  if (!KELOMPOK.includes(v)) throw new HttpError(400, 'invalid_input')
+  return v
+}
+function aliasSah(v) {
+  if (!Array.isArray(v) || v.length > 5) throw new HttpError(400, 'invalid_input')
+  const out = v.map((x) => rapat(x, 2, 60))
+  if (new Set(out.map(kunciNama)).size !== out.length) throw new HttpError(400, 'invalid_input')
+  return out
+}
+/**
+ * R2: alias bagian ini tidak boleh sama dengan nama/nama singkat/alias bagian LAIN, dan nama/nama singkat bagian ini tidak boleh
+ * sama dengan alias bagian lain (tanpa peka huruf). Dijalankan di dalam kunci formasi. Bentrok nama↔nama sudah dijaga indeks 102.
+ */
+async function cekAlias(c, id, { nama, namaSingkat, alias }) {
+  const lain = (await c.query('SELECT nama, nama_singkat, alias FROM sdl_sumda_absen_bagian WHERE id IS DISTINCT FROM $1::uuid', [id])).rows
+  const kunciLain = new Set(lain.flatMap((b) => [b.nama, b.nama_singkat, ...b.alias]).map(kunciNama).filter(Boolean))
+  const aliasLain = new Set(lain.flatMap((b) => b.alias).map(kunciNama))
+  if (alias.some((a) => kunciLain.has(kunciNama(a))) || [nama, namaSingkat].filter(Boolean).some((x) => aliasLain.has(kunciNama(x)))) {
+    throw new HttpError(409, 'alias_ganda')
+  }
 }
 function mapJabatan(r) {
   return { id: r.id, bagianId: r.bagian_id, jabatan: r.jabatan, nivelering: r.nivelering, dsp: r.dsp, urutan: r.urutan, version: r.version }
@@ -92,7 +123,7 @@ export function createSumdaAbsenRouter({ pool }) {
     if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
     const out = await bacaTerkunci(pool, async (c) => {
       const daftar = (await c.query(
-        `SELECT id::text, nama, nama_singkat, urutan, version FROM sdl_sumda_absen_bagian ORDER BY (urutan=0), urutan, lower(nama), id`)).rows
+        `SELECT ${KOLOM_BAGIAN} FROM sdl_sumda_absen_bagian ORDER BY (urutan=0), urutan, lower(nama), id`)).rows
       const per = (await c.query(`${PENEMPATAN_CTE} SELECT b_id::text AS id, ${RINGKAS_SQL} FROM baris WHERE b_id IS NOT NULL GROUP BY b_id`)).rows
       const tanpa = (await c.query(
         `${PENEMPATAN_CTE} SELECT b_nama AS nama, count(*)::int AS jumlah FROM baris WHERE b_id IS NULL GROUP BY b_nama ORDER BY lower(b_nama), b_nama`)).rows
@@ -167,7 +198,8 @@ export function createSumdaAbsenRouter({ pool }) {
     if (bagian !== '' && !UUID_RE.test(bagian)) throw new HttpError(400, 'invalid_input')
     const out = await bacaTerkunci(pool, async (c) => {
       const b = (await c.query(
-        `SELECT b.id::text, b.nama, b.nama_singkat, b.urutan, b.version, count(f.id)::int AS jumlah, coalesce(sum(f.dsp),0)::int AS dsp
+        `SELECT b.id::text, b.nama, b.nama_singkat, b.urutan, b.version, b.dsp_resmi, b.kelompok, b.alias,
+                count(f.id)::int AS jumlah, coalesce(sum(f.dsp),0)::int AS dsp
            FROM sdl_sumda_absen_bagian b LEFT JOIN sdl_sumda_absen_formasi f ON f.bagian_id=b.id
           GROUP BY b.id ORDER BY (b.urutan=0), b.urutan, lower(b.nama), b.id`)).rows
       if (bagian && !b.some((x) => x.id === bagian)) throw new HttpError(404, 'not_found')
@@ -192,22 +224,26 @@ export function createSumdaAbsenRouter({ pool }) {
     `SELECT (SELECT count(*) FROM sdl_sumda_absen_bagian)::int AS bagian, count(*)::int AS jabatan, coalesce(sum(dsp),0)::int AS slot
        FROM sdl_sumda_absen_formasi`)).rows[0]
   const ambilBagian = async (c, id) => mapBagian((await c.query(
-    'SELECT id::text, nama, nama_singkat, urutan, version FROM sdl_sumda_absen_bagian WHERE id=$1::uuid', [id])).rows[0])
+    `SELECT ${KOLOM_BAGIAN} FROM sdl_sumda_absen_bagian WHERE id=$1::uuid`, [id])).rows[0])
   const ambilJabatan = async (c, id) => mapJabatan((await c.query(
     'SELECT id::text, bagian_id::text, jabatan, nivelering, dsp, urutan, version FROM sdl_sumda_absen_formasi WHERE id=$1::uuid', [id])).rows[0])
 
   router.post('/formasi/bagian', json, handle(async (req, res) => {
     await need(req, P.manage)
-    const b = body(req, ['nama', 'namaSingkat', 'urutan'])
+    const b = body(req, ['nama', 'namaSingkat', 'urutan', 'dspResmi', 'kelompok', 'alias'])
     const nama = rapat(b.nama, 2, 200)
     const singkat = namaSingkat(b.namaSingkat ?? '')
     const urutan = b.urutan === undefined ? null : bulat(b.urutan, 0, 9999)
+    const dspResmi = b.dspResmi === undefined ? null : dspResmiSah(b.dspResmi)
+    const kelompok = b.kelompok === undefined ? null : kelompokSah(b.kelompok)
+    const alias = b.alias === undefined ? [] : aliasSah(b.alias)
     const item = await mutasi(async (c) => {
       if ((await totalFormasi(c)).bagian >= MAKS_BAGIAN) throw new HttpError(409, 'batas_formasi')
+      await cekAlias(c, null, { nama, namaSingkat: singkat, alias })
       const r = await c.query(
-        `INSERT INTO sdl_sumda_absen_bagian(nama,nama_singkat,urutan,created_by,updated_by)
-         VALUES($1,$2,coalesce($3::int,(SELECT least(9999,coalesce(max(urutan),0)+1) FROM sdl_sumda_absen_bagian)),$4,$4) RETURNING id::text`,
-        [nama, singkat, urutan, req.actor])
+        `INSERT INTO sdl_sumda_absen_bagian(nama,nama_singkat,urutan,dsp_resmi,kelompok,alias,created_by,updated_by)
+         VALUES($1,$2,coalesce($3::int,(SELECT least(9999,coalesce(max(urutan),0)+1) FROM sdl_sumda_absen_bagian)),$5,$6,$7::text[],$4,$4) RETURNING id::text`,
+        [nama, singkat, urutan, req.actor, dspResmi, kelompok, alias])
       const id = r.rows[0].id
       await audit(c, req.actor, 'bagian.create', id, { version: 1 })
       return ambilBagian(c, id)
@@ -218,17 +254,27 @@ export function createSumdaAbsenRouter({ pool }) {
   router.patch('/formasi/bagian/:id', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
-    const b = body(req, ['nama', 'namaSingkat', 'urutan', 'version'])
+    const b = body(req, ['nama', 'namaSingkat', 'urutan', 'dspResmi', 'kelompok', 'alias', 'version'])
     const version = bulat(b.version, 1, 2147483647)
     const v = { nama: rapat(b.nama, 2, 200), nama_singkat: namaSingkat(b.namaSingkat ?? ''), urutan: bulat(b.urutan, 0, 9999) }
+    // R5H53 (T14): tiga kunci baru opsional — tidak dikirim = nilai lama.
+    const baru = {}
+    if (Object.hasOwn(b, 'dspResmi')) baru.dsp_resmi = dspResmiSah(b.dspResmi)
+    if (Object.hasOwn(b, 'kelompok')) baru.kelompok = kelompokSah(b.kelompok)
+    if (Object.hasOwn(b, 'alias')) baru.alias = aliasSah(b.alias)
     const item = await mutasi(async (c) => {
-      const cur = (await c.query('SELECT nama, nama_singkat, urutan, version FROM sdl_sumda_absen_bagian WHERE id=$1::uuid FOR UPDATE', [id])).rows[0]
+      const cur = (await c.query('SELECT nama, nama_singkat, urutan, version, dsp_resmi, kelompok, alias FROM sdl_sumda_absen_bagian WHERE id=$1::uuid FOR UPDATE', [id])).rows[0]
       if (!cur) throw new HttpError(404, 'not_found')
       if (cur.version !== version) throw new HttpError(409, 'version_conflict')
-      const fields = Object.keys(v).filter((k) => cur[k] !== v[k])
+      const akhir = { ...v, dsp_resmi: cur.dsp_resmi, kelompok: cur.kelompok, alias: cur.alias, ...baru }
+      const fields = Object.keys(akhir).filter((k) => JSON.stringify(cur[k]) !== JSON.stringify(akhir[k]))
+      if (fields.some((k) => ['nama', 'nama_singkat', 'alias'].includes(k))) {
+        await cekAlias(c, id, { nama: akhir.nama, namaSingkat: akhir.nama_singkat, alias: akhir.alias })
+      }
       await c.query(
-        `UPDATE sdl_sumda_absen_bagian SET nama=$2, nama_singkat=$3, urutan=$4, version=version+1, updated_by=$5, updated_at=now() WHERE id=$1::uuid`,
-        [id, v.nama, v.nama_singkat, v.urutan, req.actor])
+        `UPDATE sdl_sumda_absen_bagian SET nama=$2, nama_singkat=$3, urutan=$4, dsp_resmi=$6, kelompok=$7, alias=$8::text[],
+                version=version+1, updated_by=$5, updated_at=now() WHERE id=$1::uuid`,
+        [id, akhir.nama, akhir.nama_singkat, akhir.urutan, req.actor, akhir.dsp_resmi, akhir.kelompok, akhir.alias])
       await audit(c, req.actor, 'bagian.update', id, { fields, version: version + 1 })
       return ambilBagian(c, id)
     })
