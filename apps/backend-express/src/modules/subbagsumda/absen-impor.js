@@ -5,7 +5,8 @@ import { readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS } from '../../http/payload.js'
 import { respond } from '../subbagren/shared.js'
 import { kunciNamaSql } from './absen-tempat.js'
-import { MAKS_BERKAS, kunciNama, uraiBerkas } from './absen-urai.js'
+import { bacaTerkunci } from './ukp.js'
+import { MAKS_BAGIAN, MAKS_BERKAS, MAKS_FORMASI, MAKS_SLOT, kunciNama, uraiBerkas } from './absen-urai.js'
 import { HttpError, teks } from './umum.js'
 
 /**
@@ -140,13 +141,15 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
     if (cocokP.length === 0) { w('nomor_tidak_dikenal'); continue }
     if (cocokP.length > 1) { w('nomor_ambigu'); continue }
     const p = cocokP[0]
+    // Review R5H52 D2: personel tidak Aktif dijawab SAMA dengan nomor tak dikenal, dan TANPA selisih kolom Master — pratinjau
+    // hanya menuntut hak Absen, dan nominatif sengaja hanya memuat personel Aktif (T33). Tidak bisa dipakai menebak NRP.
+    if (p.status !== 'Aktif') { w('nomor_tidak_dikenal'); continue }
     // K2: selisih bagian/jabatan/nivelering berkas ↔ Master (dilaporkan, Master tidak ditimpa).
     for (const o of rows) {
       for (const [kolom, berkas, master] of [['BAGIAN', o.bagian, p.unit_kerja], ['JABATAN', o.jabatan, p.jabatan], ['NIVELERING', o.nivelering, p.nivelering]]) {
         if (kunciNama(berkas) !== kunciNama(master)) selisih.push({ sheet: o.sheet, baris: o.baris, nomor: o.nomor, kolom, berkas, master: master ?? '' })
       }
     }
-    if (p.status !== 'Aktif') { w('personel_tidak_aktif'); continue }
     if (sudah.has(p.id)) continue // nrp seseorang = nip orang lain sudah ditolak sebagai ambigu; ini nomor ganda nrp/nip orang yang sama
     if (rows.some((o) => o.isian === null)) continue // isian_master_tidak_sah sudah diperingatkan
     // R16: beberapa baris bernomor sama — nilai tidak kosong yang berbeda untuk isian yang sama → tidak diterapkan.
@@ -255,7 +258,8 @@ export function pasangImporAbsen(router, { pool, need, handle, P }) {
     if (mode === 'simpan' && hasil.galat.length > 0) throw new HttpError(409, 'impor_bergalat') // R6
 
     if (mode === 'pratinjau') {
-      const k = await klasifikasi(pool, hasil)
+      // Review R5H52 D3: snapshot READ ONLY + statement_timeout 5 s (dulu langsung di pool, tanpa batas waktu).
+      const k = await bacaTerkunci(pool, (c) => klasifikasi(c, hasil))
       const r = k.ringkasan
       const potong = (a, n) => a.slice(0, n)
       respond(res, 200, {
@@ -281,6 +285,10 @@ export function pasangImporAbsen(router, { pool, need, handle, P }) {
       if (harapDari(r) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
       if (r.galat > 0) throw new HttpError(409, 'impor_bergalat')
       await simpan(c, k, req.actor)
+      // Review R5H52 D1: batas total SESUDAH digabung dengan formasi tersimpan (di dalam kunci; lewat → seluruh simpan batal).
+      const t = (await c.query(`SELECT (SELECT count(*) FROM sdl_sumda_absen_bagian)::int AS bagian, count(*)::int AS jabatan,
+        coalesce(sum(dsp),0)::int AS slot FROM sdl_sumda_absen_formasi`)).rows[0]
+      if (t.bagian > MAKS_BAGIAN || t.jabatan > MAKS_FORMASI || t.slot > MAKS_SLOT) throw new HttpError(409, 'batas_formasi')
       const angka = ['baris', 'slot', 'terisi', 'lowong', 'bagianBaru', 'bagianBerubah', 'formasiBaru', 'formasiBerubah', 'formasiSama',
         'personelBerubah', 'personelSama', 'selisih', 'peringatan']
       await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',

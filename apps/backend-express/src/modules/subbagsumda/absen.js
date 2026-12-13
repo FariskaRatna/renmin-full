@@ -8,7 +8,7 @@ import { buildXlsx } from '../../http/xlsx.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { KUNCI_FORMASI, pasangImporAbsen } from './absen-impor.js'
 import { PENEMPATAN_CTE, TANPA_FORMASI, URUT_SQL, mapBaris, urutanPangkatUnduh } from './absen-tempat.js'
-import { GABUNGAN, KEADAAN_XLSX, MAKS_DSP, namaSheetDari, namaSheetSah } from './absen-urai.js'
+import { GABUNGAN, KEADAAN_XLSX, MAKS_BAGIAN, MAKS_DSP, MAKS_FORMASI, MAKS_SLOT, namaSheetDari, namaSheetSah } from './absen-urai.js'
 import { TANDA } from './personel.js'
 import { namaRapat } from './personel-opsi.js'
 import { bacaTerkunci } from './ukp.js'
@@ -44,7 +44,7 @@ const KEADAAN = Object.freeze(['terisi', 'lowong', 'lebih', 'luar'])
 const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
 const KUERI_DAFTAR = new Set(['bagian', 'pangkat', 'keadaan', 'tanda', 'status', 'q', 'page', 'size'])
 const MAKS_SARAN = 2000
-const MAKS_URUTAN = 1000
+const MAKS_URUTAN = MAKS_FORMASI // review D1: satu bagian bisa memuat sampai batas formasi
 const JUDUL_XLSX = ['NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'NIVELERING', 'BAGIAN', 'TANDA POLWAN/PNS WANITA', 'STATUS',
   'URUTAN PANGKAT', 'URUTAN BAGIAN', 'JABATAN LAMA', 'KEADAAN']
 const LEBAR_XLSX = [34, 12, 20, 40, 14, 26, 14, 14, 10, 10, 40, 16]
@@ -270,6 +270,10 @@ export function createSumdaAbsenRouter({ pool }) {
 
   /** Mutasi formasi: satu transaksi + kunci yang sama dengan impor simpan (K11). */
   const mutasi = (fn) => withTransaction(pool, async (c) => { await c.query(KUNCI_FORMASI); return fn(c) })
+  /** Review R5H52 D1: batas total formasi, diperiksa DI DALAM kunci formasi (tidak bisa dilewati dua permintaan serentak). */
+  const totalFormasi = async (c) => (await c.query(
+    `SELECT (SELECT count(*) FROM sdl_sumda_absen_bagian)::int AS bagian, count(*)::int AS jabatan, coalesce(sum(dsp),0)::int AS slot
+       FROM sdl_sumda_absen_formasi`)).rows[0]
   const ambilBagian = async (c, id) => mapBagian((await c.query(
     'SELECT id::text, nama, nama_singkat, urutan, version FROM sdl_sumda_absen_bagian WHERE id=$1::uuid', [id])).rows[0])
   const ambilJabatan = async (c, id) => mapJabatan((await c.query(
@@ -282,6 +286,7 @@ export function createSumdaAbsenRouter({ pool }) {
     const singkat = namaSingkat(b.namaSingkat ?? '')
     const urutan = b.urutan === undefined ? null : bulat(b.urutan, 0, 9999)
     const item = await mutasi(async (c) => {
+      if ((await totalFormasi(c)).bagian >= MAKS_BAGIAN) throw new HttpError(409, 'batas_formasi')
       const r = await c.query(
         `INSERT INTO sdl_sumda_absen_bagian(nama,nama_singkat,urutan,created_by,updated_by)
          VALUES($1,$2,coalesce($3::int,(SELECT least(9999,coalesce(max(urutan),0)+1) FROM sdl_sumda_absen_bagian)),$4,$4) RETURNING id::text`,
@@ -339,6 +344,8 @@ export function createSumdaAbsenRouter({ pool }) {
     }
     const item = await mutasi(async (c) => {
       if (!(await c.query('SELECT 1 FROM sdl_sumda_absen_bagian WHERE id=$1::uuid FOR SHARE', [b.bagianId])).rowCount) throw new HttpError(400, 'invalid_input')
+      const tot = await totalFormasi(c)
+      if (tot.jabatan >= MAKS_FORMASI || tot.slot + v.dsp > MAKS_SLOT) throw new HttpError(409, 'batas_formasi')
       const r = await c.query(
         `INSERT INTO sdl_sumda_absen_formasi(bagian_id,jabatan,nivelering,dsp,urutan,created_by,updated_by)
          VALUES($1::uuid,$2,$3,$4,coalesce($5::int,(SELECT least(99999,coalesce(max(urutan),0)+10) FROM sdl_sumda_absen_formasi WHERE bagian_id=$1::uuid)),$6,$6)
@@ -360,6 +367,7 @@ export function createSumdaAbsenRouter({ pool }) {
       const cur = (await c.query('SELECT bagian_id::text, jabatan, nivelering, dsp, urutan, version FROM sdl_sumda_absen_formasi WHERE id=$1::uuid FOR UPDATE', [id])).rows[0]
       if (!cur) throw new HttpError(404, 'not_found')
       if (cur.version !== version) throw new HttpError(409, 'version_conflict')
+      if (v.dsp > cur.dsp && (await totalFormasi(c)).slot - cur.dsp + v.dsp > MAKS_SLOT) throw new HttpError(409, 'batas_formasi')
       const fields = Object.keys(v).filter((k) => cur[k] !== v[k])
       await c.query(
         `UPDATE sdl_sumda_absen_formasi SET jabatan=$2, nivelering=$3, dsp=$4, urutan=$5, version=version+1, updated_by=$6, updated_at=now() WHERE id=$1::uuid`,

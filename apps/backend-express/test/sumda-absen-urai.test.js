@@ -111,3 +111,25 @@ test('R5H52 nama sheet: sah, turunan nama, kunci nama', () => {
   assert.equal([...namaSheetDari('x'.repeat(50))].length, 31)
   assert.equal(kunciNama('  Uji  Bagian  A '), 'uji bagian a')
 })
+
+/** Review R5H52 W2: sel raksasa ditolak SEBELUM dibersihkan; 2.000 baris × 12 kolom sel 100 ribu karakter (shared string) tetap cepat. */
+test('review W2: sel raksasa → teks_terlalu_panjang tanpa memproses isinya; KEADAAN/NRP raksasa aman', async () => {
+  const { zip } = await import('./zip-mentah.js')
+  const judul = [...J, 'KEADAAN']
+  const sst = `<sst>${[...judul, `${'A'.repeat(99990)} B`].map((t) => `<si><t>${t}</t></si>`).join('')}</sst>`
+  const kol = (i) => String.fromCharCode(65 + i)
+  let rows = `<row r="1">${judul.map((_, i) => `<c r="${kol(i)}1" t="s"><v>${i}</v></c>`).join('')}</row>`
+  for (let r = 2; r <= 2001; r++) rows += `<row r="${r}">${judul.map((_, i) => `<c r="${kol(i)}${r}" t="s"><v>${judul.length}</v></c>`).join('')}</row>`
+  const buf = zip([
+    { name: 'xl/workbook.xml', text: '<workbook><sheets><sheet name="SEC" r:id="rId1"/></sheets></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', text: '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/></Relationships>' },
+    { name: 'xl/sharedStrings.xml', text: sst, deflate: true },
+    { name: 'xl/worksheets/sheet1.xml', text: `<worksheet><sheetData>${rows}</sheetData></worksheet>`, deflate: true },
+  ])
+  const t0 = Date.now()
+  const h = uraiBerkas(buf)
+  const ms = Date.now() - t0
+  assert.ok(ms < 1500, `diproses ${ms} ms`)
+  assert.ok(h.galat.length > 0 && h.galat.every((g) => g.kode === 'teks_terlalu_panjang'), JSON.stringify(h.galat.slice(0, 2)))
+  assert.ok([...h.galat, ...h.peringatan].every((w) => (w.nomor ?? '').length <= 64), 'nomor tidak sah dipotong 64')
+})

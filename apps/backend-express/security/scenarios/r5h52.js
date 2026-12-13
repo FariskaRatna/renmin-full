@@ -201,6 +201,31 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   status(await impor(penuh, sah, 'mode=pratinjau', { filename: 'absen.xlsm' }), 400, 'berkas bermakro (.xlsm) → 400')
   status(await impor(penuh, sah, 'mode=pratinjau', { fields: { x: '1' } }), 400, 'field multipart asing → 400')
   status(await penuh.upload(`${V}/impor?mode=pratinjau`, { filename: 'absen.xlsx', data: sah, fileField: 'berkas' }), 400, 'nama field berkas salah → 400')
+  // Review W1: workbook 20.000 <sheet> + relasi yang tidak pernah cocok (5 KB) — dulu kuadratik (22 dtk, event loop beku).
+  const bomSheet = zip([
+    { name: 'xl/workbook.xml', text: `<workbook><sheets>${'<sheet name="REKAP" r:id="z"/>'.repeat(20000)}</sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', text: `<Relationships>${'<Relationship Id="q" Target="worksheets/sheet1.xml"/>'.repeat(20000)}</Relationships>` },
+  ])
+  let t0 = Date.now()
+  const [rBom, rStatus] = await Promise.all([imporIsi(bomSheet), (async () => { await new Promise((ok) => setTimeout(ok, 50)); const t = Date.now(); await anon.call('GET', '/api/v1/system/status'); return Date.now() - t })()])
+  status(rBom, 413, 'W1: 20.000 sheet → 413 terlalu_banyak')
+  equal(Date.now() - t0 < 2000, true, `W1: ditolak < 2 dtk (${Date.now() - t0} ms)`)
+  equal(rStatus < 1000, true, `W1: /system/status tetap menjawab selama impor (${rStatus} ms)`)
+  // Review W2: satu shared string 100 ribu karakter dirujuk 12 kolom × 2.000 baris — dulu diproses penuh per sel.
+  const raksasa = `${'A'.repeat(99990)} B`
+  const judulR = [...J, 'KEADAAN']
+  const kolR = (i) => String.fromCharCode(65 + i)
+  let barisR = `<row r="1">${judulR.map((_, i) => `<c r="${kolR(i)}1" t="s"><v>${i}</v></c>`).join('')}</row>`
+  for (let n = 2; n <= 2001; n++) barisR += `<row r="${n}">${judulR.map((_, i) => `<c r="${kolR(i)}${n}" t="s"><v>${judulR.length}</v></c>`).join('')}</row>`
+  const selRaksasa = zip([...wb('worksheets/sheet1.xml', 'SEC'),
+    { name: 'xl/sharedStrings.xml', text: `<sst>${[...judulR, raksasa].map((x) => `<si><t>${x}</t></si>`).join('')}</sst>`, deflate: true },
+    { name: 'xl/worksheets/sheet1.xml', text: `<worksheet><sheetData>${barisR}</sheetData></worksheet>`, deflate: true }])
+  t0 = Date.now()
+  const rRaksasa = await imporIsi(selRaksasa)
+  status(rRaksasa, 200, 'W2: sel raksasa → pratinjau bergalat (200)')
+  contains(rRaksasa, 'teks_terlalu_panjang', 'W2: galat teks_terlalu_panjang')
+  equal(Date.now() - t0 < 3000, true, `W2: diproses < 3 dtk (${Date.now() - t0} ms)`)
+  equal(rRaksasa.text.length < 2_000_000, true, 'W2: respons tidak membawa isi sel raksasa')
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'berkas berbahaya tidak meninggalkan jejak')
 
   // ---- 6. Unduhan ----
@@ -231,6 +256,39 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   equal(`${m.status_penugasan}|${m.jabatan_lama}|${m.jabatan}|${m.unit_kerja}`, 'NKRI 7|LAMA BARU|KADEN|SEC BAGIAN', 'simpan hanya mengubah dua kolom Absen')
   const audit = (await env.pool.query("SELECT metadata::text AS m FROM sdl_audit_events WHERE subject_type IN ('subbagsumda.absen','subbagsumda.personel')")).rows.map((r) => r.m).join('\n')
   equal(/NKRI|RAHASIA|LAMA BARU|HYPERLINK|Personel Sec|9927529900|SEC BAGIAN|KADEN/i.test(audit), false, 'audit tanpa nama/NRP/status/jabatan/bagian')
+
+  // ---- 7b. Review D2: pratinjau tidak membuka Master personel non-Aktif dan tidak bisa dipakai menebak NRP ----
+  const NRP_C = '99275299000003'
+  const NRP_TAK = '99275299000999'
+  await env.pool.query(`INSERT INTO sdl_sumda_personel(nrp,nama,jenis,pangkat,status,tanggal_pensiun,unit_kerja,jabatan,nivelering,created_by,updated_by)
+    VALUES($1,'Personel Pensiun Sec','Polri','AKBP','Tidak aktif','2020-01-01','BAGIAN RAHASIA PENSIUN','JABATAN RAHASIA PENSIUN','NIV RAHASIA',$2,$2)`, [NRP_C, users.penuh_r5h52.id])
+  const rD2 = await impor(kelola, berkas([
+    ['C', 'AKBP', NRP_C, 'KADEN', '', 'SEC BAGIAN', '', 'NKRI 1', 29, 1, ''],
+    ['D', 'AKBP', NRP_TAK, 'KADEN', '', 'SEC BAGIAN', '', 'NKRI 1', 29, 1, '']]))
+  status(rD2, 200, 'D2: pratinjau oleh R+M (tanpa personel.read)')
+  equal(/RAHASIA/.test(rD2.text), false, 'D2: tanpa bagian/jabatan/nivelering Master personel non-Aktif')
+  const kodeD2 = (n) => JSON.parse(rD2.text).peringatan.filter((x) => x.nomor === n).map((x) => x.kode).join()
+  equal(kodeD2(NRP_C), kodeD2(NRP_TAK), 'D2: NRP non-Aktif dijawab sama dengan NRP tak dikenal')
+  equal(kodeD2(NRP_C), 'nomor_tidak_dikenal', 'D2: kode nomor_tidak_dikenal')
+
+  // ---- 7c. Review D1: batas total formasi (Σ DSP ≤ 20.000) lewat layar dan impor, di dalam kunci formasi ----
+  const bgBesar = item(await penuh.call('POST', `${V}/formasi/bagian`, { nama: 'SEC BESAR' }, true))
+  let ditolak = null
+  for (let i = 0; i < 25 && !ditolak; i++) {
+    const r = await penuh.call('POST', `${V}/formasi/jabatan`, { bagianId: bgBesar.id, jabatan: `SEC J${i}`, dsp: 999 }, true)
+    if (r.status !== 201) ditolak = r
+  }
+  status(ditolak, 409, 'D1: tambah jabatan melewati 20.000 slot → 409')
+  equal(ditolak.text.trim(), '{"error":"batas_formasi"}', 'D1: kode batas_formasi')
+  const slot = (await env.pool.query('SELECT coalesce(sum(dsp),0)::int AS n FROM sdl_sumda_absen_formasi')).rows[0].n
+  equal(slot <= 20000, true, `D1: total slot tetap ≤ 20.000 (${slot})`)
+  const fjNaik = (await env.pool.query("SELECT id::text, version FROM sdl_sumda_absen_formasi WHERE jabatan='KADEN'")).rows[0]
+  status(await penuh.call('PATCH', `${V}/formasi/jabatan/${fjNaik.id}`, { jabatan: 'KADEN', nivelering: '', dsp: 999, urutan: 10, version: fjNaik.version }, true), 409, 'D1: PATCH DSP melewati batas → 409')
+  const besar = berkas(Array.from({ length: 30 }, () => ['', '', '', 'SEC JABATAN IMPOR', '', 'SEC IMPOR BESAR', '', '', 0, 2, '']))
+  const pB = JSON.parse((await impor(penuh, besar)).text)
+  const sebelumD1 = (await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_absen_bagian')).rows[0].n
+  status(await impor(penuh, besar, `mode=simpan&sidik=${pB.sidik}&harap=${pB.harap}`), 409, 'D1: impor simpan melewati batas → 409, batal seluruhnya')
+  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_absen_bagian')).rows[0].n, sebelumD1, 'D1: impor yang ditolak tidak meninggalkan bagian')
 
   // ---- 8. Pencabutan seketika ----
   const opId = users.penuh_r5h52.id

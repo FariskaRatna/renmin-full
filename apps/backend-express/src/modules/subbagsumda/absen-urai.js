@@ -19,6 +19,8 @@ export const MAKS_KOLOM_JUDUL = 64
 export const MAKS_BAGIAN = 200
 export const MAKS_FORMASI = 5000
 export const MAKS_DSP = 999
+/** Review R5H52 D1: batas TOTAL tersimpan (layar + impor): jumlah slot (Σ DSP) seluruh formasi. Contoh DESEMBER = 4.394. */
+export const MAKS_SLOT = 20000
 export const GABUNGAN = 'Gabungan'
 export const NAMA_CADANGAN = Object.freeze(['gabungan', 'history'])
 
@@ -60,7 +62,11 @@ export function namaSheetDari(nama) {
 
 /** Teks sel → string rapat, atau `null` bila tidak sah (kendali/Cf/bidi), atau `false` bila terlalu panjang. */
 export function teksSel(v, maks) {
-  const s = String(v ?? '').replace(/[\r\n\t]+/g, ' ')
+  const mentah = String(v ?? '')
+  // Review R5H52 W2: sel raksasa ditolak SEBELUM dibersihkan (dulu 100 ribu karakter × 5 kolom × 10.000 baris diproses penuh).
+  // Kelonggaran 4× untuk spasi/baris baru yang nanti dirapatkan; tetap linear dan kecil.
+  if (mentah.length > maks * 4) return false
+  const s = mentah.replace(/[\r\n\t]+/g, ' ')
   let t
   try { t = namaRapat(teks(s, 0, 100000)) } catch { return null }
   return [...t].length > maks ? false : t
@@ -149,7 +155,8 @@ export function uraiSheet(x, { paksa = false } = {}) {
       hitung.baris++
       const g = (kode, kolom) => galat.push({ sheet: d.sheet, baris: r, kode, kolom })
       const w = (kode, kolom, extra = {}) => peringatan.push({ sheet: d.sheet, baris: r, kode, kolom, ...extra })
-      const kRaw = String(ambil(sel, 'keadaan')?.v ?? '').trim().toUpperCase()
+      const kSel = String(ambil(sel, 'keadaan')?.v ?? '')
+      const kRaw = kSel.length > 40 ? '?' : kSel.trim().toUpperCase() // W2: tidak meng-uppercase sel raksasa
       let keadaan = KEADAAN_DARI.get(kRaw) ?? ''
       if (kRaw !== '' && !keadaan) { w('keadaan_tidak_dikenal', 'KEADAAN'); keadaan = '' }
       const luar = keadaan === 'luar'
@@ -173,7 +180,7 @@ export function uraiSheet(x, { paksa = false } = {}) {
       let nomorSah = true
       try { nomor = nomorSel(ambil(sel, 'nomor'), 'nomor_tidak_sah', 'NRP') } catch (e) {
         if (!(e instanceof GalatBaris)) throw e
-        nomor = String(ambil(sel, 'nomor')?.v ?? '')
+        nomor = String(ambil(sel, 'nomor')?.v ?? '').slice(0, 64) // W2: nomor tidak sah tidak dibawa utuh ke respons
         nomorSah = false
         w('nomor_tidak_sah', 'NRP')
       }

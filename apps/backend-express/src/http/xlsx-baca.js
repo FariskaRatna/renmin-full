@@ -23,6 +23,36 @@ export class BacaError extends Error {
 }
 const fail = (code, extra = null) => { throw new BacaError(code, extra) }
 
+/** Review R5H52 W1: batas jumlah `<sheet>` di workbook, diperiksa SAAT memindai (sebelum pencocokan relasi apa pun). */
+export const MAKS_SHEET_WORKBOOK = 255
+
+/** `<sheet>` workbook (maks. MAKS_SHEET_WORKBOOK, lebih → terlalu_banyak) → [{name, rid}]. */
+function sheetWorkbook(wb) {
+  const out = []
+  for (const e of elemen(wb, 'sheet')) {
+    if (out.length >= MAKS_SHEET_WORKBOOK) fail('terlalu_banyak')
+    out.push({ name: unxml(atribut(e.attrs, 'name') ?? ''), rid: atribut(e.attrs, 'r:id') ?? '' })
+  }
+  return out
+}
+
+/** Review R5H52 W1: relasi workbook → Map(Id → Target), dibangun SEKALI (pencarian per sheet dulu kuadratik). Id ganda: yang pertama. */
+function petaRelasi(relsXml) {
+  const peta = new Map()
+  for (const x of elemen(relsXml, 'Relationship')) {
+    const id = atribut(x.attrs, 'Id')
+    if (id && !peta.has(id)) peta.set(id, atribut(x.attrs, 'Target') ?? '')
+  }
+  return peta
+}
+
+/** Target relasi → path worksheet yang sah, atau null (tidak ada path traversal). */
+function targetSheet(peta, rid) {
+  let target = (rid && peta.get(rid)) || ''
+  target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
+  return /^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target) ? target : null
+}
+
 function eocdOf(buf) {
   if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) fail('bukan_xlsx')
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) return i
@@ -84,14 +114,9 @@ function colIndex(letters) {
 export function daftarSheet(buf, { budget = { sisa: MAX_TOTAL } } = {}) {
   const z = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']), budget)
   const wb = z.get('xl/workbook.xml') ?? fail('bukan_xlsx')
-  const rels = [...elemen(z.get('xl/_rels/workbook.xml.rels') ?? '', 'Relationship')]
-  return [...elemen(wb, 'sheet')].map((e) => {
-    const rid = atribut(e.attrs, 'r:id') ?? ''
-    const rel = rid && rels.find((x) => atribut(x.attrs, 'Id') === rid)
-    let target = (rel && atribut(rel.attrs, 'Target')) || ''
-    target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
-    return { name: unxml(atribut(e.attrs, 'name') ?? ''), target: /^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target) ? target : null }
-  })
+  const daftar = sheetWorkbook(wb)
+  const peta = petaRelasi(z.get('xl/_rels/workbook.xml.rels') ?? '')
+  return daftar.map((d) => ({ name: d.name, target: targetSheet(peta, d.rid) }))
 }
 
 /**
@@ -106,10 +131,7 @@ export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity, budget = 
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
   const pr = pertama(wb, 'workbookPr')
   const date1904 = ['1', 'true'].includes(String((pr && atribut(pr.attrs, 'date1904')) ?? '').toLowerCase())
-  const daftar = [...elemen(wb, 'sheet')].map((e) => ({
-    name: unxml(atribut(e.attrs, 'name') ?? ''),
-    rid: atribut(e.attrs, 'r:id') ?? '',
-  }))
+  const daftar = sheetWorkbook(wb)
   const sheets = daftar.map((d) => d.name)
   const pilih = daftar.find((d) => d.name.trim().toUpperCase() === String(namaSheet ?? '').trim().toUpperCase())
   if (!pilih) fail('sheet_tidak_ditemukan', { sheets })
@@ -164,14 +186,9 @@ export function bacaXlsxBanyak(buf, { pilih = () => true, maxSheet = 100, maxBar
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
   const pr = pertama(wb, 'workbookPr')
   const date1904 = ['1', 'true'].includes(String((pr && atribut(pr.attrs, 'date1904')) ?? '').toLowerCase())
-  const rels = [...elemen(first.get('xl/_rels/workbook.xml.rels') ?? fail('bukan_xlsx'), 'Relationship')]
-  const daftar = [...elemen(wb, 'sheet')].map((e) => {
-    const rid = atribut(e.attrs, 'r:id') ?? ''
-    const rel = rid && rels.find((x) => atribut(x.attrs, 'Id') === rid)
-    let target = (rel && atribut(rel.attrs, 'Target')) || ''
-    target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
-    return { name: unxml(atribut(e.attrs, 'name') ?? ''), target: /^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target) ? target : null }
-  })
+  const daftarWb = sheetWorkbook(wb)
+  const peta = petaRelasi(first.get('xl/_rels/workbook.xml.rels') ?? fail('bukan_xlsx'))
+  const daftar = daftarWb.map((d) => ({ name: d.name, target: targetSheet(peta, d.rid) }))
   const terpilih = daftar.filter((d, i) => pilih(d.name, i))
   if (terpilih.length > maxSheet) fail('terlalu_banyak')
   const ditolak = terpilih.filter((d) => !d.target).map((d) => d.name)

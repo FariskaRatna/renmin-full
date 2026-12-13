@@ -33,3 +33,22 @@ test('bacaXlsx tidak berubah: batas baris per panggilan', () => {
   assert.throws(() => bacaXlsx(wb, { sheet: 'A', maxBaris: 1 }), (e) => e.code === 'terlalu_banyak')
   assert.equal(bacaXlsx(wb, { sheet: 'A', maxBaris: 2 }).rows.size, 2)
 })
+
+/** Review R5H52 W1: workbook raksasa (banyak <sheet>, relasi tidak cocok) ditolak cepat, linear, di ketiga pembaca. */
+test('review W1: > MAKS_SHEET_WORKBOOK sheet → terlalu_banyak, cepat; 255 sheet tetap terbaca', async () => {
+  const { zip } = await import('./zip-mentah.js')
+  const { MAKS_SHEET_WORKBOOK, daftarSheet } = await import('../src/http/xlsx-baca.js')
+  assert.equal(MAKS_SHEET_WORKBOOK, 255)
+  const bom = (n, id = 'z') => zip([
+    { name: 'xl/workbook.xml', text: `<workbook><sheets>${`<sheet name="REKAP" r:id="${id}"/>`.repeat(n)}</sheets></workbook>` },
+    { name: 'xl/_rels/workbook.xml.rels', text: `<Relationships>${'<Relationship Id="q" Target="worksheets/sheet1.xml"/>'.repeat(n)}</Relationships>` },
+  ])
+  const besar = bom(20000)
+  const t0 = Date.now()
+  for (const baca of [() => bacaXlsxBanyak(besar), () => daftarSheet(besar), () => bacaXlsx(besar, { sheet: 'X' })]) {
+    assert.throws(baca, (e) => e instanceof BacaError && e.code === 'terlalu_banyak')
+  }
+  assert.ok(Date.now() - t0 < 1000, `ditolak dalam ${Date.now() - t0} ms`)
+  assert.equal(daftarSheet(bom(255, 'q')).length, 255)
+  assert.throws(() => daftarSheet(bom(256, 'q')), (e) => e.code === 'terlalu_banyak')
+})

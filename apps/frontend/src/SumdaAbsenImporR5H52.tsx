@@ -42,6 +42,7 @@ const ERRORS: Record<string, string> = {
   invalid_file_type: 'Nama berkas harus berakhiran .xlsx dan hanya berisi huruf, angka, spasi, titik, koma, tanda hubung, atau kurung.',
   berkas_berubah: 'Berkas berbeda dari yang dipratinjau. Periksa ulang berkas sebelum menyimpan.',
   pratinjau_kedaluwarsa: 'Formasi atau Master Personel berubah sejak pratinjau. Periksa ulang berkas sebelum menyimpan.',
+  batas_formasi: 'Setelah digabung dengan formasi tersimpan, jumlahnya melebihi batas (200 bagian, 5.000 jabatan, atau 20.000 slot DSP). Tidak ada yang disimpan.',
   impor_bergalat: 'Berkas masih punya baris galat. Perbaiki di Excel lalu periksa ulang.',
   invalid_input: 'Permintaan tidak sah. Muat ulang halaman lalu coba lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
@@ -68,9 +69,8 @@ const PERINGATAN: Record<string, string> = {
   nomor_tidak_sah: 'NRP/NIP bukan angka yang sah; status dan jabatan lama baris ini tidak disimpan',
   nomor_kosong: 'Nama terisi tetapi NRP/NIP kosong; status dan jabatan lama baris ini tidak disimpan',
   isian_master_tidak_sah: 'STATUS atau JABATAN LAMA berisi karakter tidak sah atau terlalu panjang; dilewati',
-  nomor_tidak_dikenal: 'NRP/NIP tidak ada di Master; status dan jabatan lama tidak disimpan',
+  nomor_tidak_dikenal: 'NRP/NIP tidak ada di Master atau personel tidak Aktif; status dan jabatan lama tidak disimpan',
   nomor_ambigu: 'NRP/NIP cocok lebih dari satu personel; dilewati',
-  personel_tidak_aktif: 'Personel tidak Aktif di Master; dilewati',
   nomor_ganda_beda_isi: 'NRP/NIP muncul lebih dari sekali dengan STATUS/JABATAN LAMA berbeda; dilewati',
 }
 const LABEL_KOLOM: Record<string, string> = { statusPenugasan: 'Status', jabatanLama: 'Jabatan lama' }

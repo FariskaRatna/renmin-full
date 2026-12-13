@@ -300,8 +300,10 @@ async function main() {
     check('formasi A yang tidak ada di berkas dilaporkan (BAMIN, NOL)', pr.body.formasiTidakAdaDiBerkas.filter((x) => x.bagian === `${BG}BAGIAN A`).map((x) => x.jabatan).sort().join() === 'BAMIN,NOL')
     check('bagian B dilaporkan tidak ada di berkas', pr.body.bagianTidakAdaDiBerkas.includes(B.nama))
     const kd = (k) => pr.body.peringatan.filter((x) => x.kode === k)
-    check('peringatan: bagian_diisi, nomor_tidak_dikenal, personel_tidak_aktif, nomor_ganda_beda_isi', kd('bagian_diisi').length === 1 && kd('nomor_tidak_dikenal').length === 1 &&
-      kd('personel_tidak_aktif').length === 1 && kd('nomor_ganda_beda_isi').length === 1 && kd('nomor_ganda_beda_isi')[0].nomor === N('G22'), JSON.stringify(pr.body.peringatan.map((x) => x.kode)))
+    // Review D2: personel Tidak aktif dijawab sama dengan nomor tak dikenal (2 = tak dikenal + TA), tanpa selisih Master.
+    check('peringatan: bagian_diisi, nomor_tidak_dikenal ×2 (termasuk Tidak aktif), nomor_ganda_beda_isi', kd('bagian_diisi').length === 1 && kd('nomor_tidak_dikenal').length === 2 &&
+      kd('personel_tidak_aktif').length === 0 && kd('nomor_ganda_beda_isi').length === 1 && kd('nomor_ganda_beda_isi')[0].nomor === N('G22'), JSON.stringify(pr.body.peringatan.map((x) => x.kode)))
+    check('D2: personel Tidak aktif tanpa selisih kolom Master', !pr.body.selisih.some((x) => x.nomor === N('TA')), JSON.stringify(pr.body.selisih.filter((x) => x.nomor === N('TA'))))
     check('selisih JABATAN/NIVELERING G20 dilaporkan', pr.body.selisih.some((x) => x.nomor === N('G20') && x.kolom === 'JABATAN' && x.berkas === 'KADEN' && x.master === 'BEDA') &&
       pr.body.selisih.some((x) => x.nomor === N('G20') && x.kolom === 'NIVELERING'))
     check('bagian C: nama singkat UJIC, urutan 9995, cocokMaster', pr.body.bagian.some((b) => b.nama === C && b.namaSingkat === 'UJIC' && b.urutan === 9995 && b.dsp === 8 && b.cocokMaster === 3),
