@@ -128,6 +128,23 @@ Implementasi 0). Yang menyimpang dari dokumen `/fitur` atau dari rumus Excel:
 - **T18** Tutup buku memakai READ COMMITTED (kunci formasi dulu, baris dibaca satu pernyataan sesudahnya), bukan `bacaTerkunci`.
 - Nomor: migrasi **103**, skenario **x32**, entri ini **C34**.
 
+**Temuan saat `/implementasi` (2026-12-13):**
+- **I1 (aditif)** `perpangkat.pnsBaris` (16 baris per golongan PNS, urut Excel) dan `polwan.lain` (personel wanita berpangkat di
+  luar daftar Excel) ditambahkan di luar bentuk § 1.2, supaya baris PNS Excel bisa ditulis dan total polwan = jumlah butir.
+  `GET /rekap` juga mengembalikan `aktif` (versi arsip yang dibaca masih aktif atau tidak).
+- **I2** Rekap jabatan: bagian yang hanya punya nivelering tak dikenal tidak tampil (T5), tetapi "lain" tetap masuk baris total.
+- **I3 (uji)** Verify memakai nama bagian `SATGASWIL UJI-R5H53 A` (kelompok otomatis menuntut nama diawali SATGASWIL) dan kelompok
+  Luar Struktur diisi manual (nama persis `LUAR STRUKTUR` tidak bisa berpenanda uji di DB bersama; aturan otomatisnya diuji unit).
+  `periode_terkunci` diuji dengan bulan lalu sesudah bulan berjalan ditutup, jadi verify **tidak** menulis arsip lewat SQL.
+- **I4 (uji)** `rawBody` tidak pernah menjawab 413 sendiri (body kebesaran baru ditolak saat di-parse), jadi "body 1 MB tanpa M →
+  403" di x32 tidak membedakan urutan hak ↔ body. Penjaganya uji unit `sumda-absen-hak.test.js`: 403 harus tiba **sebelum** body
+  selesai dikirim.
+- **Uji mutasi § 7.3** (dipasang lalu dibatalkan): buang `hakKelola` (unit 2 merah), `hakKelola` sesudah `json` (unit 1 merah,
+  sesudah I4), buang syarat alasan / izinkan `periode < terakhir` / abaikan `versi` (unit `putusanTutup` merah), rekap arsip dihitung
+  ulang dari data hidup (verify E 2 merah), pinjam di luar menghitung bagian sendiri / lowong masuk pinjam di dalam / tujuan tanpa
+  batas kata / tanpa urutan terpanjang / `PENUGASAN` tanpa batas kata (unit merah), rekap membaca `status_penugasan` (unit K5 merah;
+  image Docker bahkan gagal dibangun karena stage `verify` menjalankan `npm test`).
+
 ### C33 — R5H52 Absen tahap 1: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
 
 Disetujui pemilik 2026-12-12 (`docs/R5H52-SUMDA-ABSEN.md`, K1–K13, R1–R23 sesuai rekomendasi; T11–T34 di § Rencana Implementasi 0).

@@ -1,7 +1,9 @@
 # R5H53 — Subbagsumda: Absen tahap 2 (lima rekap + tutup buku bulanan)
 
-Status: **`/rencana` selesai (2026-12-13), menunggu persetujuan pemilik atas R1–R25** (§ 9 Rencana Implementasi). Lima keputusan
-K1–K5 disetujui pemilik sesuai saran ("oke ikut saran semua"). Belum ada kode. Ditumpuk di atas R5H52 (`feat/r5h52-sumda-absen`, belum di-merge).
+Status: **`/implementasi` backend selesai (2026-12-13); frontend menunggu persetujuan wireframe pemilik.** K1–K5 dan R1–R25
+disetujui pemilik sesuai rekomendasi. Backend: migrasi 103, `absen-rekap.js`, `absen-baca.js`, `absen-arsip.js`, isian bagian;
+`npm test` hijau, verify r5h53 123/123, verify r5h52 lulus, suite keamanan 53/53 (x32), uji mutasi § 7.3 semuanya merah.
+Penyimpangan kecil dicatat di DEVIATIONS C34 (I1–I4). Ditumpuk di atas R5H52 (`feat/r5h52-sumda-absen`, belum di-merge); belum di-push.
 
 Nomor yang dipesan: migrasi **103**, skenario keamanan **x32**, deviasi **C34**.
 
