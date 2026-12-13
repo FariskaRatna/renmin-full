@@ -129,3 +129,61 @@ test('R5H52 path tak dikenal berhenti di notFound router Absen', async () => {
   assert.equal(r.status, 404)
   assert.deepEqual(r.hakDicek, [])
 })
+
+/* ------------------------------------------------------------ R5H53 (absen-arsip.js) */
+
+test('R5H53 rute baca rekap/DSP/tutup buku tanpa absen.read -> 403 sebelum query data', async () => {
+  for (const path of ['/rekap?jenis=perbagian', '/rekap?jenis=detail&periode=2026-11', '/rekap/unduh', '/rekap/unduh?periode=2026-11',
+    '/dsp-golongan', '/tutup-buku', '/tutup-buku/2026-11', '/tutup-buku/2026-11?versi=1&bagian=tanpa-formasi']) {
+    const r = await jalankan(path, { tolak: [P.read] })
+    assert.equal(r.status, 403, path)
+    assert.deepEqual(r.data, [], path)
+    assert.deepEqual(r.hakDicek, [P.read], path)
+  }
+})
+
+test('R5H53 PUT /dsp-golongan dan POST /tutup-buku tanpa absen.manage -> 403 SEBELUM body dibaca (body raksasa tetap 403)', async () => {
+  const besar = Buffer.alloc(2 * 1024 * 1024, 0x61).toString()
+  for (const [method, path] of [['PUT', '/dsp-golongan'], ['POST', '/tutup-buku']]) {
+    for (const body of [{ periode: '2026-12', versi: 0 }, { x: besar }]) {
+      const r = await jalankan(path, { method, tolak: [P.manage], body })
+      assert.equal(r.status, 403, `${method} ${path}`)
+      assert.deepEqual(r.data, [], `${method} ${path}`)
+      assert.deepEqual(r.hakDicek, [P.manage], `${method} ${path}`)
+    }
+  }
+})
+
+test('R5H53 HEAD /rekap/unduh -> 405 tanpa hak/query; rute ubah arsip tidak ada', async () => {
+  const h = await jalankan('/rekap/unduh', { method: 'HEAD' })
+  assert.equal(h.status, 405)
+  assert.deepEqual([h.data, h.hakDicek], [[], []])
+  for (const [method, path] of [['PATCH', '/tutup-buku/2026-11'], ['DELETE', '/tutup-buku/2026-11'], ['PUT', '/tutup-buku'], ['DELETE', '/tutup-buku'],
+    ['POST', '/tutup-buku/2026-11'], ['DELETE', '/dsp-golongan'], ['POST', '/rekap']]) {
+    const r = await jalankan(path, { method, body: {} })
+    assert.equal(r.status, 404, `${method} ${path}`)
+    assert.deepEqual(r.data, [], `${method} ${path}`)
+  }
+})
+
+test('R5H53 hak M diputus SEBELUM body dibaca: 403 tiba walau body belum selesai dikirim', async () => {
+  const { request } = await import('node:http')
+  for (const [method, path] of [['PUT', '/dsp-golongan'], ['POST', '/tutup-buku']]) {
+    const { pool, data } = poolTiruan([P.manage])
+    const app = express()
+    app.use((req, _res, next) => { req.actor = AKTOR; next() })
+    app.use('/ab', createSumdaAbsenRouter({ pool }))
+    const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+    try {
+      const status = await new Promise((resolve) => {
+        const req = request({ host: '127.0.0.1', port: server.address().port, path: `/ab${path}`, method,
+          headers: { 'content-type': 'application/json', 'content-length': 30000 } }, (res) => { resolve(res.statusCode); res.resume(); req.destroy() })
+        req.on('error', () => {})
+        req.write('{"periode":"2026-12",') // body sengaja tidak pernah selesai
+        setTimeout(() => { resolve('timeout'); req.destroy() }, 1500)
+      })
+      assert.equal(status, 403, `${method} ${path}`)
+      assert.deepEqual(data, [], `${method} ${path}`)
+    } finally { server.closeAllConnections?.(); await new Promise((resolve) => server.close(resolve)) }
+  }
+})
