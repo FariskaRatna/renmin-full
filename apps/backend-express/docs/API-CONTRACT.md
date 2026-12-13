@@ -2520,7 +2520,9 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
 Dokumen: `docs/R5H53-SUMDA-ABSEN-REKAP.md` (K1–K11, T11–T29, R1–R25). Deviasi **C34**; migrasi **103**; skenario keamanan **x32**.
 Prefix `/api/v1/subbagsumda/absen` (router R5H52, `absen-arsip.js`), guard operasional, `PERMIT_SQL` Sumda. **Tanpa permission
 baru**: `R` = `subbagsumda.absen.read`, `M` = `subbagsumda.absen.manage`. Pada `PUT`/`POST` baru, hak M diputus **sebelum body
-dibaca** (403 tiba walau body belum selesai dikirim). Rute baca: `REPEATABLE READ READ ONLY` + `statement_timeout` 5 s.
+dibaca** (403 tiba walau body belum selesai dikirim); sejak review R5H53 (D1) hal yang sama berlaku untuk lima rute mutasi
+formasi R5H52 yang ber-body (`POST`/`PATCH /formasi/bagian`, `POST`/`PATCH /formasi/jabatan`, `POST /formasi/urutan`) — status dan
+bentuk respons tidak berubah, hanya urutannya. Rute baca: `REPEATABLE READ READ ONLY` + `statement_timeout` 5 s.
 
 | Method | Path | Hak | Body / hasil |
 |---|---|---|---|
@@ -2528,7 +2530,7 @@ dibaca** (403 tiba walau body belum selesai dikirim). Rute baca: `REPEATABLE REA
 | HEAD | `/rekap/unduh` | — | 405 + `Allow: GET`, tanpa query/audit |
 | GET | `/rekap/unduh[?periode=&versi=]` | R | `.xlsx`. Hari ini: lima sheet `REKAP PERBAGIAN`, `REKAP PERPANGKAT`, `REKAP DETAIL`, `REKAP JABATAN`, `REKAP POLWAN` (`absen-rekap.xlsx`), audit `subbagsumda.absen.rekap.export {jumlah}`. Arsip: lima sheet dari rekap tersimpan + `Gabungan` + satu sheet per bagian dari baris arsip (+ `Tanpa formasi`), nama unik ≤ 31 (`absen-arsip-YYYY-MM.xlsx`), audit `subbagsumda.absen.arsip.export {periode, versi, jumlah}`. Audit **sebelum** kirim (gagal → 503). Tanpa `<f>`; `null` → `-`; `nosniff` + `no-store` + `attachment`. Impor R5H52 mengabaikan sheet `REKAP*`, jadi unduhan arsip bisa dipratinjau ulang |
 | GET | `/dsp-golongan` | R | `{items:[{golongan, label, dsp:n\|null, version, updatedAt}]}` — 13 butir tetap: `IRJEN, BRIGJEN, KOMBES, AKBP, KOMPOL, AKP, IPTU_IPDA, BINTARA, TAMTAMA, PNS_IV, PNS_III, PNS_II, PNS_I` |
-| PUT | `/dsp-golongan` | M | `{items:[{golongan, dsp: 0–99999\|null, version}]}` 1–13 butir unik, kunci butir ketat. Di bawah kunci formasi; satu versi usang → 409 `version_conflict`, seluruh PUT batal. → `{items}`. Audit `subbagsumda.absen.dsp_golongan.update {golongan:[kode berubah], jumlah}` **tanpa angka** |
+| PUT | `/dsp-golongan` | M | `{items:[{golongan, dsp: 0–99999\|null, version}]}` 1–13 butir unik, kunci butir ketat (kunci asing di butir → 400 `invalid_input`; di tingkat atas → 400 `invalid_body`). Di bawah kunci formasi; satu versi usang → 409 `version_conflict`, seluruh PUT batal. → `{items}`. Audit `subbagsumda.absen.dsp_golongan.update {golongan:[kode berubah], jumlah}` **tanpa angka** |
 | GET | `/tutup-buku` | R | `{items:[{periode, versi, aktif, ditutupAt, ditutupOleh:{id,nama}, diganti:{at, oleh:{id,nama}}\|null, baris, alasan}], bulanIni, bulanLalu, terakhir:{periode,versi}\|null}`, urut periode turun lalu versi turun (≤ 4.800). `alasan` tampil bagi pemegang R |
 | POST | `/tutup-buku` | M | `{periode, versi, alasan?}` → 201 `{item}`. `versi` = versi aktif yang dilihat klien (0 = belum pernah ditutup). Aturan di bawah |
 | GET | `/tutup-buku/:periode?versi=&bagian=&pangkat=&keadaan=&tanda=&status=&q=&page=&size=` | R | `:periode` tidak sah → 404. Saringan sama dengan `GET /` R5H52, atas baris arsip (bagian yang sudah dihapus tetap bisa disaring). → `{arsip:{periode,versi,aktif,ditutupAt,ditutupOleh}, items, total, page, size, ringkasan}` |
@@ -2541,7 +2543,8 @@ pernyataan sesudah kunci):
 
 | Kondisi | Hasil |
 |---|---|
-| `periode` tidak sah, `versi` bukan bulat 0–20, kunci asing, alasan berkarakter kendali/tak terlihat | 400 `invalid_input` |
+| kunci body tingkat atas asing (juga di `PUT /dsp-golongan`) | 400 `invalid_body` |
+| `periode` tidak sah, `versi` bukan bulat 0–20, alasan berkarakter kendali/tak terlihat | 400 `invalid_input` |
 | `periode` > bulan berjalan | 400 `periode_masa_depan` |
 | ada arsip dan `periode` < periode terakhir yang ditutup | 409 `periode_terkunci` |
 | `periode` = periode terakhir (tutup ulang) | `versi` ≠ versi aktif → 409 `version_conflict`; alasan < 10 atau > 500 karakter → 400 `alasan_wajib`; versi aktif sudah 20 → 409 `batas_tutup_ulang`; selain itu versi + 1, versi lama tetap tersimpan |

@@ -110,7 +110,10 @@ Implementasi 0). Yang menyimpang dari dokumen `/fitur` atau dari rumus Excel:
 - **R1 / T11 / T13** `kelompok NULL` = otomatis dari nama (dihitung Express, `kelompokBawaan`), bukan DEFAULT `'Bag/Dit'` + UPDATE di
   migrasi: penjaga menolak `UPDATE `, dan bagian baru dari impor R5H52 langsung benar tanpa mengubah impor.
 - **R2 / T12** Alias = kolom `TEXT[]` dengan CHECK `cardinality ≤ 5` saja (penjaga memecah klausa ALTER per koma). Aturan per elemen
-  (2–60, rapat, tanpa Cf) dan keunikan lintas bagian ditegakkan aplikasi di bawah kunci formasi (409 `alias_ganda`).
+  (2–60, rapat, tanpa Cf) dan keunikan lintas bagian ditegakkan aplikasi di bawah kunci formasi (409 `alias_ganda`). Pengecualian yang disadari (review R5H53 D3): impor R5H52
+  (`absen-impor.js`) membuat bagian baru / mengubah `nama_singkat` tanpa `cekAlias`, jadi bentrok masih bisa masuk lewat impor;
+  akibatnya terbatas — `petaTujuan` memasukkan kunci ganda ke `tujuanGanda` (ditampilkan di Rekap per bagian), tidak pernah
+  dipetakan diam-diam. Penutupan jalur impor ditunda ke rilis berikut.
 - **R3 / R4** `JUMLAH` per bagian = terisi + lebih + di luar formasi; personel di bagian Master tanpa formasi masuk baris/kolom
   "Tanpa formasi" sendiri di kelima rekap, supaya total = Master aktif.
 - **R6 / T16** "Pinjam di dalam" hanya slot berpersonel (K2). Excel `COUNTIF(JABATAN,"*PENUGASAN*")` ikut menghitung slot lowong,

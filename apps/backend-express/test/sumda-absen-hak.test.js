@@ -166,9 +166,11 @@ test('R5H53 HEAD /rekap/unduh -> 405 tanpa hak/query; rute ubah arsip tidak ada'
   }
 })
 
-test('R5H53 hak M diputus SEBELUM body dibaca: 403 tiba walau body belum selesai dikirim', async () => {
+test('R5H53 hak M diputus SEBELUM body dibaca (arsip + formasi): 403 tiba walau body belum selesai dikirim', async () => {
   const { request } = await import('node:http')
-  for (const [method, path] of [['PUT', '/dsp-golongan'], ['POST', '/tutup-buku']]) {
+  // D1 review R5H53: lima rute mutasi formasi ber-body ikut diputus sebelum body (sebelumnya json dulu, baru need).
+  for (const [method, path] of [['PUT', '/dsp-golongan'], ['POST', '/tutup-buku'], ['POST', '/formasi/bagian'], ['PATCH', `/formasi/bagian/${ID}`],
+    ['POST', '/formasi/jabatan'], ['PATCH', `/formasi/jabatan/${ID}`], ['POST', '/formasi/urutan']]) {
     const { pool, data } = poolTiruan([P.manage])
     const app = express()
     app.use((req, _res, next) => { req.actor = AKTOR; next() })

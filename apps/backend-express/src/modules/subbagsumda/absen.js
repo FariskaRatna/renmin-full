@@ -111,6 +111,10 @@ function mapJabatan(r) {
 export function createSumdaAbsenRouter({ pool }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.SUMDA)
+  // Hak M diperiksa SEBELUM body dibaca (R5H53 review D1; pola absen-arsip.js/ukp.js). need() di dalam handler tetap ada.
+  const hakKelola = (req, res, next) => {
+    need(req, P.manage).then(() => next(), (e) => handle(async () => { throw e })(req, res))
+  }
   const { can, need } = permit(pool)
 
   router.get('/capabilities', handle(async (req, res) => {
@@ -230,7 +234,7 @@ export function createSumdaAbsenRouter({ pool }) {
   const ambilJabatan = async (c, id) => mapJabatan((await c.query(
     'SELECT id::text, bagian_id::text, jabatan, nivelering, dsp, urutan, version FROM sdl_sumda_absen_formasi WHERE id=$1::uuid', [id])).rows[0])
 
-  router.post('/formasi/bagian', json, handle(async (req, res) => {
+  router.post('/formasi/bagian', hakKelola, json, handle(async (req, res) => {
     await need(req, P.manage)
     const b = body(req, ['nama', 'namaSingkat', 'urutan', 'dspResmi', 'kelompok', 'alias'])
     const nama = rapat(b.nama, 2, 200)
@@ -253,7 +257,7 @@ export function createSumdaAbsenRouter({ pool }) {
     respond(res, 201, { item })
   }))
 
-  router.patch('/formasi/bagian/:id', json, handle(async (req, res) => {
+  router.patch('/formasi/bagian/:id', hakKelola, json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
     const b = body(req, ['nama', 'namaSingkat', 'urutan', 'dspResmi', 'kelompok', 'alias', 'version'])
@@ -299,7 +303,7 @@ export function createSumdaAbsenRouter({ pool }) {
     res.status(204).end()
   }))
 
-  router.post('/formasi/jabatan', json, handle(async (req, res) => {
+  router.post('/formasi/jabatan', hakKelola, json, handle(async (req, res) => {
     await need(req, P.manage)
     const b = body(req, ['bagianId', 'jabatan', 'nivelering', 'dsp', 'urutan'])
     if (typeof b.bagianId !== 'string' || !UUID_RE.test(b.bagianId)) throw new HttpError(400, 'invalid_input')
@@ -322,7 +326,7 @@ export function createSumdaAbsenRouter({ pool }) {
     respond(res, 201, { item })
   }))
 
-  router.patch('/formasi/jabatan/:id', json, handle(async (req, res) => {
+  router.patch('/formasi/jabatan/:id', hakKelola, json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
     const b = body(req, ['jabatan', 'nivelering', 'dsp', 'urutan', 'version'])
@@ -359,7 +363,7 @@ export function createSumdaAbsenRouter({ pool }) {
   }))
 
   /** Urutan: `ids` harus TEPAT seluruh bagian (tanpa bagianId) atau seluruh jabatan satu bagian; bagian 1, 2, 3 …, jabatan (i+1)×10 (I1). */
-  router.post('/formasi/urutan', json, handle(async (req, res) => {
+  router.post('/formasi/urutan', hakKelola, json, handle(async (req, res) => {
     await need(req, P.manage)
     const b = body(req, ['bagianId', 'ids'])
     const bagianId = b.bagianId ?? null
