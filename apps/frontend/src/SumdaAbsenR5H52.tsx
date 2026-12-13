@@ -2,6 +2,9 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Pager, type PagerState } from './PaginationR5H5'
 import { ApiError, SUMDA_BASE, Shade, TidakTersedia, makeApi, labelNomor } from './SumdaBersama'
 import SumdaAbsenImporR5H52 from './SumdaAbsenImporR5H52'
+import SumdaAbsenRekapR5H53 from './SumdaAbsenRekapR5H53'
+import SumdaAbsenTutupBukuR5H53 from './SumdaAbsenTutupBukuR5H53'
+import { ERRORS_ABSEN } from './SumdaAbsenGalat'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -13,9 +16,11 @@ import './SumdaR5H52.css'
  * R5H52: Absen tahap 1 Subbagsumda — tampilan B (dipilih pemilik 2026-12-13): satu tabel nominatif, bagian dipilih lewat saringan.
  * Backend /api/v1/subbagsumda/absen (Express saja, migrasi 102). Penempatan personel ke slot jabatan dihitung server (K1);
  * layar hanya menampilkan. Tab Formasi dan Impor hanya untuk akun dengan hak kelola Absen.
+ * R5H53 (arah A, dipilih pemilik 2026-12-13): tab Rekap dan Tutup buku untuk semua pemegang hak baca; ubah DSP golongan dan
+ * tutup buku hanya untuk hak kelola. Formulir bagian menerima DSP resmi, kelompok, dan alias.
  */
 
-export type TabAbsen = 'bagian' | 'gabungan' | 'formasi' | 'impor'
+export type TabAbsen = 'bagian' | 'gabungan' | 'rekap' | 'tutup-buku' | 'formasi' | 'impor'
 type Hak = { canRead: boolean; canManage: boolean; canImport: boolean }
 type Ringkas = { dsp: number; terisi: number; lowong: number; lebih: number; diLuarFormasi: number }
 type Bagian = { id: string; nama: string; namaSingkat: string; urutan: number; version: number } & Ringkas
@@ -26,26 +31,15 @@ type Baris = {
   personel: { id: string; nama: string; jenis: string; pangkat: string; pangkatLabel: string; nrp: string; nip: string; tanda: string; statusPenugasan: string; jabatanLama: string } | null
 }
 type Nominatif = { items: Baris[]; total: number; page: number; size: number; ringkasan: Ringkas }
-type BagianFormasi = { id: string; nama: string; namaSingkat: string; urutan: number; version: number; jumlahJabatan: number; dsp: number }
+export type Kelompok = 'Bag/Dit' | 'Satgaswil' | 'Luar Struktur'
+type BagianFormasi = { id: string; nama: string; namaSingkat: string; urutan: number; version: number; jumlahJabatan: number; dsp: number
+  dspResmi: number | null; kelompok: Kelompok; kelompokOtomatis: boolean; alias: string[] }
 type Jabatan = { id: string; bagianId: string; jabatan: string; nivelering: string; dsp: number; urutan: number; version: number }
 type Formasi = { bagian: BagianFormasi[]; jabatan: Jabatan[]; saran: { jabatan: string[] } }
 
 const TANPA_FORMASI = 'tanpa-formasi'
 const SIZES = [10, 50, 100] as const
-export const ERRORS_ABSEN: Record<string, string> = {
-  access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
-  invalid_input: 'Isian tidak sesuai. Periksa kembali.',
-  invalid_body: 'Isian tidak dapat diproses.',
-  bagian_ganda: 'Nama bagian itu sudah ada.',
-  nama_singkat_ganda: 'Nama singkat (nama sheet) itu sudah dipakai bagian lain.',
-  jabatan_ganda: 'Jabatan itu sudah ada di bagian ini.',
-  bagian_berisi: 'Bagian masih punya jabatan. Hapus jabatannya dulu.',
-  batas_formasi: 'Formasi sudah mencapai batas (200 bagian, 5.000 jabatan, atau 20.000 slot DSP). Kurangi DSP atau hapus jabatan yang tidak dipakai.',
-  urutan_tidak_lengkap: 'Daftar berubah sejak dimuat. Data dimuat ulang; ulangi pengurutan.',
-  version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
-  not_found: 'Data tidak ditemukan (mungkin sudah dihapus).',
-  database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
-}
+export { ERRORS_ABSEN }
 const api = makeApi(ERRORS_ABSEN, 'Absen tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
 const angka = (n: number) => n.toLocaleString('id-ID')
@@ -55,6 +49,7 @@ export default function SumdaAbsenR5H52({ tab, onTab }: { tab?: string; onTab: (
   const [unavailable, setUnavailable] = useState(false)
   const [hak, setHak] = useState<Hak | null>(null)
   const lost = useCallback(() => setUnavailable(true), [])
+  const [periodeRekap, setPeriodeRekap] = useState('')
   useEffect(() => { api<Hak>('/absen/capabilities').then(setHak).catch(e => { if (e instanceof TidakTersedia) lost() }) }, [lost])
   if (unavailable) return <section className="sdl-sumda"><div className="panel sdl-sumda__notice is-warn" role="alert">
     <strong>Absen tidak tersedia di server saat ini.</strong>
@@ -64,14 +59,17 @@ export default function SumdaAbsenR5H52({ tab, onTab }: { tab?: string; onTab: (
     <strong>Akun ini belum memiliki akses Absen.</strong><p>Hubungi administrator untuk hak baca Absen Subbagsumda.</p>
   </div></section>
   const kelola = hak?.canManage === true
-  const aktif: TabAbsen = tab === 'gabungan' ? 'gabungan' : kelola && tab === 'formasi' ? 'formasi' : kelola && tab === 'impor' ? 'impor' : 'bagian'
+  const aktif: TabAbsen = tab === 'gabungan' || tab === 'rekap' || tab === 'tutup-buku' ? tab
+    : kelola && tab === 'formasi' ? 'formasi' : kelola && tab === 'impor' ? 'impor' : 'bagian'
   const tombol = (t: TabAbsen, label: string) => <button type="button" className={aktif === t ? 'is-on' : ''} aria-pressed={aktif === t} onClick={() => onTab(t)}>{label}</button>
   return <section className="sdl-sumda sdl-absen">
     <nav className="sdl-sumda__tabs" aria-label="Bagian Absen">
-      {tombol('bagian', 'Per bagian')}{tombol('gabungan', 'Gabungan')}
+      {tombol('bagian', 'Per bagian')}{tombol('gabungan', 'Gabungan')}{tombol('rekap', 'Rekap')}{tombol('tutup-buku', 'Tutup buku')}
       {kelola && <>{tombol('formasi', 'Formasi (DSP)')}{tombol('impor', 'Impor Excel')}</>}
     </nav>
-    {aktif === 'formasi' ? <FormasiView onLost={lost} />
+    {aktif === 'rekap' ? <SumdaAbsenRekapR5H53 kelola={kelola} periodeAwal={periodeRekap} onLost={lost} />
+      : aktif === 'tutup-buku' ? <SumdaAbsenTutupBukuR5H53 kelola={kelola} onLost={lost} onRekap={p => { setPeriodeRekap(p); onTab('rekap') }} />
+      : aktif === 'formasi' ? <FormasiView onLost={lost} />
       : aktif === 'impor' ? <SumdaAbsenImporR5H52 bisaSimpan={hak?.canImport === true} onLost={lost} onSelesai={() => onTab('bagian')} />
         : <NominatifView key={aktif} gabungan={aktif === 'gabungan'} onLost={lost} kelola={kelola} onFormasi={() => onTab('formasi')} />}
   </section>
@@ -265,7 +263,10 @@ function FormasiView({ onLost }: { onLost: () => void }) {
     </div> : bagian && <>
       <p className="sdl-absen__ringkas">
         <span>{bagian.namaSingkat ? <>Nama sheet <b className="sdl-sumda__mono">{bagian.namaSingkat}</b></> : 'Nama sheet mengikuti nama bagian'}</span>
-        <span>urutan <b>{bagian.urutan || '—'}</b></span><span>jabatan <b>{angka(jabatan.length)}</b></span><span>DSP <b>{angka(totalDsp)}</b></span>
+        <span>urutan <b>{bagian.urutan || '—'}</b></span><span>jabatan <b>{angka(jabatan.length)}</b></span><span>slot DSP jabatan <b>{angka(totalDsp)}</b></span>
+        <span>kelompok <b>{bagian.kelompok}</b>{bagian.kelompokOtomatis && ' (otomatis)'}</span>
+        <span>DSP resmi <b>{bagian.dspResmi === null ? '—' : angka(bagian.dspResmi)}</b></span>
+        {bagian.alias.length > 0 && <span>alias <b>{bagian.alias.join(', ')}</b></span>}
       </p>
       <div className="panel table-panel">
         <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-absen__formasi">
@@ -315,13 +316,21 @@ function FormBagian({ item, onClose, onSaved, onConflict }: { item: BagianFormas
   const [nama, setNama] = useState(item?.nama ?? '')
   const [singkat, setSingkat] = useState(item?.namaSingkat ?? '')
   const [urutan, setUrutan] = useState(item ? String(item.urutan) : '')
+  const [dspResmi, setDspResmi] = useState(item?.dspResmi == null ? '' : String(item.dspResmi))
+  const [kelompok, setKelompok] = useState<Kelompok | ''>(item && !item.kelompokOtomatis ? item.kelompok : '')
+  const [alias, setAlias] = useState((item?.alias ?? []).join('\n'))
   const { busy, error, kirim } = useKirim(onConflict)
+  const daftarAlias = alias.split('\n').map(a => a.trim().replace(/\s+/g, ' ')).filter(Boolean)
+  const aliasSah = daftarAlias.length <= 5 && daftarAlias.every(a => a.length >= 2 && a.length <= 60)
+    && new Set(daftarAlias.map(a => a.toLowerCase())).size === daftarAlias.length
+  const dspSah = /^\d{0,5}$/.test(dspResmi)
   const urutanSah = urutan === '' ? !item : /^\d{1,4}$/.test(urutan)
   const sheetSah = !/[\\/?*[\]:]/.test(singkat) && !/^'|'$/.test(singkat)
   function submit(e: FormEvent) {
     e.preventDefault()
-    if (busy || nama.trim().length < 2 || !urutanSah || !sheetSah) return
-    const isi = { nama: nama.trim(), namaSingkat: singkat.trim(), ...(urutan !== '' ? { urutan: Number(urutan) } : {}) }
+    if (busy || nama.trim().length < 2 || !urutanSah || !sheetSah || !aliasSah || !dspSah) return
+    const isi = { nama: nama.trim(), namaSingkat: singkat.trim(), ...(urutan !== '' ? { urutan: Number(urutan) } : {}),
+      dspResmi: dspResmi === '' ? null : Number(dspResmi), kelompok: kelompok || null, alias: daftarAlias }
     void kirim(async () => {
       const r = item ? await api<{ item: BagianFormasi }>(`/absen/formasi/bagian/${enc(item.id)}`, 'PATCH', { ...isi, urutan: Number(urutan), version: item.version })
         : await api<{ item: BagianFormasi }>('/absen/formasi/bagian', 'POST', isi)
@@ -338,10 +347,18 @@ function FormBagian({ item, onClose, onSaved, onConflict }: { item: BagianFormas
         <label><span>Nama singkat (nama sheet Excel)</span><input value={singkat} maxLength={31} placeholder="kosong = nama bagian" onChange={e => setSingkat(e.target.value)} />
           {!sheetSah && <small className="sdl-sumda__galat">Nama sheet tidak boleh memuat \ / ? * [ ] : atau diawali/diakhiri tanda petik.</small>}</label>
         <label><span>Urutan{item && <b aria-hidden="true"> *</b>}</span><input inputMode="numeric" value={urutan} maxLength={4} placeholder={item ? '' : 'kosong = paling akhir'} onChange={e => setUrutan(e.target.value.replace(/\D/g, ''))} /></label>
+        <label><span>DSP resmi bagian</span><input inputMode="numeric" value={dspResmi} maxLength={5} placeholder="kosong = belum diisi" onChange={e => setDspResmi(e.target.value.replace(/\D/g, ''))} />
+          <small>Angka DSP dari dokumen resmi, pembanding kolom DSP di Rekap per bagian. Berbeda dari jumlah slot jabatan.</small></label>
+        <label><span>Kelompok rekap</span><select value={kelompok} onChange={e => setKelompok(e.target.value as Kelompok | '')}>
+          <option value="">Otomatis dari nama</option><option value="Bag/Dit">Bag/Dit</option><option value="Satgaswil">Satgaswil</option><option value="Luar Struktur">Luar Struktur</option></select>
+          <small>Otomatis: nama diawali SATGASWIL → Satgaswil; LUAR STRUKTUR → Luar Struktur; selain itu Bag/Dit.</small></label>
+        <label><span>Alias tujuan penugasan</span><textarea rows={3} value={alias} placeholder={'Satu alias per baris, mis.\nSPRI'} onChange={e => setAlias(e.target.value)} />
+          <small>Nama lain bagian ini di jabatan "… (PENUGASAN PD …)". Maksimal 5, masing-masing 2–60 karakter.</small>
+          {!aliasSah && <small className="sdl-sumda__galat">Alias maksimal 5, masing-masing 2–60 karakter, tanpa duplikat.</small>}</label>
       </div>
       {error && <p className="sdl-progar__error" role="alert">{error}</p>}
       <footer><button type="button" className="btn" disabled={busy} onClick={onClose}>Batal</button>
-        <button type="submit" className="btn primary" disabled={busy || nama.trim().length < 2 || !urutanSah || !sheetSah}>{busy ? 'Menyimpan…' : 'Simpan'}</button></footer>
+        <button type="submit" className="btn primary" disabled={busy || nama.trim().length < 2 || !urutanSah || !sheetSah || !aliasSah || !dspSah}>{busy ? 'Menyimpan…' : 'Simpan'}</button></footer>
     </form>
   </Shade>
 }
