@@ -7,12 +7,12 @@ import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { buildXlsx } from '../../http/xlsx.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { KUNCI_FORMASI, pasangImporAbsen } from './absen-impor.js'
-import { PENEMPATAN_CTE, TANPA_FORMASI, URUT_SQL, mapBaris, urutanPangkatUnduh } from './absen-tempat.js'
-import { GABUNGAN, KEADAAN_XLSX, MAKS_BAGIAN, MAKS_DSP, MAKS_FORMASI, MAKS_SLOT, namaSheetDari, namaSheetSah } from './absen-urai.js'
-import { TANDA } from './personel.js'
+import { JUDUL_XLSX, LEBAR_XLSX, RINGKAS_SQL, audit, barisXlsx, kueriNominatif, penamaSheet, ringkas } from './absen-baca.js'
+import { PENEMPATAN_CTE, URUT_SQL, mapBaris } from './absen-tempat.js'
+import { GABUNGAN, MAKS_BAGIAN, MAKS_DSP, MAKS_FORMASI, MAKS_SLOT, namaSheetDari, namaSheetSah } from './absen-urai.js'
 import { namaRapat } from './personel-opsi.js'
 import { bacaTerkunci } from './ukp.js'
-import { HttpError, UUID_RE, body, cariNomorSql, idParam, makeHandle, permit, teks } from './umum.js'
+import { HttpError, UUID_RE, body, idParam, makeHandle, permit, teks } from './umum.js'
 
 /**
  * R5H52: Subbagsumda — Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan). Migrasi 102. EXPRESS SAJA.
@@ -39,30 +39,14 @@ export const P = Object.freeze({
   manage: 'subbagsumda.absen.manage',
   personelUpdate: 'subbagsumda.personel.update',
 })
-const SUBJEK = 'subbagsumda.absen'
-const KEADAAN = Object.freeze(['terisi', 'lowong', 'lebih', 'luar'])
-const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
-const KUERI_DAFTAR = new Set(['bagian', 'pangkat', 'keadaan', 'tanda', 'status', 'q', 'page', 'size'])
 const MAKS_SARAN = 2000
 const MAKS_URUTAN = MAKS_FORMASI // review D1: satu bagian bisa memuat sampai batas formasi
-const JUDUL_XLSX = ['NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'NIVELERING', 'BAGIAN', 'TANDA POLWAN/PNS WANITA', 'STATUS',
-  'URUTAN PANGKAT', 'URUTAN BAGIAN', 'JABATAN LAMA', 'KEADAAN']
-const LEBAR_XLSX = [34, 12, 20, 40, 14, 26, 14, 14, 10, 10, 40, 16]
-const TANDA_XLSX = { Polwan: 'POLWAN', 'PNS Wanita': 'PNS WANITA' }
 
 const handle = makeHandle({
   sdl_sumda_absen_bagian_nama_uq: 'bagian_ganda',
   sdl_sumda_absen_bagian_singkat_uq: 'nama_singkat_ganda',
   sdl_sumda_absen_formasi_jabatan_uq: 'jabatan_ganda',
 })
-
-const like = (q) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`
-
-/** Audit formasi: metadata daftar putih (K12) — id, nama field, versi, angka. Tanpa nama bagian/jabatan/orang. */
-async function audit(c, actor, event, subject, metadata = {}) {
-  await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
-    [actor, `${SUBJEK}.${event}`, SUBJEK, subject, metadata])
-}
 
 const bulat = (v, min, max) => {
   if (!Number.isSafeInteger(v) || v < min || v > max) throw new HttpError(400, 'invalid_input')
@@ -84,72 +68,11 @@ const versiKueri = (req) => {
   return v
 }
 
-/**
- * Kueri nominatif → saringan SQL atas CTE `baris` (SESUDAH penempatan). `lingkup` hanya bagian (untuk ringkasan);
- * `where` = lingkup + saringan lain (untuk items/total).
- */
-async function kueriNominatif(db, query) {
-  for (const [k, v] of Object.entries(query)) if (!KUERI_DAFTAR.has(k) || typeof v !== 'string') throw new HttpError(400, 'invalid_input')
-  const s = (k) => query[k] ?? ''
-  const args = []
-  const lingkup = []
-  const where = []
-  const tambah = (daftar, v, f) => { args.push(v); daftar.push(f(`$${args.length}`)) }
-  const bagian = s('bagian')
-  if (bagian === TANPA_FORMASI) lingkup.push('b_id IS NULL')
-  else if (bagian !== '') {
-    if (!UUID_RE.test(bagian)) throw new HttpError(400, 'invalid_input')
-    if (!(await db.query('SELECT 1 FROM sdl_sumda_absen_bagian WHERE id=$1::uuid', [bagian])).rowCount) throw new HttpError(404, 'not_found')
-    tambah(lingkup, bagian, (n) => `b_id=${n}::uuid`)
-  }
-  const nLingkup = args.length
-  const pangkat = teks(s('pangkat'), 0, 40)
-  if (pangkat !== '') tambah(where, pangkat, (n) => `(pangkat=${n} OR pangkat_label=${n})`)
-  const keadaan = s('keadaan')
-  if (keadaan !== '') {
-    if (!KEADAAN.includes(keadaan)) throw new HttpError(400, 'invalid_input')
-    tambah(where, keadaan, (n) => `keadaan=${n}`)
-  }
-  const tanda = s('tanda')
-  if (tanda !== '') {
-    if (!TANDA.includes(tanda)) throw new HttpError(400, 'invalid_input')
-    tambah(where, tanda, (n) => `tanda=${n}`)
-  }
-  const status = s('status')
-  if (status === 'ada') where.push("coalesce(status_penugasan,'')<>''")
-  else if (status === 'kosong') where.push("p_id IS NOT NULL AND coalesce(status_penugasan,'')=''")
-  else if (status !== '') throw new HttpError(400, 'invalid_input')
-  const q = teks(s('q'), 0, 100)
-  if (q !== '') tambah(where, like(q), (n) => `(nama ILIKE ${n} OR ${cariNomorSql('baris', n)} OR jabatan ILIKE ${n})`)
-  const page = query.page === undefined ? 1 : parseGoInt(String(query.page))
-  const size = query.size === undefined ? 10 : parseGoInt(String(query.size))
-  if (page === undefined || page < 1 || page > 100000 || !UKURAN_HALAMAN.has(size)) throw new HttpError(400, 'invalid_input')
-  return {
-    args, argsLingkup: args.slice(0, nLingkup), page, size,
-    lingkup: lingkup.length ? lingkup.join(' AND ') : 'TRUE',
-    where: [...lingkup, ...where].join(' AND ') || 'TRUE',
-  }
-}
-
-const RINGKAS_SQL = `count(*) FILTER (WHERE keadaan IN ('terisi','lowong'))::int AS dsp,
-  count(*) FILTER (WHERE keadaan='terisi')::int AS terisi, count(*) FILTER (WHERE keadaan='lowong')::int AS lowong,
-  count(*) FILTER (WHERE keadaan='lebih')::int AS lebih, count(*) FILTER (WHERE keadaan='luar')::int AS luar`
-const ringkas = (r) => ({ dsp: r?.dsp ?? 0, terisi: r?.terisi ?? 0, lowong: r?.lowong ?? 0, lebih: r?.lebih ?? 0, diLuarFormasi: r?.luar ?? 0 })
-
 function mapBagian(r) {
   return { id: r.id, nama: r.nama, namaSingkat: r.nama_singkat, urutan: r.urutan, version: r.version }
 }
 function mapJabatan(r) {
   return { id: r.id, bagianId: r.bagian_id, jabatan: r.jabatan, nivelering: r.nivelering, dsp: r.dsp, urutan: r.urutan, version: r.version }
-}
-
-/** Baris unduhan (11 kolom Excel + KEADAAN). Tanpa awalan ' (R2): sel teks ditulis inlineStr tanpa <f>, tidak pernah dijalankan. */
-function barisXlsx(r) {
-  const nomor = r.p_id ? (r.nrp || r.nip || '') : ''
-  const bagianTulis = r.grup === 2 ? (r.unit_master ?? '') : r.b_nama
-  return [r.nama ?? '', r.p_id ? (r.pangkat ?? '') : '', nomor, r.jabatan ?? '', r.nivelering ?? '', bagianTulis ?? '',
-    TANDA_XLSX[r.tanda] ?? '', r.status_penugasan ?? '', urutanPangkatUnduh(r), r.b_urut ? r.b_urut : '', r.jabatan_lama ?? '',
-    KEADAAN_XLSX[r.keadaan]]
 }
 
 export function createSumdaAbsenRouter({ pool }) {
@@ -218,13 +141,7 @@ export function createSumdaAbsenRouter({ pool }) {
       return { daftar: d, rows: r }
     })
     // Nama sheet unik ≤ 31 karakter; "Gabungan" dicadangkan (T14).
-    const dipakai = new Set(bagian ? [] : [GABUNGAN.toLowerCase()])
-    const unik = (nama) => {
-      let s = nama
-      for (let i = 2; dipakai.has(s.toLowerCase()); i++) s = `${[...nama].slice(0, 31 - ` (${i})`.length).join('')} (${i})`
-      dipakai.add(s.toLowerCase())
-      return s
-    }
+    const unik = penamaSheet(bagian ? [] : [GABUNGAN])
     const lembar = (name, isi) => ({ name, widths: LEBAR_XLSX, rows: [JUDUL_XLSX.map((v) => ({ v, bold: true })), ...isi.map(barisXlsx)] })
     const sheets = []
     if (!bagian) sheets.push(lembar(GABUNGAN, rows))
