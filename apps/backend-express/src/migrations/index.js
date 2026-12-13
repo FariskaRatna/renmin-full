@@ -168,6 +168,8 @@ export const MANIFEST = [
   'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql',
   // R5H52: Absen tahap 1 — formasi bagian/jabatan (DSP), dua kolom Master (ADD COLUMN), permission absen.
   'sql/102_sumda_absen.sql',
+  // R5H53: Absen tahap 2 — isian rekap bagian (ADD COLUMN), DSP golongan (13 baris), arsip tutup buku.
+  'sql/103_sumda_absen_rekap.sql',
 ]
 
 /**
