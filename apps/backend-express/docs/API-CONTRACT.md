@@ -2534,16 +2534,18 @@ tanpa formasi = **Di luar formasi**; bagian Master tanpa formasi = kelompok "Tan
 | HEAD | `/unduh` | — | 405 + `Allow: GET`, tanpa query/audit |
 | GET | `/unduh` | R | `.xlsx`. `?bagian=` → satu sheet; tanpa → `Gabungan` + satu sheet per bagian (+ `Tanpa formasi`). 11 kolom Excel (T1) + `KEADAAN` (R3). Sel teks `inlineStr`, tanpa `<f>`, tanpa awalan `'` (R2). `URUTAN PANGKAT`: Polri = urutan master + 12, PNS kosong, lowong 0. Audit `subbagsumda.absen.export {jumlah, semua}` ditulis **sebelum** dikirim (gagal → 503). `nosniff` + `no-store` + `attachment` |
 | GET | `/formasi` | R | `?bagian=` → `{bagian:[{id,nama,namaSingkat,urutan,version,jumlahJabatan,dsp}], jabatan:[{id,bagianId,jabatan,nivelering,dsp,urutan,version}], saran:{jabatan:[…]}}`; tanpa `bagian`: `jabatan:[]` |
-| POST | `/formasi/bagian` | M | `{nama 2–200, namaSingkat 0–31 (nama sheet sah), urutan 0–9999}` → 201 `{item}`; 409 `bagian_ganda`/`nama_singkat_ganda` |
+| POST | `/formasi/bagian` | M | `{nama 2–200, namaSingkat 0–31 (nama sheet sah), urutan 0–9999}` → 201 `{item}`; 409 `bagian_ganda`/`nama_singkat_ganda`/`batas_formasi` |
 | PATCH | `/formasi/bagian/:id` | M | `{nama,namaSingkat,urutan,version}` → `{item}`; 409 `version_conflict` |
 | DELETE | `/formasi/bagian/:id?version=` | M | masih punya jabatan → 409 `bagian_berisi` |
-| POST | `/formasi/jabatan` | M | `{bagianId, jabatan 1–200, nivelering 0–100, dsp 0–999 (bilangan bulat), urutan?}` → 201; bagian tidak ada → 400; 409 `jabatan_ganda` |
-| PATCH | `/formasi/jabatan/:id` | M | `{jabatan,nivelering,dsp,urutan,version}`; `bagianId` tidak diterima (400) |
+| POST | `/formasi/jabatan` | M | `{bagianId, jabatan 1–200, nivelering 0–100, dsp 0–999 (bilangan bulat), urutan?}` → 201; bagian tidak ada → 400; 409 `jabatan_ganda`/`batas_formasi` |
+| PATCH | `/formasi/jabatan/:id` | M | `{jabatan,nivelering,dsp,urutan,version}`; `bagianId` tidak diterima (400); DSP naik melewati batas → 409 `batas_formasi` |
 | DELETE | `/formasi/jabatan/:id?version=` | M | hapus fisik + audit |
-| POST | `/formasi/urutan` | M | `{bagianId?, ids:[≤ 1000 UUID unik]}`: harus **tepat** seluruh bagian (tanpa `bagianId`) atau seluruh jabatan bagian itu, kalau tidak 409 `urutan_tidak_lengkap`. Bagian dinomori 1, 2, 3, … (= `URUTAN BAGIAN` Excel); jabatan 10, 20, 30, … |
+| POST | `/formasi/urutan` | M | `{bagianId?, ids:[≤ 5000 UUID unik]}`: harus **tepat** seluruh bagian (tanpa `bagianId`) atau seluruh jabatan bagian itu, kalau tidak 409 `urutan_tidak_lengkap`. Bagian dinomori 1, 2, 3, … (= `URUTAN BAGIAN` Excel); jabatan 10, 20, 30, … |
 | POST | `/impor?mode=pratinjau\|simpan[&sheet=][&sidik=&harap=]` | R+M (simpan +U) | multipart **hanya** satu berkas `file` (`.xlsx` ≤ 10 MB; field teks/bagian lain → 400 `invalid_body`). Hak diperiksa **sebelum** body dibaca (body 11 MB tanpa hak → 403, bukan 413) |
 
 Semua mutasi formasi dan impor simpan memegang `pg_advisory_xact_lock(hashtext('sdl_sumda_absen_formasi'))` (K11).
+**Batas total formasi** (review D1, diperiksa di dalam kunci itu, layar maupun impor): ≤ 200 bagian, ≤ 5.000 jabatan, Σ DSP ≤ 20.000
+slot; lewat → 409 `batas_formasi` (impor: seluruh simpan batal).
 
 **Impor.** Sheet nominatif dikenali dari baris judul (kolom wajib `JABATAN` dan `BAGIAN`); `Gabungan` diabaikan bila ada sheet per
 bagian (R11). Pratinjau → `{sidik, harap, sheets:{dibaca,diabaikan}, kolom:{dikenali,diabaikan}, ringkasan:{baris,slot,terisi,lowong,
@@ -2556,10 +2558,13 @@ Master (K2; sel kosong tidak menghapus, R7). Kolom lain yang berbeda dari Master
   `teks_terlalu_panjang`, `dsp_terlalu_besar`.
 - Peringatan: `bagian_diisi`, `gabungan_diabaikan`, `nivelering_beda`, `urutan_bagian_beda`, `urutan_bagian_tidak_sah`,
   `nama_singkat_dipakai`, `keadaan_tidak_dikenal`, `nomor_kosong`, `nomor_tidak_sah`, `isian_master_tidak_sah`,
-  `bagian_tanpa_personel_master`, `nomor_tidak_dikenal`, `nomor_ambigu`, `personel_tidak_aktif`, `nomor_ganda_beda_isi`.
+  `bagian_tanpa_personel_master`, `nomor_tidak_dikenal`, `nomor_ambigu`, `nomor_ganda_beda_isi`. Personel yang tidak Aktif
+  dijawab `nomor_tidak_dikenal` tanpa `selisih` (review D2: pratinjau hanya menuntut hak Absen, tidak membuka Master non-Aktif).
 - Galat permintaan: 400 `bukan_xlsx`, `sheet_nominatif_tidak_ada`, `sheet_tidak_ditemukan`, `kolom_terlalu_banyak` (> 64),
   `one_file_required`, `invalid_file_type`, `invalid_body`, `invalid_input`; 409 `berkas_berubah`, `pratinjau_kedaluwarsa`,
-  `impor_bergalat`; 413 `file_too_large`, `terlalu_banyak` (> 10.000 baris, > 100 sheet, > 200 bagian, > 5.000 formasi).
+  `impor_bergalat`, `batas_formasi`; 413 `file_too_large`, `terlalu_banyak` (> 10.000 baris, > 100 sheet nominatif, > 255 sheet di
+  workbook, > 200 bagian, > 5.000 formasi). Sel lebih dari 4× batas kolomnya ditolak `teks_terlalu_panjang` tanpa diproses (review W2).
+  Pratinjau dibaca dalam snapshot READ ONLY dengan `statement_timeout` 5 s (review D3).
 
 **Audit** (K12, metadata daftar putih, tanpa nama/NRP/NIP/status/jabatan/bagian): `subject_type='subbagsumda.absen'`, event
 `subbagsumda.absen.{bagian.create|bagian.update|bagian.delete|formasi.create|formasi.update|formasi.delete|urutan|impor|export}`;
@@ -2571,6 +2576,8 @@ sebagai kunci opsional (PATCH: kunci absen = nilai lama). `/pensiun/alert`, `/da
 
 **Rollback** image ke sebelum R5H52 di atas skema 102: rute `/absen` hilang (404), dua kolom Master tetap tersimpan tetapi tidak
 tampil; `PATCH /personel/:id` lama tidak menyentuh kedua kolom (tidak hilang). Tabel 102 dibiarkan; tidak perlu migrasi balik.
+**Frontend wajib ikut di-rollback:** formulir Master frontend baru selalu mengirim `statusPenugasan`/`jabatanLama`, dan body ketat
+image lama menolaknya → `POST`/`PATCH /personel` 400 `invalid_body` (review D4).
 
 ## R5H51 — Subbagsumda: Paket Almatsus, isian dirampingkan (2026-12-10, EXPRESS SAJA)
 

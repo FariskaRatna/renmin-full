@@ -1,6 +1,8 @@
 # R5H52 — Subbagsumda: Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP)
 
-Status: **`/verifikasi` lulus (2026-12-13).** UI tampilan B dan I1 disetujui pemilik 2026-12-13. Berikutnya `/review`. K1–K13 dan R1–R23 disetujui
+Status: **`/review` selesai, temuan diperbaiki (2026-12-13) — siap PR.** W1, W2, D1–D5 diperbaiki atas persetujuan pemilik (I3–I6,
+C33): `npm test` 219/219 · keamanan 52/52 (x31 diperluas) · verify r5h52 118/118 · regresi r5h33/r5h34/r5h48/r5h50 lulus. UI tampilan B dan I1
+disetujui pemilik 2026-12-13. K1–K13 dan R1–R23 disetujui
 pemilik 2026-12-12 sesuai rekomendasi (R7: sel kosong tidak menghapus). Branch `feat/r5h52-sumda-absen`, belum di-push.
 - Selesai: migrasi 102 + seed, Master (2 kolom), modul `absen*.js` (13 rute + impor), uji unit, verify, x31, dokumen kontrak.
 - Hasil: `npm test` 217/217 · verify r5h52 LULUS · keamanan 52/52 · uji mutasi 8/8 · regresi verify Sumda LULUS (lihat C33).
@@ -22,6 +24,10 @@ pemilik 2026-12-12 sesuai rekomendasi (R7: sel kosong tidak menghapus). Branch `
 |---|---|---|---|
 | I1 | `/formasi/urutan` menomori bagian `(i+1)*10` (§ 1.2) | bagian 1, 2, 3, … (= `URUTAN BAGIAN` Excel, supaya unduh → impor ulang tanpa peringatan `urutan_bagian_beda`); jabatan tetap 10, 20, 30 | **disetujui pemilik 2026-12-13** |
 | I2 | — | impor menolak field teks multipart asing (400 `invalid_body`), temuan x31 | perbaikan keamanan, sesuai pola R5H50 |
+| I3 | — | `/review` W1: pembaca XLSX bersama (`src/http/xlsx-baca.js`, juga dipakai ABK R5H48 dan Belanja Rutin R5H50) memetakan relasi sekali (dulu kuadratik: 5 KB → 22 dtk) dan menolak workbook > 255 sheet (`terlalu_banyak`) | perbaikan keamanan, disetujui pemilik 2026-12-13 |
+| I4 | — | `/review` W2: sel > 4× batas kolom ditolak `teks_terlalu_panjang` sebelum dibersihkan (dulu 49 KB → 7,5 dtk) | perbaikan keamanan, disetujui pemilik 2026-12-13 |
+| I5 | — | `/review` D1: batas total formasi 200 bagian / 5.000 jabatan / 20.000 slot DSP untuk layar dan impor → 409 `batas_formasi`; urutan ≤ 5.000 id | disetujui pemilik 2026-12-13 |
+| I6 | — | `/review` D2: personel tidak Aktif di pratinjau = `nomor_tidak_dikenal` tanpa selisih Master (kode `personel_tidak_aktif` tidak dipakai lagi); D3: pratinjau dalam snapshot READ ONLY 5 s | disetujui pemilik 2026-12-13 |
 
 Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
 - migrasi **102** (main berakhir di 101 = R5H51);
@@ -433,7 +439,7 @@ Rincian `GET /unduh`:
 | Start | Normal. `verify()` hanya memeriksa MANIFEST milik image itu (`src/migrations/index.js:275–286`) |
 | `/api/v1/subbagsumda/absen*` | 404 (tidak ada mount) |
 | Master `POST` | Kolom baru terisi DEFAULT `''`. Kunci `statusPenugasan`/`jabatanLama` dari frontend baru → 400 `invalid_body` (frontend ikut dikembalikan) |
-| Master `PATCH` | `KOLOM_TULIS` lama tidak menyentuh kedua kolom, jadi **isinya tetap**. Impor R5H33 lama juga tidak menyentuhnya |
+| Master `PATCH` | `KOLOM_TULIS` lama tidak menyentuh kedua kolom, jadi **isinya tetap**. Impor R5H33 lama juga tidak menyentuhnya. Frontend baru mengirim kedua kunci → 400 `invalid_body`, jadi **frontend wajib ikut di-rollback** (review D4) |
 | Tabel `sdl_sumda_absen_*`, permission, grant | Diam, data utuh. Permission tampil di katalog admin tanpa pemakai |
 | Maju lagi | Tidak ada yang hilang. Penempatan dihitung saat dibaca (K13), jadi tidak ada status yang basi |
 
@@ -442,7 +448,7 @@ Tidak ada migrasi balik.
 ### 4. Migrasi `db/migrations/102_sumda_absen.sql`
 
 ```sql
--- R5H52 (2026-12-xx): Subbagsumda — Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan).
+-- R5H52 (2026-12-12): Subbagsumda — Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan).
 -- Dokumen: docs/R5H52-SUMDA-ABSEN.md. EXPRESS SAJA (backend Go pensiun sejak R6A).
 -- (1) Dua kolom Master Personel (K3): ADD COLUMN ber-DEFAULT konstan '' (tanpa penulisan ulang tabel, PG >= 11).
 --     Penjaga safety.js memecah klausa ALTER per koma: tanpa CHECK berkoma di sini.

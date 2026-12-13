@@ -136,6 +136,23 @@ menulis `jabatan`, urutan nama sebelum pangkat, `KOLOM` memuat kolom baru, sarin
 r5h33, r5h37, r5h39, r5h40, r5h42 LULUS; r5h27 1 gagal **bawaan data dev** (7 baris gladi `GLADI-R5H27-*` 2026-11-23 yang registry
 asalnya sudah hilang; tidak terkait R5H52) · `npm run verify` LULUS (paritas email 16/16).
 
+Ditemukan saat `/review` (2026-12-13), perbaikan disetujui pemilik:
+- **I3 (W1)** `xlsx-baca.js` — dipakai juga ABK R5H48 dan Belanja Rutin R5H50: relasi workbook dicari per sheet dengan `find` (kuadratik;
+  zip 5 KB berisi 20.000 `<sheet>` membekukan event loop 22 dtk) dan batas jumlah sheet baru diperiksa setelahnya. Kini relasi dipetakan
+  sekali (`petaRelasi`) dan workbook > 255 `<sheet>` (`MAKS_SHEET_WORKBOOK`, batas sheet Excel jauh di atas berkas nyata) → `terlalu_banyak`
+  di ketiga pembaca (`bacaXlsx`, `daftarSheet`, `bacaXlsxBanyak`). Mengoreksi catatan T13 di atas: `bacaXlsx`/`daftarSheet` ikut berubah,
+  perilaku untuk berkas sah sama (verify r5h33, r5h34, r5h48, r5h50 lulus).
+- **I4 (W2)** `teksSel` membersihkan sel (≤ 100 ribu karakter) sebelum memeriksa panjang; satu shared string raksasa dirujuk 5 kolom ×
+  10.000 baris ≈ 37 dtk. Kini sel > 4× batas kolomnya langsung `teks_terlalu_panjang`; `KEADAAN` raksasa tidak di-uppercase; nomor tidak
+  sah dipotong 64 karakter di respons.
+- **I5 (D1)** Batas total formasi (200 bagian, 5.000 jabatan, Σ DSP 20.000) untuk layar dan impor, di dalam kunci formasi → 409
+  `batas_formasi`; `POST /formasi/urutan` menerima ≤ 5.000 id (dulu 1.000, lebih kecil dari batas jabatan impor).
+- **I6 (D2, D3)** Pratinjau membuka bagian/jabatan/nivelering Master personel non-Aktif kepada pemegang hak Absen saja, dan kode
+  `personel_tidak_aktif` ≠ `nomor_tidak_dikenal` membuat NRP bisa ditebak. Kini personel non-Aktif = `nomor_tidak_dikenal` tanpa selisih.
+  Pratinjau dibaca dalam `bacaTerkunci` (REPEATABLE READ, READ ONLY, 5 s).
+- Hasil: `npm test` 219/219 (uji baru W1/W2 merah bila perbaikan dicabut) · verify r5h52 118/118 · keamanan **52/52** (x31 diperluas) ·
+  regresi verify r5h33, r5h34, r5h48, r5h50 LULUS · `npm run verify` LULUS (paritas email 16/16) · build frontend lulus.
+
 ### C32 — R5H51 isian tahap Persiapan (aturan kontrak no. 3)
 
 Disetujui pemilik 2026-12-10 (`docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md`, K-P1–K-P11, U1–U5).
