@@ -242,10 +242,11 @@ export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
     else if (c !== t.lain && adaPenugasan(r.jabatan)) c.pinjam++
   }
   const totalJab = (x) => NIVELERING_REKAP.reduce((a, k) => ({ tersedia: a.tersedia + x.n[k].tersedia, sisa: a.sisa + x.n[k].sisa }), { tersedia: 0, sisa: 0 })
-  const jabItems = bag.map((b) => ({ bagianId: b.id, nama: b.nama, ...jab.get(b.id), total: totalJab(jab.get(b.id)) }))
-    .filter((i) => i.total.tersedia > 0 || i.lain.tersedia > 0)
+  const jabSemua = bag.map((b) => ({ bagianId: b.id, nama: b.nama, ...jab.get(b.id), total: totalJab(jab.get(b.id)) }))
+  // T5: bagian tanpa satu pun nivelering yang dikenali tidak tampil; total tetap menghitung semua bagian (termasuk "lain").
+  const jabItems = jabSemua.filter((i) => i.total.tersedia > 0)
   const jabAll = kosongJab()
-  for (const i of jabItems) {
+  for (const i of jabSemua) {
     for (const k of NIVELERING_REKAP) for (const f of ['tersedia', 'sisa', 'pinjam']) jabAll.n[k][f] += i.n[k][f]
     jabAll.lain.tersedia += i.lain.tersedia; jabAll.lain.sisa += i.lain.sisa
   }

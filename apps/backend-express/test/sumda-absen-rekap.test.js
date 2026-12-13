@@ -104,6 +104,8 @@ test('R5H53 rekap detail dan jabatan (R9)', () => {
   assert.deepEqual([js.n.IIIA1.pinjam, js.lain, js.total.tersedia], [1, { tersedia: 1, sisa: 0 }, 1])
   assert.deepEqual(jsb.n.IIIA1, { tersedia: 1, sisa: 1, pinjam: 0 })
   assert.deepEqual([jb.total.n.IIIA1, jb.total.n.IVB], [{ tersedia: 3, sisa: 1, pinjam: 1 }, { tersedia: 2, sisa: 1, pinjam: 1 }])
+  const hanyaLain = hitungRekap([r('terisi', 0, 'L', 'PATI', 'X9', polri('IRJEN'))], { bagian: BAGIAN }).jabatan
+  assert.deepEqual([hanyaLain.items.length, hanyaLain.total.lain.tersedia], [0, 1], 'bagian hanya nivelering lain: tidak tampil, tetap di total')
   assert.deepEqual(jb.grup.map((g) => g.label), ['JENDERAL', 'KOMBES POL', 'AKBP MANTAP', 'AKBP PROMOSI', 'KOMPOL', 'AKP', 'IPDA/IPTU'])
 })
 
