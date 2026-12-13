@@ -34,6 +34,7 @@ import SumdaKarierR5H28 from './SumdaKarierR5H28'
 import SumdaUkpR5H34 from './SumdaUkpR5H34'
 import SumdaKgbR5H39 from './SumdaKgbR5H39'
 import SumdaSatyalancanaR5H40 from './SumdaSatyalancanaR5H40'
+import SumdaAbsenR5H52 from './SumdaAbsenR5H52'
 import SumdaAnimoR5H34 from './SumdaAnimoR5H34'
 import SumdaDiklatR5H29 from './SumdaDiklatR5H29'
 import SumdaCutiR5H30 from './SumdaCutiR5H30'
@@ -79,7 +80,7 @@ const renSubs: SubDef[] = [
 // Arsip) ada di ketiganya, 'laporan' di SDM dan Logistik dengan isi sesuai ruang kerja. R5H50: Pengadaan = Belanja Modal
 // Almatsus (paket R5H36) + Belanja Rutin (RPD), satu dashboard gabungan.
 const sumdaSubs: SubDef[] = [
-  {id:'sdm',title:'SDM',name:'Sumber Daya Manusia',description:'Master personel, monitoring pensiun, karier dan mutasi, diklat, serta cuti dan perizinan.',icon:'users',modules:['personel','pensiun','karier','kgb','satyalancana','ukp','animo','diklat','cuti','kesejahteraan','kinerja','arsip','laporan']},
+  {id:'sdm',title:'SDM',name:'Sumber Daya Manusia',description:'Master personel, monitoring pensiun, karier dan mutasi, diklat, serta cuti dan perizinan.',icon:'users',modules:['personel','pensiun','absen','karier','kgb','satyalancana','ukp','animo','diklat','cuti','kesejahteraan','kinerja','arsip','laporan']},
   {id:'logistik',title:'LOGISTIK',name:'Logistik',description:'Inventaris/BMN dan kendaraan dinas: kondisi, penanggung jawab dan pemegang, jadwal pemeliharaan, pajak/STNK/servis, dan usulan penghapusan.',icon:'package',modules:['inventaris','kendaraan','arsip','laporan']},
   {id:'pengadaan',title:'PENGADAAN',name:'Pengadaan',description:'Belanja Rutin Pengadaan (RPD pemeliharaan, sewa, ATK, konsumsi tahanan, bahan) dan Belanja Modal Almatsus (paket: tahapan, progres, dokumen, serah terima).',icon:'clipboard',modules:['rutin','paket','rekap','arsip']}
 ]
@@ -194,6 +195,7 @@ const units: Unit[] = [
   {id:'sumda',title:'SUBBAGSUMDA',name:'Subbagian Sumber Daya',subtitle:'Administrasi personel dan pengelolaan logistik',description:'Administrasi SDM, layanan kepegawaian, pendidikan, BMN dan pemeliharaan.',icon:'users',accent:'#956db9',soft:'#f3effd',modules:[
     {id:'personel',title:'Master Personel',icon:'users',description:'Data dasar personel, status kepegawaian, dan tanggal pensiun.',columns:['Personel','Pangkat / Jabatan','Bagian','Nivelering','Tanggal Pensiun','Status']},
     {id:'pensiun',title:'Monitoring Pensiun',icon:'clock',description:'Alert otomatis H-60, H-30, H-14, H-7, dan jatuh tempo berdasarkan tanggal pensiun.',columns:['Personel','Bagian','Tanggal Pensiun','Tahap','Tinjau']},
+    {id:'absen',title:'Absen',icon:'users',description:'Nominatif personel per bagian dan Gabungan: slot jabatan menurut formasi (DSP), lowong, lebih, di luar formasi; unduh dan impor Excel absen bulanan.',columns:['Jabatan','Nama','Pangkat','NRP / NIP','Status','Jabatan lama']},
     {id:'karier',title:'Karier & Mutasi',icon:'file',description:'Usulan kenaikan pangkat (UKP), mutasi, dan penyesuaian jabatan. KGB dicatat di menu KGB.',columns:['Personel','Jenis','Usulan','Tanggal','Status']},
     {id:'ukp',title:'Prediksi & Rekap UKP',icon:'chart',description:'Prediksi kenaikan pangkat perwira dan bintara dari Master Personel menurut Pedoman Cek UKP, rekap UKP per transisi pangkat, dan daftar periksa berkas calon per periode.',columns:['Personel','Pangkat','MDP','MDDP','TMT berikutnya','Keterangan']},
     {id:'kgb',title:'KGB',icon:'calendar',description:'Jadwal kenaikan gaji berkala dari Master Personel, register KGB yang sudah selesai (SK gaji terbit), dan rekap per pangkat per tahun.',columns:['Personel','Pangkat','TMT KGB','MKG','Sisa','Status']},
@@ -655,7 +657,7 @@ function App() {
           </> : unit.id==='sumda' ? <>
             {((sumdaRuang==='logistik' ? [['MENU UTAMA',['inventaris','kendaraan']],['DUKUNGAN & LAPORAN',['arsip','laporan']]]
               : sumdaRuang==='pengadaan' ? [['RINGKASAN',[]],['MENU UTAMA',['rutin','paket']],['DUKUNGAN & LAPORAN',['rekap','arsip']]]
-              : [['MENU UTAMA',['personel','pensiun']],['ADMINISTRASI SDM',['karier','kgb','satyalancana','ukp','animo','diklat','cuti'].filter(id=>!SUMDA_TERSEMBUNYI.includes(id))],['DUKUNGAN & LAPORAN',['arsip','laporan']]]) as [string,string[]][]).map(([judul,ids],gi)=><Fragment key={judul}>
+              : [['MENU UTAMA',['personel','pensiun','absen']],['ADMINISTRASI SDM',['karier','kgb','satyalancana','ukp','animo','diklat','cuti'].filter(id=>!SUMDA_TERSEMBUNYI.includes(id))],['DUKUNGAN & LAPORAN',['arsip','laporan']]]) as [string,string[]][]).map(([judul,ids],gi)=><Fragment key={judul}>
               <div className="sidebar-group">{judul}</div>
               {gi===0&&<button type="button" title="Dashboard" className={`side-link ${!chosenModule&&!workMenu?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:'sumda',sub:sumdaRuang})}><Icon name="grid" size={18}/><span>Dashboard</span></button>}
               {ids.map(id=>unit.modules.find(m=>m.id===id)).filter((m):m is Module=>Boolean(m)).map(m=>m.id==='arsip'
@@ -691,6 +693,7 @@ function App() {
           : workMenu==='__unitwork' ? <UnitWorkR5A key={unit.id} unit={{urmin:'urmin',ren:'subbagren',sumda:'subbagsumda',binfung:'subbagbinfung'}[unit.id] as 'urmin'|'subbagren'|'subbagsumda'|'subbagbinfung'} userID={account.id} initialRecordID={effectiveScreen.recordID} demoAdmin={isSuperadmin&&demoAdminEnabled}/>
           : unit.id==='sumda'&&chosenModule?.id==='karier' ? <SumdaKarierR5H28 key={`karier:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} userId={account.id}/>
           : unit.id==='sumda'&&(chosenModule?.id==='personel'||chosenModule?.id==='pensiun') ? <SumdaPersonelR5H27 key={`${chosenModule.id}:${effectiveScreen.tab??''}:${effectiveScreen.recordID??''}`} mode={chosenModule.id==='pensiun'?'pensiun':'master'} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={(menu,o)=>navigate({view:'workspace',unit:'sumda',menu,recordID:o?.recordID,tab:o?.tab})} legacy={<SumdaR5B kind="personel" openFiles={recordID=>navigate({view:'workspace',unit:'sumda',menu:'__unitwork',recordID})}/>}/>
+          : unit.id==='sumda'&&chosenModule?.id==='absen' ? <SumdaAbsenR5H52 key="absen" tab={effectiveScreen.tab} onTab={t=>navigate({view:'workspace',unit:'sumda',menu:'absen',tab:t,sub:'sdm'})}/>
           : unit.id==='sumda'&&chosenModule?.id==='kgb' ? <SumdaKgbR5H39 key="kgb" tab={effectiveScreen.tab} onTab={t=>navigate({view:'workspace',unit:'sumda',menu:'kgb',tab:t,sub:'sdm'})}/>
           : unit.id==='sumda'&&chosenModule?.id==='satyalancana' ? <SumdaSatyalancanaR5H40 key="satyalancana" tab={effectiveScreen.tab} onTab={t=>navigate({view:'workspace',unit:'sumda',menu:'satyalancana',tab:t,sub:'sdm'})}/>
           : unit.id==='sumda'&&chosenModule?.id==='animo' ? <SumdaAnimoR5H34 key="animo" tab={effectiveScreen.tab} onTab={t=>navigate({view:'workspace',unit:'sumda',menu:'animo',tab:t,sub:'sdm'})}/>
