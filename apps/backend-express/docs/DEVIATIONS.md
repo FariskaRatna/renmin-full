@@ -125,7 +125,7 @@ Yang mengubah kontrak atau kebiasaan:
 Ditemukan saat `/implementasi` (2026-12-12):
 - **I1** `POST /absen/formasi/urutan` tanpa `bagianId` menomori bagian **1, 2, 3, …** (rencana § 1.2: `(i+1)*10`), agar nilai
   `urutan` sama dengan kolom `URUTAN BAGIAN` di Excel dan impor ulang hasil unduhan tidak menghasilkan peringatan
-  `urutan_bagian_beda`. Jabatan tetap 10, 20, 30, …. **Menunggu persetujuan pemilik** (dicatat di dokumen rilis).
+  `urutan_bagian_beda`. Jabatan tetap 10, 20, 30, …. **Disetujui pemilik 2026-12-13.**
 - **I2** Uji x31 menemukan impor Absen menerima field teks multipart asing tanpa galat. Diperbaiki (`7f5988f`): field teks apa pun
   atau bagian berlebih → 400 `invalid_body` (pola R5H50).
 

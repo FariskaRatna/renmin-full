@@ -1,6 +1,6 @@
 # R5H52 — Subbagsumda: Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP)
 
-Status: **`/implementasi` selesai (2026-12-13): backend + frontend tampilan B, menunggu persetujuan UI pemilik.** K1–K13 dan R1–R23 disetujui
+Status: **`/verifikasi` lulus (2026-12-13).** UI tampilan B dan I1 disetujui pemilik 2026-12-13. Berikutnya `/review`. K1–K13 dan R1–R23 disetujui
 pemilik 2026-12-12 sesuai rekomendasi (R7: sel kosong tidak menghapus). Branch `feat/r5h52-sumda-absen`, belum di-push.
 - Selesai: migrasi 102 + seed, Master (2 kolom), modul `absen*.js` (13 rute + impor), uji unit, verify, x31, dokumen kontrak.
 - Hasil: `npm test` 217/217 · verify r5h52 LULUS · keamanan 52/52 · uji mutasi 8/8 · regresi verify Sumda LULUS (lihat C33).
@@ -10,13 +10,17 @@ pemilik 2026-12-12 sesuai rekomendasi (R7: sel kosong tidak menghapus). Branch `
   (4.394/2.973/1.421, 49 bagian, 1.918 jabatan) → simpan → Per bagian/Gabungan, ubah DSP + geser urutan, unduh (51 sheet), kabag hanya
   2 tab, isian Master tersimpan. Perbaikan dari kritik sendiri: kolom jabatan membungkus (1440), tombol aksi formasi diringkas, judul
   kolom Nama lengket di 390. Formasi demo dibiarkan di DB dev untuk ditinjau pemilik; isian Master [UJI] dikembalikan.
-- Berikutnya: persetujuan UI + I1 oleh pemilik, lalu `/verifikasi` dan `/review`.
+- `/verifikasi` 2026-12-13 (api-express dibangun ulang dari HEAD 621b4da): `npm test` 217/217 · `npm run build` frontend lulus ·
+  keamanan **52/52** · `npm run verify` lulus (paritas email 16/16) · verify r5h52 117/117 · regresi r5h32, r5h33, r5h37, r5h39, r5h40,
+  r5h42 lulus; r5h27 104/105 (satu gagal = 7 baris gladi lama di DB dev, bukan R5H52, lihat C33) · uji mutasi 8/8 (saat
+  `/implementasi`) · browser Edge 1440/390 lulus. **Harness golden belum dijalankan:** `seed-docs` mengosongkan 37 tabel dokumen DB dev
+  bersama; `admin/127–128` pasti berubah (+2 permission) dan direkam ulang oleh pemilik.
 
 ### Menyimpang dari rencana
 
 | # | Rencana | Dikerjakan | Status |
 |---|---|---|---|
-| I1 | `/formasi/urutan` menomori bagian `(i+1)*10` (§ 1.2) | bagian 1, 2, 3, … (= `URUTAN BAGIAN` Excel, supaya unduh → impor ulang tanpa peringatan `urutan_bagian_beda`); jabatan tetap 10, 20, 30 | **menunggu persetujuan pemilik** |
+| I1 | `/formasi/urutan` menomori bagian `(i+1)*10` (§ 1.2) | bagian 1, 2, 3, … (= `URUTAN BAGIAN` Excel, supaya unduh → impor ulang tanpa peringatan `urutan_bagian_beda`); jabatan tetap 10, 20, 30 | **disetujui pemilik 2026-12-13** |
 | I2 | — | impor menolak field teks multipart asing (400 `invalid_body`), temuan x31 | perbaikan keamanan, sesuai pola R5H50 |
 
 Khusus Express (satu-satunya backend sejak R6A). Nomor yang dipesan:
