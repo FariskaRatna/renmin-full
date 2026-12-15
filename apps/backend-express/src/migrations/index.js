@@ -170,6 +170,8 @@ export const MANIFEST = [
   'sql/102_sumda_absen.sql',
   // R5H53: Absen tahap 2 — isian rekap bagian (ADD COLUMN), DSP golongan (13 baris), arsip tutup buku.
   'sql/103_sumda_absen_rekap.sql',
+  // R5H55: Absen tahap 3 — register Keluar-Masuk, riwayat Sprin Luar Struktur, kejadian beku di arsip (CREATE saja).
+  'sql/104_sumda_absen_keluar_masuk.sql',
 ]
 
 /**
