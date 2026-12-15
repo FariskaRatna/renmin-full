@@ -166,6 +166,10 @@ export const MANIFEST = [
   'sql/100_sumda_pengadaan_pelaksanaan.sql',
   // R5H51 bagian E: berkas Pelaksanaan — kolom butir 16 huruf, batas 10 MB (memperlebar saja).
   'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql',
+  // R5H52: Absen tahap 1 — formasi bagian/jabatan (DSP), dua kolom Master (ADD COLUMN), permission absen.
+  'sql/102_sumda_absen.sql',
+  // R5H53: Absen tahap 2 — isian rekap bagian (ADD COLUMN), DSP golongan (13 baris), arsip tutup buku.
+  'sql/103_sumda_absen_rekap.sql',
 ]
 
 /**

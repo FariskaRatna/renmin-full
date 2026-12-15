@@ -750,3 +750,74 @@ test('R5H51 098: CHECK butir diperlebar persis, tabel Kontrak baru (FK RESTRICT)
     'ALTER TABLE sdl_sumda_pengadaan ADD COLUMN x INT;', 'DELETE FROM sdl_sumda_pengadaan_termin;']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
 
+
+test('R5H52 102: satu ALTER personel (dua ADD COLUMN), CREATE TABLE/INDEX Absen, dua permission, tujuh grant', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/102_sumda_absen.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(ALTER TABLE SDL_SUMDA_PERSONEL ADD COLUMN |CREATE TABLE SDL_SUMDA_ABSEN_|CREATE (UNIQUE )?INDEX SDL_SUMDA_ABSEN_|INSERT INTO SDL_PERMISSIONS\(|INSERT INTO SDL_ROLE_PERMISSIONS\()/
+  for (const s of stmts) assert.match(s, boleh)
+  const alter = stmts.filter((s) => s.startsWith('ALTER TABLE'))
+  assert.equal(alter.length, 1)
+  assert.deepEqual([...alter[0].matchAll(/ADD COLUMN ([A-Z_]+) /g)].map((m) => m[1]), ['STATUS_PENUGASAN', 'JABATAN_LAMA'])
+  assert.ok(!/NOW\(|GEN_RANDOM|CHECK/.test(alter[0]))
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g) ?? []) {
+    assert.match(t, /^SDL_(SUMDA_ABSEN_[A-Z_]*|SUMDA_PERSONEL|USERS|PERMISSIONS|ROLES|ROLE_PERMISSIONS)$/, t)
+  }
+  assert.ok(!stmts.some((s) => /CASCADE|DELETE FROM|DROP /.test(s)))
+  const indeks = stmts.filter((s) => s.includes(' INDEX ')).map((s) => s.match(/INDEX (SDL_[A-Z_]+)/)[1])
+  assert.equal(new Set(indeks).size, indeks.length)
+  assert.ok(indeks.includes('SDL_SUMDA_ABSEN_BAGIAN_NAMA_UQ') && indeks.includes('SDL_SUMDA_ABSEN_FORMASI_JABATAN_UQ'))
+  const izin = [...isi.matchAll(/\('(subbagsumda\.absen\.[a-z]+)', '/g)].map((m) => m[1])
+  assert.deepEqual(izin, ['subbagsumda.absen.read', 'subbagsumda.absen.manage'])
+  const grant = [...isi.matchAll(/\('(br_[a-z_]+)', '(subbagsumda\.absen\.[a-z]+)'\)/g)].map((m) => `${m[1]} ${m[2]}`)
+  assert.equal(grant.length, 7)
+  // Penjaga: DROP COLUMN, klausa non-ADD, ALTER tabel lain, dan FK ON-UPDATE ditolak untuk berkas ini.
+  for (const x of ['ALTER TABLE sdl_sumda_personel DROP COLUMN jabatan_lama;',
+    'ALTER TABLE sdl_sumda_personel ADD COLUMN x TEXT, DROP CONSTRAINT y;',
+    'ALTER TABLE sdl_sumda_karier ADD COLUMN x TEXT;',
+    'CREATE TABLE sdl_sumda_absen_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
+
+test('R5H52: seed-bagrenmin membawa grant absen yang sama dengan 102', async () => {
+  const { ROLES } = await import('../src/cli/seed-bagrenmin.js')
+  const { readFile } = await import('node:fs/promises')
+  const isi = await readFile(join(migrationsDir({}), '102_sumda_absen.sql'), 'utf8')
+  const dariMigrasi = [...isi.matchAll(/\('(br_[a-z_]+)', '(subbagsumda\.absen\.[a-z]+)'\)/g)].map((m) => `${m[1]} ${m[2]}`).sort()
+  const dariSeed = ROLES.flatMap((r) => r.permissions.filter((p) => p.startsWith('subbagsumda.absen.')).map((p) => `${r.key} ${p}`)).sort()
+  assert.deepEqual(dariSeed, dariMigrasi)
+})
+
+test('R5H53 103: satu ALTER bagian Absen (tiga ADD COLUMN), DSP golongan 13 baris, arsip; tanpa UPDATE/permission', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/103_sumda_absen_rekap.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(ALTER TABLE SDL_SUMDA_ABSEN_BAGIAN ADD COLUMN |CREATE TABLE SDL_SUMDA_ABSEN_|CREATE (UNIQUE )?INDEX SDL_SUMDA_ABSEN_|INSERT INTO SDL_SUMDA_ABSEN_DSP_GOLONGAN\()/
+  for (const s of stmts) assert.match(s, boleh)
+  const alter = stmts.filter((s) => s.startsWith('ALTER TABLE'))
+  assert.equal(alter.length, 1)
+  assert.deepEqual([...alter[0].matchAll(/ADD COLUMN ([A-Z_]+) /g)].map((m) => m[1]), ['DSP_RESMI', 'KELOMPOK', 'ALIAS'])
+  assert.ok(!/NOW\(|GEN_RANDOM/.test(alter[0]))
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g) ?? []) assert.match(t, /^SDL_(SUMDA_ABSEN_[A-Z_]*|USERS)$/, t)
+  assert.ok(!stmts.some((s) => /CASCADE|DELETE FROM|DROP |UPDATE |SDL_PERMISSIONS/.test(s)))
+  const indeks = stmts.filter((s) => s.includes(' INDEX ')).map((s) => s.match(/INDEX (SDL_[A-Z_]+)/)[1])
+  assert.equal(new Set(indeks).size, indeks.length)
+  assert.ok(stmts.some((s) => /^CREATE UNIQUE INDEX SDL_SUMDA_ABSEN_ARSIP_AKTIF_UQ .* WHERE AKTIF$/.test(s)))
+  // Golongan DSP di migrasi = GOLONGAN_DSP di kode (urutan sama), baik di INSERT maupun CHECK.
+  const { GOLONGAN_DSP } = await import('../src/modules/subbagsumda/absen-rekap.js')
+  const kode = GOLONGAN_DSP.map((g) => g[0])
+  assert.deepEqual([...isi.matchAll(/\('([A-Z_]+)', (\d+)\)/g)].map((m) => [m[1], Number(m[2])]), kode.map((k, i) => [k, i + 1]))
+  assert.deepEqual(isi.match(/golongan IN \(([^)]*)\)/)[1].replace(/\s/g, '').split(',').map((x) => x.slice(1, -1)), kode)
+  for (const x of ['ALTER TABLE sdl_sumda_personel ADD COLUMN x TEXT;',
+    'ALTER TABLE sdl_sumda_absen_bagian ADD COLUMN x INT, DROP CONSTRAINT y;',
+    "ALTER TABLE sdl_sumda_absen_bagian ADD COLUMN k VARCHAR(9) CHECK (k IN ('a','b'));",
+    "UPDATE sdl_sumda_absen_bagian SET kelompok='Satgaswil';",
+    'DELETE FROM sdl_sumda_absen_arsip;',
+    'CREATE TABLE sdl_sumda_absen_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})

@@ -11,7 +11,7 @@ import { LAYANAN_MENUNGGU_SQL, kesejahteraanPersonel } from './kesejahteraan.js'
 import { PEMBINAAN_LEWAT_TENGGAT_SQL, kinerjaPersonel } from './kinerja.js'
 import { KOMPETENSI_60_SQL, kompetensiPersonel } from './kompetensi.js'
 import { pasangImporPersonel } from './personel-impor.js'
-import { pasangOpsiPersonel } from './personel-opsi.js'
+import { namaRapat, pasangOpsiPersonel } from './personel-opsi.js'
 import { rekapAnimoData } from './animo.js'
 import { bacaTerkunci, prediksiDaftar } from './ukp.js'
 import { calonBerkas, periodeIni } from './ukp-berkas.js'
@@ -115,7 +115,9 @@ const FIELD_INPUT = ['nrp', 'nip', 'nama', 'jenis', 'pangkat', 'jabatan', 'nivel
   'pangkatPertama', 'tanda', 'agama', 'dikpolPertama', 'dikbangAkhir', 'dikum', 'kgb', 'tandaKehormatan',
   'sl8', 'sl16', 'sl24', 'sl25', 'sl32', 'statusPernikahan', ...FIELD_TANGGAL,
   // R5H42 K2/K4 (aditif). R12: pada PATCH kunci yang ABSEN berarti nilai lama dipertahankan.
-  'dikumStatus', 'dikumAkreditasi', 'dikjur', 'percepatanDikjurDipakai', 'percepatanIjazahDipakai']
+  'dikumStatus', 'dikumAkreditasi', 'dikjur', 'percepatanDikjurDipakai', 'percepatanIjazahDipakai',
+  // R5H52 K3 (aditif): status penugasan ("NKRI 7") dan jabatan lama, teks bebas. Kunci yang absen = nilai lama.
+  'statusPenugasan', 'jabatanLama']
 /** Nama kolom DB untuk tiap isian (urutan = urutan parameter INSERT/UPDATE). */
 export const KOLOM_ISIAN = Object.freeze({
   nrp: 'nrp', nip: 'nip', nama: 'nama', jenis: 'jenis', pangkat: 'pangkat', jabatan: 'jabatan', nivelering: 'nivelering', bagian: 'unit_kerja',
@@ -131,9 +133,17 @@ export const KOLOM_ISIAN = Object.freeze({
  * unnest(text[]) dan tidak pernah menyentuh penanda (K10). Hanya formulir (POST/PATCH).
  */
 const KOLOM_PENANDA = Object.freeze({ percepatanDikjurDipakai: 'percepatan_dikjur_dipakai', percepatanIjazahDipakai: 'percepatan_ijazah_dipakai' })
-const KOLOM_TULIS = Object.freeze({ ...KOLOM_ISIAN, ...KOLOM_PENANDA })
+/**
+ * R5H52 T18: dua kolom Absen sengaja DI LUAR KOLOM_ISIAN — impor Master R5H33 menulis KOLOM_ISIAN dan judul STATUS di sana
+ * berarti status pernikahan (T11), jadi impor R5H33 tidak pernah menyentuh kolom ini. Diisi formulir dan impor Absen.
+ */
+const KOLOM_ABSEN = Object.freeze({ statusPenugasan: 'status_penugasan', jabatanLama: 'jabatan_lama' })
+const KOLOM_TULIS = Object.freeze({ ...KOLOM_ISIAN, ...KOLOM_PENANDA, ...KOLOM_ABSEN })
 /** R12: kunci R5H42 yang absen -> nilai lama (PATCH) atau bawaan kolom (POST). */
 const FIELD_R5H42 = Object.freeze({ dikumStatus: '', dikumAkreditasi: '', dikjur: '', percepatanDikjurDipakai: false, percepatanIjazahDipakai: false })
+/** R5H52 (pola R12 R5H42): kunci Absen yang absen -> nilai lama (PATCH) atau '' (POST). */
+const FIELD_R5H52 = Object.freeze({ statusPenugasan: '', jabatanLama: '' })
+export const BATAS_ABSEN = Object.freeze({ statusPenugasan: 30, jabatanLama: 200 })
 const KOLOM_TANGGAL_DB = new Set(['tmt_dinas', 'tanggal_pensiun', 'tanggal_lahir', 'tmt_pangkat_terakhir', 'tmt_mds', 'tmt_pangkat_perwira', 'tmt_kgb'])
 
 /**
@@ -187,6 +197,10 @@ async function validasi(c, b, lama = null, id = null) {
     v[k] = r42(k)
     if (typeof v[k] !== 'boolean') throw new HttpError(400, 'invalid_input')
   }
+  // R5H52 K3: teks bebas dirapatkan (spasi tunggal), batas sama dengan kolom 102.
+  for (const k of Object.keys(FIELD_R5H52)) {
+    v[k] = namaRapat(teks(Object.hasOwn(b, k) ? b[k] : (lama?.[k] ?? FIELD_R5H52[k]), 0, BATAS_ABSEN[k]))
+  }
   for (const f of FIELD_TANGGAL) v[f] = tanggal(b[f], 1940, 2100)
   // R5H39 K6: kgb = MKG 0–40 atau SUDAH MAKSIMAL (kanonik). Nilai lama tidak standar boleh dipertahankan bila tidak diubah.
   const kgbKanon = normalKgb(v.kgb)
@@ -232,9 +246,12 @@ const KOLOM_DETAIL = `${KOLOM},p.tanggal_lahir::text AS tanggal_lahir,p.tanda,p.
   p.tmt_mds::text AS tmt_mds,p.tmt_pangkat_perwira::text AS tmt_pangkat_perwira,p.dikpol_pertama,p.dikbang_akhir,p.dikum,
   p.tmt_kgb::text AS tmt_kgb,p.kgb,p.tanda_kehormatan,p.sl_8,p.sl_16,p.sl_24,p.sl_25,p.sl_32,p.status_pernikahan,
   p.dikum_status,p.dikum_akreditasi,p.dikjur,p.percepatan_dikjur_dipakai,p.percepatan_ijazah_dipakai,
+  p.status_penugasan,p.jabatan_lama,
   extract(year FROM p.tmt_dinas)::int AS tahun_dikpol,
   CASE WHEN p.tmt_dinas IS NOT NULL THEN extract(year FROM age(${HARI_INI}, p.tmt_dinas))::int END AS lama_dinas,
   (p.tanggal_lahir + interval '${USIA_PENSIUN} years')::date::text AS saran_pensiun`
+/** R5H52 T17: dua kolom Absen hanya di daftar (GET /) dan detail — BUKAN di alert pensiun dan dashboard (yang memakai KOLOM). */
+const KOLOM_DAFTAR = `${KOLOM},p.status_penugasan,p.jabatan_lama`
 const DARI = `FROM sdl_sumda_personel p
   LEFT JOIN sdl_polri_rank_master rm ON p.jenis IS DISTINCT FROM 'PNS' AND rm.code=p.pangkat`
 const DARI_DETAIL = `${DARI}
@@ -261,6 +278,8 @@ export function mapPersonel(r) {
       percepatanDikjurDipakai: r.percepatan_dikjur_dipakai, percepatanIjazahDipakai: r.percepatan_ijazah_dipakai,
     })
   }
+  // R5H52 (aditif): hanya bila kolomnya dipilih (daftar/detail), sehingga alert dan dashboard tidak berubah.
+  if (Object.hasOwn(r, 'status_penugasan')) Object.assign(out, { statusPenugasan: r.status_penugasan, jabatanLama: r.jabatan_lama })
   return out
 }
 
@@ -337,7 +356,7 @@ export function createSumdaPersonelRouter({ pool, config }) {
 
     const total = Number((await pool.query(`SELECT count(*) ${DARI} WHERE ${w}`, args)).rows[0].count)
     const rows = (await pool.query(
-      `SELECT ${KOLOM} ${DARI} WHERE ${w} ORDER BY lower(p.nama), p.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
+      `SELECT ${KOLOM_DAFTAR} ${DARI} WHERE ${w} ORDER BY lower(p.nama), p.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
     respond(res, 200, { items: rows.map(mapPersonel), total, page, size })
   }))
 

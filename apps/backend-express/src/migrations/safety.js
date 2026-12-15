@@ -216,6 +216,10 @@ export const REVIEWED_ALTERS = {
   'sql/099_sumda_pengadaan_pemilihan_versi.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
   // R5H51 bagian E: tautan berkas ke rapat dan termin (ADD COLUMN nullable, CHECK tanpa koma).
   'sql/100_sumda_pengadaan_pelaksanaan.sql': ['SDL_SUMDA_PENGADAAN_BERKAS'],
+  // R5H52 K3: dua kolom Master status_penugasan/jabatan_lama (ADD COLUMN ber-DEFAULT konstan, tanpa CHECK).
+  'sql/102_sumda_absen.sql': ['SDL_SUMDA_PERSONEL'],
+  // R5H53 K1–K3: tiga isian bagian formasi (ADD COLUMN nullable/ber-DEFAULT konstan, CHECK tanpa koma).
+  'sql/103_sumda_absen_rekap.sql': ['SDL_SUMDA_ABSEN_BAGIAN'],
 }
 
 /** "" bila aman; selain itu alasan penolakan. `name` memakai prefiks ledger `sql/`. */

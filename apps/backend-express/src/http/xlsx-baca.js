@@ -23,6 +23,36 @@ export class BacaError extends Error {
 }
 const fail = (code, extra = null) => { throw new BacaError(code, extra) }
 
+/** Review R5H52 W1: batas jumlah `<sheet>` di workbook, diperiksa SAAT memindai (sebelum pencocokan relasi apa pun). */
+export const MAKS_SHEET_WORKBOOK = 255
+
+/** `<sheet>` workbook (maks. MAKS_SHEET_WORKBOOK, lebih → terlalu_banyak) → [{name, rid}]. */
+function sheetWorkbook(wb) {
+  const out = []
+  for (const e of elemen(wb, 'sheet')) {
+    if (out.length >= MAKS_SHEET_WORKBOOK) fail('terlalu_banyak')
+    out.push({ name: unxml(atribut(e.attrs, 'name') ?? ''), rid: atribut(e.attrs, 'r:id') ?? '' })
+  }
+  return out
+}
+
+/** Review R5H52 W1: relasi workbook → Map(Id → Target), dibangun SEKALI (pencarian per sheet dulu kuadratik). Id ganda: yang pertama. */
+function petaRelasi(relsXml) {
+  const peta = new Map()
+  for (const x of elemen(relsXml, 'Relationship')) {
+    const id = atribut(x.attrs, 'Id')
+    if (id && !peta.has(id)) peta.set(id, atribut(x.attrs, 'Target') ?? '')
+  }
+  return peta
+}
+
+/** Target relasi → path worksheet yang sah, atau null (tidak ada path traversal). */
+function targetSheet(peta, rid) {
+  let target = (rid && peta.get(rid)) || ''
+  target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
+  return /^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target) ? target : null
+}
+
 function eocdOf(buf) {
   if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) fail('bukan_xlsx')
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) return i
@@ -84,14 +114,9 @@ function colIndex(letters) {
 export function daftarSheet(buf, { budget = { sisa: MAX_TOTAL } } = {}) {
   const z = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']), budget)
   const wb = z.get('xl/workbook.xml') ?? fail('bukan_xlsx')
-  const rels = [...elemen(z.get('xl/_rels/workbook.xml.rels') ?? '', 'Relationship')]
-  return [...elemen(wb, 'sheet')].map((e) => {
-    const rid = atribut(e.attrs, 'r:id') ?? ''
-    const rel = rid && rels.find((x) => atribut(x.attrs, 'Id') === rid)
-    let target = (rel && atribut(rel.attrs, 'Target')) || ''
-    target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
-    return { name: unxml(atribut(e.attrs, 'name') ?? ''), target: /^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target) ? target : null }
-  })
+  const daftar = sheetWorkbook(wb)
+  const peta = petaRelasi(z.get('xl/_rels/workbook.xml.rels') ?? '')
+  return daftar.map((d) => ({ name: d.name, target: targetSheet(peta, d.rid) }))
 }
 
 /**
@@ -106,10 +131,7 @@ export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity, budget = 
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
   const pr = pertama(wb, 'workbookPr')
   const date1904 = ['1', 'true'].includes(String((pr && atribut(pr.attrs, 'date1904')) ?? '').toLowerCase())
-  const daftar = [...elemen(wb, 'sheet')].map((e) => ({
-    name: unxml(atribut(e.attrs, 'name') ?? ''),
-    rid: atribut(e.attrs, 'r:id') ?? '',
-  }))
+  const daftar = sheetWorkbook(wb)
   const sheets = daftar.map((d) => d.name)
   const pilih = daftar.find((d) => d.name.trim().toUpperCase() === String(namaSheet ?? '').trim().toUpperCase())
   if (!pilih) fail('sheet_tidak_ditemukan', { sheets })
@@ -121,6 +143,12 @@ export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity, budget = 
   const xml = readZip(buf, new Set([target]), budget).get(target) ?? fail('bukan_xlsx')
   const shared = [...elemen(first.get('xl/sharedStrings.xml') ?? '', 'si')].map((e) => (e.inner ? textOf(e.inner) : ''))
 
+  const rows = barisSheet(xml, shared, maxBaris)
+  return { sheets, sheet: pilih.name, date1904, rows }
+}
+
+/** Sel sheet -> Map(nomorBaris -> Map(nomorKolom -> {v, num, galat})). `maxBaris` = batas baris BERISI sel (per panggilan). */
+function barisSheet(xml, shared, maxBaris, hitung = { n: 0 }) {
   const rows = new Map()
   for (const c of elemen(xml, 'c')) {
     const ref = /^([A-Z]{1,3})(\d+)$/.exec(atribut(c.attrs, 'r') ?? '')
@@ -136,11 +164,42 @@ export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity, budget = 
     else v = unxml(raw) // n, b, str (cache hasil rumus)
     const r = Number(ref[2])
     if (!rows.has(r)) {
-      if (rows.size >= maxBaris) fail('terlalu_banyak')
+      if (hitung.n >= maxBaris) fail('terlalu_banyak')
+      hitung.n++
       rows.set(r, new Map())
     }
     const s = String(v).trim()
     if (s !== '' || galat) rows.get(r).set(colIndex(ref[1]), { v: s, num: type === 'n', galat })
   }
-  return { sheets, sheet: pilih.name, date1904, rows }
+  return rows
+}
+
+/**
+ * R5H52 T13 (aditif): baca BANYAK sheet sekaligus. workbook.xml, rels, dan sharedStrings dibaca dan di-inflate SEKALI
+ * (bacaXlsx per sheet meng-inflate sharedStrings di setiap panggilan — 50 sheet bisa menghabiskan anggaran 40 MB).
+ * `pilih(nama, indeks)` memilih sheet; target sheet harus xl/worksheets/*.xml (lainnya dilewati dan dilaporkan),
+ * target yang sama dibaca sekali. `maxBarisTotal` = batas baris berisi untuk SEMUA sheet terpilih bersama.
+ * Hasil: `{sheets: [nama…], date1904, dibaca: [{sheet, rows}], ditolak: [nama…]}` menurut urutan workbook.
+ */
+export function bacaXlsxBanyak(buf, { pilih = () => true, maxSheet = 100, maxBarisTotal = Infinity, budget = { sisa: MAX_TOTAL } } = {}) {
+  const first = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']), budget)
+  const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
+  const pr = pertama(wb, 'workbookPr')
+  const date1904 = ['1', 'true'].includes(String((pr && atribut(pr.attrs, 'date1904')) ?? '').toLowerCase())
+  const daftarWb = sheetWorkbook(wb)
+  const peta = petaRelasi(first.get('xl/_rels/workbook.xml.rels') ?? fail('bukan_xlsx'))
+  const daftar = daftarWb.map((d) => ({ name: d.name, target: targetSheet(peta, d.rid) }))
+  const terpilih = daftar.filter((d, i) => pilih(d.name, i))
+  if (terpilih.length > maxSheet) fail('terlalu_banyak')
+  const ditolak = terpilih.filter((d) => !d.target).map((d) => d.name)
+  const unik = []
+  const sudah = new Set()
+  for (const d of terpilih) if (d.target && !sudah.has(d.target)) { sudah.add(d.target); unik.push(d) }
+  const shared = [...elemen(first.get('xl/sharedStrings.xml') ?? '', 'si')].map((e) => (e.inner ? textOf(e.inner) : ''))
+  const hitung = { n: 0 }
+  const dibaca = unik.map((d) => {
+    const xml = readZip(buf, new Set([d.target]), budget).get(d.target) ?? fail('bukan_xlsx')
+    return { sheet: d.name, rows: barisSheet(xml, shared, maxBarisTotal, hitung) }
+  })
+  return { sheets: daftar.map((d) => d.name), date1904, dibaca, ditolak }
 }

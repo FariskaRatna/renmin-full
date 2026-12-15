@@ -50,6 +50,8 @@ import { verifyR5H48BinfungAbk } from './scenarios/r5h48.js'
 import { verifyR5H49BinfungPetaProses } from './scenarios/r5h49.js'
 import { verifyR5H50SumdaBelanjaRutin } from './scenarios/r5h50.js'
 import { verifyR5H51SumdaAlmatsusPersiapan } from './scenarios/r5h51.js'
+import { verifyR5H52SumdaAbsen } from './scenarios/r5h52.js'
+import { verifyR5H53SumdaAbsenRekap } from './scenarios/r5h53.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -134,6 +136,10 @@ const SCENARIOS = [
   // R5H50: Belanja Rutin Pengadaan Subbagsumda (RPD per item, impor Excel, PDF kontrak).
   ['x29_r5h50_sumda_belanja_rutin_guard', verifyR5H50SumdaBelanjaRutin],
   ['x30_r5h51_sumda_almatsus_persiapan_guard', verifyR5H51SumdaAlmatsusPersiapan],
+  // R5H52: Absen tahap 1 Subbagsumda (nominatif per bagian, Gabungan, formasi/DSP jabatan, impor Excel).
+  ['x31_r5h52_sumda_absen_guard', verifyR5H52SumdaAbsen],
+  // R5H53: Absen tahap 2 Subbagsumda (lima rekap, DSP golongan, tutup buku bulanan).
+  ['x32_r5h53_sumda_absen_rekap_guard', verifyR5H53SumdaAbsenRekap],
 ]
 
 function line(text = '') {

@@ -97,9 +97,107 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 | C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+| C34 | **R5H53** Absen tahap 2: lima rekap + tutup buku bulanan (Express saja) | **103** | 8 rute baru di `/subbagsumda/absen` (`/rekap`, `/rekap/unduh`, `/dsp-golongan`, `/tutup-buku`, `/tutup-buku/:periode`); bagian formasi + `dspResmi`, `kelompok`, `kelompokOtomatis`, `alias` (aditif); tanpa permission baru | rollback image: rute baru 404, kolom/tabel 103 diam; frontend ikut di-rollback |
+| C33 | **R5H52** Absen tahap 1: nominatif per bagian, Gabungan, formasi/DSP jabatan (Express saja) | **102** | prefix baru `/subbagsumda/absen` (13 rute); permission `subbagsumda.absen.read/.manage`; Master Personel + `statusPenugasan`, `jabatanLama` (daftar/detail/POST/PATCH, aditif; alert/dashboard/impor R5H33 tidak berubah); batas `BODY_LIMITS.SUMDA_ABSEN_IMPOR` 10 MB; `bacaXlsxBanyak` aditif | rollback image: `/absen` 404, kolom Master baru diam, data tetap |
 | C32 | **R5H51** isian tahap Persiapan + Pemilihan Paket Almatsus (Express saja) | **095**–**101** | 8 rute baru; `fisik` dihitung; progres tanpa `tahap`/`fisik`; serah terima `tahap_belum_selesai`; bagian C: butir berkas `kualif`/`tawar`, Pemilihan wajib dua dokumen (`pemilihan_belum_lengkap`); C2: dokumen Pemilihan berupa daftar + keterangan + hapus lunak; C3 (099): ganti PDF berversi (`gantiId`/`induk_id`) + ubah keterangan; D: Kontrak (data, termin, addendum, `kontrak_belum_lengkap`/`kontrak_terkunci`); E (100–101): Pelaksanaan (rapat, berkas bebas format ≤ 10 MB, BAST per termin, `pelaksanaan_belum_lengkap`/`pelaksanaan_terkunci`/`termin_ber_bast`); F: Serah Terima = BAST lalu `tahap-selesai {tahap:4}` menutup paket (`serah_terima_belum_lengkap`); G: spektek/HPS/kontrak/BAST termin/BAST serah terima berupa daftar dokumen (`gantiId`, hapus per dokumen dengan kunci dokumen terakhir) | rollback image: progres manual kembali, isian Persiapan tidak terbaca; sebelum F: `tahap-selesai {tahap:4}` ditolak, BAST serah terima tersimpan tapi tak tampil; sebelum G: dokumen terpisah tampil sebagai satu daftar versi, hapus per dokumen hanya kualif/tawar (data tidak hilang) |
 | C31 | **R5H51** Paket Almatsus dirampingkan (Express saja) | **094** | `referensiRen` opsional; PJ/penyedia tidak dikirim = pertahankan; CHECK 076 diperlebar | rollback image: PATCH paket ber-REN/PJ kosong 400 |
 | C30 | **R5H50** Belanja Rutin Pengadaan Subbagsumda (Express saja) | **093** | prefix baru `/subbagsumda/pengadaan/rutin` (14 rute) di-mount sebelum paket R5H36; tanpa permission baru (`pengadaan.read/.manage`); tabel berkas ke-29 `sd-rt`; endpoint paket tidak berubah | rollback image: `/pengadaan/rutin` 404, data tetap |
+
+### C34 — R5H53 Absen tahap 2: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Disetujui pemilik 2026-12-13 (`docs/R5H53-SUMDA-ABSEN-REKAP.md`, K1–K5 dan R1–R25 sesuai rekomendasi; T11–T29 di § Rencana
+Implementasi 0). Yang menyimpang dari dokumen `/fitur` atau dari rumus Excel:
+- **R1 / T11 / T13** `kelompok NULL` = otomatis dari nama (dihitung Express, `kelompokBawaan`), bukan DEFAULT `'Bag/Dit'` + UPDATE di
+  migrasi: penjaga menolak `UPDATE `, dan bagian baru dari impor R5H52 langsung benar tanpa mengubah impor.
+- **R2 / T12** Alias = kolom `TEXT[]` dengan CHECK `cardinality ≤ 5` saja (penjaga memecah klausa ALTER per koma). Aturan per elemen
+  (2–60, rapat, tanpa Cf) dan keunikan lintas bagian ditegakkan aplikasi di bawah kunci formasi (409 `alias_ganda`). Pengecualian yang disadari (review R5H53 D3): impor R5H52
+  (`absen-impor.js`) membuat bagian baru / mengubah `nama_singkat` tanpa `cekAlias`, jadi bentrok masih bisa masuk lewat impor;
+  akibatnya terbatas — `petaTujuan` memasukkan kunci ganda ke `tujuanGanda` (ditampilkan di Rekap per bagian), tidak pernah
+  dipetakan diam-diam. Penutupan jalur impor ditunda ke rilis berikut.
+- **R3 / R4** `JUMLAH` per bagian = terisi + lebih + di luar formasi; personel di bagian Master tanpa formasi masuk baris/kolom
+  "Tanpa formasi" sendiri di kelima rekap, supaya total = Master aktif.
+- **R6 / T16** "Pinjam di dalam" hanya slot berpersonel (K2). Excel `COUNTIF(JABATAN,"*PENUGASAN*")` ikut menghitung slot lowong,
+  jadi angka sistem bisa lebih kecil.
+- **R7** Penugasan ke bagian sendiri tidak dihitung "pinjam di luar"; tujuan tak dikenal/ganda dilaporkan per nama jabatan.
+- **R8 / T17** Pangkat/golongan di luar daftar Excel (KOMJEN, JENDERAL, IV/e, kosong) → kolom "Lain".
+- **R9** Nivelering dinormalkan (huruf besar, tanpa spasi/titik/tanda hubung); pemetaan grup dari judul baris 4–5 sheet REKAP JABATAN.
+- **R13** Body `POST /tutup-buku` memuat `versi` (konkurensi optimistis); `/fitur` tidak menyebutnya.
+- **R18** Rekap arsip disimpan (JSONB + `rumus_versi`), tidak dihitung ulang.
+- **R19 / T7 / T25** NRP ganda Excel tidak ada padanannya (satu personel = satu baris); angka dummy bisa berbeda dari Excel.
+- **R20 / T19** DSP golongan di unduhan tidak digabung selnya; ditulis di baris pertama tiap golongan.
+- **R22** `PUT /dsp-golongan` memakai `version` per butir (pola UKP), event `dsp_golongan.update` (bukan `dsp.update`).
+- **T14** `PATCH /formasi/bagian` R5H52 mengosongkan `namaSingkat` yang tidak dikirim; tidak diubah (kontrak), tetapi tiga kunci
+  baru R5H53 = nilai lama bila tidak dikirim.
+- **T18** Tutup buku memakai READ COMMITTED (kunci formasi dulu, baris dibaca satu pernyataan sesudahnya), bukan `bacaTerkunci`.
+- Nomor: migrasi **103**, skenario **x32**, entri ini **C34**.
+
+**Temuan saat `/implementasi` (2026-12-13):**
+- **I1 (aditif)** `perpangkat.pnsBaris` (16 baris per golongan PNS, urut Excel) dan `polwan.lain` (personel wanita berpangkat di
+  luar daftar Excel) ditambahkan di luar bentuk § 1.2, supaya baris PNS Excel bisa ditulis dan total polwan = jumlah butir.
+  `GET /rekap` juga mengembalikan `aktif` (versi arsip yang dibaca masih aktif atau tidak).
+- **I2** Rekap jabatan: bagian yang hanya punya nivelering tak dikenal tidak tampil (T5), tetapi "lain" tetap masuk baris total.
+- **I3 (uji)** Verify memakai nama bagian `SATGASWIL UJI-R5H53 A` (kelompok otomatis menuntut nama diawali SATGASWIL) dan kelompok
+  Luar Struktur diisi manual (nama persis `LUAR STRUKTUR` tidak bisa berpenanda uji di DB bersama; aturan otomatisnya diuji unit).
+  `periode_terkunci` diuji dengan bulan lalu sesudah bulan berjalan ditutup, jadi verify **tidak** menulis arsip lewat SQL.
+- **I4 (uji)** `rawBody` tidak pernah menjawab 413 sendiri (body kebesaran baru ditolak saat di-parse), jadi "body 1 MB tanpa M →
+  403" di x32 tidak membedakan urutan hak ↔ body. Penjaganya uji unit `sumda-absen-hak.test.js`: 403 harus tiba **sebelum** body
+  selesai dikirim.
+- **Uji mutasi § 7.3** (dipasang lalu dibatalkan): buang `hakKelola` (unit 2 merah), `hakKelola` sesudah `json` (unit 1 merah,
+  sesudah I4), buang syarat alasan / izinkan `periode < terakhir` / abaikan `versi` (unit `putusanTutup` merah), rekap arsip dihitung
+  ulang dari data hidup (verify E 2 merah), pinjam di luar menghitung bagian sendiri / lowong masuk pinjam di dalam / tujuan tanpa
+  batas kata / tanpa urutan terpanjang / `PENUGASAN` tanpa batas kata (unit merah), rekap membaca `status_penugasan` (unit K5 merah;
+  image Docker bahkan gagal dibangun karena stage `verify` menjalankan `npm test`).
+
+### C33 — R5H52 Absen tahap 1: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Disetujui pemilik 2026-12-12 (`docs/R5H52-SUMDA-ABSEN.md`, K1–K13, R1–R23 sesuai rekomendasi; T11–T34 di § Rencana Implementasi 0).
+Yang mengubah kontrak atau kebiasaan:
+- **T11 / R12** Judul `STATUS` di impor Master R5H33 tetap berarti **status pernikahan**. Impor R5H33 **tidak** mengenali kolom baru;
+  `status_penugasan`/`jabatan_lama` diisi lewat formulir Master dan impor Absen saja (menyimpang dari dokumen `/fitur`).
+- **T17** Kedua kolom baru hanya muncul di `GET /personel`, `GET /personel/:id`, dan respons POST/PATCH. `/pensiun/alert` dan
+  `/dashboard` tidak berubah (`KOLOM_DAFTAR` terpisah dari `KOLOM`).
+- **R2 / T12** Unduhan `.xlsx` **tanpa** netralisasi awalan `'` (dokumen `/fitur` menyebutnya): sel teks ditulis `inlineStr` tanpa `<f>`,
+  sehingga tidak pernah dijalankan Excel; awalan justru merusak impor ulang. Netralisasi tetap berlaku untuk CSV.
+- **R3** Unduhan menambah kolom ke-12 `KEADAAN` di kanan 11 kolom Excel; impor tidak menghitung baris `LEBIH`/`DI LUAR FORMASI` ke DSP.
+- **R4 / T22** Batas impor Absen 10 MB (`BODY_LIMITS.SUMDA_ABSEN_IMPOR`), bukan 5 MB Sumda: berkas Gabungan contoh 7,9 MB.
+- **R5** Simpan impor **selalu** menuntut `personel.update` selain R+M, diperiksa sebelum body dibaca.
+- **R13 / T16** Panjang nama bagian 200 dan nivelering 100 (sama dengan kolom Master), bukan 120/20 seperti dokumen `/fitur`.
+- **R14 / T20** Rute tambahan `GET /absen/capabilities` dan `saran.jabatan` di `GET /formasi`.
+- **T13** `bacaXlsxBanyak` (aditif di `xlsx-baca.js`): workbook/rels/sharedStrings dibaca sekali untuk banyak sheet; `bacaXlsx`/`daftarSheet` tidak berubah.
+- **R19 / T27** Sheet `Gabungan` contoh tidak memuat sheet `LUAR STRUKTUR` (27 slot); patokan pembanding = berkas DESEMBER (4.394 slot).
+- **T34** `HEAD /absen/unduh` → 405 tanpa query/audit (pola R5H50).
+- Nomor: migrasi **102**, skenario **x31**, entri ini **C33**.
+
+Ditemukan saat `/implementasi` (2026-12-12):
+- **I1** `POST /absen/formasi/urutan` tanpa `bagianId` menomori bagian **1, 2, 3, …** (rencana § 1.2: `(i+1)*10`), agar nilai
+  `urutan` sama dengan kolom `URUTAN BAGIAN` di Excel dan impor ulang hasil unduhan tidak menghasilkan peringatan
+  `urutan_bagian_beda`. Jabatan tetap 10, 20, 30, …. **Disetujui pemilik 2026-12-13.**
+- **I2** Uji x31 menemukan impor Absen menerima field teks multipart asing tanpa galat. Diperbaiki (`7f5988f`): field teks apa pun
+  atau bagian berlebih → 400 `invalid_body` (pola R5H50).
+
+Hasil uji (2026-12-12): `npm test` 217/217 · verify `r5h52-sumda-absen.js` LULUS (117 pemeriksaan, round-trip unduh → impor nol
+perubahan; berkas DESEMBER dummy 4.394 slot = 2.973 terisi + 1.421 lowong, 0 galat) · keamanan **52/52** (x31) · uji mutasi § 7.3
+8/8 merah sesuai harapan lalu dibatalkan (need(U), need(M) sesudah body, need(R) `GET /`, DSP menghitung `LEBIH` → uji unit; impor
+menulis `jabatan`, urutan nama sebelum pangkat, `KOLOM` memuat kolom baru, saringan `keadaan` di JS → verify) · regresi verify r5h32,
+r5h33, r5h37, r5h39, r5h40, r5h42 LULUS; r5h27 1 gagal **bawaan data dev** (7 baris gladi `GLADI-R5H27-*` 2026-11-23 yang registry
+asalnya sudah hilang; tidak terkait R5H52) · `npm run verify` LULUS (paritas email 16/16).
+
+Ditemukan saat `/review` (2026-12-13), perbaikan disetujui pemilik:
+- **I3 (W1)** `xlsx-baca.js` — dipakai juga ABK R5H48 dan Belanja Rutin R5H50: relasi workbook dicari per sheet dengan `find` (kuadratik;
+  zip 5 KB berisi 20.000 `<sheet>` membekukan event loop 22 dtk) dan batas jumlah sheet baru diperiksa setelahnya. Kini relasi dipetakan
+  sekali (`petaRelasi`) dan workbook > 255 `<sheet>` (`MAKS_SHEET_WORKBOOK`, batas sheet Excel jauh di atas berkas nyata) → `terlalu_banyak`
+  di ketiga pembaca (`bacaXlsx`, `daftarSheet`, `bacaXlsxBanyak`). Mengoreksi catatan T13 di atas: `bacaXlsx`/`daftarSheet` ikut berubah,
+  perilaku untuk berkas sah sama (verify r5h33, r5h34, r5h48, r5h50 lulus).
+- **I4 (W2)** `teksSel` membersihkan sel (≤ 100 ribu karakter) sebelum memeriksa panjang; satu shared string raksasa dirujuk 5 kolom ×
+  10.000 baris ≈ 37 dtk. Kini sel > 4× batas kolomnya langsung `teks_terlalu_panjang`; `KEADAAN` raksasa tidak di-uppercase; nomor tidak
+  sah dipotong 64 karakter di respons.
+- **I5 (D1)** Batas total formasi (200 bagian, 5.000 jabatan, Σ DSP 20.000) untuk layar dan impor, di dalam kunci formasi → 409
+  `batas_formasi`; `POST /formasi/urutan` menerima ≤ 5.000 id (dulu 1.000, lebih kecil dari batas jabatan impor).
+- **I6 (D2, D3)** Pratinjau membuka bagian/jabatan/nivelering Master personel non-Aktif kepada pemegang hak Absen saja, dan kode
+  `personel_tidak_aktif` ≠ `nomor_tidak_dikenal` membuat NRP bisa ditebak. Kini personel non-Aktif = `nomor_tidak_dikenal` tanpa selisih.
+  Pratinjau dibaca dalam `bacaTerkunci` (REPEATABLE READ, READ ONLY, 5 s).
+- Hasil: `npm test` 219/219 (uji baru W1/W2 merah bila perbaikan dicabut) · verify r5h52 118/118 · keamanan **52/52** (x31 diperluas) ·
+  regresi verify r5h33, r5h34, r5h48, r5h50 LULUS · `npm run verify` LULUS (paritas email 16/16) · build frontend lulus.
 
 ### C32 — R5H51 isian tahap Persiapan (aturan kontrak no. 3)
 

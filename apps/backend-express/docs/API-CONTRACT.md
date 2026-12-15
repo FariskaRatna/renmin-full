@@ -1654,6 +1654,8 @@ perlu dibalik.
 
 ## R5H27 — Subbagsumda: Master Personel & Monitoring Pensiun (2026-11-23, EXPRESS SAJA)
 
+**+R5H52:** isian opsional `statusPenugasan` (≤ 30) dan `jabatanLama` (≤ 200) di daftar/detail/POST/PATCH (PATCH: kunci absen = tetap). Lihat § R5H52.
+
 **+R5H42:** lima isian pendidikan/percepatan opsional (PATCH: kunci absen = tetap), `totals.ukpBerkasBelumLengkap`. Lihat § R5H42.
 
 **Berubah R5H33:** status `Aktif`\|`Tidak aktif`; `unitKerja`→`bagian`, `tmtDinas`→`tmtPangkatPertama`, `catatan` dihapus, kolom kepegawaian baru, `totals.mpp`→`totals.tidakAktif`. Lihat § R5H33.
@@ -1988,6 +1990,8 @@ dikembalikan, arsip tetap jalan (membaca tabel 064 langsung). Rollback sempit:
 /api/v1/subbagsumda/opsi-dropdown/*`.
 
 ## R5H33 — Subbagsumda: Master Personel versi notulen + impor Excel (2026-12-02, EXPRESS SAJA)
+
+**+R5H52:** impor Master **tidak** mengenali kolom `STATUS`/`JABATAN LAMA`; keduanya diisi lewat formulir Master atau impor Absen (`/subbagsumda/absen/impor`). Lihat § R5H52.
 
 **+R5H42:** kolom impor `STATUS DIKUM`, `AKREDITASI`, `DIKJUR` (`ESELON` = alias `NIVELERING`); `/personel/opsi` + `ukp`. Lihat § R5H42.
 
@@ -2510,6 +2514,128 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
 - **Rollback** ke image Express sebelumnya: `/perkap/*` dan `/sop/*` → 404; image tanpa filter hierarki menampilkan Perkap/SOP
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
+
+## R5H53 — Subbagsumda: Absen tahap 2 (lima rekap + tutup buku bulanan) (2026-12-13, EXPRESS SAJA)
+
+Dokumen: `docs/R5H53-SUMDA-ABSEN-REKAP.md` (K1–K11, T11–T29, R1–R25). Deviasi **C34**; migrasi **103**; skenario keamanan **x32**.
+Prefix `/api/v1/subbagsumda/absen` (router R5H52, `absen-arsip.js`), guard operasional, `PERMIT_SQL` Sumda. **Tanpa permission
+baru**: `R` = `subbagsumda.absen.read`, `M` = `subbagsumda.absen.manage`. Pada `PUT`/`POST` baru, hak M diputus **sebelum body
+dibaca** (403 tiba walau body belum selesai dikirim); sejak review R5H53 (D1) hal yang sama berlaku untuk lima rute mutasi
+formasi R5H52 yang ber-body (`POST`/`PATCH /formasi/bagian`, `POST`/`PATCH /formasi/jabatan`, `POST /formasi/urutan`) — status dan
+bentuk respons tidak berubah, hanya urutannya. Rute baca: `REPEATABLE READ READ ONLY` + `statement_timeout` 5 s.
+
+| Method | Path | Hak | Body / hasil |
+|---|---|---|---|
+| GET | `/rekap?jenis=&periode=&versi=` | R | `jenis ∈ perbagian\|perpangkat\|detail\|jabatan\|polwan` wajib; `periode` `YYYY-MM` (2020–2100); `versi` 1–20 hanya bersama `periode`; kunci lain/ganda → 400. → `{jenis, sumber:'hari_ini'\|'arsip', periode, versi, aktif, dihitungAt, rumusVersi, parameter:{dspGolongan:{KODE:n\|null}, bagian:[{id,nama,namaSingkat,kelompok,kelompokOtomatis,dspResmi,alias}]}, data}`. Tanpa `periode`: dihitung dari nominatif hari ini; dengan `periode`: `data` = rekap **tersimpan** di arsip (aktif, atau `versi`), tidak dihitung ulang; tidak ada → 404 `arsip_tidak_ada` |
+| HEAD | `/rekap/unduh` | — | 405 + `Allow: GET`, tanpa query/audit |
+| GET | `/rekap/unduh[?periode=&versi=]` | R | `.xlsx`. Hari ini: lima sheet `REKAP PERBAGIAN`, `REKAP PERPANGKAT`, `REKAP DETAIL`, `REKAP JABATAN`, `REKAP POLWAN` (`absen-rekap.xlsx`), audit `subbagsumda.absen.rekap.export {jumlah}`. Arsip: lima sheet dari rekap tersimpan + `Gabungan` + satu sheet per bagian dari baris arsip (+ `Tanpa formasi`), nama unik ≤ 31 (`absen-arsip-YYYY-MM.xlsx`), audit `subbagsumda.absen.arsip.export {periode, versi, jumlah}`. Audit **sebelum** kirim (gagal → 503). Tanpa `<f>`; `null` → `-`; `nosniff` + `no-store` + `attachment`. Impor R5H52 mengabaikan sheet `REKAP*`, jadi unduhan arsip bisa dipratinjau ulang |
+| GET | `/dsp-golongan` | R | `{items:[{golongan, label, dsp:n\|null, version, updatedAt}]}` — 13 butir tetap: `IRJEN, BRIGJEN, KOMBES, AKBP, KOMPOL, AKP, IPTU_IPDA, BINTARA, TAMTAMA, PNS_IV, PNS_III, PNS_II, PNS_I` |
+| PUT | `/dsp-golongan` | M | `{items:[{golongan, dsp: 0–99999\|null, version}]}` 1–13 butir unik, kunci butir ketat (kunci asing di butir → 400 `invalid_input`; di tingkat atas → 400 `invalid_body`). Di bawah kunci formasi; satu versi usang → 409 `version_conflict`, seluruh PUT batal. → `{items}`. Audit `subbagsumda.absen.dsp_golongan.update {golongan:[kode berubah], jumlah}` **tanpa angka** |
+| GET | `/tutup-buku` | R | `{items:[{periode, versi, aktif, ditutupAt, ditutupOleh:{id,nama}, diganti:{at, oleh:{id,nama}}\|null, baris, alasan}], bulanIni, bulanLalu, terakhir:{periode,versi}\|null}`, urut periode turun lalu versi turun (≤ 4.800). `alasan` tampil bagi pemegang R |
+| POST | `/tutup-buku` | M | `{periode, versi, alasan?}` → 201 `{item}`. `versi` = versi aktif yang dilihat klien (0 = belum pernah ditutup). Aturan di bawah |
+| GET | `/tutup-buku/:periode?versi=&bagian=&pangkat=&keadaan=&tanda=&status=&q=&page=&size=` | R | `:periode` tidak sah → 404. Saringan sama dengan `GET /` R5H52, atas baris arsip (bagian yang sudah dihapus tetap bisa disaring). → `{arsip:{periode,versi,aktif,ditutupAt,ditutupOleh}, items, total, page, size, ringkasan}` |
+
+**Tidak ada rute ubah/hapus arsip** (`PATCH`/`DELETE`/`PUT` → 404). Satu-satunya UPDATE atas arsip menandai versi lama
+`aktif=false` saat tutup ulang.
+
+**Aturan periode `POST /tutup-buku`** (WIB; satu transaksi `READ COMMITTED` + kunci formasi R5H52, baris dibaca dalam satu
+pernyataan sesudah kunci):
+
+| Kondisi | Hasil |
+|---|---|
+| kunci body tingkat atas asing (juga di `PUT /dsp-golongan`) | 400 `invalid_body` |
+| `periode` tidak sah, `versi` bukan bulat 0–20, alasan berkarakter kendali/tak terlihat | 400 `invalid_input` |
+| `periode` > bulan berjalan | 400 `periode_masa_depan` |
+| ada arsip dan `periode` < periode terakhir yang ditutup | 409 `periode_terkunci` |
+| `periode` = periode terakhir (tutup ulang) | `versi` ≠ versi aktif → 409 `version_conflict`; alasan < 10 atau > 500 karakter → 400 `alasan_wajib`; versi aktif sudah 20 → 409 `batas_tutup_ulang`; selain itu versi + 1, versi lama tetap tersimpan |
+| `periode` baru | `versi` ≠ 0 → 409 `version_conflict`; bukan bulan berjalan/bulan lalu → 400 `periode_terlalu_lama`; alasan opsional ≤ 500 |
+| formasi kosong / > 40.000 baris | 409 `formasi_kosong` / `arsip_terlalu_besar` |
+
+Dua tutup buku serentak → satu 201, satu 409 `version_conflict`. Audit `subbagsumda.absen.tutup_buku {periode, versi, baris}` /
+`tutup_ulang {periode, versi, baris, panjangAlasan}` — **tanpa isi alasan**.
+
+**Rekap** (`absen-rekap.js`, murni; `RUMUS_VERSI` 1 disimpan di arsip). Bentuk `data` per jenis: dokumen rilis § 1.2, dengan
+tambahan aditif `perpangkat.pnsBaris` (16 baris golongan PNS) dan `polwan.lain`. Ringkas: `jumlah` = terisi + lebih + di luar
+formasi; pinjam di dalam = slot terisi/lebih berjabatan kata `PENUGASAN`; pinjam di luar = penugasan bagian lain yang tujuannya
+(`PENUGASAN PD/PADA <nama | nama singkat | alias>`, cocok terpanjang, tanpa peka huruf) bagian ini; ril = jumlah − pinjam di dalam;
+Luar Struktur hanya `jumlah`; DSP `null` → `selisih`/`persen` `null`. `status_penugasan` tidak pernah dibaca rekap.
+
+**Aditif pada rute R5H52** (`GET /bagian`, `GET /formasi`, respons `POST`/`PATCH /formasi/bagian`): `dspResmi` (n\|null),
+`kelompok` (efektif: `Bag/Dit`\|`Satgaswil`\|`Luar Struktur`), `kelompokOtomatis` (bool), `alias` (string[]). `POST`/`PATCH
+/formasi/bagian` menerima tiga kunci opsional `dspResmi` (0–99999\|null), `kelompok` (tiga nilai\|null = otomatis dari nama:
+diawali `SATGASWIL` → Satgaswil, persis `LUAR STRUKTUR` → Luar Struktur, lainnya Bag/Dit), `alias` (≤ 5 × 2–60, unik). Pada
+`PATCH`, kunci baru yang **tidak dikirim = nilai lama** (berbeda dari `namaSingkat` R5H52 yang menjadi `''`, tidak diubah).
+Alias/nama yang sama dengan nama, nama singkat, atau alias bagian lain (tanpa peka huruf) → 409 `alias_ganda`. Impor R5H52 tidak
+berubah: bagian baru dari impor mendapat kelompok otomatis.
+
+**Rollback** ke image sebelum R5H53 di atas skema 103: start normal; rute baru → 404; kolom/tabel baru diam dan utuh; PATCH
+bagian lama tidak menyentuh kolom baru. **Frontend wajib ikut di-rollback** (frontend R5H53 mengirim kunci baru → 400
+`invalid_body` di backend lama). Tidak ada migrasi balik.
+
+## R5H52 — Subbagsumda: Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan) (2026-12-12, EXPRESS SAJA)
+
+Dokumen: `docs/R5H52-SUMDA-ABSEN.md` (K1–K13, T1–T34, R1–R23). Deviasi **C33**; migrasi **102**; skenario keamanan **x31**.
+Isian bagian tambahan (`dspResmi`, `kelompok`, `alias`) dan rute rekap/tutup buku: lihat **§ R5H53** di atas.
+Prefix `/api/v1/subbagsumda/absen`, guard operasional, `PERMIT_SQL` Sumda (`umum.js`): hak diputus di SQL **sebelum** data atau body
+dibaca. Tanpa scope/klasifikasi per baris (K4). `R` = `subbagsumda.absen.read`, `M` = `subbagsumda.absen.manage`,
+`U` = `subbagsumda.personel.update`. Grant migrasi 102: operator/staf/kasubbag Sumda R+M, kabag R.
+
+Penempatan (K1) dihitung di SQL (`absen-tempat.js`) dari Master Personel aktif + formasi: personel menempati slot jabatan di
+bagiannya menurut pangkat (Polri sebelum PNS, lalu nama); slot sisa = **Lowong**; personel melebihi DSP = **Lebih**; jabatan
+tanpa formasi = **Di luar formasi**; bagian Master tanpa formasi = kelompok "Tanpa formasi".
+
+| Method | Path | Hak | Body / hasil |
+|---|---|---|---|
+| GET | `/capabilities` | — | `{canRead, canManage, canImport}`; `canImport` = R∧M∧U |
+| GET | `/bagian` | R | `{items:[{id,nama,namaSingkat,urutan,version,dsp,terisi,lowong,lebih,diLuarFormasi}], tanpaFormasi:[{nama,jumlah}], total:{…}}` |
+| GET | `/` | R | Kueri `bagian` (UUID \| `tanpa-formasi`; kosong = Gabungan), `pangkat`, `keadaan∈terisi\|lowong\|lebih\|luar`, `tanda`, `status∈ada\|kosong`, `q` (≤ 100, wildcard di-escape), `page`, `size∈{5,10,50,100}`; kunci lain/ganda → 400 `invalid_input`. → `{items:[{keadaan,slot,bagian:{id,nama},formasiId,jabatan,nivelering,personel:{id,nama,jenis,pangkat,pangkatLabel,nrp,nip,tanda,statusPenugasan,jabatanLama}\|null}], total, page, size, ringkasan}`. Saringan, hitungan, paginasi di SQL; `REPEATABLE READ READ ONLY` + `statement_timeout` 5 s |
+| HEAD | `/unduh` | — | 405 + `Allow: GET`, tanpa query/audit |
+| GET | `/unduh` | R | `.xlsx`. `?bagian=` → satu sheet; tanpa → `Gabungan` + satu sheet per bagian (+ `Tanpa formasi`). 11 kolom Excel (T1) + `KEADAAN` (R3). Sel teks `inlineStr`, tanpa `<f>`, tanpa awalan `'` (R2). `URUTAN PANGKAT`: Polri = urutan master + 12, PNS kosong, lowong 0. Audit `subbagsumda.absen.export {jumlah, semua}` ditulis **sebelum** dikirim (gagal → 503). `nosniff` + `no-store` + `attachment` |
+| GET | `/formasi` | R | `?bagian=` → `{bagian:[{id,nama,namaSingkat,urutan,version,jumlahJabatan,dsp}], jabatan:[{id,bagianId,jabatan,nivelering,dsp,urutan,version}], saran:{jabatan:[…]}}`; tanpa `bagian`: `jabatan:[]` |
+| POST | `/formasi/bagian` | M | `{nama 2–200, namaSingkat 0–31 (nama sheet sah), urutan 0–9999}` → 201 `{item}`; 409 `bagian_ganda`/`nama_singkat_ganda`/`batas_formasi` |
+| PATCH | `/formasi/bagian/:id` | M | `{nama,namaSingkat,urutan,version}` → `{item}`; 409 `version_conflict` |
+| DELETE | `/formasi/bagian/:id?version=` | M | masih punya jabatan → 409 `bagian_berisi` |
+| POST | `/formasi/jabatan` | M | `{bagianId, jabatan 1–200, nivelering 0–100, dsp 0–999 (bilangan bulat), urutan?}` → 201; bagian tidak ada → 400; 409 `jabatan_ganda`/`batas_formasi` |
+| PATCH | `/formasi/jabatan/:id` | M | `{jabatan,nivelering,dsp,urutan,version}`; `bagianId` tidak diterima (400); DSP naik melewati batas → 409 `batas_formasi` |
+| DELETE | `/formasi/jabatan/:id?version=` | M | hapus fisik + audit |
+| POST | `/formasi/urutan` | M | `{bagianId?, ids:[≤ 5000 UUID unik]}`: harus **tepat** seluruh bagian (tanpa `bagianId`) atau seluruh jabatan bagian itu, kalau tidak 409 `urutan_tidak_lengkap`. Bagian dinomori 1, 2, 3, … (= `URUTAN BAGIAN` Excel); jabatan 10, 20, 30, … |
+| POST | `/impor?mode=pratinjau\|simpan[&sheet=][&sidik=&harap=]` | R+M (simpan +U) | multipart **hanya** satu berkas `file` (`.xlsx` ≤ 10 MB; field teks/bagian lain → 400 `invalid_body`). Hak diperiksa **sebelum** body dibaca (body 11 MB tanpa hak → 403, bukan 413) |
+
+Semua mutasi formasi dan impor simpan memegang `pg_advisory_xact_lock(hashtext('sdl_sumda_absen_formasi'))` (K11).
+**Batas total formasi** (review D1, diperiksa di dalam kunci itu, layar maupun impor): ≤ 200 bagian, ≤ 5.000 jabatan, Σ DSP ≤ 20.000
+slot; lewat → 409 `batas_formasi` (impor: seluruh simpan batal).
+
+**Impor.** Sheet nominatif dikenali dari baris judul (kolom wajib `JABATAN` dan `BAGIAN`); `Gabungan` diabaikan bila ada sheet per
+bagian (R11). Pratinjau → `{sidik, harap, sheets:{dibaca,diabaikan}, kolom:{dikenali,diabaikan}, ringkasan:{baris,slot,terisi,lowong,
+bagianBaru,bagianBerubah,formasiBaru,formasiBerubah,formasiSama,personelBerubah,personelSama,selisih,peringatan,galat}, bagian[],
+bagianTidakAdaDiBerkas[], formasiTidakAdaDiBerkas[], perubahanMaster[], selisih[], galat[], peringatan[] (+ `*Terpotong`)}`.
+Simpan menulis bagian/formasi (tambah/ubah; yang tidak ada di berkas **tidak dihapus**) dan hanya `status_penugasan` + `jabatan_lama`
+Master (K2; sel kosong tidak menghapus, R7). Kolom lain yang berbeda dari Master dilaporkan sebagai `selisih`, tidak ditulis.
+
+- Galat baris (simpan ditolak 409 `impor_bergalat`): `bagian_kosong`, `bagian_tidak_sah`, `jabatan_kosong`, `teks_tidak_sah`,
+  `teks_terlalu_panjang`, `dsp_terlalu_besar`.
+- Peringatan: `bagian_diisi`, `gabungan_diabaikan`, `nivelering_beda`, `urutan_bagian_beda`, `urutan_bagian_tidak_sah`,
+  `nama_singkat_dipakai`, `keadaan_tidak_dikenal`, `nomor_kosong`, `nomor_tidak_sah`, `isian_master_tidak_sah`,
+  `bagian_tanpa_personel_master`, `nomor_tidak_dikenal`, `nomor_ambigu`, `nomor_ganda_beda_isi`. Personel yang tidak Aktif
+  dijawab `nomor_tidak_dikenal` tanpa `selisih` (review D2: pratinjau hanya menuntut hak Absen, tidak membuka Master non-Aktif).
+- Galat permintaan: 400 `bukan_xlsx`, `sheet_nominatif_tidak_ada`, `sheet_tidak_ditemukan`, `kolom_terlalu_banyak` (> 64),
+  `one_file_required`, `invalid_file_type`, `invalid_body`, `invalid_input`; 409 `berkas_berubah`, `pratinjau_kedaluwarsa`,
+  `impor_bergalat`, `batas_formasi`; 413 `file_too_large`, `terlalu_banyak` (> 10.000 baris, > 100 sheet nominatif, > 255 sheet di
+  workbook, > 200 bagian, > 5.000 formasi). Sel lebih dari 4× batas kolomnya ditolak `teks_terlalu_panjang` tanpa diproses (review W2).
+  Pratinjau dibaca dalam snapshot READ ONLY dengan `statement_timeout` 5 s (review D3).
+
+**Audit** (K12, metadata daftar putih, tanpa nama/NRP/NIP/status/jabatan/bagian): `subject_type='subbagsumda.absen'`, event
+`subbagsumda.absen.{bagian.create|bagian.update|bagian.delete|formasi.create|formasi.update|formasi.delete|urutan|impor|export}`;
+per personel yang berubah lewat impor `subbagsumda.personel.absen_impor {fields, version}` (tidak tampil di aktivitas dashboard).
+
+**Berubah (aditif) di Master Personel** (§ R5H27): `statusPenugasan` (≤ 30) dan `jabatanLama` (≤ 200), teks tanpa karakter kendali/
+bidi/zero-width, `''` = kosong; ada di `GET /personel`, `GET /personel/:id`, respons `POST`/`PATCH`; `POST`/`PATCH` menerimanya
+sebagai kunci opsional (PATCH: kunci absen = nilai lama). `/pensiun/alert`, `/dashboard`, dan impor R5H33 **tidak** berubah.
+
+**Rollback** image ke sebelum R5H52 di atas skema 102: rute `/absen` hilang (404), dua kolom Master tetap tersimpan tetapi tidak
+tampil; `PATCH /personel/:id` lama tidak menyentuh kedua kolom (tidak hilang). Tabel 102 dibiarkan; tidak perlu migrasi balik.
+**Frontend wajib ikut di-rollback:** formulir Master frontend baru selalu mengirim `statusPenugasan`/`jabatanLama`, dan body ketat
+image lama menolaknya → `POST`/`PATCH /personel` 400 `invalid_body` (review D4).
 
 ## R5H51 — Subbagsumda: Paket Almatsus, isian dirampingkan (2026-12-10, EXPRESS SAJA)
 

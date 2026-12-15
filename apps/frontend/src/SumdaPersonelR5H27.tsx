@@ -37,6 +37,8 @@ type Kepegawaian = {
   statusPernikahan: string; tahunDikpol: number | null; lamaDinas: number | null; saranTanggalPensiun: string
   // R5H42 K2/K4/K10: pendidikan untuk aturan UKP perwira dan percepatan bintara.
   dikumStatus: string; dikumAkreditasi: string; dikjur: string; percepatanDikjurDipakai: boolean; percepatanIjazahDipakai: boolean
+  // R5H52 K3: dua kolom nominatif Absen (teks bebas, mis. "NKRI 12").
+  statusPenugasan: string; jabatanLama: string
 }
 type Personel = {
   id: string; nrp: string; nip: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string
@@ -426,6 +428,7 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
   const rows: [string, ReactNode][] = [
     [x.nip ? 'NIP' : 'NRP', <span className="sdl-sumda__mono">{x.nip || x.nrp || '—'}</span>], ['Jenis', x.jenis || 'Belum diisi'],
     ['Pangkat / golongan', x.pangkatLabel || '—'], ['Jabatan', x.jabatan || '—'], ['Nivelering', x.nivelering || '—'], ['Bagian', x.bagian || '—'],
+    ['Status (penugasan)', x.statusPenugasan || '—'], ['Jabatan lama', x.jabatanLama || '—'],
     ['TMT pangkat pertama', tglIsi(x.tmtPangkatPertama)],
     ['Tanggal pensiun', <span className="sdl-sumda__mono">{x.tanggalPensiun ? tgl(x.tanggalPensiun) : 'Belum diisi'}</span>],
     ['Status', <StatusBadge status={x.status} />],
@@ -513,6 +516,7 @@ const ISIAN_KOSONG = {
   tanggalLahir: '', tanda: '', agama: '', pangkatPertama: '', tmtPangkatTerakhir: '', tmtMds: '', tmtPangkatPerwira: '', dikpolPertama: '', dikbangAkhir: '',
   dikum: '', tmtKgb: '', kgb: '', tandaKehormatan: '', sl8: '', sl16: '', sl24: '', sl25: '', sl32: '', statusPernikahan: '',
   dikumStatus: '', dikumAkreditasi: '', dikjur: '', percepatanDikjurDipakai: false, percepatanIjazahDipakai: false,
+  statusPenugasan: '', jabatanLama: '',
 }
 type Isian = typeof ISIAN_KOSONG
 type KunciTeks = { [K in keyof Isian]: Isian[K] extends string ? K : never }[keyof Isian]
@@ -655,6 +659,8 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             {pilihLama('dikumStatus', 'Status dikum (S2/S3)', opsi?.ukp?.statusDikum ?? STATUS_DIKUM)}
             {pilihLama('dikumAkreditasi', 'Akreditasi dikum', opsi?.ukp?.akreditasi ?? AKREDITASI)}
             {teks('dikjur', 'Dikjur', 100)}
+            {teks('statusPenugasan', 'Status (penugasan, mis. NKRI 12)', 30)}
+            {teks('jabatanLama', 'Jabatan lama', 200)}
             {v.jenis !== 'PNS' && <div className="sdl-sumda__wide sdl-sumda__penanda" role="group" aria-labelledby="sumda-cepat-h">
               <span id="sumda-cepat-h" className="sdl-sumda__sl-judul">Percepatan UKP bintara sudah dipakai</span>
               {penanda('percepatanDikjurDipakai', 'Percepatan Dikjur (6 bulan)')}
