@@ -138,7 +138,8 @@ test('R5H55 urai LUAR STRUKTUR: Sprin per NRP; kolom Sprin dikenali (tidak lagi 
   }]))
   assert.equal(h.galat.length, 0)
   assert.deepEqual(h.sprin.map((s) => s.tmtMulai), ['2025-04-11', '2026-02-20'])
-  assert.deepEqual(h.sprin.map((s) => s.nomor), ['74010677', '74010677'])
+  // Nomor personel TIDAK menimpa nomor Sprin (ditemukan verify R5H55 F: dua Sprin berkunci sama → satu hilang).
+  assert.deepEqual(h.sprin.map((s) => [s.nomorPersonel, s.nomor]), [['74010677', 'SPRIN/947/IV/KEP./2025'], ['74010677', 'SPRIN/478/II/KEP./2026']])
   for (const j of ['NO SURAT 2024', 'TMT MULAI 2026', 'TMT BERAKHIR 2027']) {
     assert.ok(h.kolom.dikenali.includes(j), j)
     assert.ok(!h.kolom.diabaikan.includes(j), j)

@@ -242,7 +242,7 @@ async function klasifikasiTahap3(db, h, peringatan, { lock }) {
       const p = perNomor.get(s.kunciNomor) ?? []
       if (p.length !== 1 || p[0].status !== 'Aktif') {
         r.sprinDilewati++
-        peringatan.push({ kode: 'sprin_nomor_tidak_dikenal', sheet: s.sheet, baris: s.baris, kolom: 'NRP', nomor: s.nomor })
+        peringatan.push({ kode: 'sprin_nomor_tidak_dikenal', sheet: s.sheet, baris: s.baris, kolom: 'NRP', nomor: s.nomorPersonel })
         continue
       }
       calon.push({ ...s, personelId: p[0].id, kunci: kunciSprin({ personelId: p[0].id, nomor: s.nomor, tmtMulai: s.tmtMulai }) })

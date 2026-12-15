@@ -210,7 +210,7 @@ export function uraiSheet(x, { paksa = false } = {}) {
         for (const kode of s.peringatan) w(kode, 'NO SURAT')
         if (s.sprin.length) {
           if (!nomor || !nomorSah) w('sprin_nomor_tidak_dikenal', 'NRP')
-          else for (const sp of s.sprin) sprin.push({ ...sp, sheet: d.sheet, baris: r, nomor, kunciNomor: nomor.trim().toLowerCase() })
+          else for (const sp of s.sprin) sprin.push({ ...sp, sheet: d.sheet, baris: r, nomorPersonel: nomor, kunciNomor: nomor.trim().toLowerCase() }) // sp.nomor = nomor Sprin
           if (sprin.length > MAKS_SPRIN_BERKAS) throw new HttpError(413, 'terlalu_banyak')
         }
       }

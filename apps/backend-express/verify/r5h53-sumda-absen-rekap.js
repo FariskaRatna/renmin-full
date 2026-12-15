@@ -375,8 +375,9 @@ async function main() {
       r = await tutup({ periode: geser(-1), versi: 0 })
       check('periode sebelum yang terakhir ditutup → 409 periode_terkunci', r.body?.error === 'periode_terkunci', short(r))
       const auT = (await sql.query("SELECT event_key, metadata FROM sdl_audit_events WHERE event_key IN ('subbagsumda.absen.tutup_buku','subbagsumda.absen.tutup_ulang') AND created_at >= $1 ORDER BY created_at", [mulai])).rows
-      check('audit tutup_buku {periode,versi,baris} + tutup_ulang {+panjangAlasan}, tanpa isi alasan', auT.length === 2
-        && Object.keys(auT[0].metadata).sort().join() === 'baris,periode,versi' && auT[1].metadata.panjangAlasan === [...ALASAN].length
+      // R5H55: metadata bertambah keluarMasuk (jumlah kejadian bulan itu, angka saja).
+      check('audit tutup_buku {periode,versi,baris,keluarMasuk} + tutup_ulang {+panjangAlasan}, tanpa isi alasan', auT.length === 2
+        && Object.keys(auT[0].metadata).sort().join() === 'baris,keluarMasuk,periode,versi' && Number.isInteger(auT[0].metadata.keluarMasuk) && auT[1].metadata.panjangAlasan === [...ALASAN].length
         && !JSON.stringify(auT).includes('PENANDA'), JSON.stringify(auT))
     }
 
