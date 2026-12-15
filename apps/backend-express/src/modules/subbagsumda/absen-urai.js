@@ -1,4 +1,5 @@
-import { BacaError, bacaXlsxBanyak } from '../../http/xlsx-baca.js'
+import { BacaError, anggaranBaru, bacaXlsxBanyak } from '../../http/xlsx-baca.js'
+import { MAKS_KM_BARIS, MAKS_SPRIN_BERKAS, judulSprin, kelompokSprin, sheetKeluarMasuk, sprinBaris, uraiKeluarMasuk } from './absen-tahap3.js'
 import { GalatBaris, cariJudul, nomorSel } from './personel-normalisasi.js'
 import { namaRapat } from './personel-opsi.js'
 import { HttpError, teks } from './umum.js'
@@ -44,8 +45,8 @@ export const BATAS = Object.freeze({ bagian: 200, jabatan: 200, nivelering: 100,
 /** Kunci cocok nama (sama dengan kunciNamaSql di sisi SQL untuk teks wajar): rapat + huruf kecil. */
 export const kunciNama = (s) => namaRapat(String(s ?? '').replace(/ /g, ' ')).toLowerCase()
 
-/** Sheet yang tidak pernah dibaca sebagai nominatif (rekap, keluar-masuk). */
-export const sheetRekap = (nama) => /^REKAP/i.test(nama.trim()) || nama.trim().toUpperCase() === 'KELUAR-MASUK'
+/** Sheet yang tidak pernah dibaca sebagai nominatif (rekap, keluar-masuk). R5H55 (T15): nama KM dikenali longgar. */
+export const sheetRekap = (nama) => /^REKAP/i.test(nama.trim()) || sheetKeluarMasuk(nama)
 
 /** Nama sheet sah untuk nama singkat (sama dengan CHECK 102 + batas Excel). */
 export function namaSheetSah(s) {
@@ -88,21 +89,28 @@ function urutanSel(sel) {
  */
 export function uraiBerkas(buf, { sheet = '' } = {}) {
   const diminta = sheet.trim().toUpperCase()
-  let x
-  try {
-    x = bacaXlsxBanyak(buf, {
-      pilih: (nama) => (diminta ? nama.trim().toUpperCase() === diminta : !sheetRekap(nama)),
-      maxSheet: MAKS_SHEET, maxBarisTotal: MAKS_BARIS_TOTAL,
-    })
-  } catch (e) {
-    if (e instanceof BacaError) {
-      if (e.code === 'terlalu_banyak') throw new HttpError(413, 'terlalu_banyak')
-      throw new HttpError(400, e.code, e.extra)
+  const budget = anggaranBaru()
+  const baca = (opsi) => {
+    try {
+      return bacaXlsxBanyak(buf, { ...opsi, budget })
+    } catch (e) {
+      if (e instanceof BacaError) {
+        if (e.code === 'terlalu_banyak') throw new HttpError(413, 'terlalu_banyak')
+        throw new HttpError(400, e.code, e.extra)
+      }
+      throw new HttpError(400, 'bukan_xlsx')
     }
-    throw new HttpError(400, 'bukan_xlsx')
   }
+  const x = baca({ pilih: (nama) => (diminta ? nama.trim().toUpperCase() === diminta : !sheetRekap(nama)), maxSheet: MAKS_SHEET, maxBarisTotal: MAKS_BARIS_TOTAL })
   if (diminta && x.dibaca.length === 0) throw new HttpError(400, 'sheet_tidak_ditemukan', { sheets: x.sheets.slice(0, MAKS_SHEET) })
-  return uraiSheet(x, { paksa: diminta !== '' })
+  const hasil = uraiSheet(x, { paksa: diminta !== '' })
+  // R5H55 R12 (T16): sheet KELUAR-MASUK kumulatif dibaca lewat panggilan KEDUA dengan batas barisnya sendiri (anggaran inflate tetap
+  // satu), sehingga batas 10.000 baris nominatif tidak tergerus. Dengan `sheet=` (satu sheet nominatif) tahap 3 tidak dibaca.
+  let km = { sheets: [], kejadian: [], peringatan: [], hitung: { baris: 0, dilewati: 0, gandaDiBerkas: 0 } }
+  if (!diminta && x.sheets.some(sheetKeluarMasuk)) {
+    km = uraiKeluarMasuk(baca({ pilih: sheetKeluarMasuk, maxSheet: 5, maxBarisTotal: MAKS_KM_BARIS }))
+  }
+  return { ...hasil, sheets: { ...hasil.sheets, keluarMasuk: km.sheets[0] ?? null }, keluarMasuk: km }
 }
 
 /** Inti pengurai atas hasil bacaXlsxBanyak (dipisah supaya bisa diuji dengan rows buatan). */
@@ -126,9 +134,11 @@ export function uraiSheet(x, { paksa = false } = {}) {
       throw e
     }
     if (d.rows.get(j.barisJudul).size > MAKS_KOLOM_JUDUL) throw new HttpError(400, 'kolom_terlalu_banyak')
+    // R5H55 (K3, T7): kolom Sprin (`NO SURAT yyyy`, `TMT MULAI yyyy`, `TMT BERAKHIR yyyy`) kini dikenali.
+    const sprin = kelompokSprin(d.rows.get(j.barisJudul))
     j.dikenali.forEach((k) => kolomDikenali.add(k))
-    j.diabaikan.forEach((k) => kolomDiabaikan.add(k))
-    nominatif.push({ ...d, judul: j })
+    j.diabaikan.forEach((k) => (judulSprin(k) ? kolomDikenali : kolomDiabaikan).add(k))
+    nominatif.push({ ...d, judul: j, sprin })
   }
   if (nominatif.length === 0) throw new HttpError(400, 'sheet_nominatif_tidak_ada')
   const adaGabungan = nominatif.some((d) => d.sheet.trim().toLowerCase() === GABUNGAN.toLowerCase())
@@ -141,6 +151,7 @@ export function uraiSheet(x, { paksa = false } = {}) {
   /** bagian: Map(kunci → {nama, namaSingkat, urutan, urutanBeda, jabatan: Map(kunci → {...}), sheet:Set}) */
   const bagian = new Map()
   const orang = []
+  const sprin = []
   const hitung = { baris: 0, slot: 0, terisi: 0, lowong: 0 }
 
   for (const d of nominatif) {
@@ -192,6 +203,16 @@ export function uraiSheet(x, { paksa = false } = {}) {
         if (!kol.has(f)) continue
         const v = teksSel(ambil(sel, f)?.v, BATAS[f])
         if (v === null || v === false) { isianSah = false; w('isian_master_tidak_sah', kolom) } else if (!kosong(v)) isian[f] = v
+      }
+      // R5H55: Sprin baris ini (hanya sheet berkolom Sprin). Peringatannya dicatat di sini; pencocokan personel di klasifikasi.
+      if (d.sprin.length) {
+        const s = sprinBaris(sel, d.sprin, x.date1904)
+        for (const kode of s.peringatan) w(kode, 'NO SURAT')
+        if (s.sprin.length) {
+          if (!nomor || !nomorSah) w('sprin_nomor_tidak_dikenal', 'NRP')
+          else for (const sp of s.sprin) sprin.push({ ...sp, sheet: d.sheet, baris: r, nomor, kunciNomor: nomor.trim().toLowerCase() })
+          if (sprin.length > MAKS_SPRIN_BERKAS) throw new HttpError(413, 'terlalu_banyak')
+        }
       }
       baris.push({ r, b, jab, niv, u, luar, lebih, nomor: nomor || null, nomorSah, isian: isianSah ? isian : null })
     }
@@ -264,6 +285,6 @@ export function uraiSheet(x, { paksa = false } = {}) {
     sheets: { dibaca: nominatif.map((d) => d.sheet), diabaikan },
     kolom: { dikenali: [...kolomDikenali], diabaikan: [...kolomDiabaikan] },
     bagian: [...bagian.values()].map((b) => ({ ...b, jabatan: [...b.jabatan.values()], sheets: [...b.sheets] })),
-    orang, galat, peringatan, hitung,
+    orang, sprin, galat, peringatan, hitung,
   }
 }

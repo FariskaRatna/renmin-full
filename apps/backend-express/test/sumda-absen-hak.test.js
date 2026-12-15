@@ -13,7 +13,7 @@ import { P, createSumdaAbsenRouter } from '../src/modules/subbagsumda/absen.js'
 const AKTOR = '11111111-1111-4111-8111-111111111111'
 const ID = '22222222-2222-4222-8222-222222222222'
 const SIDIK = 'a'.repeat(64)
-const HARAP = '0.0.0.0.0.0.0.0.0'
+const HARAP = '0.0.0.0.0.0.0.0.0.0.0.0.0' // R5H55 R15: 13 angka
 
 function poolTiruan(tolak) {
   const data = []; const hakDicek = []
@@ -170,7 +170,9 @@ test('R5H53 hak M diputus SEBELUM body dibaca (arsip + formasi): 403 tiba walau 
   const { request } = await import('node:http')
   // D1 review R5H53: lima rute mutasi formasi ber-body ikut diputus sebelum body (sebelumnya json dulu, baru need).
   for (const [method, path] of [['PUT', '/dsp-golongan'], ['POST', '/tutup-buku'], ['POST', '/formasi/bagian'], ['PATCH', `/formasi/bagian/${ID}`],
-    ['POST', '/formasi/jabatan'], ['PATCH', `/formasi/jabatan/${ID}`], ['POST', '/formasi/urutan']]) {
+    ['POST', '/formasi/jabatan'], ['PATCH', `/formasi/jabatan/${ID}`], ['POST', '/formasi/urutan'],
+    // R5H55: empat rute mutasi ber-body Keluar-Masuk + Sprin.
+    ['POST', '/keluar-masuk'], ['PATCH', `/keluar-masuk/${ID}`], ['POST', '/luar-struktur/sprin'], ['PATCH', `/luar-struktur/sprin/${ID}`]]) {
     const { pool, data } = poolTiruan([P.manage])
     const app = express()
     app.use((req, _res, next) => { req.actor = AKTOR; next() })
@@ -188,4 +190,61 @@ test('R5H53 hak M diputus SEBELUM body dibaca (arsip + formasi): 403 tiba walau 
       assert.deepEqual(data, [], `${method} ${path}`)
     } finally { server.closeAllConnections?.(); await new Promise((resolve) => server.close(resolve)) }
   }
+})
+
+/* ------------------------------------------------------------ R5H55 (absen-km.js, absen-sprin.js) */
+
+test('R5H55 rute baca Keluar-Masuk / Luar Struktur / arsip KM tanpa absen.read -> 403 sebelum query data', async () => {
+  for (const path of ['/keluar-masuk', '/keluar-masuk?bulan=2026-11&jenis=MASUK', '/keluar-masuk/tindak-lanjut', '/keluar-masuk/unduh?bulan=2026-11',
+    '/luar-struktur', '/luar-struktur?status=berakhir', `/luar-struktur/${ID}/sprin`, '/tutup-buku/2026-11/keluar-masuk']) {
+    const r = await jalankan(path, { tolak: [P.read] })
+    assert.equal(r.status, 403, path)
+    assert.deepEqual(r.data, [], path)
+    assert.deepEqual(r.hakDicek, [P.read], path)
+  }
+})
+
+test('R5H55 mutasi tanpa absen.manage -> 403 sebelum body (body raksasa tetap 403, bukan 413) dan tanpa query data', async () => {
+  const besar = Buffer.alloc(1024 * 1024, 0x61).toString()
+  const kasus = [['POST', '/keluar-masuk'], ['PATCH', `/keluar-masuk/${ID}`], ['DELETE', `/keluar-masuk/${ID}?version=1`],
+    ['POST', '/luar-struktur/sprin'], ['PATCH', `/luar-struktur/sprin/${ID}`], ['DELETE', `/luar-struktur/sprin/${ID}?version=1`]]
+  for (const [method, path] of kasus) {
+    for (const body of method === 'DELETE' ? [undefined] : [{ jenis: 'MASUK' }, { x: besar }]) {
+      const r = await jalankan(path, { method, tolak: [P.manage], body })
+      assert.equal(r.status, 403, `${method} ${path}`)
+      assert.deepEqual(r.data, [], `${method} ${path}`)
+      assert.deepEqual(r.hakDicek, [P.manage], `${method} ${path}`)
+    }
+  }
+  // absen.manage tidak menggantikan absen.read (K4).
+  const r = await jalankan('/keluar-masuk', { tolak: [P.read] })
+  assert.equal(r.status, 403)
+})
+
+test('R5H55 HEAD /keluar-masuk/unduh -> 405 tanpa hak/query; kueri/isian asing -> 400 tanpa query data', async () => {
+  const h = await jalankan('/keluar-masuk/unduh', { method: 'HEAD' })
+  assert.equal(h.status, 405)
+  assert.deepEqual([h.data, h.hakDicek], [[], []])
+  for (const path of ['/keluar-masuk?x=1', '/keluar-masuk?bulan=2026-13', '/keluar-masuk?bulan=../x', '/keluar-masuk?jenis=MUTASI', '/keluar-masuk?size=7',
+    '/keluar-masuk/tindak-lanjut?alasan=x', '/keluar-masuk/unduh', '/keluar-masuk/unduh?bulan=2019-12', '/luar-struktur?status=x',
+    `/luar-struktur/${ID}/sprin?x=1`, '/tutup-buku/2026-11/keluar-masuk?jenis=x', '/tutup-buku/2026-11/keluar-masuk?size=7']) {
+    const r = await jalankan(path)
+    assert.equal(r.status, 400, path)
+    assert.ok(r.data.every((s) => !/sdl_sumda_(absen|personel)/.test(s)), path)
+  }
+  for (const [method, path, body] of [
+    ['POST', '/keluar-masuk', { jenis: 'MASUK', tmt: '2026-11-26', nama: 'A', x: 1 }],
+    ['POST', '/keluar-masuk', { jenis: 'MUTASI', tmt: '2026-11-26', nama: 'A' }],
+    ['POST', '/keluar-masuk', { jenis: 'MASUK', tmt: '2026-02-30', nama: 'A' }],
+    ['POST', '/keluar-masuk', { jenis: 'MASUK', tmt: '2026-11-26', nama: '', nomor: '' }],
+    ['POST', '/keluar-masuk', { jenis: 'MASUK', tmt: '2026-11-26', nama: 'A\u202E' }],
+    ['POST', '/luar-struktur/sprin', { personelId: ID, nomor: 'S/1', tmtMulai: '2026-02-01', tmtBerakhir: '2026-01-01' }],
+    ['POST', '/luar-struktur/sprin', { personelId: 'x', nomor: 'S/1' }],
+    ['PATCH', `/keluar-masuk/${ID}`, { jenis: 'MASUK', tmt: '2026-11-26', nama: 'A', version: '1' }]]) {
+    const r = await jalankan(path, { method, body })
+    assert.equal(r.status, 400, `${method} ${path} ${JSON.stringify(body)}`)
+    assert.ok(r.data.every((s) => !/sdl_sumda_(absen|personel)/.test(s)), path)
+  }
+  const t = await jalankan('/luar-struktur/sprin', { method: 'POST', body: { personelId: ID, nomor: 'S/1', tmtMulai: '2026-02-01', tmtBerakhir: '2026-01-01' } })
+  assert.match(t.teks, /tmt_terbalik/)
 })

@@ -6,6 +6,7 @@ import { BODY_LIMITS } from '../../http/payload.js'
 import { respond } from '../subbagren/shared.js'
 import { kunciNamaSql } from './absen-tempat.js'
 import { bacaTerkunci } from './ukp.js'
+import { MAKS_SPRIN_PERSONEL, kunciSprin, ringkasKejadian } from './absen-tahap3.js'
 import { MAKS_BAGIAN, MAKS_BERKAS, MAKS_FORMASI, MAKS_SLOT, kunciNama, uraiBerkas } from './absen-urai.js'
 import { HttpError, teks } from './umum.js'
 
@@ -31,9 +32,10 @@ const MAKS_BAGIAN_TAMPIL = 200
 export const KUNCI_FORMASI = "SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_absen_formasi'))"
 const ISIAN = Object.freeze({ statusPenugasan: 'status_penugasan', jabatanLama: 'jabatan_lama' })
 
+// R5H55 R15: + kejadian Keluar-Masuk dan Sprin baru/sudah ada (13 angka), supaya simpan menolak pratinjau basi.
 const harapDari = (r) => [r.bagianBaru, r.bagianBerubah, r.formasiBaru, r.formasiBerubah, r.formasiSama, r.personelBerubah,
-  r.personelSama, r.peringatan, r.galat].join('.')
-export const HARAP_RE = /^\d{1,5}(\.\d{1,5}){8}$/
+  r.personelSama, r.peringatan, r.galat, r.kmBaru, r.kmSudahAda, r.sprinBaru, r.sprinSudahAda].join('.')
+export const HARAP_RE = /^\d{1,5}(\.\d{1,5}){12}$/
 
 /**
  * Bandingkan hasil urai dengan DB. `lock`: bagian FOR UPDATE → formasi FOR UPDATE → personel FOR UPDATE ORDER BY id.
@@ -175,6 +177,8 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
     personel.push({ id: p.id, version: p.version, fields, ...baru, sheet: rows[0].sheet, baris: rows[0].baris, nomor: rows[0].nomor })
   }
 
+  const tahap3 = await klasifikasiTahap3(db, h, peringatan, { lock })
+
   const ringkasan = {
     ...h.hitung,
     bagianBaru: bagian.filter((b) => b.status === 'baru').length,
@@ -182,12 +186,130 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
     formasiBaru: formasiBaru.length, formasiBerubah: formasiUbah.length, formasiSama,
     formasiTidakAdaDiBerkas: formasiTidakAdaDiBerkas.length, bagianTidakAdaDiBerkas: bagianTidakAdaDiBerkas.length,
     personelBerubah: personel.length, personelSama, selisih: selisih.length,
+    ...tahap3.ringkasan,
     peringatan: peringatan.length, galat: galat.length,
   }
-  return { bagian, formasiBaru, formasiUbah, formasiTidakAdaDiBerkas, bagianTidakAdaDiBerkas, personel, selisih, galat, peringatan, ringkasan }
+  return { bagian, formasiBaru, formasiUbah, formasiTidakAdaDiBerkas, bagianTidakAdaDiBerkas, personel, selisih, galat, peringatan, ringkasan,
+    kmBaru: tahap3.kmBaru, sprinBaru: tahap3.sprinBaru }
+}
+
+/**
+ * R5H55: kejadian Keluar-Masuk dan Sprin Luar Struktur dari berkas ↔ DB. Semua masalah = peringatan (R5H54 K1).
+ * - Kejadian: kunci aktif → sudah ada (isi beda → peringatan, TIDAK ditimpa, R13); kunci hanya pada baris terhapus → tidak
+ *   dibangkitkan (R2); selainnya baru.
+ * - Sprin: nomor personel → personel Aktif yang unik (R8; tidak Aktif dijawab sama dengan tak dikenal, T19); kunci per personel.
+ * Dipanggil di bawah KUNCI_FORMASI saat simpan (R16), jadi indeks unik parsial cukup sebagai jaring terakhir.
+ */
+async function klasifikasiTahap3(db, h, peringatan, { lock }) {
+  const km = h.keluarMasuk ?? { kejadian: [], peringatan: [], hitung: { baris: 0, dilewati: 0, gandaDiBerkas: 0 } }
+  peringatan.push(...km.peringatan)
+  const r = { kmBaris: km.hitung.baris, kmBaru: 0, kmSudahAda: 0, kmSudahAdaBeda: 0, kmDihapus: 0, kmGandaDiBerkas: km.hitung.gandaDiBerkas,
+    kmDilewati: km.hitung.dilewati, sprinBaru: 0, sprinSudahAda: 0, sprinSudahAdaBeda: 0, sprinDihapus: 0, sprinDilewati: 0 }
+  const kmBaru = []
+  if (km.kejadian.length) {
+    const ada = new Map()
+    for (const x of (await db.query(
+      `SELECT kunci, dihapus_at IS NULL AS aktif, nama, pangkat, jabatan, keterangan FROM sdl_sumda_absen_mutasi WHERE kunci = ANY($1::text[])`,
+      [km.kejadian.map((k) => k.kunci)])).rows) {
+      const l = ada.get(x.kunci)
+      if (!l || x.aktif) ada.set(x.kunci, x)
+    }
+    for (const k of km.kejadian) {
+      const x = ada.get(k.kunci)
+      if (!x) { kmBaru.push(k); continue }
+      if (!x.aktif) { r.kmDihapus++; continue }
+      r.kmSudahAda++
+      if (['nama', 'pangkat', 'jabatan', 'keterangan'].some((f) => x[f] !== k[f])) {
+        r.kmSudahAdaBeda++
+        peringatan.push({ kode: 'kejadian_sudah_ada_beda', sheet: k.sheet, baris: k.baris })
+      }
+    }
+  }
+  r.kmBaru = kmBaru.length
+
+  const sprinBaru = []
+  const daftar = h.sprin ?? []
+  if (daftar.length) {
+    const nomor = [...new Set(daftar.map((s) => s.kunciNomor))]
+    const orang = (await db.query(
+      `SELECT id::text, lower(btrim(nrp)) AS knrp, lower(btrim(nip)) AS knip, status FROM sdl_sumda_personel
+        WHERE deleted_at IS NULL AND (lower(btrim(nrp)) = ANY($1::text[]) OR lower(btrim(nip)) = ANY($1::text[]))
+        ORDER BY id${lock ? ' FOR SHARE' : ''}`, [nomor])).rows
+    const perNomor = new Map()
+    for (const p of orang) for (const k of new Set([p.knrp, p.knip].filter(Boolean))) perNomor.set(k, [...(perNomor.get(k) ?? []), p])
+    const calon = []
+    for (const s of daftar) {
+      const p = perNomor.get(s.kunciNomor) ?? []
+      if (p.length !== 1 || p[0].status !== 'Aktif') {
+        r.sprinDilewati++
+        peringatan.push({ kode: 'sprin_nomor_tidak_dikenal', sheet: s.sheet, baris: s.baris, kolom: 'NRP', nomor: s.nomor })
+        continue
+      }
+      calon.push({ ...s, personelId: p[0].id, kunci: kunciSprin({ personelId: p[0].id, nomor: s.nomor, tmtMulai: s.tmtMulai }) })
+    }
+    const ada = new Map()
+    const jumlah = new Map()
+    if (calon.length) {
+      for (const x of (await db.query(
+        `SELECT kunci, dihapus_at IS NULL AS aktif, nomor, tmt_mulai::text, tmt_berakhir::text FROM sdl_sumda_absen_sprin WHERE kunci = ANY($1::text[])`,
+        [calon.map((c) => c.kunci)])).rows) {
+        const l = ada.get(x.kunci)
+        if (!l || x.aktif) ada.set(x.kunci, x)
+      }
+      for (const x of (await db.query(
+        `SELECT personel_id::text AS id, count(*)::int AS n FROM sdl_sumda_absen_sprin WHERE dihapus_at IS NULL AND personel_id = ANY($1::uuid[])
+          GROUP BY personel_id`, [[...new Set(calon.map((c) => c.personelId))]])).rows) jumlah.set(x.id, x.n)
+    }
+    const dilihat = new Set()
+    for (const c of calon) {
+      if (dilihat.has(c.kunci)) continue // baris berulang di berkas (mis. dua sheet) = satu Sprin
+      dilihat.add(c.kunci)
+      const x = ada.get(c.kunci)
+      if (x && !x.aktif) { r.sprinDihapus++; continue }
+      if (x) {
+        r.sprinSudahAda++
+        if (x.nomor !== c.nomor || x.tmt_mulai !== c.tmtMulai || x.tmt_berakhir !== c.tmtBerakhir) {
+          r.sprinSudahAdaBeda++
+          peringatan.push({ kode: 'sprin_sudah_ada_beda', sheet: c.sheet, baris: c.baris })
+        }
+        continue
+      }
+      const n = (jumlah.get(c.personelId) ?? 0) + 1
+      if (n > MAKS_SPRIN_PERSONEL) {
+        r.sprinDilewati++
+        peringatan.push({ kode: 'sprin_batas', sheet: c.sheet, baris: c.baris })
+        continue
+      }
+      jumlah.set(c.personelId, n)
+      sprinBaru.push(c)
+    }
+  }
+  r.sprinBaru = sprinBaru.length
+  return { ringkasan: r, kmBaru, sprinBaru }
+}
+
+async function simpanTahap3(c, k, actor) {
+  if (k.kmBaru.length) {
+    const m = k.kmBaru
+    await c.query(
+      `INSERT INTO sdl_sumda_absen_mutasi(jenis,tmt,nama,pangkat,nomor,jabatan,keterangan,no_tr,kunci,sumber,created_by,updated_by)
+       SELECT x.j, x.t, x.n, x.p, x.o, x.b, x.k, x.r, x.u, 'impor', $10::uuid, $10::uuid
+         FROM unnest($1::text[],$2::date[],$3::text[],$4::text[],$5::text[],$6::text[],$7::text[],$8::text[],$9::text[]) AS x(j,t,n,p,o,b,k,r,u)`,
+      [m.map((x) => x.jenis), m.map((x) => x.tmt), m.map((x) => x.nama), m.map((x) => x.pangkat), m.map((x) => x.nomor),
+        m.map((x) => x.jabatan), m.map((x) => x.keterangan), m.map((x) => x.noTr), m.map((x) => x.kunci), actor])
+  }
+  if (k.sprinBaru.length) {
+    const s = k.sprinBaru
+    await c.query(
+      `INSERT INTO sdl_sumda_absen_sprin(personel_id,nomor,tmt_mulai,tmt_berakhir,kunci,sumber,created_by,updated_by)
+       SELECT x.p, x.n, x.m, x.b, x.k, 'impor', $6::uuid, $6::uuid
+         FROM unnest($1::uuid[],$2::text[],$3::date[],$4::date[],$5::text[]) AS x(p,n,m,b,k)`,
+      [s.map((x) => x.personelId), s.map((x) => x.nomor), s.map((x) => x.tmtMulai), s.map((x) => x.tmtBerakhir), s.map((x) => x.kunci), actor])
+  }
 }
 
 async function simpan(c, k, actor) {
+  await simpanTahap3(c, k, actor)
   const id = new Map(k.bagian.filter((b) => b.ada).map((b) => [b.kunci, b.ada.id]))
   const baru = k.bagian.filter((b) => b.status === 'baru')
   if (baru.length) {
@@ -272,6 +394,7 @@ export function pasangImporAbsen(router, { pool, need, handle, P }) {
       const potong = (a, n) => a.slice(0, n)
       respond(res, 200, {
         sidik, harap: harapDari(r), sheets: hasil.sheets, kolom: hasil.kolom, ringkasan: r,
+        keluarMasuk: ringkasKejadian(hasil.keluarMasuk.kejadian),
         bagian: potong(k.bagian, MAKS_BAGIAN_TAMPIL).map((b) => ({
           nama: b.nama, namaSingkat: b.namaSingkat, urutan: b.urutan, dsp: b.dsp, jabatan: b.jumlahJabatan, status: b.status, cocokMaster: b.cocokMaster,
         })),
@@ -298,7 +421,9 @@ export function pasangImporAbsen(router, { pool, need, handle, P }) {
         coalesce(sum(dsp),0)::int AS slot FROM sdl_sumda_absen_formasi`)).rows[0]
       if (t.bagian > MAKS_BAGIAN || t.jabatan > MAKS_FORMASI || t.slot > MAKS_SLOT) throw new HttpError(409, 'batas_formasi')
       const angka = ['baris', 'slot', 'terisi', 'lowong', 'bagianBaru', 'bagianBerubah', 'formasiBaru', 'formasiBerubah', 'formasiSama',
-        'personelBerubah', 'personelSama', 'selisih', 'peringatan']
+        'personelBerubah', 'personelSama', 'selisih', 'peringatan',
+        'kmBaris', 'kmBaru', 'kmSudahAda', 'kmSudahAdaBeda', 'kmDihapus', 'kmGandaDiBerkas', 'kmDilewati',
+        'sprinBaru', 'sprinSudahAda', 'sprinSudahAdaBeda', 'sprinDihapus', 'sprinDilewati']
       await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
         [req.actor, 'subbagsumda.absen.impor', 'subbagsumda.absen', sidik, Object.fromEntries(angka.map((a) => [a, r[a]]))])
       return r

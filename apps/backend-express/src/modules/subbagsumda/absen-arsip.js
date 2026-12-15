@@ -9,6 +9,8 @@ import {
   GOLONGAN_DSP, JENIS_REKAP, NAMA_SHEET_REKAP, RUMUS_VERSI, hitungRekap, kelompokEfektif, lembarRekap, periodeSah, putusanTutup,
 } from './absen-rekap.js'
 import { PENEMPATAN_CTE, URUT_SQL, mapBaris } from './absen-tempat.js'
+import { COCOK_KOLOM, COCOK_SQL, ringkasJenis } from './absen-km.js'
+import { JENIS_KM, MAKS_KM_ARSIP } from './absen-tahap3.js'
 import { GABUNGAN, namaSheetDari } from './absen-urai.js'
 import { bacaTerkunci } from './ukp.js'
 import { HARI_INI, HttpError, body, makeHandle, teks } from './umum.js'
@@ -25,6 +27,7 @@ import { HARI_INI, HttpError, body, makeHandle, teks } from './umum.js'
  *   GET    /api/v1/subbagsumda/absen/tutup-buku                       R  riwayat arsip
  *   POST   /api/v1/subbagsumda/absen/tutup-buku                       M  (hak sebelum body)
  *   GET    /api/v1/subbagsumda/absen/tutup-buku/:periode?versi=&…     R  nominatif beku (saringan = GET /absen)
+ *   GET    /api/v1/subbagsumda/absen/tutup-buku/:periode/keluar-masuk R  R5H55: kejadian Keluar-Masuk beku bulan itu
  *
  * OTORISASI: bukan Engine A dan bukan Engine B. Guard operasional + PERMIT_SQL Sumda (umum.js), diputus sebelum data atau
  * body dibaca. Tanpa predikat visibilitas per baris (K4 R5H52): pemegang absen.read melihat seluruh nominatif, maka rekap
@@ -89,13 +92,27 @@ function versiKueri(s) {
 }
 
 const KOLOM_ARSIP_KEPALA = `a.id::text, to_char(a.periode, 'YYYY-MM') AS periode, a.versi, a.aktif, a.alasan, a.jumlah_baris, a.rumus_versi,
-  a.ditutup_at, a.ditutup_by::text, du.display_name AS ditutup_nama, a.diganti_at, a.diganti_by::text, gu.display_name AS diganti_nama`
+  a.ditutup_at, a.ditutup_by::text, du.display_name AS ditutup_nama, a.diganti_at, a.diganti_by::text, gu.display_name AS diganti_nama,
+  a.rekap->'keluarMasuk' AS keluar_masuk`
 const JOIN_PENGGUNA = 'LEFT JOIN sdl_users du ON du.id = a.ditutup_by LEFT JOIN sdl_users gu ON gu.id = a.diganti_by'
 const mapArsip = (r) => ({
   periode: r.periode, versi: r.versi, aktif: r.aktif, ditutupAt: r.ditutup_at, ditutupOleh: { id: r.ditutup_by, nama: r.ditutup_nama ?? '' },
   diganti: r.diganti_at ? { at: r.diganti_at, oleh: { id: r.diganti_by, nama: r.diganti_nama ?? '' } } : null,
   baris: r.jumlah_baris, alasan: r.alasan,
+  // R5H55 R10 (aditif): ringkasan kejadian beku; null = arsip sebelum 104 (tidak tersedia).
+  keluarMasuk: r.keluar_masuk ?? null,
 })
+
+/** R5H55 K2: kejadian Keluar-Masuk ber-TMT dalam periode, dengan kecocokan Master saat ditutup (tanpa FK, pola 103). */
+const SQL_KM_PERIODE = `SELECT m.id::text, m.jenis, m.tmt::text, m.nama, m.pangkat, m.nomor, m.jabatan, m.keterangan, m.no_tr,
+    ${COCOK_KOLOM} AS cocok, CASE WHEN c.n = 1 THEN c.pid END AS pid
+   FROM sdl_sumda_absen_mutasi m ${COCOK_SQL('m')}
+  WHERE m.dihapus_at IS NULL AND m.tmt >= ($1 || '-01')::date AND m.tmt < (($1 || '-01')::date + interval '1 month')
+  ORDER BY m.tmt, m.created_at, m.id LIMIT ${MAKS_KM_ARSIP + 1}`
+const SQL_SISIP_KM = `INSERT INTO sdl_sumda_absen_arsip_mutasi(arsip_id, urut, mutasi_id, jenis, tmt, nama, pangkat, nomor, jabatan, keterangan, no_tr, cocok, p_id)
+  SELECT $1::uuid, u.urut, u.mid, u.j, u.t, u.n, u.p, u.o, u.b, u.k, u.r, u.c, u.pid
+    FROM unnest($2::int[], $3::uuid[], $4::text[], $5::date[], $6::text[], $7::text[], $8::text[], $9::text[], $10::text[], $11::text[], $12::text[], $13::uuid[])
+      AS u(urut, mid, j, t, n, p, o, b, k, r, c, pid)`
 
 /** Arsip `periode` (aktif, atau versi tertentu) → kepala, atau 404 arsip_tidak_ada. */
 async function cariArsip(c, periode, versi, { denganIsi = false } = {}) {
@@ -284,6 +301,11 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
       const rows = (await c.query(`${PENEMPATAN_CTE} SELECT * FROM baris ${URUT_SQL}`)).rows
       if (rows.length > MAKS_ARSIP_BARIS) throw new HttpError(409, 'arsip_terlalu_besar')
       const rekap = hitungRekap(rows, prm)
+      // R5H55 K2/R10: kejadian Keluar-Masuk bulan itu ikut dibekukan (satu pernyataan sesudah kunci, T18).
+      const km = (await c.query(SQL_KM_PERIODE, [b.periode])).rows
+      if (km.length > MAKS_KM_ARSIP) throw new HttpError(409, 'arsip_terlalu_besar')
+      const perJenis = Object.fromEntries(JENIS_KM.map((j) => [j, km.filter((x) => x.jenis === j).length]))
+      rekap.keluarMasuk = { jumlah: km.length, perJenis }
       if (putusan.mode === 'ulang') {
         await c.query('UPDATE sdl_sumda_absen_arsip SET aktif=false, diganti_by=$2, diganti_at=now() WHERE id=$1::uuid AND aktif', [ak.id, req.actor])
       }
@@ -295,10 +317,15 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
         const pot = rows.slice(i, i + POTONGAN)
         await c.query(SQL_SISIP_BARIS, [id, pot.map((_, j) => i + j + 1), ...KOLOM_ARSIP.map(([k]) => pot.map((r) => r[k] ?? null))])
       }
+      if (km.length) {
+        await c.query(SQL_SISIP_KM, [id, km.map((_, i) => i + 1), km.map((x) => x.id), km.map((x) => x.jenis), km.map((x) => x.tmt),
+          km.map((x) => x.nama), km.map((x) => x.pangkat), km.map((x) => x.nomor), km.map((x) => x.jabatan), km.map((x) => x.keterangan),
+          km.map((x) => x.no_tr), km.map((x) => x.cocok), km.map((x) => x.pid ?? null)])
+      }
       // Audit tanpa isi alasan (K10).
       await audit(c, req.actor, putusan.mode === 'ulang' ? 'tutup_ulang' : 'tutup_buku', id,
-        putusan.mode === 'ulang' ? { periode: b.periode, versi: putusan.versi, baris: rows.length, panjangAlasan: [...alasan].length }
-          : { periode: b.periode, versi: putusan.versi, baris: rows.length })
+        putusan.mode === 'ulang' ? { periode: b.periode, versi: putusan.versi, baris: rows.length, keluarMasuk: km.length, panjangAlasan: [...alasan].length }
+          : { periode: b.periode, versi: putusan.versi, baris: rows.length, keluarMasuk: km.length })
       return mapArsip((await c.query(`SELECT ${KOLOM_ARSIP_KEPALA} FROM sdl_sumda_absen_arsip a ${JOIN_PENGGUNA} WHERE a.id=$1::uuid`, [id])).rows[0])
     })
     respond(res, 201, { item })
@@ -326,6 +353,38 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
       const m = mapArsip(a)
       return { arsip: { periode: m.periode, versi: m.versi, aktif: m.aktif, ditutupAt: m.ditutupAt, ditutupOleh: m.ditutupOleh },
         items: rows.map(mapBaris), total, page: k.page, size: k.size, ringkasan: ringkas(r) }
+    })
+    respond(res, 200, out)
+  }))
+
+  // R5H55 K2: kejadian Keluar-Masuk beku. Arsip sebelum 104 → tersedia:false (rekap tanpa kunci keluarMasuk).
+  router.get('/tutup-buku/:periode/keluar-masuk', handle(async (req, res) => {
+    await need(req, P.read)
+    const periode = req.params.periode
+    if (!periodeSah(periode)) throw new HttpError(404, 'not_found')
+    const s = kueriKetat(req, ['versi', 'jenis', 'page', 'size'])
+    const versi = versiKueri(s('versi'))
+    const jenis = s('jenis')
+    if (jenis !== '' && !JENIS_KM.includes(jenis)) throw new HttpError(400, 'invalid_input')
+    const page = s('page') === '' ? 1 : parseGoInt(s('page'))
+    const size = s('size') === '' ? 10 : parseGoInt(s('size'))
+    if (page === undefined || page < 1 || page > 100000 || ![5, 10, 50, 100].includes(size)) throw new HttpError(400, 'invalid_input')
+    const out = await bacaTerkunci(pool, async (c) => {
+      const a = await cariArsip(c, periode, versi)
+      const m = mapArsip(a)
+      const arsip = { periode: m.periode, versi: m.versi, aktif: m.aktif }
+      if (!m.keluarMasuk) return { arsip, tersedia: false, items: [], total: 0, page, size, ringkasan: ringkasJenis(null) }
+      const args = jenis ? [a.id, jenis] : [a.id]
+      const w = `arsip_id = $1::uuid${jenis ? ' AND jenis = $2' : ''}`
+      const total = (await c.query(`SELECT count(*)::int AS n FROM sdl_sumda_absen_arsip_mutasi WHERE ${w}`, args)).rows[0].n
+      const rows = (await c.query(
+        `SELECT mutasi_id::text AS id, jenis, tmt::text, nama, pangkat, nomor, jabatan, keterangan, no_tr, cocok, p_id::text AS pid
+           FROM sdl_sumda_absen_arsip_mutasi WHERE ${w} ORDER BY urut LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
+      return {
+        arsip, tersedia: true, total, page, size, ringkasan: { ...m.keluarMasuk.perJenis, jumlah: m.keluarMasuk.jumlah },
+        items: rows.map((r) => ({ id: r.id, jenis: r.jenis, tmt: r.tmt, nama: r.nama, pangkat: r.pangkat, nomor: r.nomor, jabatan: r.jabatan,
+          keterangan: r.keterangan, noTr: r.no_tr, master: { cocok: r.cocok, personelId: r.pid ?? null } })),
+      }
     })
     respond(res, 200, out)
   }))
