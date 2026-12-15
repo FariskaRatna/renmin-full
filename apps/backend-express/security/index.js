@@ -52,6 +52,7 @@ import { verifyR5H50SumdaBelanjaRutin } from './scenarios/r5h50.js'
 import { verifyR5H51SumdaAlmatsusPersiapan } from './scenarios/r5h51.js'
 import { verifyR5H52SumdaAbsen } from './scenarios/r5h52.js'
 import { verifyR5H53SumdaAbsenRekap } from './scenarios/r5h53.js'
+import { verifyR5H55SumdaAbsenKeluarMasuk } from './scenarios/r5h55.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -140,6 +141,8 @@ const SCENARIOS = [
   ['x31_r5h52_sumda_absen_guard', verifyR5H52SumdaAbsen],
   // R5H53: Absen tahap 2 Subbagsumda (lima rekap, DSP golongan, tutup buku bulanan).
   ['x32_r5h53_sumda_absen_rekap_guard', verifyR5H53SumdaAbsenRekap],
+  // R5H55: Absen tahap 3 Subbagsumda (register Keluar-Masuk, riwayat Sprin Luar Struktur, arsip kejadian).
+  ['x33_r5h55_sumda_absen_keluar_masuk_guard', verifyR5H55SumdaAbsenKeluarMasuk],
 ]
 
 function line(text = '') {
