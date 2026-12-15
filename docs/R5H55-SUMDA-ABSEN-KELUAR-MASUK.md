@@ -1,6 +1,6 @@
 # R5H55 — Absen tahap 3: Keluar-Masuk dan Luar Struktur (Subbagsumda)
 
-Status: **`/implementasi` — backend selesai (2026-12-15); frontend menunggu persetujuan wireframe pemilik.** K1–K5 dan R1–R19
+Status: **`/implementasi` selesai (2026-12-15): backend + frontend (arah C "seperti Excel", dipilih pemilik); menunggu persetujuan tampilan, lalu `/verifikasi` + `/review`.** K1–K5 dan R1–R19
 disetujui pemilik sesuai rekomendasi. Branch `feat/r5h55-sumda-absen-keluar-masuk` dari `main` (R5H54 sudah di-merge, PR #28).
 Migrasi 104 diterapkan di DB dev; `npm test` 253/253; verify R5H55 96/96 (+ regresi R5H52 118, R5H53 123, R5H33 91, R5H37 75);
 keamanan 54/54 (x33); uji mutasi 8/8 merah. Belum di-push.
@@ -515,3 +515,16 @@ Semua kecil; tidak ada yang mengubah keputusan K1–K5 atau R1–R19.
 | I3 | Unduh Keluar-Masuk tanpa batas tertulis | > 5.000 kejadian sebulan → 409 `terlalu_banyak` | Sama dengan batas arsip (`MAKS_KM_ARSIP`); memori unduhan terbatas |
 | I4 | — | Riwayat Sprin (`GET /luar-struktur/:personelId/sprin`) bertambah `sisaHari` per butir | Dipakai UI untuk "x hari lagi"; aditif |
 | I5 | — | Verify bagian F menemukan **bug** di hasil urai: nomor personel menimpa nomor Sprin sehingga dua Sprin satu orang berkunci sama dan satu hilang. Diperbaiki (`nomorPersonel`) dan unit test yang keliru mengukuhkannya dibetulkan (`f075719`) | — |
+
+### Frontend (arah C "seperti Excel", dipilih pemilik 2026-12-15)
+
+- Tab baru **Keluar-Masuk** (`SumdaAbsenKeluarMasukR5H55.tsx`): kolom persis sheet (No · Nama · Pangkat · NRP/NIP · Jabatan · Status · TMT dd-mm-yyyy ·
+  Keterangan · No. TR) + kolom Master; bulan (TMT), saringan status, cari, Unduh Excel; tambah/ubah lewat jendela modal, **Hapus di dalam
+  jendela ubah** (satu tombol per baris agar tabel muat di 1440); tautan "n perlu tindak lanjut" membuka daftar lintas bulan.
+- Tab baru **Luar Struktur** (`SumdaAbsenLuarStrukturR5H55.tsx`): satu tabel dikelompokkan per status Sprin dengan baris judul grup; instansi
+  otomatis ditulis redup-miring; riwayat Sprin + tambah/ubah/hapus di jendela modal.
+- **Tutup buku**: kolom jumlah Keluar-Masuk + tampilan kejadian beku per arsip. **Impor**: ringkasan Keluar-Masuk/Sprin, 17 kode peringatan
+  baru, simpan aktif bila hanya ada kejadian/Sprin baru.
+- Diuji di Edge 1440 dan 390 dengan data demo `DEMO-R5H55` (masih ada di DB dev untuk dilihat pemilik). Audit web-design-guidelines:
+  placeholder, tanggal lokal (bukan UTC), `scope` baris grup, hover tautan diperbaiki; tanggal `dd-mm-yyyy` dan filter tanpa URL sengaja
+  mengikuti pola Absen yang ada.
