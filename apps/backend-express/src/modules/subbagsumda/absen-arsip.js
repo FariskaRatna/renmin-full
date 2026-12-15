@@ -3,7 +3,7 @@ import { contentDisposition } from '../../http/multipart.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { buildXlsx } from '../../http/xlsx.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
-import { JUDUL_XLSX, LEBAR_XLSX, RINGKAS_SQL, audit, barisXlsx, kueriNominatif, penamaSheet, ringkas } from './absen-baca.js'
+import { JUDUL_XLSX, LEBAR_XLSX, RINGKAS_SQL, audit, barisXlsx, jatahUnduh, kueriNominatif, penamaSheet, ringkas } from './absen-baca.js'
 import { KUNCI_FORMASI } from './absen-impor.js'
 import {
   GOLONGAN_DSP, JENIS_REKAP, NAMA_SHEET_REKAP, RUMUS_VERSI, hitungRekap, kelompokEfektif, lembarRekap, periodeSah, putusanTutup,
@@ -161,7 +161,10 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
     if (periode !== '' && !periodeSah(periode)) throw new HttpError(400, 'invalid_input')
     const versi = versiKueri(s('versi'))
     if (versi !== null && periode === '') throw new HttpError(400, 'invalid_input')
+    return jatahUnduh(req, res, () => unduhRekap(req, res, periode, versi))
+  }))
 
+  const unduhRekap = async (req, res, periode, versi) => {
     if (periode === '') {
       const { rekap, jumlah } = await bacaTerkunci(pool, async (c) => {
         const prm = await bacaParameter(c)
@@ -193,7 +196,7 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
     if (tanpa.length) sheets.push(lembar(unik('Tanpa formasi'), tanpa))
     await withTransaction(pool, (c) => audit(c, req.actor, 'arsip.export', a.id, { periode: a.periode, versi: a.versi, jumlah: rows.length }))
     return kirimXlsx(res, sheets, `absen-arsip-${a.periode}.xlsx`)
-  }))
+  }
 
   /* ------------------------------------------------------------ DSP golongan */
 

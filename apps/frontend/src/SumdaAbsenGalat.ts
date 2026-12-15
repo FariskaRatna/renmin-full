@@ -21,4 +21,5 @@ export const ERRORS_ABSEN: Record<string, string> = {
   arsip_terlalu_besar: 'Nominatif terlalu besar untuk diarsipkan (lebih dari 40.000 baris).',
   formasi_kosong: 'Formasi masih kosong; tidak ada yang bisa ditutup.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
+  try_later: 'Unduhan lain sedang disiapkan. Tunggu beberapa detik, lalu coba lagi.',
 }
