@@ -41,7 +41,7 @@ export const HARAP_RE = /^\d{1,5}(\.\d{1,5}){8}$/
  */
 export async function klasifikasi(db, h, { lock = false } = {}) {
   const kunci = lock ? ' ORDER BY id FOR UPDATE' : ''
-  const dbBagian = (await db.query(`SELECT id::text, nama, nama_singkat, urutan, version FROM sdl_sumda_absen_bagian${kunci}`)).rows
+  const dbBagian = (await db.query(`SELECT id::text, nama, nama_singkat, urutan, version, alias FROM sdl_sumda_absen_bagian${kunci}`)).rows
   const dbFormasi = (await db.query(
     `SELECT id::text, bagian_id::text, jabatan, nivelering, dsp, urutan, version FROM sdl_sumda_absen_formasi${kunci}`)).rows
   const galat = [...h.galat]
@@ -49,16 +49,24 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
 
   const bagianDb = new Map(dbBagian.map((b) => [kunciNama(b.nama), b]))
   const singkatDipakai = new Map(dbBagian.filter((b) => b.nama_singkat).map((b) => [b.nama_singkat.toLowerCase(), b.id]))
+  // R5H54 D3 (review R5H53): bentrok alias R2 di jalur impor DILAPORKAN, impor tetap bisa disimpan (pemilik 2026-12-15: "impor excel
+  // yang sekarang tuh bisa masuk"). Bagian baru bernama alias bagian lain → peringatan `nama_bagian_alias` (bagian tetap dibuat;
+  // rekap memasukkan tujuan ganda ke `tujuanGanda`, tidak dipetakan diam-diam); nama singkat = alias → tidak dipakai + peringatan.
+  const aliasMilik = new Map()
+  for (const b of dbBagian) for (const al of b.alias ?? []) aliasMilik.set(kunciNama(al), b.id)
   // R9: urutan bagian baru tanpa nomor = sesudah nomor terbesar (berkas + DB), menurut urutan kemunculan.
   let maks = Math.max(0, ...dbBagian.map((b) => b.urutan), ...h.bagian.map((b) => b.urutan ?? 0))
   const bagian = h.bagian.map((b) => {
     const ada = bagianDb.get(b.kunci) ?? null
     let urutan = b.urutan ?? (ada ? ada.urutan : null)
     if (urutan === null) urutan = Math.min(9999, ++maks)
+    if (!ada && aliasMilik.has(b.kunci)) peringatan.push({ kode: 'nama_bagian_alias', sheet: b.sheets[0], kolom: 'BAGIAN' })
     let namaSingkat = ada?.nama_singkat ?? ''
     if (b.namaSingkat && !namaSingkat) {
       const pemilik = singkatDipakai.get(b.namaSingkat.toLowerCase())
+      const pemilikAlias = aliasMilik.get(kunciNama(b.namaSingkat))
       if (pemilik && pemilik !== ada?.id) peringatan.push({ kode: 'nama_singkat_dipakai', sheet: b.sheets[0] })
+      else if (pemilikAlias && pemilikAlias !== ada?.id) peringatan.push({ kode: 'nama_singkat_alias', sheet: b.sheets[0] })
       else { namaSingkat = b.namaSingkat; singkatDipakai.set(namaSingkat.toLowerCase(), ada?.id ?? b.kunci) }
     }
     const status = !ada ? 'baru' : (ada.urutan !== urutan || (ada.nama_singkat ?? '') !== namaSingkat ? 'berubah' : 'sama')

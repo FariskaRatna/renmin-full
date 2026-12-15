@@ -11,6 +11,22 @@ import { HttpError, UUID_RE, cariNomorSql, teks } from './umum.js'
  */
 
 export const SUBJEK = 'subbagsumda.absen'
+
+/**
+ * R5H54 D4 (review R5H53): unduhan xlsx Absen menyusun berkas secara sinkron di event loop (arsip bisa 40.000 baris × 2 + 5 rekap).
+ * Jatah per proses: satu unduhan per aktor dan paling banyak MAKS_UNDUH serentak; sibuk → 429 `try_later` + Retry-After, TANPA
+ * query dan tanpa audit. Dipanggil SESUDAH hak + validasi kueri (galat 400/403 tetap lebih dulu). Jatah selalu dilepas (finally).
+ */
+export const MAKS_UNDUH = 2
+const unduhAktif = new Set()
+export async function jatahUnduh(req, res, fn) {
+  if (unduhAktif.has(req.actor) || unduhAktif.size >= MAKS_UNDUH) {
+    res.set('Retry-After', '5')
+    throw new HttpError(429, 'try_later')
+  }
+  unduhAktif.add(req.actor)
+  try { return await fn() } finally { unduhAktif.delete(req.actor) }
+}
 export const KEADAAN = Object.freeze(['terisi', 'lowong', 'lebih', 'luar'])
 export const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
 export const KUERI_DAFTAR = new Set(['bagian', 'pangkat', 'keadaan', 'tanda', 'status', 'q', 'page', 'size'])

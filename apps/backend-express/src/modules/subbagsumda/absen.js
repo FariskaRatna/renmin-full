@@ -8,7 +8,7 @@ import { buildXlsx } from '../../http/xlsx.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { pasangArsipAbsen } from './absen-arsip.js'
 import { KUNCI_FORMASI, pasangImporAbsen } from './absen-impor.js'
-import { JUDUL_XLSX, LEBAR_XLSX, RINGKAS_SQL, audit, barisXlsx, kueriNominatif, penamaSheet, ringkas } from './absen-baca.js'
+import { JUDUL_XLSX, LEBAR_XLSX, RINGKAS_SQL, audit, barisXlsx, jatahUnduh, kueriNominatif, penamaSheet, ringkas } from './absen-baca.js'
 import { PENEMPATAN_CTE, URUT_SQL, mapBaris } from './absen-tempat.js'
 import { KELOMPOK, kelompokEfektif } from './absen-rekap.js'
 import { GABUNGAN, MAKS_BAGIAN, MAKS_DSP, MAKS_FORMASI, MAKS_SLOT, kunciNama, namaSheetDari, namaSheetSah } from './absen-urai.js'
@@ -168,31 +168,33 @@ export function createSumdaAbsenRouter({ pool }) {
     for (const [k, v] of Object.entries(req.query)) if (k !== 'bagian' || typeof v !== 'string') throw new HttpError(400, 'invalid_input')
     const bagian = req.query.bagian ?? ''
     if (bagian !== '' && !UUID_RE.test(bagian)) throw new HttpError(400, 'invalid_input')
-    const { daftar, rows } = await bacaTerkunci(pool, async (c) => {
-      const d = (await c.query(
-        `SELECT id::text, nama, nama_singkat FROM sdl_sumda_absen_bagian ${bagian ? 'WHERE id=$1::uuid' : ''}
-          ORDER BY (urutan=0), urutan, lower(nama), id`, bagian ? [bagian] : [])).rows
-      if (bagian && d.length === 0) throw new HttpError(404, 'not_found')
-      const r = (await c.query(`${PENEMPATAN_CTE} SELECT *, b_id::text AS bid FROM baris ${bagian ? 'WHERE b_id=$1::uuid' : ''} ${URUT_SQL}`,
-        bagian ? [bagian] : [])).rows
-      return { daftar: d, rows: r }
+    await jatahUnduh(req, res, async () => {
+      const { daftar, rows } = await bacaTerkunci(pool, async (c) => {
+        const d = (await c.query(
+          `SELECT id::text, nama, nama_singkat FROM sdl_sumda_absen_bagian ${bagian ? 'WHERE id=$1::uuid' : ''}
+            ORDER BY (urutan=0), urutan, lower(nama), id`, bagian ? [bagian] : [])).rows
+        if (bagian && d.length === 0) throw new HttpError(404, 'not_found')
+        const r = (await c.query(`${PENEMPATAN_CTE} SELECT *, b_id::text AS bid FROM baris ${bagian ? 'WHERE b_id=$1::uuid' : ''} ${URUT_SQL}`,
+          bagian ? [bagian] : [])).rows
+        return { daftar: d, rows: r }
+      })
+      // Nama sheet unik ≤ 31 karakter; "Gabungan" dicadangkan (T14).
+      const unik = penamaSheet(bagian ? [] : [GABUNGAN])
+      const lembar = (name, isi) => ({ name, widths: LEBAR_XLSX, rows: [JUDUL_XLSX.map((v) => ({ v, bold: true })), ...isi.map(barisXlsx)] })
+      const sheets = []
+      if (!bagian) sheets.push(lembar(GABUNGAN, rows))
+      for (const b of daftar) sheets.push(lembar(unik(b.nama_singkat || namaSheetDari(b.nama)), rows.filter((r) => r.bid === b.id)))
+      const tanpa = rows.filter((r) => r.grup === 2)
+      if (!bagian && tanpa.length) sheets.push(lembar(unik('Tanpa formasi'), tanpa))
+      const xlsx = buildXlsx(sheets)
+      // Pola laporan.js: audit ekspor ditulis SEBELUM berkas dikirim; gagal -> 503 (handle).
+      await withTransaction(pool, (c) => audit(c, req.actor, 'export', bagian || 'semua', { jumlah: rows.length, semua: !bagian }))
+      res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.set('Content-Disposition', contentDisposition('attachment', bagian ? 'absen-bagian.xlsx' : 'absen-nominatif.xlsx'))
+      res.set('X-Content-Type-Options', 'nosniff')
+      res.set('Cache-Control', 'no-store')
+      res.status(200).end(xlsx)
     })
-    // Nama sheet unik ≤ 31 karakter; "Gabungan" dicadangkan (T14).
-    const unik = penamaSheet(bagian ? [] : [GABUNGAN])
-    const lembar = (name, isi) => ({ name, widths: LEBAR_XLSX, rows: [JUDUL_XLSX.map((v) => ({ v, bold: true })), ...isi.map(barisXlsx)] })
-    const sheets = []
-    if (!bagian) sheets.push(lembar(GABUNGAN, rows))
-    for (const b of daftar) sheets.push(lembar(unik(b.nama_singkat || namaSheetDari(b.nama)), rows.filter((r) => r.bid === b.id)))
-    const tanpa = rows.filter((r) => r.grup === 2)
-    if (!bagian && tanpa.length) sheets.push(lembar(unik('Tanpa formasi'), tanpa))
-    const xlsx = buildXlsx(sheets)
-    // Pola laporan.js: audit ekspor ditulis SEBELUM berkas dikirim; gagal -> 503 (handle).
-    await withTransaction(pool, (c) => audit(c, req.actor, 'export', bagian || 'semua', { jumlah: rows.length, semua: !bagian }))
-    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.set('Content-Disposition', contentDisposition('attachment', bagian ? 'absen-bagian.xlsx' : 'absen-nominatif.xlsx'))
-    res.set('X-Content-Type-Options', 'nosniff')
-    res.set('Cache-Control', 'no-store')
-    res.status(200).end(xlsx)
   }))
 
   /* ------------------------------------------------------------ Formasi */

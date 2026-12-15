@@ -64,6 +64,8 @@ const PERINGATAN: Record<string, string> = {
   urutan_bagian_beda: 'URUTAN BAGIAN berbeda antarbaris; yang pertama dipakai',
   urutan_bagian_tidak_sah: 'URUTAN BAGIAN bukan angka 0–9999; diabaikan',
   nama_singkat_dipakai: 'Nama sheet sudah dipakai bagian lain; nama singkat tidak diisi',
+  nama_singkat_alias: 'Nama sheet sama dengan alias bagian lain; nama singkat tidak diisi',
+  nama_bagian_alias: 'Nama bagian sama dengan alias bagian lain; bagian tetap dibuat, periksa alias di Formasi agar pinjam jabatan terbaca',
   bagian_tanpa_personel_master: 'Tidak ada personel Aktif di Master dengan bagian bernama sama',
   keadaan_tidak_dikenal: 'Isi kolom KEADAAN tidak dikenal; dianggap kosong',
   nomor_tidak_sah: 'NRP/NIP bukan angka yang sah; status dan jabatan lama baris ini tidak disimpan',

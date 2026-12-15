@@ -82,7 +82,7 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   item(await kelola.call('POST', `${V}/formasi/jabatan`, { bagianId: bg.id, jabatan: 'KASUBBAG', nivelering: 'IIIA1', dsp: 1 }, true))
   const tb0 = JSON.parse((await kelola.call('GET', `${V}/tutup-buku`)).text)
   const bulanIni = tb0.bulanIni
-  const dsp0 = JSON.parse((await kelola.call('GET', `${V}/dsp-golongan`)).text).items
+  let dsp0 = JSON.parse((await kelola.call('GET', `${V}/dsp-golongan`)).text).items
   const awal = await jejak()
 
   // ---- 1. Guard tanpa jejak di 8 rute baru (+ PATCH bagian berkunci baru) ----
@@ -160,6 +160,28 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   for (const path of [`${V}/rekap?jenis=detail`, `${V}/dsp-golongan`, `${V}/tutup-buku`]) equal((await baca.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path.replace(V, '')}`)
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'masukan jahat tidak meninggalkan jejak')
 
+  // ---- 4b. R5H54 D5: alias_ganda, isi berawalan '=' di xlsx, DSP serentak ----
+  const bg2 = item(await kelola.call('POST', `${V}/formasi/bagian`, { nama: 'SEC53 KEDUA', urutan: 2 }, true))
+  const bgAl = item(await patchBg({ alias: ['SEC53 ALIASX'] }))
+  const patchAl = (x) => kelola.call('PATCH', `${V}/formasi/bagian/${bg.id}`, { nama: bg.nama, namaSingkat: '', urutan: 1, version: bgAl.version, ...x }, true)
+  for (const [label, r] of [
+    ['alias = nama bagian lain (beda huruf)', await patchAl({ alias: ['sec53 kedua'] })],
+    ['nama bagian baru = alias bagian lain', await kelola.call('POST', `${V}/formasi/bagian`, { nama: 'Sec53 AliasX', urutan: 3 }, true)],
+    ['nama singkat = alias bagian lain', await kelola.call('PATCH', `${V}/formasi/bagian/${bg2.id}`,
+      { nama: bg2.nama, namaSingkat: 'SEC53 ALIASX', urutan: 2, version: bg2.version }, true)],
+  ]) {
+    status(r, 409, label); contains(r, 'alias_ganda', label)
+    equal(/aliasx|kedua|sdl_|constraint|duplicate key/i.test(r.text), false, `${label}: galat tanpa nama/alias/detail Postgres`)
+  }
+  const RUMUS = '=HYPERLINK("http://evil.example","x") SEC53'
+  const bgRumus = await kelola.call('POST', `${V}/formasi/bagian`, { nama: RUMUS, urutan: 4 }, true)
+  status(bgRumus, 201, 'bagian bernama rumus diterima sebagai teks biasa')
+  const dspV = dsp0.find((d) => d.golongan === 'AKP').version
+  const [p1, p2] = await Promise.all([putDsp({ items: [{ golongan: 'AKP', dsp: 3, version: dspV }] }), putDsp({ items: [{ golongan: 'AKP', dsp: 4, version: dspV }] })])
+  equal([p1.status, p2.status].sort().join(','), '200,409', 'PUT DSP serentak: satu 200, satu 409')
+  dsp0 = JSON.parse((await kelola.call('GET', `${V}/dsp-golongan`)).text).items
+  equal(dsp0.find((d) => d.golongan === 'AKP').version, dspV + 1, 'PUT DSP serentak: versi naik tepat 1')
+
   // ---- 5. Tutup buku sah, kerahasiaan alasan ----
   status(await tutup({ periode: bulanIni, versi: 0 }), 201, 'tutup buku sah (R+M)')
   const r9 = await tutup({ periode: bulanIni, versi: 1, alasan: `${PENANDA}`.slice(0, 9) })
@@ -170,6 +192,19 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   const auditTeks = (await env.pool.query("SELECT metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.absen'")).rows.map((r) => r.m).join('\n')
   equal(auditTeks.includes(PENANDA) || /SEC53|KASUBBAG|SEC53 ALIAS/.test(auditTeks), false, 'audit tanpa alasan/nama bagian/jabatan')
   contains(await baca.call('GET', `${V}/tutup-buku`), PENANDA, 'alasan tampil bagi R (R15)')
+  // R5H54 D5: tutup ulang serentak dengan versi yang sama → tepat satu versi baru, satu baris aktif, baris arsip tidak berlipat.
+  const barisSebelum = (await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_absen_arsip_baris')).rows[0].n
+  const perVersi = barisSebelum / 2
+  const serentak = await Promise.all([1, 2].map(() => tutup({ periode: bulanIni, versi: 2, alasan: 'Tutup ulang serentak uji' })))
+  equal(serentak.map((r) => r.status).sort().join(','), '201,409', 'tutup ulang serentak: satu 201, satu 409')
+  const ak = (await env.pool.query('SELECT count(*) FILTER (WHERE aktif)::int AS aktif, max(versi)::int AS v FROM sdl_sumda_absen_arsip')).rows[0]
+  equal(`${ak.aktif}/${ak.v}`, '1/3', 'tutup ulang serentak: satu aktif, versi 3')
+  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_absen_arsip_baris')).rows[0].n, barisSebelum + perVersi, 'baris arsip bertambah tepat satu versi')
+  for (const path of [`${V}/tutup-buku/${bulanIni}?versi=19`, `${V}/rekap?jenis=perbagian&periode=${bulanIni}&versi=19`, `${V}/rekap/unduh?periode=${bulanIni}&versi=19`]) {
+    const r = await baca.call('GET', path)
+    status(r, 404, `versi tidak ada ${path.replace(V, '')}`); contains(r, 'arsip_tidak_ada', 'kode arsip_tidak_ada')
+    equal(/"versi"\s*:\s*[0-9]/.test(r.text), false, 'tanpa membocorkan versi lain')
+  }
   const sidik = await sidikArsip()
 
   // ---- 6. Kekekalan arsip ----
@@ -180,13 +215,17 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
     }
   }
   status(await kelola.call('POST', `${V}/tutup-buku/${bulanIni}`, {}, true), 404, 'POST /tutup-buku/:periode → 404')
-  status(await tutup({ periode: bulanIni, versi: 2, alasan: 'x'.repeat(501) }), 400, 'alasan 501 → 400')
+  status(await tutup({ periode: bulanIni, versi: 3, alasan: 'x'.repeat(501) }), 400, 'alasan 501 → 400 (versi aktif 3 sesudah uji serentak)')
 
   // ---- 7. Unduhan ----
   const eAwal = await ekspor()
   const hd = await baca.call('HEAD', `${V}/rekap/unduh`, null, true)
   status(hd, 405, 'HEAD /rekap/unduh → 405'); equal(hd.headers.get('allow'), 'GET', 'Allow: GET')
   equal(await ekspor(), eAwal, 'HEAD tanpa audit export')
+  for (const path of [`${V}/rekap?jenis=perbagian`, `${V}/tutup-buku/${bulanIni}`]) {
+    equal([200, 405].includes((await baca.call('HEAD', path, null, true)).status), true, `HEAD ${path.replace(V, '')}`)
+  }
+  equal(await ekspor(), eAwal, 'HEAD rute baca lain tanpa audit export')
   for (const [q, nama] of [['', 'absen-rekap\\.xlsx'], [`?periode=${bulanIni}`, `absen-arsip-${bulanIni}\\.xlsx`]]) {
     const ud = await baca.call('GET', `${V}/rekap/unduh${q}`)
     status(ud, 200, `unduh ${q || 'hari ini'}`)
@@ -194,6 +233,8 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
     equal(new RegExp(`^attachment; filename="?${nama}"?$`).test(ud.headers.get('content-disposition') ?? ''), true, `Content-Disposition aman ${q}`)
     const ls = lembarXlsx(ud.body)
     equal(ls.length >= 5 && ls.every((x) => !/<f[ >]/.test(x)), true, `tanpa elemen <f> ${q}`)
+    // R5H54 D5: nama bagian berawalan '=' tetap teks (inlineStr) di rekap, tidak pernah rumus.
+    equal(ls.some((x) => x.includes('t="inlineStr"') && x.includes('=HYPERLINK(') && x.includes('evil.example')), true, `nama rumus sebagai teks ${q}`)
   }
   equal(await ekspor(), eAwal + 2, 'audit export tercatat per unduhan GET')
 

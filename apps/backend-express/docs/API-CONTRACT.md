@@ -2528,6 +2528,11 @@ bentuk respons tidak berubah, hanya urutannya. Rute baca: `REPEATABLE READ READ 
 |---|---|---|---|
 | GET | `/rekap?jenis=&periode=&versi=` | R | `jenis ∈ perbagian\|perpangkat\|detail\|jabatan\|polwan` wajib; `periode` `YYYY-MM` (2020–2100); `versi` 1–20 hanya bersama `periode`; kunci lain/ganda → 400. → `{jenis, sumber:'hari_ini'\|'arsip', periode, versi, aktif, dihitungAt, rumusVersi, parameter:{dspGolongan:{KODE:n\|null}, bagian:[{id,nama,namaSingkat,kelompok,kelompokOtomatis,dspResmi,alias}]}, data}`. Tanpa `periode`: dihitung dari nominatif hari ini; dengan `periode`: `data` = rekap **tersimpan** di arsip (aktif, atau `versi`), tidak dihitung ulang; tidak ada → 404 `arsip_tidak_ada` |
 | HEAD | `/rekap/unduh` | — | 405 + `Allow: GET`, tanpa query/audit |
+
+> **R5H54 (C35)** — `GET /rekap/unduh` dan `GET /unduh` (R5H52) berbagi jatah unduhan per proses: satu unduhan berjalan per aktor dan
+> paling banyak 2 serentak. Di luar jatah → **429 `try_later`** + `Retry-After: 5`, tanpa query data dan tanpa audit. Jatah diperiksa
+> sesudah hak dan validasi kueri (403/400/404 tetap lebih dulu) dan selalu dilepas setelah selesai, termasuk saat gagal.
+
 | GET | `/rekap/unduh[?periode=&versi=]` | R | `.xlsx`. Hari ini: lima sheet `REKAP PERBAGIAN`, `REKAP PERPANGKAT`, `REKAP DETAIL`, `REKAP JABATAN`, `REKAP POLWAN` (`absen-rekap.xlsx`), audit `subbagsumda.absen.rekap.export {jumlah}`. Arsip: lima sheet dari rekap tersimpan + `Gabungan` + satu sheet per bagian dari baris arsip (+ `Tanpa formasi`), nama unik ≤ 31 (`absen-arsip-YYYY-MM.xlsx`), audit `subbagsumda.absen.arsip.export {periode, versi, jumlah}`. Audit **sebelum** kirim (gagal → 503). Tanpa `<f>`; `null` → `-`; `nosniff` + `no-store` + `attachment`. Impor R5H52 mengabaikan sheet `REKAP*`, jadi unduhan arsip bisa dipratinjau ulang |
 | GET | `/dsp-golongan` | R | `{items:[{golongan, label, dsp:n\|null, version, updatedAt}]}` — 13 butir tetap: `IRJEN, BRIGJEN, KOMBES, AKBP, KOMPOL, AKP, IPTU_IPDA, BINTARA, TAMTAMA, PNS_IV, PNS_III, PNS_II, PNS_I` |
 | PUT | `/dsp-golongan` | M | `{items:[{golongan, dsp: 0–99999\|null, version}]}` 1–13 butir unik, kunci butir ketat (kunci asing di butir → 400 `invalid_input`; di tingkat atas → 400 `invalid_body`). Di bawah kunci formasi; satu versi usang → 409 `version_conflict`, seluruh PUT batal. → `{items}`. Audit `subbagsumda.absen.dsp_golongan.update {golongan:[kode berubah], jumlah}` **tanpa angka** |
@@ -2615,7 +2620,9 @@ Master (K2; sel kosong tidak menghapus, R7). Kolom lain yang berbeda dari Master
 - Galat baris (simpan ditolak 409 `impor_bergalat`): `bagian_kosong`, `bagian_tidak_sah`, `jabatan_kosong`, `teks_tidak_sah`,
   `teks_terlalu_panjang`, `dsp_terlalu_besar`.
 - Peringatan: `bagian_diisi`, `gabungan_diabaikan`, `nivelering_beda`, `urutan_bagian_beda`, `urutan_bagian_tidak_sah`,
-  `nama_singkat_dipakai`, `keadaan_tidak_dikenal`, `nomor_kosong`, `nomor_tidak_sah`, `isian_master_tidak_sah`,
+  `nama_singkat_dipakai`, `nama_singkat_alias` (R5H54: nama sheet = alias bagian lain → nama singkat tidak diisi), `nama_bagian_alias`
+  (R5H54: bagian baru bernama sama dengan alias bagian lain, perbandingan `kunciNama`, kolom `BAGIAN`; bagian TETAP dibuat dan impor
+  tetap bisa disimpan), `keadaan_tidak_dikenal`, `nomor_kosong`, `nomor_tidak_sah`, `isian_master_tidak_sah`,
   `bagian_tanpa_personel_master`, `nomor_tidak_dikenal`, `nomor_ambigu`, `nomor_ganda_beda_isi`. Personel yang tidak Aktif
   dijawab `nomor_tidak_dikenal` tanpa `selisih` (review D2: pratinjau hanya menuntut hak Absen, tidak membuka Master non-Aktif).
 - Galat permintaan: 400 `bukan_xlsx`, `sheet_nominatif_tidak_ada`, `sheet_tidak_ditemukan`, `kolom_terlalu_banyak` (> 64),
