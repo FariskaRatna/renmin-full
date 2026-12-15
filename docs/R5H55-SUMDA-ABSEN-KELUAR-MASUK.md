@@ -1,8 +1,9 @@
 # R5H55 — Absen tahap 3: Keluar-Masuk dan Luar Struktur (Subbagsumda)
 
-Status: **`/rencana` selesai (2026-12-15); menunggu persetujuan pemilik atas R1–R19 sebelum `/implementasi`.** Empat keputusan pemilik (K1–K4) diambil sesuai rekomendasi.
-Branch `feat/r5h55-sumda-absen-keluar-masuk`, ditumpuk di atas R5H54 (`feat/r5h54-sumda-absen-pengerasan`, belum di-merge)
-karena menyentuh modul Absen yang sama. Belum ada kode.
+Status: **`/implementasi` — backend selesai (2026-12-15); frontend menunggu persetujuan wireframe pemilik.** K1–K5 dan R1–R19
+disetujui pemilik sesuai rekomendasi. Branch `feat/r5h55-sumda-absen-keluar-masuk` dari `main` (R5H54 sudah di-merge, PR #28).
+Migrasi 104 diterapkan di DB dev; `npm test` 253/253; verify R5H55 96/96 (+ regresi R5H52 118, R5H53 123, R5H33 91, R5H37 75);
+keamanan 54/54 (x33); uji mutasi 8/8 merah. Belum di-push.
 
 Nomor yang dipesan: migrasi **104**, skenario keamanan **x33**, deviasi **C36**.
 
@@ -502,3 +503,15 @@ angka CLAUDE.md setelah merge.
 7. Skenario keamanan didaftarkan di `security/index.js`, bukan `scripts/security-test-express.sh`.
 8. (Dokumentasi) `DEVIATIONS.md` punya baris tabel C35 tanpa bagian "### C35" (rincian di dokumen R5H54).
 9. (Bukan cacat) `tanggalSel` sudah menangani `20 Februari 2026`; T8 tidak perlu pengurai baru.
+
+## Menyimpang dari rencana (`/implementasi`, 2026-12-15)
+
+Semua kecil; tidak ada yang mengubah keputusan K1–K5 atau R1–R19.
+
+| # | Rencana | Yang dibuat | Alasan |
+|---|---|---|---|
+| I1 | Kode peringatan Sprin: lima kode (§ 2) | Tambah `sprin_teks_tidak_sah` (no. Sprin berkarakter kendali/terlalu panjang), `sprin_tidak_lengkap` (hanya TMT berakhir, tanpa nomor dan TMT mulai), `sprin_batas` (> 50 Sprin per personel dari impor) | Tiga kasus yang tidak tertampung kode lama; semuanya peringatan, baris dilewati |
+| I2 | Sprin "terkini" = TMT mulai terbaru | Yang **sudah mulai** dengan TMT mulai terbaru; bila belum ada, yang akan datang | Sprin perpanjangan yang belum mulai tidak boleh menutupi Sprin yang sedang berjalan (status `berlaku` tetap tampil) |
+| I3 | Unduh Keluar-Masuk tanpa batas tertulis | > 5.000 kejadian sebulan → 409 `terlalu_banyak` | Sama dengan batas arsip (`MAKS_KM_ARSIP`); memori unduhan terbatas |
+| I4 | — | Riwayat Sprin (`GET /luar-struktur/:personelId/sprin`) bertambah `sisaHari` per butir | Dipakai UI untuk "x hari lagi"; aditif |
+| I5 | — | Verify bagian F menemukan **bug** di hasil urai: nomor personel menimpa nomor Sprin sehingga dua Sprin satu orang berkunci sama dan satu hilang. Diperbaiki (`nomorPersonel`) dan unit test yang keliru mengukuhkannya dibetulkan (`f075719`) | — |

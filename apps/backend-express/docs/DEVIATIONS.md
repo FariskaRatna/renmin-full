@@ -124,6 +124,8 @@ Implementasi 0). Yang menyimpang dari dokumen `/fitur` atau perlu dicatat:
 - **T14** (bukan cacat) `tanggalSel` sudah membaca `20 Februari 2026`; dipakai ulang.
 - (dokumentasi) Baris C35 di tabel tidak punya bagian "### C35"; rinciannya ada di `docs/R5H54-SUMDA-ABSEN-PENGERASAN.md`.
 
+**Sesudah kode (2026-12-15).** Penyimpangan kecil I1–I4 dan bug I5 dicatat di dokumen rilis § Menyimpang dari rencana. Uji mutasi § 8.4, masing-masing dibatalkan sesudahnya — semuanya MERAH: (1) `hakKelola` dibuang dari POST dan (2) dipindah sesudah `json` → unit `sumda-absen-hak`; (3) `kunci` dihitung ulang saat PATCH, (4) impor hanya memeriksa kunci aktif, (5) tindak lanjut tanpa `DISTINCT ON`, (6) kecocokan memakai personel non-Aktif, (7) tutup buku tanpa salinan kejadian, (8) keterangan masuk audit → verify R5H55 (bagian F, F, C, C, G, K).
+
 ### C34 — R5H53 Absen tahap 2: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
 
 Disetujui pemilik 2026-12-13 (`docs/R5H53-SUMDA-ABSEN-REKAP.md`, K1–K5 dan R1–R25 sesuai rekomendasi; T11–T29 di § Rencana
