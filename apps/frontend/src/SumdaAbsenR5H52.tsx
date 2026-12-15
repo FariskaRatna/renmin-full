@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Pager, type PagerState } from './PaginationR5H5'
 import { ApiError, SUMDA_BASE, Shade, TidakTersedia, makeApi, labelNomor } from './SumdaBersama'
 import SumdaAbsenImporR5H52 from './SumdaAbsenImporR5H52'
+import SumdaAbsenKeluarMasukR5H55 from './SumdaAbsenKeluarMasukR5H55'
+import SumdaAbsenLuarStrukturR5H55 from './SumdaAbsenLuarStrukturR5H55'
 import SumdaAbsenRekapR5H53 from './SumdaAbsenRekapR5H53'
 import SumdaAbsenTutupBukuR5H53 from './SumdaAbsenTutupBukuR5H53'
 import { ERRORS_ABSEN } from './SumdaAbsenGalat'
@@ -18,9 +20,10 @@ import './SumdaR5H52.css'
  * layar hanya menampilkan. Tab Formasi dan Impor hanya untuk akun dengan hak kelola Absen.
  * R5H53 (arah A, dipilih pemilik 2026-12-13): tab Rekap dan Tutup buku untuk semua pemegang hak baca; ubah DSP golongan dan
  * tutup buku hanya untuk hak kelola. Formulir bagian menerima DSP resmi, kelompok, dan alias.
+ * R5H55 (arah C "seperti Excel", dipilih pemilik 2026-12-15): tab Keluar-Masuk dan Luar Struktur untuk pemegang hak baca.
  */
 
-export type TabAbsen = 'bagian' | 'gabungan' | 'rekap' | 'tutup-buku' | 'formasi' | 'impor'
+export type TabAbsen = 'bagian' | 'gabungan' | 'rekap' | 'keluar-masuk' | 'luar-struktur' | 'tutup-buku' | 'formasi' | 'impor'
 type Hak = { canRead: boolean; canManage: boolean; canImport: boolean }
 type Ringkas = { dsp: number; terisi: number; lowong: number; lebih: number; diLuarFormasi: number }
 type Bagian = { id: string; nama: string; namaSingkat: string; urutan: number; version: number } & Ringkas
@@ -59,15 +62,17 @@ export default function SumdaAbsenR5H52({ tab, onTab }: { tab?: string; onTab: (
     <strong>Akun ini belum memiliki akses Absen.</strong><p>Hubungi administrator untuk hak baca Absen Subbagsumda.</p>
   </div></section>
   const kelola = hak?.canManage === true
-  const aktif: TabAbsen = tab === 'gabungan' || tab === 'rekap' || tab === 'tutup-buku' ? tab
+  const aktif: TabAbsen = tab === 'gabungan' || tab === 'rekap' || tab === 'keluar-masuk' || tab === 'luar-struktur' || tab === 'tutup-buku' ? tab
     : kelola && tab === 'formasi' ? 'formasi' : kelola && tab === 'impor' ? 'impor' : 'bagian'
   const tombol = (t: TabAbsen, label: string) => <button type="button" className={aktif === t ? 'is-on' : ''} aria-pressed={aktif === t} onClick={() => onTab(t)}>{label}</button>
   return <section className="sdl-sumda sdl-absen">
     <nav className="sdl-sumda__tabs" aria-label="Bagian Absen">
-      {tombol('bagian', 'Per bagian')}{tombol('gabungan', 'Gabungan')}{tombol('rekap', 'Rekap')}{tombol('tutup-buku', 'Tutup buku')}
+      {tombol('bagian', 'Per bagian')}{tombol('gabungan', 'Gabungan')}{tombol('rekap', 'Rekap')}{tombol('keluar-masuk', 'Keluar-Masuk')}{tombol('luar-struktur', 'Luar Struktur')}{tombol('tutup-buku', 'Tutup buku')}
       {kelola && <>{tombol('formasi', 'Formasi (DSP)')}{tombol('impor', 'Impor Excel')}</>}
     </nav>
-    {aktif === 'rekap' ? <SumdaAbsenRekapR5H53 kelola={kelola} periodeAwal={periodeRekap} onLost={lost} />
+    {aktif === 'keluar-masuk' ? <SumdaAbsenKeluarMasukR5H55 kelola={kelola} onLost={lost} />
+      : aktif === 'luar-struktur' ? <SumdaAbsenLuarStrukturR5H55 kelola={kelola} onLost={lost} />
+      : aktif === 'rekap' ? <SumdaAbsenRekapR5H53 kelola={kelola} periodeAwal={periodeRekap} onLost={lost} />
       : aktif === 'tutup-buku' ? <SumdaAbsenTutupBukuR5H53 kelola={kelola} onLost={lost} onRekap={p => { setPeriodeRekap(p); onTab('rekap') }} />
       : aktif === 'formasi' ? <FormasiView onLost={lost} />
       : aktif === 'impor' ? <SumdaAbsenImporR5H52 bisaSimpan={hak?.canImport === true} onLost={lost} onSelesai={() => onTab('bagian')} />

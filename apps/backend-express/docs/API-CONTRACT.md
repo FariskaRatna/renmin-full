@@ -2515,7 +2515,77 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
 
+## R5H55 — Subbagsumda: Absen tahap 3 (register Keluar-Masuk + Luar Struktur/Sprin) (2026-12-15, EXPRESS SAJA)
+
+Dokumen: `docs/R5H55-SUMDA-ABSEN-KELUAR-MASUK.md` (K1–K5, T13–T24, R1–R19). Deviasi **C36**; migrasi **104**; skenario keamanan **x33**.
+Prefix `/api/v1/subbagsumda/absen` (router R5H52; `absen-km.js`, `absen-sprin.js`), guard operasional, `PERMIT_SQL` Sumda. **Tanpa
+permission baru** (K4): `R` = `subbagsumda.absen.read`, `M` = `subbagsumda.absen.manage`; tanpa saringan per baris. Pada
+`POST`/`PATCH` baru, hak M diputus **sebelum body dibaca** (pola R5H53 D1). Mutasi di bawah kunci formasi R5H52 (sama dengan impor dan
+tutup buku). Rute baca: `REPEATABLE READ READ ONLY` + `statement_timeout` 5 s. **Master personel tidak pernah diubah** oleh rute ini.
+
+**Keluar-Masuk** — `jenis ∈ MASUK|KELUAR|PENSIUN|MENINGGAL|PTDH`. Bentuk `item`: `{id, jenis, tmt, nama, pangkat, nomor, jabatan,
+keterangan, noTr, sumber:'manual'|'impor', version, master:{cocok, personelId|null}, tindakLanjut}`. `master.cocok` dihitung saat dibaca
+(R6): `aktif` (tepat satu personel **Aktif** ber-NRP/NIP sama) · `tidak_ada` (nol; personel Tidak aktif juga dijawab `tidak_ada`) ·
+`ambigu` (> 1) · `tanpa_nomor`. `tindakLanjut` hanya untuk kejadian **terakhir** per nomor (R7): KELUAR/PENSIUN/MENINGGAL/PTDH yang
+orangnya masih Aktif → `masih_aktif`; MASUK yang belum ada di Master → `belum_aktif`.
+
+| Method | Path | Hak | Body / hasil |
+|---|---|---|---|
+| GET | `/keluar-masuk?bulan=&jenis=&q=&page=&size=` | R | `bulan` `YYYY-MM` 2020–2100 (kosong = bulan berjalan WIB) menurut **TMT**; `q` ≤ 100 atas nama/nomor/no. TR; `size` ∈ ukuran halaman R5H52. → `{bulan, items, total, page, size, ringkasan:{MASUK,KELUAR,PENSIUN,MENINGGAL,PTDH,jumlah}, tindakLanjut:n, bulanDitutup:{versi}\|null}`, urut TMT naik |
+| GET | `/keluar-masuk/tindak-lanjut?alasan=&page=&size=` | R | Lintas bulan; `alasan ∈ masih_aktif\|belum_aktif`. → `{items:[{...item, alasan}], total, page, size, jumlah:{masihAktif, belumAktif}}`, urut TMT turun |
+| POST | `/keluar-masuk` | M | `{jenis, tmt, nama?, pangkat?, nomor?, jabatan?, keterangan?, noTr?}` (kunci ketat; `tmt` `YYYY-MM-DD` 1940–2100; nama ≤ 200, pangkat ≤ 60, nomor 2–64 `[A-Za-z0-9 ._/()[\]-]`, jabatan ≤ 200, keterangan ≤ 1000, noTr ≤ 100; nama **atau** nomor wajib; karakter kendali/bidi/zero-width → 400) → 201 `{item}`. Kembar (jenis + TMT + nomor — atau nama + pangkat bila nomor kosong — + no. TR, dinormalkan) dengan kejadian hidup → 409 `kejadian_ganda` |
+| PATCH | `/keluar-masuk/:id` | M | Isian penuh + `version` (bulat) → `{item}`; versi usang → 409 `version_conflict`; `:id` tidak ada/terhapus → 404. **Kunci kejadian tidak dihitung ulang** (R19): kejadian impor yang dikoreksi tidak diimpor lagi |
+| DELETE | `/keluar-masuk/:id?version=` | M | Hapus lunak → 204. Kunci yang pernah dihapus **tidak dibangkitkan** impor berikutnya (R2); entri manual boleh dibuat lagi |
+| HEAD | `/keluar-masuk/unduh` | — | 405 + `Allow: GET`, tanpa query/audit |
+| GET | `/keluar-masuk/unduh?bulan=` | R | `bulan` wajib. `.xlsx` satu sheet `KELUAR-MASUK` (`NO, NAMA, PANGKAT, NRP, JABATAN, STATUS, TMT dd-mm-yyyy, KETERANGAN, NO TR`), `absen-keluar-masuk-YYYY-MM.xlsx`; > 5.000 kejadian → 409 `terlalu_banyak`. Jatah unduhan R5H54 (429 `try_later`). Tanpa `<f>`; `nosniff` + `no-store` + `attachment`; audit sebelum kirim. Bisa diimpor ulang tanpa menggandakan kejadian |
+
+**Luar Struktur / Sprin** — daftar = personel Aktif yang **penempatannya** (rumus R5H53, `absen-tempat.js`) jatuh ke bagian berkelompok
+efektif `Luar Struktur`; jumlahnya sama dengan kolom JUMLAH rekap perbagian kelompok itu. Status Sprin (WIB, ambang 60 hari):
+`tanpa_sprin` · `periksa` (berakhir < mulai; hanya dari impor) · `belum_mulai` · `berlaku` (juga tanpa TMT berakhir) · `segera_berakhir`
+(0–60 hari lagi) · `berakhir`. Sprin **terkini** = yang sudah mulai dengan TMT mulai terbaru; bila belum ada, yang akan datang.
+`instansi` kosong diisi dari jabatan (`PENUGASAN PD|PADA <instansi>`) dengan `instansiOtomatis:true` — tidak disimpan.
+
+| Method | Path | Hak | Body / hasil |
+|---|---|---|---|
+| GET | `/luar-struktur?status=&q=&page=&size=` | R | → `{items:[{personel:{id,nama,pangkat,pangkatLabel,nrp,nip,jabatan}, bagian:{id,nama}, sprin:{id,nomor,instansi,instansiOtomatis,tmtMulai,tmtBerakhir,sisaHari}\|null, status}], total, page, size, ringkasan:{<status>:n}, ambangHari:60}`, urut: berakhir, segera berakhir, periksa, tanpa Sprin, belum mulai, berlaku |
+| GET | `/luar-struktur/:personelId/sprin` | R | Personel Aktif saja (lainnya 404). → `{personel, items:[{id,nomor,instansi,instansiOtomatis,tmtMulai,tmtBerakhir,tanggalTerbalik,status,sisaHari,sumber,version}]}` terbaru di atas, ≤ 50 |
+| POST | `/luar-struktur/sprin` | M | `{personelId, nomor?, instansi?, tmtMulai?, tmtBerakhir?}` (nomor ≤ 100, instansi ≤ 100; nomor **atau** TMT mulai wajib) → 201 `{item:{..., personelId}}`. Personel tidak ada/Tidak aktif → 400 `personel_tidak_aktif` (kode sama, tanpa membocorkan status); berakhir < mulai → 400 `tmt_terbalik`; kembar per personel (nomor, atau TMT mulai bila tanpa nomor) → 409 `sprin_ganda`; > 50 Sprin hidup → 409 `batas_sprin` |
+| PATCH | `/luar-struktur/sprin/:id` | M | `{nomor?, instansi?, tmtMulai?, tmtBerakhir?, version}` (penggantian penuh) → `{item}`; kunci Sprin dihitung ulang |
+| DELETE | `/luar-struktur/sprin/:id?version=` | M | Hapus lunak → 204 |
+
+**Impor (R5H52, aditif)**. Tanpa `sheet=`, berkas dengan sheet `KELUAR-MASUK` (juga `KELUAR MASUK`/`KELUARMASUK`, tanpa peka huruf)
+dibaca sebagai register; sheet itu tetap **bukan** nominatif (`sheets.diabaikan`). Kolom `NO SURAT <tahun>`, `TMT MULAI …`, `TMT
+BERAKHIR …` di sheet nominatif kini **dikenali** (`kolom.dikenali`, tidak lagi `kolom.diabaikan`) dan dipasangkan per kelompok menurut
+urutan. Semua masalah tahap 3 adalah **peringatan**, bukan galat — impor bulanan tetap jalan. Pratinjau bertambah
+`sheets.keluarMasuk` (nama\|null), `keluarMasuk:{perJenis, perBulan:[{bulan, jumlah}] (≤ 36, terbaru dulu)}`, dan ringkasan `kmBaris, kmBaru, kmSudahAda, kmSudahAdaBeda,
+kmDihapus, kmDilewati, kmGandaDiBerkas, sprinBaru, sprinSudahAda, sprinSudahAdaBeda, sprinDihapus, sprinDilewati`. **`harap` kini 13
+angka** (9 lama + `kmBaru.kmSudahAda.sprinBaru.sprinSudahAda`); `simpan` dengan `harap` 9 angka → 400. Kejadian/Sprin yang sudah ada
+**tidak pernah ditimpa** (beda isi → peringatan); yang pernah dihapus tidak dibangkitkan. Sprin hanya untuk NRP/NIP yang cocok dengan
+tepat satu personel Aktif. Kode peringatan baru: `km_kolom_tidak_dikenali`, `km_jenis_tidak_dikenal`, `km_tmt_tidak_sah`,
+`km_teks_tidak_sah`, `km_nomor_tidak_sah`, `km_identitas_kosong`, `kejadian_ganda_di_berkas`, `kejadian_ganda_beda_isi`,
+`kejadian_sudah_ada_beda`, `sprin_nomor_tidak_dikenal`, `sprin_teks_tidak_sah`, `sprin_tanggal_tidak_sah`, `sprin_tidak_lengkap`,
+`sprin_tanpa_nomor`, `sprin_tanggal_terbalik`, `sprin_sudah_ada_beda`, `sprin_batas`. Sheet KM > 5.000 baris → 413 `terlalu_banyak`.
+
+**Tutup buku (R5H53, aditif)**. `POST /tutup-buku` menyalin kejadian hidup bulan itu (menurut TMT) ke arsip — **beku**, tidak ikut
+koreksi sesudahnya; > 5.000 → 409 `arsip_terlalu_besar`. `rekap.keluarMasuk = {jumlah, perJenis}`; `GET /tutup-buku` → `items[].keluarMasuk`
+(`null` untuk arsip sebelum 104); audit `tutup_buku`/`tutup_ulang` bertambah `keluarMasuk` (angka). Rute baru:
+
+| Method | Path | Hak | Body / hasil |
+|---|---|---|---|
+| GET | `/tutup-buku/:periode/keluar-masuk?versi=&jenis=&page=&size=` | R | → `{arsip:{periode,versi,aktif,ditutupAt,ditutupOleh}, tersedia, items, total, page, size, ringkasan}`; `items[]` berbentuk kejadian dengan `master` **beku** saat tutup; `tersedia:false` untuk arsip sebelum 104. Tidak ada → 404 `arsip_tidak_ada`. Tanpa rute ubah/hapus |
+
+**Audit** (`subject_type='subbagsumda.absen'`): `keluar_masuk.create {version}`, `keluar_masuk.update {fields, version}`, `keluar_masuk.delete {version}`, `keluar_masuk.export
+{bulan, jumlah}`, `sprin.create|delete {personelId, version}`, `sprin.update {personelId, fields, version}` — **tanpa** nama, nomor, keterangan, no. TR, no. Sprin,
+instansi, jabatan, atau tanggal.
+
+**Rollback** ke image sebelum R5H55 di atas skema 104: start normal; rute baru → 404; tiga tabel baru diam dan utuh; impor lama
+mengabaikan sheet KM dan kolom Sprin, `harap` 13 angka dari frontend baru → 400 (frontend wajib ikut di-rollback). Arsip yang ditutup
+dengan 104 tetap terbaca oleh backend lama (kunci `rekap.keluarMasuk` diabaikan). Tidak ada migrasi balik.
+
 ## R5H53 — Subbagsumda: Absen tahap 2 (lima rekap + tutup buku bulanan) (2026-12-13, EXPRESS SAJA)
+
+> **R5H55 (aditif)** — tutup buku juga membekukan kejadian Keluar-Masuk bulan itu; `items[].keluarMasuk`, metadata audit
+> `keluarMasuk`, dan rute `GET /tutup-buku/:periode/keluar-masuk`. Lihat § R5H55.
 
 Dokumen: `docs/R5H53-SUMDA-ABSEN-REKAP.md` (K1–K11, T11–T29, R1–R25). Deviasi **C34**; migrasi **103**; skenario keamanan **x32**.
 Prefix `/api/v1/subbagsumda/absen` (router R5H52, `absen-arsip.js`), guard operasional, `PERMIT_SQL` Sumda. **Tanpa permission
@@ -2578,6 +2648,9 @@ bagian lama tidak menyentuh kolom baru. **Frontend wajib ikut di-rollback** (fro
 `invalid_body` di backend lama). Tidak ada migrasi balik.
 
 ## R5H52 — Subbagsumda: Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan) (2026-12-12, EXPRESS SAJA)
+
+> **R5H55 (aditif)** — impor membaca sheet `KELUAR-MASUK` dan kolom Sprin (`NO SURAT`/`TMT MULAI`/`TMT BERAKHIR`), `harap` menjadi
+> 13 angka, dan ringkasan/peringatan bertambah. Lihat § R5H55.
 
 Dokumen: `docs/R5H52-SUMDA-ABSEN.md` (K1–K13, T1–T34, R1–R23). Deviasi **C33**; migrasi **102**; skenario keamanan **x31**.
 Isian bagian tambahan (`dspResmi`, `kelompok`, `alias`) dan rute rekap/tutup buku: lihat **§ R5H53** di atas.

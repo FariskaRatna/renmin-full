@@ -821,3 +821,28 @@ test('R5H53 103: satu ALTER bagian Absen (tiga ADD COLUMN), DSP golongan 13 bari
     'DELETE FROM sdl_sumda_absen_arsip;',
     'CREATE TABLE sdl_sumda_absen_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
+
+test('R5H55 104: tiga CREATE TABLE + indeks saja (Keluar-Masuk, Sprin, arsip kejadian); jenis = JENIS_KM; tanpa ALTER/UPDATE/permission', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal } = await import('../src/migrations/safety.js')
+  const nama = 'sql/104_sumda_absen_keluar_masuk.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const stmts = pernyataanTernormal(isi)
+  const boleh = /^(CREATE TABLE SDL_SUMDA_ABSEN_(MUTASI|SPRIN|ARSIP_MUTASI) |CREATE (UNIQUE )?INDEX SDL_SUMDA_ABSEN_(MUTASI|SPRIN)_)/
+  for (const s of stmts) assert.match(s, boleh)
+  assert.equal(stmts.filter((s) => s.startsWith('CREATE TABLE')).length, 3)
+  for (const s of stmts) for (const t of s.match(/SDL_[A-Z_]+/g) ?? []) assert.match(t, /^SDL_(SUMDA_ABSEN_[A-Z_]*|SUMDA_PERSONEL|USERS)$/, t)
+  assert.ok(!stmts.some((s) => /ALTER |CASCADE|DELETE FROM|DROP |UPDATE |SDL_PERMISSIONS/.test(s)))
+  const indeks = stmts.filter((s) => s.includes(' INDEX ')).map((s) => s.match(/INDEX (SDL_[A-Z_]+)/)[1])
+  assert.equal(new Set(indeks).size, indeks.length)
+  assert.ok(stmts.some((s) => /^CREATE UNIQUE INDEX SDL_SUMDA_ABSEN_MUTASI_KUNCI_UQ .* WHERE DIHAPUS_AT IS NULL$/.test(s)))
+  assert.ok(stmts.some((s) => /^CREATE UNIQUE INDEX SDL_SUMDA_ABSEN_SPRIN_KUNCI_UQ .* WHERE DIHAPUS_AT IS NULL$/.test(s)))
+  const { JENIS_KM } = await import('../src/modules/subbagsumda/absen-tahap3.js')
+  const daftar = [...isi.matchAll(/jenis IN \(([^)]*)\)/g)].map((m) => m[1].replace(/\s/g, '').split(',').map((x) => x.slice(1, -1)))
+  assert.equal(daftar.length, 2)
+  for (const d of daftar) assert.deepEqual(d, [...JENIS_KM])
+  for (const x of ['ALTER TABLE sdl_sumda_absen_arsip ADD COLUMN x JSONB;',
+    'UPDATE sdl_sumda_absen_mutasi SET nama=\'\';',
+    'CREATE TABLE sdl_sumda_absen_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})

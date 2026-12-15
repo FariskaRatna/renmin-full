@@ -17,6 +17,8 @@ import { atribut, elemen, pertama, tanpa } from './xml-pindai.js'
 
 const MAX_ENTRY = 16 << 20
 const MAX_TOTAL = 40 << 20
+/** R5H55: anggaran inflate baru, untuk dibagi beberapa panggilan dalam SATU permintaan (mis. nominatif + sheet KELUAR-MASUK). */
+export const anggaranBaru = () => ({ sisa: MAX_TOTAL })
 
 export class BacaError extends Error {
   constructor(code, extra = null) { super(code); this.code = code; this.extra = extra }

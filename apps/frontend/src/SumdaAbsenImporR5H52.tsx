@@ -11,17 +11,21 @@ import './SumdaR5H52.css'
  * (R5H46): pratinjau tanpa menulis DB → simpan bersidik + `harap`. Impor membangun formasi (bagian, jabatan, DSP) dan hanya
  * mengisi Status (penugasan) + Jabatan lama di Master (K2; sel kosong tidak menghapus, R7). Selisih kolom lain hanya dilaporkan.
  * Backend: POST /absen/impor?mode=pratinjau|simpan[&sheet=][&sidik=&harap=] (pratinjau R+M; simpan +personel.update).
+ * R5H55: sheet KELUAR-MASUK → register Keluar-Masuk; kolom NO SURAT/TMT MULAI/TMT BERAKHIR → riwayat Sprin. Semua masalahnya peringatan.
  */
 
 type Ringkasan = {
   baris: number; slot: number; terisi: number; lowong: number; bagianBaru: number; bagianBerubah: number
   formasiBaru: number; formasiBerubah: number; formasiSama: number; personelBerubah: number; personelSama: number
   selisih: number; peringatan: number; galat: number
+  kmBaris?: number; kmBaru?: number; kmSudahAda?: number; kmSudahAdaBeda?: number; kmDihapus?: number; kmDilewati?: number; kmGandaDiBerkas?: number
+  sprinBaru?: number; sprinSudahAda?: number; sprinSudahAdaBeda?: number; sprinDihapus?: number; sprinDilewati?: number
 }
 type Catatan = { sheet?: string; baris?: number; kode: string; kolom?: string; nomor?: string }
 type Pratinjau = {
-  sidik: string; harap: string; sheets: { dibaca: string[]; diabaikan: string[] }; kolom: { dikenali: string[]; diabaikan: string[] }
+  sidik: string; harap: string; sheets: { dibaca: string[]; diabaikan: string[]; keluarMasuk?: string | null }; kolom: { dikenali: string[]; diabaikan: string[] }
   ringkasan: Ringkasan
+  keluarMasuk?: { perJenis: Record<string, number>; perBulan: { bulan: string; jumlah: number }[] }
   bagian: { nama: string; namaSingkat: string; urutan: number; dsp: number; jabatan: number; status: 'baru' | 'berubah' | 'sama'; cocokMaster: number }[]
   bagianTidakAdaDiBerkas: string[]; formasiTidakAdaDiBerkas: { bagian: string; jabatan: string; dsp: number }[]
   perubahanMaster: { sheet: string; baris: number; nomor: string; kolom: string[] }[]
@@ -74,6 +78,23 @@ const PERINGATAN: Record<string, string> = {
   nomor_tidak_dikenal: 'NRP/NIP tidak ada di Master atau personel tidak Aktif; status dan jabatan lama tidak disimpan',
   nomor_ambigu: 'NRP/NIP cocok lebih dari satu personel; dilewati',
   nomor_ganda_beda_isi: 'NRP/NIP muncul lebih dari sekali dengan STATUS/JABATAN LAMA berbeda; dilewati',
+  km_kolom_tidak_dikenali: 'Sheet KELUAR-MASUK tidak memuat kolom NAMA, STATUS, dan TMT; sheet dilewati',
+  km_jenis_tidak_dikenal: 'Keluar-Masuk: STATUS bukan MASUK/KELUAR/PENSIUN/MENINGGAL/PTDH; baris dilewati',
+  km_tmt_tidak_sah: 'Keluar-Masuk: TMT bukan tanggal yang sah; baris dilewati',
+  km_teks_tidak_sah: 'Keluar-Masuk: teks berisi karakter tidak sah atau terlalu panjang; baris dilewati',
+  km_nomor_tidak_sah: 'Keluar-Masuk: NRP/NIP tidak sah; baris dilewati',
+  km_identitas_kosong: 'Keluar-Masuk: nama dan NRP/NIP kosong; baris dilewati',
+  kejadian_ganda_di_berkas: 'Keluar-Masuk: kejadian sama muncul lebih dari sekali di berkas; dicatat sekali',
+  kejadian_ganda_beda_isi: 'Keluar-Masuk: kejadian sama muncul lagi dengan jabatan/keterangan berbeda; yang pertama dipakai',
+  kejadian_sudah_ada_beda: 'Keluar-Masuk: kejadian sudah ada di register dengan isi berbeda; register tidak ditimpa',
+  sprin_nomor_tidak_dikenal: 'Sprin: NRP/NIP tidak ada di Master atau personel tidak Aktif; Sprin tidak disimpan',
+  sprin_teks_tidak_sah: 'Sprin: no. Sprin berisi karakter tidak sah atau terlalu panjang; dilewati',
+  sprin_tanggal_tidak_sah: 'Sprin: TMT mulai/berakhir bukan tanggal yang sah; dilewati',
+  sprin_tidak_lengkap: 'Sprin: hanya TMT berakhir yang terisi (tanpa nomor dan TMT mulai); dilewati',
+  sprin_tanpa_nomor: 'Sprin: no. Sprin kosong; disimpan dengan TMT saja',
+  sprin_tanggal_terbalik: 'Sprin: TMT berakhir sebelum TMT mulai; disimpan dengan tanda "periksa"',
+  sprin_sudah_ada_beda: 'Sprin: sudah ada di riwayat dengan tanggal berbeda; riwayat tidak ditimpa',
+  sprin_batas: 'Sprin: riwayat personel sudah 50; dilewati',
 }
 const LABEL_KOLOM: Record<string, string> = { statusPenugasan: 'Status', jabatanLama: 'Jabatan lama' }
 const STATUS_BAGIAN = { baru: 'Baru', berubah: 'Berubah', sama: 'Sama' }
@@ -127,13 +148,13 @@ export default function SumdaAbsenImporR5H52({ bisaSimpan, onSelesai, onLost }: 
     try {
       const h = (await kirim('simpan', pratinjau) as { ringkasan: Ringkasan }).ringkasan
       setHasil(h); setPratinjau(null)
-      showToast(`Formasi diperbarui: ${angka(h.bagianBaru)} bagian baru, ${angka(h.formasiBaru)} jabatan baru; ${angka(h.personelBerubah)} personel diperbarui.`)
+      showToast(`Formasi diperbarui: ${angka(h.bagianBaru)} bagian baru, ${angka(h.formasiBaru)} jabatan baru; ${angka(h.personelBerubah)} personel diperbarui; ${angka(h.kmBaru ?? 0)} kejadian Keluar-Masuk dan ${angka(h.sprinBaru ?? 0)} Sprin baru.`)
     } catch (err) { gagal(err) } finally { setBusy('') }
   }
   function ulang() { pilihBerkas(null); if (fileRef.current) fileRef.current.value = '' }
 
   const r = pratinjau?.ringkasan
-  const ditulis = r ? r.bagianBaru + r.bagianBerubah + r.formasiBaru + r.formasiBerubah + r.personelBerubah : 0
+  const ditulis = r ? r.bagianBaru + r.bagianBerubah + r.formasiBaru + r.formasiBerubah + r.personelBerubah + (r.kmBaru ?? 0) + (r.sprinBaru ?? 0) : 0
   const siapSimpan = Boolean(pratinjau) && r!.galat === 0 && ditulis > 0 && bisaSimpan && !busy
 
   return <div className="sdl-impor">
@@ -147,7 +168,9 @@ export default function SumdaAbsenImporR5H52({ bisaSimpan, onSelesai, onLost }: 
           <button type="submit" className="btn primary" disabled={!file || Boolean(busy) || (file?.size ?? 0) > MAKS}>{busy === 'periksa' ? 'Memeriksa…' : 'Periksa berkas'}</button>
         </form>
         <p className="sdl-sumda__rule">Berkas absen bulanan dengan sheet per bagian (judul NAMA, PANGKAT, NRP, JABATAN, NIVELERING, BAGIAN, …, STATUS,
-          URUTAN BAGIAN, JABATAN LAMA), atau berkas yang hanya berisi sheet <strong>Gabungan</strong>. Sheet REKAP dan KELUAR-MASUK diabaikan.
+          URUTAN BAGIAN, JABATAN LAMA), atau berkas yang hanya berisi sheet <strong>Gabungan</strong>. Sheet REKAP diabaikan; sheet
+          <strong> KELUAR-MASUK</strong> masuk ke register Keluar-Masuk, dan kolom NO SURAT / TMT MULAI / TMT BERAKHIR masuk ke riwayat Sprin
+          (kejadian dan Sprin yang sudah ada tidak ditimpa).
           Impor membangun <strong>formasi</strong> (bagian, jabatan, DSP = jumlah baris per jabatan, termasuk yang kosong) dan mengisi
           <strong> Status</strong> serta <strong>Jabatan lama</strong> di Master Personel lewat NRP/NIP. Sel kosong tidak menghapus isi lama.
           Nama, pangkat, jabatan, dan bagian di Master <strong>tidak pernah diubah</strong>; bila berbeda, ditampilkan sebagai selisih.
@@ -160,7 +183,8 @@ export default function SumdaAbsenImporR5H52({ bisaSimpan, onSelesai, onLost }: 
         {!pratinjau && !hasil && !error && <p className="sdl-sumda__muted">Pilih berkas lalu tekan <em>Periksa berkas</em>.</p>}
         {hasil && <p className="sdl-sumda__notice" role="status">
           Tersimpan: {angka(hasil.bagianBaru)} bagian baru, {angka(hasil.bagianBerubah)} bagian diperbarui, {angka(hasil.formasiBaru)} jabatan baru,
-          {' '}{angka(hasil.formasiBerubah)} jabatan diperbarui, {angka(hasil.personelBerubah)} personel diperbarui (Status/Jabatan lama).
+          {' '}{angka(hasil.formasiBerubah)} jabatan diperbarui, {angka(hasil.personelBerubah)} personel diperbarui (Status/Jabatan lama),
+          {' '}{angka(hasil.kmBaru ?? 0)} kejadian Keluar-Masuk baru, {angka(hasil.sprinBaru ?? 0)} Sprin baru.
         </p>}
         {pratinjau && r && <>
           <dl className="sdl-impor__ringkas" aria-label="Ringkasan pratinjau">
@@ -170,12 +194,19 @@ export default function SumdaAbsenImporR5H52({ bisaSimpan, onSelesai, onLost }: 
             <div><dt>Bagian baru / berubah</dt><dd>{angka(r.bagianBaru)} / {angka(r.bagianBerubah)}</dd></div>
             <div><dt>Jabatan baru / berubah</dt><dd>{angka(r.formasiBaru)} / {angka(r.formasiBerubah)}</dd></div>
             <div><dt>Personel diperbarui</dt><dd>{angka(r.personelBerubah)}</dd></div>
+            <div><dt>Keluar-Masuk baru / sudah ada</dt><dd>{angka(r.kmBaru ?? 0)} / {angka(r.kmSudahAda ?? 0)}</dd></div>
+            <div><dt>Sprin baru / sudah ada</dt><dd>{angka(r.sprinBaru ?? 0)} / {angka(r.sprinSudahAda ?? 0)}</dd></div>
             <div className={r.galat ? 'is-attention' : ''}><dt>Galat</dt><dd>{angka(r.galat)}</dd></div>
             <div className={r.peringatan ? 'is-attention' : ''}><dt>Peringatan</dt><dd>{angka(r.peringatan)}</dd></div>
           </dl>
           <ul className="sdl-impor__catatan">
             <li>Sheet dibaca ({angka(pratinjau.sheets.dibaca.length)}): {pratinjau.sheets.dibaca.join(', ')}.</li>
-            {pratinjau.sheets.diabaikan.length > 0 && <li>Sheet diabaikan: {pratinjau.sheets.diabaikan.join(', ')}.</li>}
+            {pratinjau.sheets.diabaikan.length > 0 && <li>Sheet bukan nominatif: {pratinjau.sheets.diabaikan.join(', ')}.</li>}
+            {pratinjau.sheets.keluarMasuk && <li>Sheet {pratinjau.sheets.keluarMasuk}: {angka(r.kmBaris ?? 0)} baris → {angka(r.kmBaru ?? 0)} kejadian baru,
+              {' '}{angka(r.kmSudahAda ?? 0)} sudah ada di register, {angka(r.kmGandaDiBerkas ?? 0)} kembar di berkas, {angka(r.kmDihapus ?? 0)} pernah dihapus
+              {' '}(tidak dimunculkan lagi), {angka(r.kmDilewati ?? 0)} dilewati.</li>}
+            {(r.sprinBaru ?? 0) + (r.sprinSudahAda ?? 0) + (r.sprinDilewati ?? 0) > 0 && <li>Sprin dari kolom NO SURAT: {angka(r.sprinBaru ?? 0)} baru,
+              {' '}{angka(r.sprinSudahAda ?? 0)} sudah ada, {angka(r.sprinDilewati ?? 0)} dilewati.</li>}
             {pratinjau.kolom.diabaikan.length > 0 && <li>Kolom diabaikan: {pratinjau.kolom.diabaikan.join(', ')}.</li>}
             {pratinjau.bagianTidakAdaDiBerkas.length > 0 && <li>Bagian di formasi yang tidak ada di berkas (tetap disimpan): {pratinjau.bagianTidakAdaDiBerkas.join(', ')}.</li>}
           </ul>
@@ -231,7 +262,7 @@ export default function SumdaAbsenImporR5H52({ bisaSimpan, onSelesai, onLost }: 
           <span className="sdl-sumda__muted">{!bisaSimpan ? 'Akun ini bisa memeriksa berkas, tetapi menyimpan juga butuh hak ubah Master Personel.'
             : !pratinjau ? 'Tersedia setelah pratinjau.'
               : r!.galat > 0 ? 'Perbaiki baris galat di Excel lalu periksa ulang.'
-                : ditulis === 0 ? 'Tidak ada yang berubah. Formasi dan Master tidak akan diubah.'
+                : ditulis === 0 ? 'Tidak ada yang berubah. Formasi, Master, Keluar-Masuk, dan Sprin tidak akan diubah.'
                   : 'Semua perubahan disimpan sekaligus, atau tidak sama sekali.'}</span>
         </div>}
       </li>

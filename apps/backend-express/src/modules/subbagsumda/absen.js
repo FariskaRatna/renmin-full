@@ -7,6 +7,8 @@ import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { buildXlsx } from '../../http/xlsx.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { pasangArsipAbsen } from './absen-arsip.js'
+import { pasangKeluarMasukAbsen } from './absen-km.js'
+import { pasangSprinAbsen } from './absen-sprin.js'
 import { KUNCI_FORMASI, pasangImporAbsen } from './absen-impor.js'
 import { JUDUL_XLSX, LEBAR_XLSX, RINGKAS_SQL, audit, barisXlsx, jatahUnduh, kueriNominatif, penamaSheet, ringkas } from './absen-baca.js'
 import { PENEMPATAN_CTE, URUT_SQL, mapBaris } from './absen-tempat.js'
@@ -31,6 +33,8 @@ import { HttpError, UUID_RE, body, idParam, makeHandle, permit, teks } from './u
  *   POST   /api/v1/subbagsumda/absen/formasi/urutan                 M  {bagianId?, ids}
  *   POST   /api/v1/subbagsumda/absen/impor?mode=…                   absen-impor.js (R+M; simpan +U)
  *   /rekap*, /dsp-golongan, /tutup-buku*                              absen-arsip.js (R5H53)
+ *   /keluar-masuk*                                                    absen-km.js (R5H55)
+ *   /luar-struktur*                                                   absen-sprin.js (R5H55)
  *
  * OTORISASI: bukan Engine A dan bukan Engine B. Guard operasional + PERMIT_SQL Sumda (umum.js), diputus di SQL sebelum
  * data atau body dibaca. K4: tanpa scope/klasifikasi; tidak ada predikat visibilitas per baris (lihat absen-tempat.js).
@@ -393,6 +397,9 @@ export function createSumdaAbsenRouter({ pool }) {
   pasangImporAbsen(router, { pool, need, handle, P })
   // R5H53: rekap, DSP golongan, tutup buku (absen-arsip.js; hak M sebelum body).
   pasangArsipAbsen(router, { pool, need, P })
+  // R5H55: register Keluar-Masuk + riwayat Sprin Luar Struktur (hak M sebelum body).
+  pasangKeluarMasukAbsen(router, { pool, need, P })
+  pasangSprinAbsen(router, { pool, need, P })
 
   router.use(notFound)
   return router

@@ -21,5 +21,11 @@ export const ERRORS_ABSEN: Record<string, string> = {
   arsip_terlalu_besar: 'Nominatif terlalu besar untuk diarsipkan (lebih dari 40.000 baris).',
   formasi_kosong: 'Formasi masih kosong; tidak ada yang bisa ditutup.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
+  kejadian_ganda: 'Kejadian yang sama (status, TMT, NRP/NIP atau nama + pangkat, dan no. TR) sudah tercatat.',
+  sprin_ganda: 'Sprin dengan nomor itu (atau TMT mulai yang sama bila tanpa nomor) sudah ada di riwayat personel ini.',
+  batas_sprin: 'Riwayat Sprin personel ini sudah 50 (batas). Hapus Sprin lama yang tidak dipakai.',
+  tmt_terbalik: 'TMT berakhir tidak boleh sebelum TMT mulai.',
+  personel_tidak_aktif: 'Personel tidak ditemukan atau tidak Aktif di Master Personel.',
+  terlalu_banyak: 'Data terlalu banyak untuk diunduh sekaligus (lebih dari 5.000 kejadian sebulan).',
   try_later: 'Unduhan lain sedang disiapkan. Tunggu beberapa detik, lalu coba lagi.',
 }

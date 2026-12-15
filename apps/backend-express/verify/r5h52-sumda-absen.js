@@ -84,6 +84,8 @@ async function bersihkan() {
   await sql.query(`DELETE FROM sdl_audit_events WHERE (subject_type='subbagsumda.absen' AND subject_id = ANY($1::text[]))
     OR (subject_type='subbagsumda.personel' AND subject_id = ANY($2::text[]))`, [[...bids, ...fids], pids])
   await sql.query('DELETE FROM sdl_sumda_pensiun_tinjau WHERE personel_id = ANY($1::uuid[])', [pids])
+  // R5H55: impor kini menyimpan Sprin dari kolom NO SURAT (FK RESTRICT ke personel) → hapus dulu.
+  await sql.query('DELETE FROM sdl_sumda_absen_sprin WHERE personel_id = ANY($1::uuid[])', [pids])
   await sql.query('DELETE FROM sdl_sumda_personel WHERE id = ANY($1::uuid[])', [pids])
 }
 
@@ -294,8 +296,9 @@ async function main() {
     const r = pr.body?.ringkasan ?? {}
     const sesudah = await jumlahTabel()
     check('pratinjau → 200 dan tidak menulis DB', pr.status === 200 && sebelum.n === sesudah.n && sebelum.a === sesudah.a, short(pr))
-    check('sheet REKAP/KELUAR-MASUK diabaikan, kolom ekstra dilaporkan', pr.body.sheets.diabaikan.includes('REKAP PERBAGIAN') && pr.body.sheets.diabaikan.includes('KELUAR-MASUK') &&
-      pr.body.kolom.diabaikan.includes('NO SURAT 2024'), JSON.stringify(pr.body.sheets))
+    // R5H55: kolom NO SURAT … kini dikenali sebagai kolom Sprin (tidak lagi diabaikan); sheet KELUAR-MASUK tetap bukan nominatif.
+    check('sheet REKAP/KELUAR-MASUK diabaikan, kolom Sprin dikenali', pr.body.sheets.diabaikan.includes('REKAP PERBAGIAN') && pr.body.sheets.diabaikan.includes('KELUAR-MASUK') &&
+      pr.body.kolom.dikenali.includes('NO SURAT 2024') && !pr.body.kolom.diabaikan.includes('NO SURAT 2024'), JSON.stringify(pr.body.sheets))
     check('ringkasan formasi: bagian baru 2, formasi baru 4, berubah 1 (DSP KADEN 2→3)', r.bagianBaru === 2 && r.bagianBerubah === 0 && r.formasiBaru === 4 && r.formasiBerubah === 1, JSON.stringify(r))
     check('formasi A yang tidak ada di berkas dilaporkan (BAMIN, NOL)', pr.body.formasiTidakAdaDiBerkas.filter((x) => x.bagian === `${BG}BAGIAN A`).map((x) => x.jabatan).sort().join() === 'BAMIN,NOL')
     check('bagian B dilaporkan tidak ada di berkas', pr.body.bagianTidakAdaDiBerkas.includes(B.nama))

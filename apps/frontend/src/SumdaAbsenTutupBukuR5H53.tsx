@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Pager, type PagerState } from './PaginationR5H5'
 import { ApiError, Shade, TidakTersedia, labelNomor, makeApi } from './SumdaBersama'
 import { ERRORS_ABSEN } from './SumdaAbsenGalat'
+import { JENIS_KM, TabelKejadian, type JenisKm, type Kejadian, type RingkasJenis } from './SumdaAbsenKeluarMasukR5H55'
 import { labelPeriode, waktu } from './SumdaAbsenRekapR5H53'
 import { showToast } from './UIFeedback'
 import './SumdaR5H53.css'
@@ -9,12 +10,13 @@ import './SumdaR5H53.css'
 /**
  * R5H53: tab Tutup buku Absen (arah A). Register arsip bulanan (GET /absen/tutup-buku), tutup buku / tutup ulang ber-alasan
  * (POST, hak kelola), dan nominatif beku per arsip (GET /absen/tutup-buku/:periode). Arsip tidak bisa diubah atau dihapus.
+ * R5H55: arsip juga membekukan kejadian Keluar-Masuk bulan itu (GET /absen/tutup-buku/:periode/keluar-masuk).
  */
 
 const api = makeApi(ERRORS_ABSEN, 'Tutup buku Absen tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
 type Arsip = { periode: string; versi: number; aktif: boolean; ditutupAt: string; ditutupOleh: { id: string; nama: string }
-  diganti: { at: string; oleh: { nama: string } } | null; baris: number; alasan: string }
+  diganti: { at: string; oleh: { nama: string } } | null; baris: number; alasan: string; keluarMasuk?: { jumlah: number; perJenis: Record<JenisKm, number> } | null }
 type Register = { items: Arsip[]; bulanIni: string; bulanLalu: string; terakhir: { periode: string; versi: number } | null }
 
 export default function SumdaAbsenTutupBukuR5H53({ kelola, onLost, onRekap }: { kelola: boolean; onLost: () => void; onRekap: (periode: string) => void }) {
@@ -22,10 +24,12 @@ export default function SumdaAbsenTutupBukuR5H53({ kelola, onLost, onRekap }: { 
   const [error, setError] = useState('')
   const [form, setForm] = useState<{ periode: string; ulang: boolean } | null>(null)
   const [lihat, setLihat] = useState<Arsip | null>(null)
+  const [lihatKm, setLihatKm] = useState<Arsip | null>(null)
   const muat = useCallback(() => api<Register>('/absen/tutup-buku').then(d => { setReg(d); setError('') })
     .catch(e => { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }), [onLost])
   useEffect(() => { void muat() }, [muat])
   if (lihat) return <NominatifArsip arsip={lihat} onKembali={() => setLihat(null)} onLost={onLost} />
+  if (lihatKm) return <KeluarMasukArsip arsip={lihatKm} onKembali={() => setLihatKm(null)} onLost={onLost} />
   const t = reg?.terakhir ?? null
   // Periode yang boleh ditutup baru: bulan berjalan dan bulan lalu, hanya yang lebih baru dari periode terakhir (§ 1.4).
   const baru = reg ? [reg.bulanLalu, reg.bulanIni].filter(p => !t || p > t.periode) : []
@@ -43,26 +47,28 @@ export default function SumdaAbsenTutupBukuR5H53({ kelola, onLost, onRekap }: { 
     <div className="panel table-panel">
       <div className="table-scroll"><table className="data-table sdl-sumda__table sdl-tutup__tabel">
         <caption className="sdl-sumda__sr">Register tutup buku Absen</caption>
-        <thead><tr><th scope="col">Periode</th><th scope="col" className="is-num">Versi</th><th scope="col" className="is-num">Baris</th>
+        <thead><tr><th scope="col">Periode</th><th scope="col" className="is-num">Versi</th><th scope="col" className="is-num">Baris</th><th scope="col" className="is-num">Keluar-Masuk</th>
           <th scope="col">Ditutup</th><th scope="col">Oleh</th><th scope="col">Keterangan</th><th scope="col"><span className="sdl-sumda__sr">Aksi</span></th></tr></thead>
-        <tbody>{!reg ? <tr><td colSpan={7} className="sdl-sumda__muted">Memuat…</td></tr>
-          : reg.items.length === 0 ? <tr><td colSpan={7} className="sdl-sumda__empty"><strong>Belum ada periode yang ditutup.</strong>
+        <tbody>{!reg ? <tr><td colSpan={8} className="sdl-sumda__muted">Memuat…</td></tr>
+          : reg.items.length === 0 ? <tr><td colSpan={8} className="sdl-sumda__empty"><strong>Belum ada periode yang ditutup.</strong>
             <span>Tutup buku membekukan nominatif dan lima rekap hari ini sebagai arsip bulan itu.</span></td></tr>
             : reg.items.map(a => <tr key={`${a.periode}-${a.versi}`} className={a.aktif ? '' : 'sdl-rekap__redup'}>
               <th scope="row">{labelPeriode(a.periode)}</th>
               <td className="is-num sdl-sumda__mono">v{a.versi}{a.aktif && <span className="sdl-tutup__aktif">berlaku</span>}</td>
               <td className="is-num sdl-sumda__mono">{a.baris.toLocaleString('id-ID')}</td>
+              <td className="is-num sdl-sumda__mono">{a.keluarMasuk ? a.keluarMasuk.jumlah.toLocaleString('id-ID') : <span className="sdl-sumda__muted" title="Ditutup sebelum register Keluar-Masuk ada">—</span>}</td>
               <td className="sdl-sumda__mono sdl-tutup__waktu">{waktu(a.ditutupAt)}</td><td>{a.ditutupOleh.nama || '—'}</td>
               <td className="sdl-tutup__ket">{a.alasan && <span>{a.alasan}</span>}
                 {a.diganti && <small>Diganti {waktu(a.diganti.at)} oleh {a.diganti.oleh.nama || '—'}</small>}</td>
               <td className="sdl-absen__aksi">
                 <button type="button" className="btn" aria-label={`Nominatif ${labelPeriode(a.periode)} versi ${a.versi}`} onClick={() => setLihat(a)}>Nominatif</button>
+                {a.keluarMasuk && <button type="button" className="btn" aria-label={`Keluar-Masuk ${labelPeriode(a.periode)} versi ${a.versi}`} onClick={() => setLihatKm(a)}>Keluar-Masuk</button>}
                 <button type="button" className="btn" aria-label={`Rekap ${labelPeriode(a.periode)} versi ${a.versi}`} onClick={() => onRekap(a.aktif ? a.periode : `${a.periode}@${a.versi}`)}>Rekap</button>
               </td></tr>)}</tbody>
       </table></div>
     </div>
-    <p className="sdl-sumda__rule">Tutup buku menyimpan nominatif dan lima rekap saat itu sebagai arsip bulan tersebut; perubahan Master Personel,
-      formasi, atau DSP sesudahnya tidak mengubah arsip. Hanya bulan berjalan atau bulan lalu yang bisa ditutup, dan periode yang lebih lama dari
+    <p className="sdl-sumda__rule">Tutup buku menyimpan nominatif, lima rekap, dan kejadian Keluar-Masuk bulan itu (menurut TMT) saat itu sebagai arsip bulan tersebut; perubahan Master Personel,
+      formasi, DSP, atau register Keluar-Masuk sesudahnya tidak mengubah arsip. Hanya bulan berjalan atau bulan lalu yang bisa ditutup, dan periode yang lebih lama dari
       yang terakhir ditutup terkunci. Tutup ulang membuat versi baru dengan alasan; versi lama tetap tersimpan.</p>
     {form && reg && <FormTutup periode={form.periode} ulang={form.ulang} versi={form.ulang ? t!.versi : 0}
       onClose={() => setForm(null)} onSelesai={() => { setForm(null); void muat() }} />}
@@ -167,5 +173,44 @@ function NominatifArsip({ arsip, onKembali, onLost }: { arsip: Arsip; onKembali:
       </table></div>
       <Pager pager={pager} label="baris" sizes={SIZES} />
     </div>
+  </>
+}
+
+/* ------------------------------------------------------------- Keluar-Masuk beku (R5H55) */
+
+type HasilKm = { arsip: { periode: string; versi: number; aktif: boolean }; tersedia: boolean; items: Kejadian[]; total: number; page: number; size: number; ringkasan: RingkasJenis }
+
+function KeluarMasukArsip({ arsip, onKembali, onLost }: { arsip: Arsip; onKembali: () => void; onLost: () => void }) {
+  const [jenis, setJenis] = useState<JenisKm | ''>('')
+  const [page, setPage] = useState(1); const [size, setSize] = useState(50)
+  const [data, setData] = useState<HasilKm | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => { setPage(1) }, [jenis, size])
+  useEffect(() => {
+    const p = new URLSearchParams({ page: String(page), size: String(size) })
+    if (!arsip.aktif) p.set('versi', String(arsip.versi)); if (jenis) p.set('jenis', jenis)
+    api<HasilKm>(`/absen/tutup-buku/${enc(arsip.periode)}/keluar-masuk?${p}`).then(d => { setData(d); setError('') })
+      .catch(e => { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) })
+  }, [arsip, jenis, page, size, onLost])
+  const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
+  const r = data?.ringkasan
+  return <>
+    <div className="sdl-sumda__toolbar">
+      <button type="button" className="btn" onClick={onKembali}>Kembali ke register</button>
+      <h3 className="sdl-tutup__judul">Keluar-Masuk beku {labelPeriode(arsip.periode)} · v{arsip.versi}{arsip.aktif ? '' : ' (diganti)'}</h3>
+      <span className="sdl-sumda__grow" />
+      <label><span className="sdl-sumda__sr">Status</span><select value={jenis} onChange={e => setJenis(e.target.value as JenisKm | '')}>
+        <option value="">Semua status</option>{JENIS_KM.map(j => <option key={j} value={j}>{j}</option>)}</select></label>
+    </div>
+    {r && <p className="sdl-absen__ringkas">{JENIS_KM.map(j => <span key={j}>{j.toLowerCase()} <b>{r[j].toLocaleString('id-ID')}</b></span>)}
+      <span>jumlah <b>{r.jumlah.toLocaleString('id-ID')}</b></span><span className="sdl-sumda__muted">ditutup {waktu(arsip.ditutupAt)} oleh {arsip.ditutupOleh.nama}</span></p>}
+    {error && <p className="sdl-progar__error" role="alert">{error}</p>}
+    <div className="panel table-panel">
+      <TabelKejadian items={data?.items ?? null} mulai={(page - 1) * size} judul="Kejadian Keluar-Masuk beku"
+        kosong={<strong>{data && !data.tersedia ? 'Arsip ini ditutup sebelum register Keluar-Masuk ada.' : 'Tidak ada kejadian di bulan ini.'}</strong>} />
+      <Pager pager={pager} label="kejadian" sizes={SIZES} />
+    </div>
+    <p className="sdl-sumda__rule">Kolom Master menunjukkan kecocokan dengan Master Personel <strong>saat tutup buku</strong>. Koreksi register sesudahnya
+      tidak mengubah arsip ini; tutup ulang bila arsip perlu diperbarui.</p>
   </>
 }
