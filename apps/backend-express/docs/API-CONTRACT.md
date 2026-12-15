@@ -2618,10 +2618,11 @@ Simpan menulis bagian/formasi (tambah/ubah; yang tidak ada di berkas **tidak dih
 Master (K2; sel kosong tidak menghapus, R7). Kolom lain yang berbeda dari Master dilaporkan sebagai `selisih`, tidak ditulis.
 
 - Galat baris (simpan ditolak 409 `impor_bergalat`): `bagian_kosong`, `bagian_tidak_sah`, `jabatan_kosong`, `teks_tidak_sah`,
-  `teks_terlalu_panjang`, `dsp_terlalu_besar`; sejak R5H54 juga `nama_bagian_alias` (bagian baru dari berkas bernama sama dengan
-  alias bagian lain, perbandingan `kunciNama`; tanpa `baris`, kolom `BAGIAN`).
+  `teks_terlalu_panjang`, `dsp_terlalu_besar`.
 - Peringatan: `bagian_diisi`, `gabungan_diabaikan`, `nivelering_beda`, `urutan_bagian_beda`, `urutan_bagian_tidak_sah`,
-  `nama_singkat_dipakai`, `nama_singkat_alias` (R5H54: nama sheet = alias bagian lain → nama singkat tidak diisi), `keadaan_tidak_dikenal`, `nomor_kosong`, `nomor_tidak_sah`, `isian_master_tidak_sah`,
+  `nama_singkat_dipakai`, `nama_singkat_alias` (R5H54: nama sheet = alias bagian lain → nama singkat tidak diisi), `nama_bagian_alias`
+  (R5H54: bagian baru bernama sama dengan alias bagian lain, perbandingan `kunciNama`, kolom `BAGIAN`; bagian TETAP dibuat dan impor
+  tetap bisa disimpan), `keadaan_tidak_dikenal`, `nomor_kosong`, `nomor_tidak_sah`, `isian_master_tidak_sah`,
   `bagian_tanpa_personel_master`, `nomor_tidak_dikenal`, `nomor_ambigu`, `nomor_ganda_beda_isi`. Personel yang tidak Aktif
   dijawab `nomor_tidak_dikenal` tanpa `selisih` (review D2: pratinjau hanya menuntut hak Absen, tidak membuka Master non-Aktif).
 - Galat permintaan: 400 `bukan_xlsx`, `sheet_nominatif_tidak_ada`, `sheet_tidak_ditemukan`, `kolom_terlalu_banyak` (> 64),

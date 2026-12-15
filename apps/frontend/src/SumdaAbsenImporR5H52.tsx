@@ -56,7 +56,6 @@ const GALAT: Record<string, string> = {
   teks_tidak_sah: 'Teks berisi karakter yang tidak sah',
   teks_terlalu_panjang: 'Teks terlalu panjang',
   dsp_terlalu_besar: 'Jabatan ini punya lebih dari 999 slot',
-  nama_bagian_alias: 'Nama bagian baru sama dengan alias bagian lain; hapus alias itu dulu di Formasi',
 }
 const PERINGATAN: Record<string, string> = {
   bagian_diisi: 'BAGIAN kosong, diisi dari baris di atasnya',
@@ -66,6 +65,7 @@ const PERINGATAN: Record<string, string> = {
   urutan_bagian_tidak_sah: 'URUTAN BAGIAN bukan angka 0–9999; diabaikan',
   nama_singkat_dipakai: 'Nama sheet sudah dipakai bagian lain; nama singkat tidak diisi',
   nama_singkat_alias: 'Nama sheet sama dengan alias bagian lain; nama singkat tidak diisi',
+  nama_bagian_alias: 'Nama bagian sama dengan alias bagian lain; bagian tetap dibuat, periksa alias di Formasi agar pinjam jabatan terbaca',
   bagian_tanpa_personel_master: 'Tidak ada personel Aktif di Master dengan bagian bernama sama',
   keadaan_tidak_dikenal: 'Isi kolom KEADAAN tidak dikenal; dianggap kosong',
   nomor_tidak_sah: 'NRP/NIP bukan angka yang sah; status dan jabatan lama baris ini tidak disimpan',

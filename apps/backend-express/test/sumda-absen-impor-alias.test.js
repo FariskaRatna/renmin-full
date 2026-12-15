@@ -1,6 +1,7 @@
 /**
  * R5H54 D3 (review R5H53): impor Absen menjaga invarian alias R2.
- * - Bagian BARU dari berkas yang namanya sama dengan alias bagian lain → galat `nama_bagian_alias` (simpan ditolak, R6).
+ * - Bagian BARU dari berkas yang namanya sama dengan alias bagian lain → peringatan `nama_bagian_alias`; impor TETAP bisa disimpan
+ *   (tanpa galat) dan bagian tetap dibuat (pemilik 2026-12-15).
  * - Nama singkat (nama sheet) yang sama dengan alias bagian lain → tidak dipakai, peringatan `nama_singkat_alias`.
  * - Alias milik bagian itu sendiri tidak dianggap bentrok; perbandingan memakai kunciNama (huruf/spasi tidak peka).
  */
@@ -29,12 +30,15 @@ const urai = (bagian) => ({
   orang: [], galat: [], peringatan: [], hitung: { baris: 1, slot: 1, terisi: 0, lowong: 1 },
 })
 
-test('R5H54 D3: bagian baru bernama sama dengan alias bagian lain → galat nama_bagian_alias (huruf/spasi tidak peka)', async () => {
+test('R5H54 D3: bagian baru bernama sama dengan alias bagian lain → peringatan nama_bagian_alias, impor tetap masuk', async () => {
   for (const nama of ['SPRI', 'spri', 'STAF PRIBADI', ' staf   pribadi ']) {
     const k = await klasifikasi(dbTiruan([PIMPINAN]), urai([[nama]]))
-    assert.deepEqual(k.galat.map((g) => g.kode), ['nama_bagian_alias'], nama)
-    assert.equal(k.ringkasan.galat, 1, nama)
-    assert.equal(k.galat[0].kolom, 'BAGIAN')
+    assert.deepEqual(k.galat, [], nama)
+    assert.equal(k.ringkasan.galat, 0, nama)
+    const w = k.peringatan.filter((p) => p.kode === 'nama_bagian_alias')
+    assert.equal(w.length, 1, nama)
+    assert.equal(w[0].kolom, 'BAGIAN')
+    assert.equal(k.bagian[0].status, 'baru', `${nama}: bagian tetap dibuat`)
   }
 })
 

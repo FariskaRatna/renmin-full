@@ -49,8 +49,9 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
 
   const bagianDb = new Map(dbBagian.map((b) => [kunciNama(b.nama), b]))
   const singkatDipakai = new Map(dbBagian.filter((b) => b.nama_singkat).map((b) => [b.nama_singkat.toLowerCase(), b.id]))
-  // R5H54 D3 (review R5H53): invarian alias R2 juga dijaga di impor — nama bagian baru yang sama dengan alias bagian lain = galat
-  // (simpan ditolak; alias dibereskan dulu di Formasi); nama singkat yang sama dengan alias bagian lain tidak dipakai (peringatan).
+  // R5H54 D3 (review R5H53): bentrok alias R2 di jalur impor DILAPORKAN, impor tetap bisa disimpan (pemilik 2026-12-15: "impor excel
+  // yang sekarang tuh bisa masuk"). Bagian baru bernama alias bagian lain → peringatan `nama_bagian_alias` (bagian tetap dibuat;
+  // rekap memasukkan tujuan ganda ke `tujuanGanda`, tidak dipetakan diam-diam); nama singkat = alias → tidak dipakai + peringatan.
   const aliasMilik = new Map()
   for (const b of dbBagian) for (const al of b.alias ?? []) aliasMilik.set(kunciNama(al), b.id)
   // R9: urutan bagian baru tanpa nomor = sesudah nomor terbesar (berkas + DB), menurut urutan kemunculan.
@@ -59,7 +60,7 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
     const ada = bagianDb.get(b.kunci) ?? null
     let urutan = b.urutan ?? (ada ? ada.urutan : null)
     if (urutan === null) urutan = Math.min(9999, ++maks)
-    if (!ada && aliasMilik.has(b.kunci)) galat.push({ kode: 'nama_bagian_alias', sheet: b.sheets[0], kolom: 'BAGIAN' })
+    if (!ada && aliasMilik.has(b.kunci)) peringatan.push({ kode: 'nama_bagian_alias', sheet: b.sheets[0], kolom: 'BAGIAN' })
     let namaSingkat = ada?.nama_singkat ?? ''
     if (b.namaSingkat && !namaSingkat) {
       const pemilik = singkatDipakai.get(b.namaSingkat.toLowerCase())

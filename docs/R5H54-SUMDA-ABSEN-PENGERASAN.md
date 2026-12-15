@@ -12,12 +12,12 @@ Tiga temuan `/review` R5H53 yang ditunda (lihat DEVIATIONS C34 dan laporan revie
 
 | Kode | Temuan review R5H53 | Keputusan |
 |---|---|---|
-| D3 | Impor Excel R5H52 bisa membuat bagian / nama singkat yang bentrok dengan alias bagian lain, melewati `cekAlias` | **K1** Bagian BARU dari berkas yang namanya sama dengan alias bagian lain = **galat** `nama_bagian_alias` (simpan ditolak 409 `impor_bergalat`; alias dibereskan dulu di Formasi). Nama singkat (nama sheet) yang sama dengan alias bagian lain **tidak dipakai** + peringatan `nama_singkat_alias` — sama dengan perlakuan `nama_singkat_dipakai` yang sudah ada. Alias milik bagian itu sendiri bukan bentrok. |
+| D3 | Impor Excel R5H52 bisa membuat bagian / nama singkat yang bentrok dengan alias bagian lain, melewati `cekAlias` | **K1** Bagian BARU dari berkas yang namanya sama dengan alias bagian lain = **peringatan** `nama_bagian_alias`: bagian tetap dibuat dan impor tetap bisa disimpan (pemilik 2026-12-15: "intinya sih waktu impor excel yang sekarang tuh bisa masuk"); rekap memasukkan tujuan ganda ke `tujuanGanda`. Nama singkat (nama sheet) yang sama dengan alias bagian lain **tidak dipakai** + peringatan `nama_singkat_alias` — sama dengan perlakuan `nama_singkat_dipakai` yang sudah ada. Alias milik bagian itu sendiri bukan bentrok. |
 | D4 | Unduhan xlsx (arsip bisa 40.000 baris × 2 + 5 rekap) disusun sinkron dan bisa diulang siapa pun yang punya `absen.read` | **K2** Jatah per proses untuk `/unduh` (R5H52) dan `/rekap/unduh` (R5H53): satu unduhan per aktor, maks **2** serentak. Sibuk → **429 `try_later`** + `Retry-After: 5`, tanpa query/audit. Diperiksa sesudah hak + validasi. Cache berkas arsip tidak dibuat (cukup jatah; arsip jarang diunduh). |
 | D5 | Skenario keamanan yang disarankan reviewer | **K3** x32 diperluas (lihat Rencana uji). Jatah 429 diuji di unit test karena pengaturan waktu HTTP di suite tidak deterministik. |
 
-K1–K3 adalah rekomendasi pelaksana yang disetujui bersama perintah di atas; K1 bisa dibalik menjadi peringatan saja bila pemilik
-lebih suka impor tetap jalan (satu baris di `absen-impor.js`).
+K2–K3 adalah rekomendasi pelaksana yang disetujui bersama perintah di atas. K1 semula galat (impor berhenti), lalu diubah menjadi
+peringatan atas permintaan pemilik 2026-12-15 agar impor Excel yang sekarang tetap masuk.
 
 ## Backend yang melayani
 
@@ -27,7 +27,8 @@ Express saja (`/api/v1/subbagsumda/absen/*`). Go pensiun sejak R6A.
 
 Tidak ada endpoint baru. Perubahan perilaku (dicatat di API-CONTRACT § R5H52 impor dan § R5H53):
 
-- `POST /absen/impor` — galat baru `nama_bagian_alias`, peringatan baru `nama_singkat_alias`. Bentuk respons tidak berubah.
+- `POST /absen/impor` — peringatan baru `nama_bagian_alias` dan `nama_singkat_alias`; tidak ada galat baru, jadi berkas yang
+  sebelumnya bisa disimpan tetap bisa disimpan. Bentuk respons tidak berubah.
 - `GET /absen/unduh`, `GET /absen/rekap/unduh` — 429 `try_later` di luar jatah.
 
 ## Migrasi
@@ -43,7 +44,7 @@ Jatah unduhan berlaku SESUDAH hak, jadi 403 tetap 403.
 
 | Berkas | Perubahan |
 |---|---|
-| `apps/backend-express/src/modules/subbagsumda/absen-impor.js` | `klasifikasi` membaca `alias`; galat/peringatan alias (D3) |
+| `apps/backend-express/src/modules/subbagsumda/absen-impor.js` | `klasifikasi` membaca `alias`; peringatan alias (D3) |
 | `apps/backend-express/src/modules/subbagsumda/absen-baca.js` | `jatahUnduh`, `MAKS_UNDUH` (D4) |
 | `apps/backend-express/src/modules/subbagsumda/absen.js`, `absen-arsip.js` | unduhan dibungkus `jatahUnduh` |
 | `apps/backend-express/test/sumda-absen-impor-alias.test.js` | baru — 3 uji D3 (merah tanpa perbaikan) |
