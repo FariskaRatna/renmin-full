@@ -78,6 +78,8 @@ function sheetMentah(bytes) {
 async function hapusArsipRun(mulai, ids) {
   const a = (await sql.query('SELECT id::text FROM sdl_sumda_absen_arsip WHERE ditutup_at >= $1 AND ditutup_by = ANY($2::uuid[])', [mulai, ids])).rows.map((r) => r.id)
   await sql.query('DELETE FROM sdl_sumda_absen_arsip_baris WHERE arsip_id = ANY($1::uuid[])', [a])
+  // R5H55: tutup buku ikut membekukan kejadian Keluar-Masuk (FK RESTRICT ke arsip).
+  await sql.query('DELETE FROM sdl_sumda_absen_arsip_mutasi WHERE arsip_id = ANY($1::uuid[])', [a])
   await sql.query('DELETE FROM sdl_sumda_absen_arsip WHERE id = ANY($1::uuid[])', [a])
   return a.length
 }

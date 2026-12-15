@@ -406,7 +406,7 @@ CREATE TABLE sdl_sumda_absen_arsip_mutasi (
   `SumdaAbsenTutupBukuR5H53.tsx` (jumlah kejadian per arsip + tombol kejadian; "tidak tersedia" untuk arsip lama),
   `SumdaAbsenGalat.ts` (5 galat baru).
 - **Dokumen**: API-CONTRACT (§ R5H55), DEVIATIONS **C36** (ditulis sebelum kode), `docs/R2D5-SECURITY-TESTS.md` (x33, 54/54),
-  `MIGRATION-PLAN.md`, dokumen ini; `CLAUDE.md` (104 berkas SQL, +3 tabel, 54/54, x33) **hanya dengan izin pemilik**.
+  `MIGRATION-PLAN.md`, dokumen ini; `CLAUDE.md` (103 berkas SQL — 079 dicadangkan — sampai `104_*.sql`, +3 tabel, 54/54, x33) **hanya dengan izin pemilik**.
 - **Go**: tidak ada.
 
 ### 7. Urutan kerja (route → authz → handler → test per irisan)
