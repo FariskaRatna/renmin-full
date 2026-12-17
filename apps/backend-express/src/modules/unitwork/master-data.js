@@ -83,7 +83,7 @@ for (const o of OPSI_DROPDOWN) {
 const NAMA_TERLARANG = /[\u0000-\u001F\u007F-\u009F]|\p{Cf}/u
 export const namaTerlarang = (name) => NAMA_TERLARANG.test(name) || !name.isWellFormed()
 /** Untuk test: batas nama set (undefined bila set tidak dikenal). */
-export const nameMaxSet = (key) => SETS[key]?.nameMax
+export const nameMaxSet = (key) => (Object.hasOwn(SETS, key) ? SETS[key].nameMax : undefined)
 
 /**
  * R5H56 K12: jejak audit perubahan Master Data (sebelumnya tidak ada). Metadata hanya {set, code} — tanpa nama.
@@ -106,7 +106,8 @@ function deny(res, status, code) {
 }
 
 function pickSet(req, res) {
-  const set = SETS[req.params.set]
+  // R5H56 (x34): hanya kunci milik SETS sendiri — `__proto__`/`constructor` dulu jatuh ke Object.prototype → 500.
+  const set = Object.hasOwn(SETS, req.params.set) ? SETS[req.params.set] : undefined
   if (!set) {
     deny(res, 404, 'not_found')
     return undefined

@@ -123,6 +123,8 @@ T1–T12 di § Rencana Implementasi 0). Yang menyimpang dari dokumen `/fitur` at
 - **K9** Impor: Agama/Pangkat pertama tak dikenal (sebelumnya galat `nilai_tidak_dikenal`/`pangkat_tidak_dikenal`) menjadi
   peringatan `pilihan_tidak_dikenal`; baris tetap masuk, kolom tidak ditulis. `harap` tetap 4 angka.
 - **Kontrak** galat agama formulir `invalid_input` → `pilihan_tidak_dikenal`, dan kini tanpa beda huruf besar/kecil.
+- **Ditemukan x34 (bug lama R5G12)** `/admin/master/__proto__` (dan `constructor`) jatuh ke `Object.prototype` → 500. Kini 404
+  `not_found` (`Object.hasOwn`). Hanya terjangkau Superadmin; tanpa dampak data.
 
 ### C36 — R5H55 Absen tahap 3: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
 
