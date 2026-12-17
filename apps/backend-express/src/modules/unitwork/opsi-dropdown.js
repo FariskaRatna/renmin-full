@@ -33,6 +33,14 @@ export const OPSI_DROPDOWN = [
   // (jabatan, unit_kerja = Bagian), bukan JSONB registry, jadi pemeriksaan "masih dipakai" memakai inUseSql sendiri.
   { set: 'sumda-jabatan', unit: 'subbagsumda', kolom: 'jabatan' },
   { set: 'sumda-bagian', unit: 'subbagsumda', kolom: 'unit_kerja' },
+  // R5H56 (migrasi 105): lima daftar Master Personel yang HANYA dikelola Superadmin (tidak ada di SET_OPSI personel-opsi.js).
+  // `nameMax` = lebar kolom personel (R5): nama yang lebih panjang tidak akan pernah bisa disimpan ke data.
+  // Pangkat pertama tambahan khusus PNS (R3; mis. CAPEG) — bukan pangkat sekarang, tidak ikut urutan/rekap.
+  { set: 'sumda-pangkat-pertama', unit: 'subbagsumda', kolom: 'pangkat_pertama', nameMax: 40 },
+  { set: 'sumda-agama', unit: 'subbagsumda', kolom: 'agama', nameMax: 40 },
+  { set: 'sumda-dikpol', unit: 'subbagsumda', kolom: 'dikpol_pertama', nameMax: 100 },
+  { set: 'sumda-dikbang', unit: 'subbagsumda', kolom: 'dikbang_akhir', nameMax: 100 },
+  { set: 'sumda-dikum', unit: 'subbagsumda', kolom: 'dikum', nameMax: 60 },
 ]
 
 /** EXISTS satu parameter ($1 = kode): data yang masih memakai NAMA pilihan itu. */

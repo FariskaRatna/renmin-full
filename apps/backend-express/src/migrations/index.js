@@ -172,6 +172,8 @@ export const MANIFEST = [
   'sql/103_sumda_absen_rekap.sql',
   // R5H55: Absen tahap 3 — register Keluar-Masuk, riwayat Sprin Luar Struktur, kejadian beku di arsip (CREATE saja).
   'sql/104_sumda_absen_keluar_masuk.sql',
+  // R5H56: daftar pilihan Master Personel (Superadmin) — CHECK agama dilonggarkan + isi awal lima set (tanpa UPDATE).
+  'sql/105_sumda_master_data_personel.sql',
 ]
 
 /**

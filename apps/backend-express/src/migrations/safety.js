@@ -144,6 +144,15 @@ export const R5H51F_SQL = [
 ]
 export const R5H51F_STATEMENTS = R5H51F_SQL.map((x) => pernyataanTernormal(x)[0])
 
+/**
+ * R5H56 K10 (2026-12-17): CHECK enam agama Master Personel (075) diganti batas bentuk dan kolom diperlebar 12 -> 40, supaya
+ * daftar `sumda-agama` yang dikelola Superadmin bukan ilusi. Satu ALTER persis (diuji); data personel tidak diubah.
+ */
+export const R5H56_SQL = [
+  "ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_agama_check, ALTER COLUMN agama TYPE VARCHAR(40), ADD CONSTRAINT sdl_sumda_personel_agama_check CHECK (agama = '' OR length(btrim(agama)) BETWEEN 2 AND 40)",
+]
+export const R5H56_STATEMENTS = R5H56_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -165,6 +174,8 @@ const REVIEWED_STATEMENTS = {
   'sql/100_sumda_pengadaan_pelaksanaan.sql': R5H51E_STATEMENTS,
   // R5H51 bagian E: kolom butir + batas ukuran berkas diperlebar (lihat R5H51F_STATEMENTS).
   'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql': R5H51F_STATEMENTS,
+  // R5H56 K10: CHECK agama dilonggarkan + kolom diperlebar (lihat R5H56_STATEMENTS).
+  'sql/105_sumda_master_data_personel.sql': R5H56_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.
