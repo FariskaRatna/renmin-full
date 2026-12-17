@@ -1,5 +1,6 @@
 import { Router } from 'express'
 
+import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { OPSI_DROPDOWN, opsiDropdownInUse } from './opsi-dropdown.js'
 import { SURAT_OPSI, suratOpsiInUse } from './surat-opsi.js'
@@ -72,7 +73,22 @@ for (const o of SURAT_OPSI) {
 // dibedakan `scope` (= set_key); setiap query di bawah menambahkan
 // `AND set_key=...` untuk himpunan berskop. EXPRESS SAJA.
 for (const o of OPSI_DROPDOWN) {
-  SETS[o.set] = { table: 'sdl_opsi_dropdown', scope: o.set, codeRe: /^[A-Z][A-Z0-9_]{1,23}$/, nameMax: 120, inUseSQL: opsiDropdownInUse(o), noComma: Boolean(o.multi) }
+  // R5H56 R5: `nameMax` per set (lebar kolom personel); bawaan 120 = CHECK name 047.
+  SETS[o.set] = { table: 'sdl_opsi_dropdown', scope: o.set, codeRe: /^[A-Z][A-Z0-9_]{1,23}$/, nameMax: o.nameMax ?? 120, inUseSQL: opsiDropdownInUse(o), noComma: Boolean(o.multi) }
+}
+
+// R5H56 K11: karakter kendali, format tak terlihat (zero-width, pembalik arah U+202E, BOM, soft hyphen), dan surrogate
+// tunggal ditolak di nama SEMUA set — supaya dua pilihan tidak tampil sama padahal berbeda, atau tampil terbalik.
+// eslint-disable-next-line no-control-regex
+const NAMA_TERLARANG = /[\u0000-\u001F\u007F-\u009F]|\p{Cf}/u
+
+/**
+ * R5H56 K12: jejak audit perubahan Master Data (sebelumnya tidak ada). Metadata hanya {set, code} — tanpa nama.
+ * Ditulis di transaksi yang sama dengan perubahannya.
+ */
+async function audit(c, actor, event, set, code) {
+  await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
+    [actor, `master_data.${event}`, 'master_data', `${set}:${code}`, { set, code }])
 }
 
 /** Padanan kodeArsipParts (master_data.go). "HUM.1.2." -> ["HUM", 2] */
@@ -118,7 +134,7 @@ function readBody(req, res, set) {
     return undefined
   }
   const n = [...name].length
-  if (n < 2 || n > set.nameMax || (set.noComma && name.includes(','))) {
+  if (n < 2 || n > set.nameMax || (set.noComma && name.includes(',')) || NAMA_TERLARANG.test(name) || !name.isWellFormed()) {
     deny(res, 400, 'invalid_name')
     return undefined
   }
@@ -174,20 +190,23 @@ export function createMasterDataRouter({ pool }) {
     const v = readBody(req, res, set)
     if (!v) return
     try {
-      if (set.table === 'sdl_surat_kode_arsip') {
-        // prefix dan depth diturunkan dari kodenya, bukan diminta ke pemanggil:
-        // keduanya selalu bisa dihitung, dan memintanya hanya membuka peluang
-        // mereka tidak cocok dengan kodenya.
-        const [prefix, depth] = kodeArsipParts(v.code)
-        await pool.query(
-          'INSERT INTO sdl_surat_kode_arsip(code,name,prefix,depth) VALUES($1,$2,$3,$4)',
-          [v.code, v.name, prefix, depth],
-        )
-      } else if (set.scope) {
-        await pool.query('INSERT INTO sdl_opsi_dropdown(set_key,code,name) VALUES($3,$1,$2)', [v.code, v.name, set.scope])
-      } else {
-        await pool.query(`INSERT INTO ${set.table}(code,name) VALUES($1,$2)`, [v.code, v.name])
-      }
+      await withTransaction(pool, async (c) => {
+        if (set.table === 'sdl_surat_kode_arsip') {
+          // prefix dan depth diturunkan dari kodenya, bukan diminta ke pemanggil:
+          // keduanya selalu bisa dihitung, dan memintanya hanya membuka peluang
+          // mereka tidak cocok dengan kodenya.
+          const [prefix, depth] = kodeArsipParts(v.code)
+          await c.query(
+            'INSERT INTO sdl_surat_kode_arsip(code,name,prefix,depth) VALUES($1,$2,$3,$4)',
+            [v.code, v.name, prefix, depth],
+          )
+        } else if (set.scope) {
+          await c.query('INSERT INTO sdl_opsi_dropdown(set_key,code,name) VALUES($3,$1,$2)', [v.code, v.name, set.scope])
+        } else {
+          await c.query(`INSERT INTO ${set.table}(code,name) VALUES($1,$2)`, [v.code, v.name])
+        }
+        await audit(c, req.actor, 'create', req.params.set, v.code)
+      })
     } catch (error) {
       if (error?.code === '23505') { deny(res, 409, 'duplicate'); return }
       deny(res, 503, 'database_unavailable')
@@ -213,19 +232,24 @@ export function createMasterDataRouter({ pool }) {
       deny(res, 400, 'code_immutable')
       return
     }
-    let result
+    let found
     try {
-      result = set.table === 'sdl_surat_kode_arsip'
-        ? await pool.query('UPDATE sdl_surat_kode_arsip SET name=$2 WHERE code=$1', [code, v.name])
-        : set.scope
-          ? await pool.query('UPDATE sdl_opsi_dropdown SET name=$2,updated_at=now() WHERE code=$1 AND set_key=$3', [code, v.name, set.scope])
-          : await pool.query(`UPDATE ${set.table} SET name=$2,updated_at=now() WHERE code=$1`, [code, v.name])
+      found = await withTransaction(pool, async (c) => {
+        const result = set.table === 'sdl_surat_kode_arsip'
+          ? await c.query('UPDATE sdl_surat_kode_arsip SET name=$2 WHERE code=$1', [code, v.name])
+          : set.scope
+            ? await c.query('UPDATE sdl_opsi_dropdown SET name=$2,updated_at=now() WHERE code=$1 AND set_key=$3', [code, v.name, set.scope])
+            : await c.query(`UPDATE ${set.table} SET name=$2,updated_at=now() WHERE code=$1`, [code, v.name])
+        if ((result.rowCount ?? 0) !== 1) return false
+        await audit(c, req.actor, 'update', req.params.set, code)
+        return true
+      })
     } catch (error) {
       if (error?.code === '23505') { deny(res, 409, 'duplicate'); return }
       deny(res, 503, 'database_unavailable')
       return
     }
-    if ((result.rowCount ?? 0) !== 1) {
+    if (!found) {
       deny(res, 404, 'not_found')
       return
     }
@@ -241,27 +265,28 @@ export function createMasterDataRouter({ pool }) {
       deny(res, 404, 'not_found')
       return
     }
+    let hasil
     try {
-      // Tidak ada foreign key dari surat ke master ini — kodenya tersimpan
-      // sebagai teks di JSONB. Penghapusan karena itu tidak merusak surat yang
-      // sudah ada, TAPI membuat kodenya yatim: tercetak di nomor surat tanpa
-      // keterangan apa pun di master. Ditolak selama masih terpakai.
-      const used = await pool.query({ text: set.inUseSQL, values: [code], rowMode: 'array' })
-      if (used.rows[0][0] === true) {
-        deny(res, 409, 'code_in_use')
-        return
-      }
-      const result = set.scope
-        ? await pool.query('DELETE FROM sdl_opsi_dropdown WHERE code=$1 AND set_key=$2', [code, set.scope])
-        : await pool.query(`DELETE FROM ${set.table} WHERE code=$1`, [code])
-      if ((result.rowCount ?? 0) !== 1) {
-        deny(res, 404, 'not_found')
-        return
-      }
+      hasil = await withTransaction(pool, async (c) => {
+        // Tidak ada foreign key dari surat ke master ini — kodenya tersimpan
+        // sebagai teks di JSONB. Penghapusan karena itu tidak merusak surat yang
+        // sudah ada, TAPI membuat kodenya yatim: tercetak di nomor surat tanpa
+        // keterangan apa pun di master. Ditolak selama masih terpakai.
+        const used = await c.query({ text: set.inUseSQL, values: [code], rowMode: 'array' })
+        if (used.rows[0][0] === true) return 'code_in_use'
+        const result = set.scope
+          ? await c.query('DELETE FROM sdl_opsi_dropdown WHERE code=$1 AND set_key=$2', [code, set.scope])
+          : await c.query(`DELETE FROM ${set.table} WHERE code=$1`, [code])
+        if ((result.rowCount ?? 0) !== 1) return 'not_found'
+        await audit(c, req.actor, 'delete', req.params.set, code)
+        return 'ok'
+      })
     } catch {
       deny(res, 503, 'database_unavailable')
       return
     }
+    if (hasil === 'code_in_use') { deny(res, 409, 'code_in_use'); return }
+    if (hasil === 'not_found') { deny(res, 404, 'not_found'); return }
     res.set('Cache-Control', 'no-store')
     res.status(200).json({ deleted: true })
   }))
