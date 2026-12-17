@@ -33,6 +33,16 @@ export const OPSI_DROPDOWN = [
   // (jabatan, unit_kerja = Bagian), bukan JSONB registry, jadi pemeriksaan "masih dipakai" memakai inUseSql sendiri.
   { set: 'sumda-jabatan', unit: 'subbagsumda', kolom: 'jabatan' },
   { set: 'sumda-bagian', unit: 'subbagsumda', kolom: 'unit_kerja' },
+  // R5H56 (migrasi 105): lima daftar Master Personel yang HANYA dikelola Superadmin (tidak ada di SET_OPSI personel-opsi.js).
+  // `nameMax` = lebar kolom personel (R5): nama yang lebih panjang tidak akan pernah bisa disimpan ke data.
+  // Pangkat pertama tambahan khusus PNS (R3; mis. CAPEG) — bukan pangkat sekarang, tidak ikut urutan/rekap.
+  // `bacaUnit: false` (review S3): TIDAK dikirim lewat GET /subbagsumda/opsi-dropdown/ (rute itu hanya `operational`, tanpa
+  // permission unit). Formulir membacanya lewat /personel/opsi yang menuntut personel.read.
+  { set: 'sumda-pangkat-pertama', unit: 'subbagsumda', kolom: 'pangkat_pertama', nameMax: 40, bacaUnit: false },
+  { set: 'sumda-agama', unit: 'subbagsumda', kolom: 'agama', nameMax: 40, bacaUnit: false },
+  { set: 'sumda-dikpol', unit: 'subbagsumda', kolom: 'dikpol_pertama', nameMax: 100, bacaUnit: false },
+  { set: 'sumda-dikbang', unit: 'subbagsumda', kolom: 'dikbang_akhir', nameMax: 100, bacaUnit: false },
+  { set: 'sumda-dikum', unit: 'subbagsumda', kolom: 'dikum', nameMax: 60, bacaUnit: false },
 ]
 
 /** EXISTS satu parameter ($1 = kode): data yang masih memakai NAMA pilihan itu. */
@@ -49,7 +59,7 @@ export function opsiDropdownInUse(o) {
 }
 
 export function createOpsiDropdownRouter({ pool, unit }) {
-  const sets = OPSI_DROPDOWN.filter((o) => o.unit === unit).map((o) => o.set)
+  const sets = OPSI_DROPDOWN.filter((o) => o.unit === unit && o.bacaUnit !== false).map((o) => o.set)
   const router = Router()
   router.get('/', async (req, res, next) => {
     try {

@@ -176,6 +176,9 @@ const NIKAH = { MENIKAH: 'Menikah', KAWIN: 'Menikah', 'BELUM MENIKAH': 'Belum me
 const STATUS_DIKUM = { DINAS: 'Dinas', 'NON DINAS': 'Non Dinas', 'NON-DINAS': 'Non Dinas', NONDINAS: 'Non Dinas' }
 const AKREDITASI = { A: 'A', B: 'B', C: 'C', UNGGUL: 'A', 'BAIK SEKALI': 'B', BAIK: 'C' }
 
+/** R5H56: sel mentah dirapatkan (spasi tunggal) tanpa validasi — hanya dipakai untuk dicocokkan dengan daftar. */
+const rapatSel = (v) => String(v ?? '').split(/\s+/).filter(Boolean).join(' ')
+
 export function teksSel(sel, maks, kolom, min = 0) {
   // Baris baru/tab di dalam sel Excel (Alt+Enter) adalah spasi, bukan isi: dirapatkan sebelum divalidasi.
   const v = (sel?.v ?? '').replace(/[\r\n\t]+/g, ' ')
@@ -199,6 +202,7 @@ export function normalisasiBaris(sel, ctx) {
   }
   try {
     const nilai = {}
+    const mentah = {} // R5H56 K9: nilai Agama/Pangkat pertama yang belum dikenali (dicocokkan dengan daftar di personel-impor)
     nilai.nama = teksSel(ambil('nama'), 200, 'NAMA', 3)
     // R5H37 K6. Campur: nomor dipilah setelah jenis diketahui (di bawah). Pisah: NRP/NIP apa adanya, tepat satu.
     const mode = ctx.modeNomor ?? 'campur'
@@ -240,8 +244,10 @@ export function normalisasiBaris(sel, ctx) {
       if (r === '') nilai.pangkatPertama = ''
       else {
         const p = nilai.jenis === 'Polri' ? pangkatPolri(r, ctx.kodePolri) : pangkatPns(r, judulDari('pangkatPertama'))
-        if (!p) throw new GalatBaris('pangkat_tidak_dikenal', judulDari('pangkatPertama'))
-        nilai.pangkatPertama = p
+        // R5H56 K9: tidak dikenal = bukan galat. Nilai mentah dicocokkan personel-impor dengan daftar Superadmin
+        // (`sumda-pangkat-pertama`, khusus PNS); tidak cocok -> peringatan, kolom tidak ditulis.
+        if (p) nilai.pangkatPertama = p
+        else mentah.pangkatPertama = rapatSel(r)
       }
     }
     for (const [f, maks] of Object.entries(BATAS_TEKS)) if (ada.has(f)) nilai[f] = teksSel(ambil(f), maks, judulDari(f)).split(/\s+/).filter(Boolean).join(' ')
@@ -254,14 +260,21 @@ export function normalisasiBaris(sel, ctx) {
       else nilai.kgb = k
     }
     for (const f of ISIAN_TANGGAL) if (ada.has(f)) nilai[f] = tanggalSel(ambil(f), ctx.date1904, judulDari(f))
-    if (ada.has('agama')) nilai.agama = enumSel(ambil('agama'), AGAMA, judulDari('agama'))
+    if (ada.has('agama')) {
+      // R5H56 K9: alias lama -> nama kanonik; selainnya nilai mentah (dicocokkan dengan daftar `sumda-agama`), tidak galat.
+      const raw = ambil('agama')?.v ?? ''
+      const k = raw.toUpperCase().replace(/\s+/g, ' ').trim()
+      if (k === '') nilai.agama = ''
+      else if (Object.hasOwn(AGAMA, k)) nilai.agama = AGAMA[k]
+      else mentah.agama = rapatSel(raw)
+    }
     for (const f of ['sl8', 'sl16', 'sl24', 'sl25', 'sl32']) if (ada.has(f)) nilai[f] = enumSel(ambil(f), SL, judulDari(f))
     if (ada.has('statusPernikahan')) nilai.statusPernikahan = enumSel(ambil('statusPernikahan'), NIKAH, judulDari('statusPernikahan'))
     if (ada.has('dikumStatus')) nilai.dikumStatus = enumSel(ambil('dikumStatus'), STATUS_DIKUM, judulDari('dikumStatus'))
     if (ada.has('dikumAkreditasi')) nilai.dikumAkreditasi = enumSel(ambil('dikumAkreditasi'), AKREDITASI, judulDari('dikumAkreditasi'))
     // Sel galat Excel (#N/A) pada kolom yang dipakai -> galat baris, tidak diam-diam kosong.
     for (const [c, f] of ctx.peta) if (sel.get(c)?.galat) throw new GalatBaris('nilai_tidak_dikenal', judulDari(f))
-    return { nilai, ada, standar: nomorStandar(nilai), kgbTidakSah }
+    return { nilai, ada, standar: nomorStandar(nilai), kgbTidakSah, mentah }
   } catch (e) {
     if (e instanceof GalatBaris) return { galat: { kode: e.kode, kolom: e.kolom } }
     throw e

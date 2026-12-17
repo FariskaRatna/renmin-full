@@ -846,3 +846,30 @@ test('R5H55 104: tiga CREATE TABLE + indeks saja (Keluar-Masuk, Sprin, arsip kej
     'UPDATE sdl_sumda_absen_mutasi SET nama=\'\';',
     'CREATE TABLE sdl_sumda_absen_x (u UUID REFERENCES sdl_users(id) ON UPDATE CASCADE);']) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
+
+test('R5H56 105: satu ALTER agama persis + INSERT lima daftar pilihan saja; batas seed = nameMax; tanpa UPDATE/DELETE/permission', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H56_STATEMENTS } = await import('../src/migrations/safety.js')
+  const { OPSI_DROPDOWN } = await import('../src/modules/unitwork/opsi-dropdown.js')
+  const nama = 'sql/105_sumda_master_data_personel.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const st = pernyataanTernormal(isi)
+  assert.equal(st[0], R5H56_STATEMENTS[0])
+  for (const s of st.slice(1)) assert.match(s, /^INSERT INTO SDL_OPSI_DROPDOWN\(SET_KEY, CODE, NAME\) /)
+  assert.ok(!st.some((s) => /UPDATE |DELETE FROM|CASCADE|SDL_PERMISSIONS|DROP TABLE/.test(s)))
+  const baru = OPSI_DROPDOWN.filter((o) => o.kolom && !['jabatan', 'unit_kerja'].includes(o.kolom))
+  const setDiSql = new Set([...isi.matchAll(/'(sumda-[a-z-]+)'/g)].map((m) => m[1]))
+  assert.deepEqual([...setDiSql].sort(), baru.map((o) => o.set).sort())
+  for (const o of baru.filter((x) => ['sumda-dikpol', 'sumda-dikbang', 'sumda-dikum'].includes(x.set))) {
+    const blok = isi.split('INSERT INTO').find((b) => b.includes(`'${o.set}'`))
+    assert.match(blok, new RegExp(`length\\(n\\) BETWEEN 2 AND ${o.nameMax} `), o.set)
+  }
+  const agama = [...isi.matchAll(/\('sumda-agama', 'AG' \|\| upper\(substr\(md5\('([a-z]+)'\), 1, 12\)\), '([A-Za-z]+)'\)/g)]
+  assert.deepEqual(agama.map((m) => m[2]), ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'])
+  for (const m of agama) assert.equal(m[1], m[2].toLowerCase())
+  for (const x of ['ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_agama_check;',
+    'ALTER TABLE sdl_sumda_personel ALTER COLUMN agama TYPE TEXT;',
+    "UPDATE sdl_sumda_personel SET agama='Islam';",
+    "DELETE FROM sdl_opsi_dropdown WHERE set_key='sumda-agama';"]) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})

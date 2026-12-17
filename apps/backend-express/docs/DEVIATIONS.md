@@ -97,6 +97,7 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C27 | **R5H47** SPIP Binfung (Express saja; C26 = R5H46 Kendaraan, branch lain) | **090** | prefix baru `/subbagbinfung/spip` (25 rute); permission `spip.read/.manage/.master`; tabel berkas `bf-sp`; menu RB & SPIP diganti di frontend, registry `kind=rb` tetap | rollback image: `/spip/*` 404, data tetap |
 | C28 | **R5H48** ABK Binfung: impor Rekapitulasi SI ABK (Express saja) | **091** | prefix baru `/subbagbinfung/abk` (7 rute); permission `abk.read/.impor`; tabel berkas `bf-ab`; menu ABK menampilkan snapshot impor, registry `kind=abk` tetap; pemeriksa Office Binfung menerima `printerSettingsN.bin` (semua menu) | rollback image: `/abk/*` 404, data tetap |
 | C29 | **R5H49** Peta Proses Bisnis Binfung (Express saja) | **092** | prefix baru `/subbagbinfung/peta-proses` (10 rute); permission `peta_proses.read/.manage`; tabel berkas `bf-pb`; WEBP dikenali di pemeriksa Binfung saja; `readSingleFile` mengembalikan `jumlahField` (aditif) | rollback image: `/peta-proses/*` 404, data tetap |
+| C37 | **R5H56** Daftar pilihan Master Personel dikelola Superadmin (Express saja) | **105** | lima set baru di `/admin/master/:set` (`sumda-pangkat-pertama`, `sumda-agama`, `sumda-dikpol`, `sumda-dikbang`, `sumda-dikum`), batas nama per set; nama berkarakter kendali/format → 400 `invalid_name` untuk **semua** set (K11); audit `master_data.*` (K12); formulir personel memvalidasi Agama/Dik*/Pangkat pertama PNS terhadap daftar (`pilihan_tidak_dikenal`); impor: Dik* baru masuk daftar, Agama/Pangkat pertama tak dikenal dan nilai 1 karakter = peringatan (K9/K13); CHECK enam agama dilepas (K10) | rollback image: lima set diam (404), personel ber-agama baru tidak bisa di-PATCH lewat image lama, CHECK agama tidak dipasang ulang; frontend ikut di-rollback |
 | C36 | **R5H55** Absen tahap 3: Keluar-Masuk + riwayat Sprin Luar Struktur (Express saja) | **104** | 13 rute baru di `/subbagsumda/absen` (`/keluar-masuk*`, `/luar-struktur*`, `/tutup-buku/:periode/keluar-masuk`); impor membaca sheet `KELUAR-MASUK` + kolom Sprin (kunci aditif, `harap` 9 → 13 angka); tutup buku menyalin kejadian bulan itu (`keluarMasuk` aditif); tanpa permission baru | rollback image: rute baru 404, tabel 104 diam, impor kembali mengabaikan KM/Sprin, pratinjau lintas image 400; frontend ikut di-rollback |
 | C35 | **R5H54** Pengerasan Absen dari review R5H53 (Express saja) | — | impor: peringatan `nama_bagian_alias` (impor tetap masuk) + `nama_singkat_alias` (nama singkat tidak dipakai) untuk bentrok alias R2; `/unduh` dan `/rekap/unduh`: jatah satu unduhan per aktor dan maks 2 serentak per proses, sibuk → 429 `try_later` + `Retry-After: 5` (sesudah hak + validasi, tanpa query/audit); x32 diperluas | rollback image: perilaku R5H53 kembali (impor tanpa cek alias, unduhan tanpa jatah); tanpa data/migrasi |
 | C34 | **R5H53** Absen tahap 2: lima rekap + tutup buku bulanan (Express saja) | **103** | 8 rute baru di `/subbagsumda/absen` (`/rekap`, `/rekap/unduh`, `/dsp-golongan`, `/tutup-buku`, `/tutup-buku/:periode`); bagian formasi + `dspResmi`, `kelompok`, `kelompokOtomatis`, `alias` (aditif); tanpa permission baru | rollback image: rute baru 404, kolom/tabel 103 diam; frontend ikut di-rollback |
@@ -104,6 +105,31 @@ perubahan yang sama**, dan golden direkam ulang dalam satu siklus penuh.
 | C32 | **R5H51** isian tahap Persiapan + Pemilihan Paket Almatsus (Express saja) | **095**–**101** | 8 rute baru; `fisik` dihitung; progres tanpa `tahap`/`fisik`; serah terima `tahap_belum_selesai`; bagian C: butir berkas `kualif`/`tawar`, Pemilihan wajib dua dokumen (`pemilihan_belum_lengkap`); C2: dokumen Pemilihan berupa daftar + keterangan + hapus lunak; C3 (099): ganti PDF berversi (`gantiId`/`induk_id`) + ubah keterangan; D: Kontrak (data, termin, addendum, `kontrak_belum_lengkap`/`kontrak_terkunci`); E (100–101): Pelaksanaan (rapat, berkas bebas format ≤ 10 MB, BAST per termin, `pelaksanaan_belum_lengkap`/`pelaksanaan_terkunci`/`termin_ber_bast`); F: Serah Terima = BAST lalu `tahap-selesai {tahap:4}` menutup paket (`serah_terima_belum_lengkap`); G: spektek/HPS/kontrak/BAST termin/BAST serah terima berupa daftar dokumen (`gantiId`, hapus per dokumen dengan kunci dokumen terakhir) | rollback image: progres manual kembali, isian Persiapan tidak terbaca; sebelum F: `tahap-selesai {tahap:4}` ditolak, BAST serah terima tersimpan tapi tak tampil; sebelum G: dokumen terpisah tampil sebagai satu daftar versi, hapus per dokumen hanya kualif/tawar (data tidak hilang) |
 | C31 | **R5H51** Paket Almatsus dirampingkan (Express saja) | **094** | `referensiRen` opsional; PJ/penyedia tidak dikirim = pertahankan; CHECK 076 diperlebar | rollback image: PATCH paket ber-REN/PJ kosong 400 |
 | C30 | **R5H50** Belanja Rutin Pengadaan Subbagsumda (Express saja) | **093** | prefix baru `/subbagsumda/pengadaan/rutin` (14 rute) di-mount sebelum paket R5H36; tanpa permission baru (`pengadaan.read/.manage`); tabel berkas ke-29 `sd-rt`; endpoint paket tidak berubah | rollback image: `/pengadaan/rutin` 404, data tetap |
+
+### C37 — R5H56 daftar pilihan Master Personel: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
+
+Disetujui pemilik 2026-12-17 (`docs/R5H56-SUMDA-MASTER-DATA-SUPERADMIN.md`, K5–K7 dengan koreksi dan K9–K13 sesuai rekomendasi;
+T1–T12 di § Rencana Implementasi 0). Yang menyimpang dari dokumen `/fitur` atau perlu dicatat:
+- **T1 / K10** Kolom `agama` terkunci CHECK enam nilai + `VARCHAR(12)` (075). Migrasi 105 melepasnya (ALTER yang ditinjau,
+  `R5H56_STATEMENTS`), jadi "tanpa ALTER" di `/fitur` tidak berlaku. Sesudah 105 keanggotaan agama hanya dijaga aplikasi.
+- **T2 / K12** `master-data.js` sebelumnya tidak menulis audit sama sekali. R5H56 menambah `master_data.create|update|delete`
+  (metadata `{set, code}`) untuk **semua** set, dalam transaksi yang sama dengan perubahannya.
+- **T4** Jabatan/Bagian sudah bisa ditulis operator ber-hak U (`/personel/opsi/:set`, R5H33 K27). Tidak diubah; lima set baru
+  hanya Superadmin.
+- **T5 / K11** `readBody` Master Data menerima karakter kendali, bidi, dan zero-width. Kini 400 `invalid_name` untuk semua set
+  (pengetatan validasi di endpoint lama; nama sah tidak terpengaruh).
+- **T11 / K13** Bug laten impor: Jabatan/Bagian 1 karakter (`-`) masuk `masterBaru` lalu melanggar CHECK 2..120 → seluruh simpan
+  400. Kini peringatan `pilihan_tidak_sah`, kolom tidak ditulis, tidak masuk daftar.
+- **K9** Impor: Agama/Pangkat pertama tak dikenal (sebelumnya galat `nilai_tidak_dikenal`/`pangkat_tidak_dikenal`) menjadi
+  peringatan `pilihan_tidak_dikenal`; baris tetap masuk, kolom tidak ditulis. `harap` tetap 4 angka.
+- **Kontrak** galat agama formulir `invalid_input` → `pilihan_tidak_dikenal`, dan kini tanpa beda huruf besar/kecil.
+- **Ditemukan x34 (bug lama R5G12)** `/admin/master/__proto__` (dan `constructor`) jatuh ke `Object.prototype` → 500. Kini 404
+  `not_found` (`Object.hasOwn`). Hanya terjangkau Superadmin; tanpa dampak data.
+- **Review R5H56 (2026-12-17):** BOM U+FEFF di nama Master Data dibuang perapatan spasi (bukan 400). Impor: paling banyak
+  100 pilihan baru per daftar per impor (`pilihan_baru_terlalu_banyak`); kode bentrok dengan pilihan yang diganti nama →
+  kode turunan (sebelumnya seluruh impor 409 `master_bentrok`, juga untuk Jabatan/Bagian sejak R5H33). Lima daftar baru
+  tidak dikirim lewat `/subbagsumda/opsi-dropdown/`. Seed 105 menyaring sebagian karakter format saja dan `\s` Postgres
+  tidak mencakup NBSP (data lama sudah lewat `teks()`; entri tetap bisa diganti nama/dihapus).
 
 ### C36 — R5H55 Absen tahap 3: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
 

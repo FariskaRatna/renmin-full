@@ -11,7 +11,7 @@ import { LAYANAN_MENUNGGU_SQL, kesejahteraanPersonel } from './kesejahteraan.js'
 import { PEMBINAAN_LEWAT_TENGGAT_SQL, kinerjaPersonel } from './kinerja.js'
 import { KOMPETENSI_60_SQL, kompetensiPersonel } from './kompetensi.js'
 import { pasangImporPersonel } from './personel-impor.js'
-import { namaRapat, pasangOpsiPersonel } from './personel-opsi.js'
+import { SET_PILIHAN, namaRapat, pasangOpsiPersonel } from './personel-opsi.js'
 import { rekapAnimoData } from './animo.js'
 import { bacaTerkunci, prediksiDaftar } from './ukp.js'
 import { calonBerkas, periodeIni } from './ukp-berkas.js'
@@ -61,6 +61,7 @@ export const STATUS = Object.freeze(['Aktif', 'Tidak aktif'])
 export const STATUS_DIPANTAU = Object.freeze(['Aktif']) // K7 R5H27
 // R5H33 K12/K35 (sementara): nilai enumerasi kolom kepegawaian; '' = belum diisi.
 export const TANDA = Object.freeze(['', 'Polki', 'Polwan', 'PNS Wanita'])
+// R5H56: hanya isi awal daftar `sumda-agama` (migrasi 105) — validasi kini memakai daftar Superadmin, bukan konstanta ini.
 export const AGAMA = Object.freeze(['', 'Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu'])
 export const SL = Object.freeze(['', 'Ada', 'Sudah'])
 export const STATUS_PERNIKAHAN = Object.freeze(['', 'Menikah', 'Belum menikah'])
@@ -178,7 +179,7 @@ async function validasi(c, b, lama = null, id = null) {
     status: pilihan(b.status, STATUS),
     pangkatPertama: teks(b.pangkatPertama, 0, 40),
     tanda: pilihan(b.tanda ?? '', TANDA),
-    agama: pilihan(b.agama ?? '', AGAMA),
+    agama: teks(b.agama, 0, 40), // R5H56: nama dari daftar `sumda-agama` (di bawah), bukan enumerasi tetap
     dikpolPertama: teks(b.dikpolPertama, 0, 100),
     dikbangAkhir: teks(b.dikbangAkhir, 0, 100),
     dikum: teks(b.dikum, 0, 60),
@@ -208,6 +209,10 @@ async function validasi(c, b, lama = null, id = null) {
   else if (v.kgb !== (lama?.kgb ?? null)) throw new HttpError(400, 'invalid_input')
   v.jabatan = await namaMaster(c, 'sumda-jabatan', v.jabatan, lama?.jabatan ?? null)
   v.bagian = await namaMaster(c, 'sumda-bagian', v.bagian, lama?.bagian ?? null)
+  // R5H56 K1/R2: Agama dan Dik* wajib nama dari daftar Superadmin, kosong, atau sama persis dengan nilai lama.
+  for (const x of [SET_PILIHAN.agama, SET_PILIHAN.dikpol, SET_PILIHAN.dikbang, SET_PILIHAN.dikum]) {
+    v[x.isian] = await namaMaster(c, x.key, v[x.isian], lama?.[x.isian] ?? null)
+  }
   // K32 (pemilik 2026-12-03): tanggal pensiun kosong + tanggal lahir ada -> lahir + 60 tahun. Nilai yang dikirim
   // (koreksi manual, mis. sesuai SK) selalu dihormati.
   if (!v.tanggalPensiun && v.tanggalLahir) v.tanggalPensiun = pensiunDariLahir(v.tanggalLahir)
@@ -229,7 +234,15 @@ async function validasi(c, b, lama = null, id = null) {
   const pangkatTetap = lama !== null && v.pangkat === lama.pangkat && v.jenis === lama.jenis
   if (v.pangkat !== '' && !pangkatTetap) await cekPangkat(c, v.jenis, v.pangkat)
   const pangkatPertamaTetap = lama !== null && v.pangkatPertama === lama.pangkatPertama && v.jenis === lama.jenis
-  if (v.pangkatPertama !== '' && !pangkatPertamaTetap) await cekPangkat(c, v.jenis, v.pangkatPertama)
+  if (v.pangkatPertama !== '' && !pangkatPertamaTetap) {
+    // R5H56 K2/R3: PNS boleh golongan ATAU nama dari daftar tambahan Superadmin (mis. CAPEG); Polri tetap rank master.
+    if (v.jenis === 'PNS' && !GOLONGAN_PNS.includes(v.pangkatPertama)) {
+      const r = (await c.query("SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2)",
+        [SET_PILIHAN.pangkatPertamaTambahan.key, namaRapat(v.pangkatPertama)])).rows[0]
+      if (!r) throw new HttpError(400, 'invalid_rank')
+      v.pangkatPertama = r.name
+    } else await cekPangkat(c, v.jenis, v.pangkatPertama)
+  }
   return v
 }
 
@@ -298,7 +311,7 @@ async function ambil(c, id) {
 
 /** K17: [kunci query, kolom DB, panjang maks]. */
 const FILTER_KOLOM = [['bagian', 'unit_kerja', 200], ['pangkat', 'pangkat', 200], ['jenis', 'jenis', 8], ['jabatan', 'jabatan', 200],
-  ['nivelering', 'nivelering', 100], ['tanda', 'tanda', 12], ['agama', 'agama', 12], ['dikum', 'dikum', 60], ['dikbang', 'dikbang_akhir', 100]]
+  ['nivelering', 'nivelering', 100], ['tanda', 'tanda', 12], ['agama', 'agama', 40], ['dikum', 'dikum', 60], ['dikbang', 'dikbang_akhir', 100]]
 const FILTER_DITERIMA = new Set(['q', 'status', 'lengkap', 'page', 'size', ...FILTER_KOLOM.map(([k]) => k)])
 
 export function createSumdaPersonelRouter({ pool, config }) {
@@ -318,7 +331,7 @@ export function createSumdaPersonelRouter({ pool, config }) {
   }))
 
   // R5H33 K26/K27: master Jabatan/Bagian (sebelum /:id).
-  pasangOpsiPersonel(router, { pool, need, json, P, AGAMA, TANDA, USIA_PENSIUN })
+  pasangOpsiPersonel(router, { pool, need, json, P, TANDA, USIA_PENSIUN })
   // R5H33 K1/K5–K9: impor Excel (sebelum /:id).
   pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN })
 
