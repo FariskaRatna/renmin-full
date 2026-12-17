@@ -1991,6 +1991,8 @@ dikembalikan, arsip tetap jalan (membaca tabel 064 langsung). Rollback sempit:
 
 ## R5H33 — Subbagsumda: Master Personel versi notulen + impor Excel (2026-12-02, EXPRESS SAJA)
 
+> **R5H56 (2026-12-17):** validasi Agama/Dik*/Pangkat pertama dan peringatan impor berubah — lihat § R5H56.
+
 **+R5H52:** impor Master **tidak** mengenali kolom `STATUS`/`JABATAN LAMA`; keduanya diisi lewat formulir Master atau impor Absen (`/subbagsumda/absen/impor`). Lihat § R5H52.
 
 **+R5H42:** kolom impor `STATUS DIKUM`, `AKREDITASI`, `DIKJUR` (`ESELON` = alias `NIVELERING`); `/personel/opsi` + `ukp`. Lihat § R5H42.
@@ -2514,6 +2516,24 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
 - **Rollback** ke image Express sebelumnya: `/perkap/*` dan `/sop/*` → 404; image tanpa filter hierarki menampilkan Perkap/SOP
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
+
+## R5H56 — Subbagsumda: daftar pilihan Master Personel dikelola Superadmin (2026-12-17, EXPRESS SAJA)
+
+Dokumen: `docs/R5H56-SUMDA-MASTER-DATA-SUPERADMIN.md` (K1–K13). Migrasi **105** (CHECK enam agama dilepas → batas bentuk,
+`agama` VARCHAR(40); isi awal lima daftar). Deviasi C37. **Tidak ada rute baru**; semua perubahan di rute lama:
+
+| Endpoint | Perubahan |
+|---|---|
+| `GET/POST/PATCH/DELETE /api/v1/admin/master/:set` | Lima set baru: `sumda-pangkat-pertama` (nama ≤ 40), `sumda-agama` (≤ 40), `sumda-dikpol` (≤ 100), `sumda-dikbang` (≤ 100), `sumda-dikum` (≤ 60); di atas batas → 400 `invalid_name`. Hapus pilihan yang dipakai personel belum terarsip → 409 `code_in_use`. **Semua set:** nama berkarakter kendali (C0/C1), format tak terlihat (`\p{Cf}`: zero-width, bidi, soft hyphen) atau surrogate tunggal → 400 `invalid_name` (K11). `:set` = `__proto__`/`constructor` → 404 (sebelumnya 500). POST/PATCH/DELETE berhasil menulis audit `master_data.create|update|delete`, subjek `<set>:<code>`, metadata `{set, code}` (K12) |
+| `GET /api/v1/subbagsumda/opsi-dropdown/` | Lima kunci baru (aditif) |
+| `GET /api/v1/subbagsumda/personel/opsi` | Kunci baru `pangkatPertamaTambahan`, `agama` (urut Superadmin), `dikpol`, `dikbang`, `dikum` (urut abjad), masing-masing `[{code,name}]`. `filter.agama` kini dari daftar (bentuk tetap `string[]`) |
+| `POST /api/v1/subbagsumda/personel/opsi/:set` (dan PATCH/DELETE) | Tidak berubah: `set` hanya `jabatan`/`bagian`. Lima daftar baru → 400 (hanya Superadmin) |
+| `POST`/`PATCH /api/v1/subbagsumda/personel[/:id]` | `agama` (≤ 40), `dikpolPertama`, `dikbangAkhir`, `dikum`: nama dari daftar (tanpa beda huruf; disimpan nama kanonik), kosong, atau **sama persis dengan nilai lama**; selainnya 400 `pilihan_tidak_dikenal`. Untuk `agama` ini menggantikan enumerasi + 400 `invalid_input` (§ R5H33). `pangkatPertama` PNS: golongan **atau** nama dari `sumda-pangkat-pertama` (mis. CAPEG); Polri tetap rank master; selainnya 400 `invalid_rank`. Filter daftar `agama` ≤ 40 karakter |
+| `POST /api/v1/subbagsumda/personel/impor` | `masterBaru` + `dikpol`, `dikbang`, `dikum` (pratinjau: larik nama; simpan: hitungan). Pratinjau + `peringatan:[{baris,nrp,nomorJenis,kode,kolom}]` (≤ 1.000, `peringatanTerpotong`) dan `ringkasan.peringatan`; simpan + `peringatan` (angka). **`harap` tetap 4 angka.** Kode peringatan: `pilihan_tidak_dikenal` (Agama tidak ada di daftar; Pangkat pertama tidak dikenal — daftar tambahan khusus PNS), `pilihan_tidak_sah` (Jabatan/Bagian/Dik* kurang dari 2 karakter atau tanpa huruf/angka, mis. "-"). Baris tetap disimpan, kolom itu tidak ditulis. Sebelumnya: agama/pangkat pertama tak dikenal = galat baris, Jabatan/Bagian 1 karakter = seluruh simpan 400. Metadata audit `subbagsumda.personel.impor` + `peringatan` |
+| `GET /api/v1/subbagsumda/personel/impor/contoh` | Teks sheet Petunjuk (AGAMA, PANGKAT PERTAMA, DIK*, JABATAN/BAGIAN) |
+
+Rollback image ke sebelum R5H56 di atas skema 105: lima set diam (Master Data 404); personel dengan agama di luar enam
+bawaan tidak bisa di-PATCH lewat image lama; CHECK agama tidak dipasang ulang otomatis.
 
 ## R5H55 — Subbagsumda: Absen tahap 3 (register Keluar-Masuk + Luar Struktur/Sprin) (2026-12-15, EXPRESS SAJA)
 

@@ -3,7 +3,10 @@
 Status: **`/fitur` selesai (2026-12-15)** di branch `feat/r5h56-sumda-master-data-superadmin` (dari `main` de6d215, sesudah
 R5H55 di-merge lewat PR #29). K1–K4 diputuskan pemilik 2026-12-15. **Belum ada kode.** Berikutnya: `/rencana`, yang juga harus
 menjawab R1–R6.
-**`/implementasi` berjalan (2026-12-17):** K5–K7 (dengan koreksi) dan K9–K13 disetujui pemilik 2026-12-17 sesuai rekomendasi.
+**`/implementasi` selesai (2026-12-17):** K5–K7 (dengan koreksi) dan K9–K13 disetujui pemilik 2026-12-17 sesuai rekomendasi.
+Migrasi 105, Master Data lima set + K11/K12, formulir, impor, verify `r5h56-sumda-master-data-personel.js`, x34 (55/55), dan
+frontend sudah di-commit (belum di-push). Berikutnya: persetujuan UI pemilik di browser, lalu `/verifikasi` dan `/review`.
+Deploy butuh centang **"Izinkan migrasi"** (105).
 **`/rencana` disusun 2026-12-17** (bagian "Rencana Implementasi" di bawah): menunggu persetujuan pemilik untuk K5–K7 dan
 usulan baru K9–K13. Temuan T1: kolom `agama` terkunci CHECK enam nilai, jadi migrasi 105 tidak bisa tanpa ALTER (K10).
 
@@ -403,3 +406,16 @@ penjaga keanggotaan agama; (6) lookup CAPEG dibuka untuk Polri.
 8. `feat(frontend): Master Data lima daftar Sumda, dropdown formulir personel, ringkasan impor` → `npm run build`; persetujuan UI
    pemilik di browser.
 9. `docs(subbagsumda): R5H56 kontrak API, R2D5 55/55, MIGRATION-PLAN, status` → `/verifikasi` dan `/review`.
+
+## Menyimpang dari rencana
+
+- **x34 menemukan bug lama (R5G12):** `/admin/master/__proto__` dan `/constructor` jatuh ke `Object.prototype` → 500. Diperbaiki
+  (`Object.hasOwn`, kini 404) karena berkasnya memang diubah R5H56; dicatat di DEVIATIONS C37. Hanya terjangkau Superadmin.
+- **BOM (U+FEFF) di nama Master Data** tidak ditolak 400 melainkan dibuang: perapatan spasi JavaScript (`\s`) menganggapnya
+  spasi, jadi nama tersimpan tanpa BOM. Karakter format lain (zero-width, bidi, soft hyphen) tetap 400 (K11).
+- **Peringatan "sama dengan nilai tersimpan":** Dik*/Jabatan/Bagian berisi "-" yang **sudah** tersimpan di personel tidak
+  diperingatkan ulang setiap impor (tidak ada yang berubah). Peringatan hanya untuk nilai yang akan menulis sesuatu.
+- **Pratinjau ulang uji coba 2026-12-15 (G) di dev:** 14 baris CAPEG tidak lagi galat pangkat; kini tertahan `nip_tidak_sah`
+  karena berkas uji buatan saya memberi PNS nomor 8 digit (artefak data uji, bukan aplikasi). Impor CAPEG dengan NIP sah dibuktikan
+  verify F.
+- **Dev:** migrasi 105 diterapkan di atas data UJIIMP; daftar Dik* awal di dev = 4 Dikpol, 24 Dikbang, 6 Dikum (dari data yang ada).
