@@ -23,6 +23,7 @@ import { buildXlsx } from '../src/http/xlsx.js'
 import { bacaXlsx } from '../src/http/xlsx-baca.js'
 import { nrpSel, pangkatPns, pangkatPolri, tanggalSel } from '../src/modules/subbagsumda/personel-normalisasi.js'
 import { awalanUji, nipUji, sqlNomorUji } from './sumda-nomor-uji.js'
+import { hapusTambahan, potretDaftar } from './sumda-master-uji.js'
 
 const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
@@ -108,6 +109,7 @@ async function main() {
   log(`\nBackend: ${config.apiBase}`)
   const [op, staf, ka, kabag] = await Promise.all(['op-subbagsumda', 'staf-subbagsumda', 'kasubbagsumda', 'kabagrenmin'].map(actorFor))
   await bersihkan()
+  const potret = await potretDaftar(sql) // R5H56: Dik* yang ditambahkan impor uji dihapus lagi di akhir
   const mulai = new Date().toISOString()
   try {
     log('\n0. Normalisasi (fungsi murni)')
@@ -178,22 +180,27 @@ async function main() {
     const h0 = await hitung()
     const p1 = await pratinjau(staf, f1)
     const h1 = await hitung()
-    check('pratinjau 200: 27 baru, 4 galat (tanggal, agama, NRP ganda ×2)', p1.status === 200 && p1.body.ringkasan.baru === 26 && p1.body.ringkasan.galat === 4, JSON.stringify(p1.body?.ringkasan))
+    // R5H56 K9: agama tak dikenal (CERAI) bukan lagi galat — baris masuk, agama dilewati, dilaporkan sebagai peringatan.
+    check('pratinjau 200: 27 baru, 3 galat (tanggal, NRP ganda ×2), 1 peringatan agama', p1.status === 200 && p1.body.ringkasan.baru === 27 && p1.body.ringkasan.galat === 3 && p1.body.ringkasan.peringatan === 1, JSON.stringify(p1.body?.ringkasan))
+    check('R5H56: peringatan agama di baris 9 tanpa nilai', p1.body.peringatan?.length === 1 && p1.body.peringatan[0].baris === 9 && p1.body.peringatan[0].kode === 'pilihan_tidak_dikenal'
+      && p1.body.peringatan[0].kolom === 'AGAMA' && !JSON.stringify(p1.body.peringatan).includes('CERAI'), JSON.stringify(p1.body?.peringatan))
     check('pratinjau tidak menulis personel/master/audit', h0.p === h1.p && h0.o === h1.o && h0.a === h1.a, JSON.stringify([h0, h1]))
     const kodeGalat = Object.fromEntries((p1.body.galat ?? []).map((g) => [g.baris, g.kode]))
-    check('galat bernomor baris Excel', kodeGalat[8] === 'tanggal_tidak_sah' && kodeGalat[9] === 'nilai_tidak_dikenal' && kodeGalat[2] === 'nrp_ganda' && kodeGalat[10] === 'nrp_ganda', JSON.stringify(kodeGalat))
+    check('galat bernomor baris Excel', kodeGalat[8] === 'tanggal_tidak_sah' && kodeGalat[9] === undefined && kodeGalat[2] === 'nrp_ganda' && kodeGalat[10] === 'nrp_ganda', JSON.stringify(kodeGalat))
     check('master baru dilaporkan (baris baru di sel dirapatkan)', p1.body.masterBaru.jabatan.includes(`${MASTER}Pamin Urkeu`) && p1.body.masterBaru.bagian.includes(`${MASTER}Bagian Satu`), JSON.stringify(p1.body.masterBaru))
     check('kolom NO/TAHUN DIKPOL/LAMA DINAS diabaikan; TANGGAL LAHIR opsional hilang', ['NO', 'TAHUN DIKPOL', 'LAMA DINAS'].every((j) => p1.body.kolom.diabaikan.includes(j)) && p1.body.kolom.opsionalHilang.includes('tanggalLahir'))
 
     log('\n4. Simpan = pratinjau, idempoten (K5/K6)')
     const s1 = await simpan(staf, f1, p1.body)
-    check('simpan → 200, angka sama dengan pratinjau', s1.status === 200 && s1.body.baru === 26 && s1.body.galat === 4 && s1.body.masterBaru.jabatan >= 2, short(s1))
+    check('simpan → 200, angka sama dengan pratinjau', s1.status === 200 && s1.body.baru === 27 && s1.body.galat === 3 && s1.body.peringatan === 1 && s1.body.masterBaru.jabatan >= 2, short(s1))
     const pnsRow = (await sql.query(`SELECT jenis,pangkat,pangkat_pertama,tanda,status,tanggal_pensiun,tmt_kgb::text,kgb,nrp FROM sdl_sumda_personel WHERE nip=$1`, [NIP6])).rows[0]
     check('PNS (kolom campur → NIP, R5H37): jenis PNS, golongan III/c, pangkat pertama II/c, tanda PNS Wanita', pnsRow?.jenis === 'PNS' && pnsRow.pangkat === 'III/c' && pnsRow.pangkat_pertama === 'II/c' && pnsRow.tanda === 'PNS Wanita' && pnsRow.nrp === null, JSON.stringify(pnsRow))
     check('baru: status Aktif, tanggal pensiun kosong (K19/K31), TMT KGB serial → 2027-12-01', pnsRow?.status === 'Aktif' && pnsRow.tanggal_pensiun === null && pnsRow.tmt_kgb === '2027-12-01' && pnsRow.kgb === '8')
     const p2 = await pratinjau(op, f1)
-    check('impor ulang berkas sama → 26 sama, 0 baru/berubah', p2.body?.ringkasan?.sama === 26 && p2.body.ringkasan.baru === 0 && p2.body.ringkasan.berubah === 0, JSON.stringify(p2.body?.ringkasan))
-    check('simpan ulang idempoten', (await simpan(op, f1, p2.body)).body?.sama === 26)
+    const agama8 = (await sql.query('SELECT agama FROM sdl_sumda_personel WHERE nrp=$1', [`${PREFIX}008`])).rows[0]
+    check('R5H56: baris agama tak dikenal tersimpan dengan agama kosong', agama8?.agama === '', JSON.stringify(agama8))
+    check('impor ulang berkas sama → 27 sama, 0 baru/berubah', p2.body?.ringkasan?.sama === 27 && p2.body.ringkasan.baru === 0 && p2.body.ringkasan.berubah === 0, JSON.stringify(p2.body?.ringkasan))
+    check('simpan ulang idempoten', (await simpan(op, f1, p2.body)).body?.sama === 27)
 
     log('\n5. Berubah, sel kosong (K30), status tidak disentuh (K19), terarsip')
     const id3 = (await sql.query(`SELECT id::text, version FROM sdl_sumda_personel WHERE nrp=$1`, [`${PREFIX}003`])).rows[0]
@@ -296,11 +303,13 @@ async function main() {
     check('event impor, impor_create, impor_update, opsi.* tercatat', ['impor', 'impor_create', 'impor_update', 'opsi.create', 'opsi.update', 'opsi.delete'].every((k) => keys.has(`subbagsumda.personel.${k}`)), [...keys].join(','))
     check('metadata tanpa NRP, nama, nilai, atau tanggal', ev.every((e) => !e.m.includes(PREFIX) && !e.m.includes('Uji') && !e.m.includes(MASTER) && !/\d{4}-\d{2}-\d{2}/.test(e.m)))
     const imp = ev.filter((e) => e.event_key === 'subbagsumda.personel.impor').map((e) => JSON.parse(e.m))
-    check('event impor {baru,berubah,sama,galat,baris}', imp.length >= 3 && imp.every((m) => Object.keys(m).sort().join() === 'baris,baru,berubah,galat,sama'))
+    // R5H56 (aditif): + jumlah peringatan.
+    check('event impor {baru,berubah,sama,galat,baris,peringatan}', imp.length >= 3 && imp.every((m) => Object.keys(m).sort().join() === 'baris,baru,berubah,galat,peringatan,sama'))
     const akt = (await call(kabag, 'GET', '/api/v1/subbagsumda/dashboard')).body.aktivitas
     check('Aktivitas terakhir tidak dibanjiri impor_create (K39)', !akt.some((a) => a.jenis.startsWith('personel.impor_')), JSON.stringify(akt.map((a) => a.jenis)))
   } finally {
     await bersihkan()
+    await hapusTambahan(sql, potret)
     await db.revokeMintedSessions().catch(() => {})
   }
   log(`\n${fail ? `GAGAL: ${fail} pemeriksaan` : 'LULUS: semua pemeriksaan'}\n`)
