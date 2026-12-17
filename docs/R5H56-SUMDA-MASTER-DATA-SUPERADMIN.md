@@ -3,6 +3,7 @@
 Status: **`/fitur` selesai (2026-12-15)** di branch `feat/r5h56-sumda-master-data-superadmin` (dari `main` de6d215, sesudah
 R5H55 di-merge lewat PR #29). K1–K4 diputuskan pemilik 2026-12-15. **Belum ada kode.** Berikutnya: `/rencana`, yang juga harus
 menjawab R1–R6.
+**`/implementasi` berjalan (2026-12-17):** K5–K7 (dengan koreksi) dan K9–K13 disetujui pemilik 2026-12-17 sesuai rekomendasi.
 **`/rencana` disusun 2026-12-17** (bagian "Rencana Implementasi" di bawah): menunggu persetujuan pemilik untuk K5–K7 dan
 usulan baru K9–K13. Temuan T1: kolom `agama` terkunci CHECK enam nilai, jadi migrasi 105 tidak bisa tanpa ALTER (K10).
 
