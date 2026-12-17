@@ -58,7 +58,10 @@ export type OpsiPersonel = {
   jabatan: { code: string; name: string }[]; bagian: { code: string; name: string }[]
   filter: { nivelering: string[]; dikum: string[]; dikbang: string[]; agama: string[]; tanda: string[] }; usiaPensiun: number
   ukp?: { statusDikum: string[]; akreditasi: string[]; eselon: string[] } // R5H42
+  // R5H56 (aditif): lima daftar yang dikelola Superadmin (Master Data). Opsional: backend lama tidak mengirimnya.
+  pangkatPertamaTambahan?: Pilihan[]; agama?: Pilihan[]; dikpol?: Pilihan[]; dikbang?: Pilihan[]; dikum?: Pilihan[]
 }
+type Pilihan = { code: string; name: string }
 type Aktivitas = { jenis: string; personelId: string | null; personelNama: string | null; oleh: string; pada: string; rincian: Record<string, unknown> }
 type Dashboard = {
   totals: { personel: number; aktif: number; tidakAktif: number; cutiMenunggu?: number; alert: number; belumDitinjau: number; belumLengkap: number; enamBulan: number; karierMenunggu?: number; kompetensiKedaluwarsa60?: number; cutiHariIni?: number; layananMenunggu?: number; pembinaanLewatTenggat?: number | null; pemeliharaanJatuhTempo14?: number | null; arsipRetensi30?: number | null; ukpTahunDepan?: number; ukpBerkasBelumLengkap?: number; animoTahunDepan?: number; kgbJatuhTempo90?: number | null; kgbTerlewat?: number | null; slCalon?: number | null }
@@ -86,7 +89,7 @@ const GOLONGAN_PNS = ['I', 'II', 'III', 'IV'].flatMap(g => (g === 'IV' ? ['a', '
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
   invalid_input: 'Isian belum lengkap atau tidak sesuai. Personel Aktif wajib bertanggal pensiun.',
-  pilihan_tidak_dikenal: 'Jabatan atau bagian harus dipilih dari daftar master.',
+  pilihan_tidak_dikenal: 'Jabatan, bagian, agama, dikpol, dikbang, atau dikum harus dipilih dari daftar. Pilihan baru ditambahkan Superadmin lewat Master Data.',
   duplicate: 'Nama tersebut sudah ada di daftar.',
   code_in_use: 'Pilihan ini masih dipakai personel, jadi tidak bisa dihapus.',
   invalid_body: 'Isian tidak dapat diproses.',
@@ -553,7 +556,10 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const set = (k: KunciTeks) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
   const dipantau = v.status === 'Aktif'
   const opsiPangkat = v.jenis === 'PNS' ? GOLONGAN_PNS.map(g => ({ value: g, label: `Golongan ${g}` })) : ranks.map(r => ({ value: r.code, label: `${r.shortName} — ${r.fullName}` }))
-  const lamaTetap = (k: 'pangkat' | 'pangkatPertama') => asal && asal[k] && !opsiPangkat.some(o => o.value === asal[k]) && v[k] === asal[k] && v.jenis === asal.jenis
+  // R5H56 K2/R3: pangkat pertama PNS juga boleh dari daftar tambahan Superadmin (mis. CAPEG).
+  const tambahanPP = v.jenis === 'PNS' ? (opsi?.pangkatPertamaTambahan ?? []).map(o => ({ value: o.name, label: o.name })) : []
+  const opsiDari = (k: 'pangkat' | 'pangkatPertama') => k === 'pangkatPertama' ? [...opsiPangkat, ...tambahanPP] : opsiPangkat
+  const lamaTetap = (k: 'pangkat' | 'pangkatPertama') => asal && asal[k] && !opsiDari(k).some(o => o.value === asal[k]) && v[k] === asal[k] && v.jenis === asal.jenis
   const usia = opsi?.usiaPensiun ?? 60
   const saran = saranPensiun(v.tanggalLahir, usia)
   const kunciNomor = jenisNomor === 'NIP' ? 'nip' : 'nrp'
@@ -588,7 +594,12 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
     <select value={v[k]} onChange={set(k)}>
       <option value="">— Belum dipilih —</option>
       {lamaTetap(k) && <option value={asal![k]}>{(k === 'pangkat' ? asal!.pangkatLabel : asal!.pangkatPertamaLabel) || asal![k]} (data lama)</option>}
-      {opsiPangkat.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+      {k === 'pangkatPertama' && tambahanPP.length > 0
+        ? <>
+            <optgroup label="Golongan">{opsiPangkat.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
+            <optgroup label="Tambahan (Master Data)">{tambahanPP.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</optgroup>
+          </>
+        : opsiPangkat.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
     </select></label>
   const pilih = (k: KunciTeks, label: string, nilai: string[]) => <label><span>{label}</span>
     <select value={v[k]} onChange={set(k)}><option value="">— Kosong —</option>{nilai.map(n => <option key={n}>{n}</option>)}</select></label>
@@ -653,9 +664,10 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             {tanggal('tmtPangkatTerakhir', 'TMT pangkat terakhir')}
             {tanggal('tmtMds', 'TMT MDS')}
             {tanggal('tmtPangkatPerwira', 'TMT pangkat perwira')}
-            {teks('dikpolPertama', 'Dikpol pertama', 100)}
-            {teks('dikbangAkhir', 'Dikbang akhir', 100)}
-            {teks('dikum', 'Dikum', 60)}
+            {/* R5H56: Dik* dari daftar Superadmin; nilai lama di luar daftar tetap bisa dipertahankan. */}
+            <PilihMaster label="Dikpol pertama" nilai={v.dikpolPertama} lama={asal?.dikpolPertama ?? ''} opsi={opsi?.dikpol ?? []} onChange={n => setV(s => ({ ...s, dikpolPertama: n }))} />
+            <PilihMaster label="Dikbang akhir" nilai={v.dikbangAkhir} lama={asal?.dikbangAkhir ?? ''} opsi={opsi?.dikbang ?? []} onChange={n => setV(s => ({ ...s, dikbangAkhir: n }))} />
+            <PilihMaster label="Dikum" nilai={v.dikum} lama={asal?.dikum ?? ''} opsi={opsi?.dikum ?? []} onChange={n => setV(s => ({ ...s, dikum: n }))} />
             {pilihLama('dikumStatus', 'Status dikum (S2/S3)', opsi?.ukp?.statusDikum ?? STATUS_DIKUM)}
             {pilihLama('dikumAkreditasi', 'Akreditasi dikum', opsi?.ukp?.akreditasi ?? AKREDITASI)}
             {teks('dikjur', 'Dikjur', 100)}
@@ -670,7 +682,8 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             {tanggal('tmtKgb', 'TMT KGB')}
             {kgbIsian}
             {pilih('tanda', 'Polwan / PNS wanita', TANDA)}
-            {pilih('agama', 'Agama', AGAMA)}
+            <PilihMaster label="Agama" nilai={v.agama} lama={asal?.agama ?? ''} opsi={opsi?.agama ?? AGAMA.map(n => ({ code: n, name: n }))} onChange={n => setV(s => ({ ...s, agama: n }))} />
+            <small className="sdl-sumda__wide sdl-sumda__petunjuk">Pilihan Agama, Dikpol, Dikbang, Dikum, dan pangkat pertama tambahan (PNS) dikelola Superadmin di Master Data.</small>
             {pilih('statusPernikahan', 'Status pernikahan', PERNIKAHAN)}
             <label className="sdl-sumda__wide"><span>Tanda kehormatan</span><input value={v.tandaKehormatan} maxLength={300} onChange={set('tandaKehormatan')} /></label>
             <div className="sdl-sumda__wide sdl-sumda__sl" role="group" aria-labelledby="sumda-sl-h"><span id="sumda-sl-h" className="sdl-sumda__sl-judul">Satyalancana</span>
@@ -692,10 +705,11 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
 /**
  * K28: Jabatan/Bagian dipilih dari master. Nilai lama di luar master tetap bisa dipertahankan ("data lama").
  * Pemegang personel.update (K27) bisa menambah pilihan baru langsung dari sini.
+ * R5H56: dipakai juga untuk Agama/Dik* TANPA `set` (hanya Superadmin yang menambah pilihan, lewat Master Data).
  */
-function PilihMaster({ set, label, nilai, lama, opsi, bolehTambah, onOpsiBerubah, onChange }: {
-  set: 'jabatan' | 'bagian'; label: string; nilai: string; lama: string; opsi: { code: string; name: string }[]
-  bolehTambah: boolean; onOpsiBerubah: () => void; onChange: (nama: string) => void
+function PilihMaster({ set, label, nilai, lama, opsi, bolehTambah = false, onOpsiBerubah, onChange }: {
+  set?: 'jabatan' | 'bagian'; label: string; nilai: string; lama: string; opsi: { code: string; name: string }[]
+  bolehTambah?: boolean; onOpsiBerubah?: () => void; onChange: (nama: string) => void
 }) {
   const [tambah, setTambah] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -703,11 +717,12 @@ function PilihMaster({ set, label, nilai, lama, opsi, bolehTambah, onOpsiBerubah
   const lamaDiLuar = lama && !opsi.some(o => o.name === lama)
   async function simpan() {
     const nama = (tambah ?? '').trim()
+    if (!set) return
     if (nama.length < 2) { setGalat('Minimal 2 karakter.'); return }
     setBusy(true); setGalat('')
     try {
       const r = await api<{ item: { code: string; name: string } }>(`/personel/opsi/${set}`, 'POST', { name: nama })
-      onOpsiBerubah(); onChange(r.item.name); setTambah(null)
+      onOpsiBerubah?.(); onChange(r.item.name); setTambah(null)
     } catch (e) { setGalat((e as Error).message) } finally { setBusy(false) }
   }
   return <label><span>{label}</span>
@@ -716,7 +731,7 @@ function PilihMaster({ set, label, nilai, lama, opsi, bolehTambah, onOpsiBerubah
         <option value="">— Belum dipilih —</option>
         {lamaDiLuar && <option value={lama}>{lama} (data lama)</option>}
         {opsi.map(o => <option key={o.code} value={o.name}>{o.name}</option>)}
-        {bolehTambah && <option value="__tambah">+ Tambah {label.toLowerCase()} baru…</option>}
+        {bolehTambah && set && <option value="__tambah">+ Tambah {label.toLowerCase()} baru…</option>}
       </select>
     </> : <span className="sdl-sumda__tambah">
       <input value={tambah} maxLength={120} autoFocus aria-label={`Nama ${label.toLowerCase()} baru`}

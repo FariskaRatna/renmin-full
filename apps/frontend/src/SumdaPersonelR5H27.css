@@ -241,3 +241,5 @@
 .sdl-progar__fields.sdl-sumda__grid .sdl-sumda__penanda{grid-column:1/-1}
 .sdl-progar__fields .sdl-sumda__penanda label.sdl-sumda__check{display:flex;flex-direction:row;align-items:center;gap:8px;font-size:13px}
 .sdl-progar__fields .sdl-sumda__penanda label.sdl-sumda__check input{width:auto;padding:0;flex:none;margin:0}
+/* R5H56: catatan asal daftar pilihan di formulir personel. */
+.sdl-sumda__petunjuk{font-size:12px;color:var(--muted)}

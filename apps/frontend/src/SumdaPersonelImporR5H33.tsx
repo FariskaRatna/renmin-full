@@ -15,15 +15,24 @@ import './SumdaPersonelR5H27.css'
  */
 
 type Galat = { baris: number; nrp?: string; nomorJenis?: 'NRP' | 'NIP'; kode: string; kolom?: string; barisLain?: number[]; barisLainJumlah?: number }
-type Ringkasan = { baris: number; baru: number; berubah: number; sama: number; galat: number }
+type Ringkasan = { baris: number; baru: number; berubah: number; sama: number; galat: number; peringatan?: number }
+// R5H56 K9/K13 (aditif): baris tetap disimpan, kolom yang diperingatkan dilewati. Tanpa nilai sel.
+type Peringatan = { baris: number; nrp?: string; nomorJenis?: 'NRP' | 'NIP'; kode: string; kolom?: string }
+/** R5H56: daftar pilihan yang otomatis bertambah (Dik* opsional: backend lama hanya jabatan/bagian). */
+type MasterBaru<T> = { jabatan: T; bagian: T; dikpol?: T; dikbang?: T; dikum?: T }
+const LABEL_MASTER: [keyof MasterBaru<unknown>, string][] = [['jabatan', 'Jabatan'], ['bagian', 'Bagian'], ['dikpol', 'Dikpol pertama'], ['dikbang', 'Dikbang akhir'], ['dikum', 'Dikum']]
+const PERINGATAN: Record<string, string> = {
+  pilihan_tidak_dikenal: 'Tidak ada di daftar pilihan Master Data; kolom ini dilewati (data lama dibiarkan). Minta Superadmin menambahkan pilihannya bila memang benar.',
+  pilihan_tidak_sah: 'Isian "-" atau 1 karakter bukan pilihan; kolom ini dilewati.',
+}
 type Pratinjau = {
   sidik: string; harap: string; sheet: string; sheets: string[]
   kolom: { dikenali: string[]; diabaikan: string[]; opsionalHilang: string[] }
-  ringkasan: Ringkasan; galat: Galat[]; galatTerpotong: boolean
+  ringkasan: Ringkasan; galat: Galat[]; galatTerpotong: boolean; peringatan?: Peringatan[]; peringatanTerpotong?: boolean
   perubahan: { baris: number; nrp: string; nomorJenis?: 'NRP' | 'NIP'; kolom: { kolom: string; lama: string; baru: string }[] }[]
-  masterBaru: { jabatan: string[]; bagian: string[] }
+  masterBaru: MasterBaru<string[]>
 }
-type Hasil = Ringkasan & { masterBaru: { jabatan: number; bagian: number } }
+type Hasil = Ringkasan & { masterBaru: MasterBaru<number> }
 
 const ERRORS: Record<string, string> = {
   access_denied: 'Impor butuh hak tambah dan ubah Master Personel.',
@@ -129,7 +138,8 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
 
   const r = pratinjau?.ringkasan
   const ditulis = r ? r.baru + r.berubah : 0
-  const masterBaru = pratinjau ? pratinjau.masterBaru.jabatan.length + pratinjau.masterBaru.bagian.length : 0
+  const masterBaru = pratinjau ? LABEL_MASTER.reduce((n, [k]) => n + (pratinjau.masterBaru[k]?.length ?? 0), 0) : 0
+  const peringatan = pratinjau?.peringatan ?? []
 
   return <section className="sdl-sumda sdl-impor">
     <div className="sdl-impor__head">
@@ -163,7 +173,8 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
         {hasil && <p className="sdl-sumda__notice" role="status">
           Tersimpan: <strong className="sdl-sumda__mono">{angka(hasil.baru)}</strong> personel baru dan <strong className="sdl-sumda__mono">{angka(hasil.berubah)}</strong> diperbarui;
           {' '}{angka(hasil.sama)} sama, {angka(hasil.galat)} baris galat dilewati.
-          {hasil.masterBaru.jabatan + hasil.masterBaru.bagian > 0 && ` Pilihan master baru: ${hasil.masterBaru.jabatan} jabatan, ${hasil.masterBaru.bagian} bagian.`}
+          {LABEL_MASTER.some(([k]) => (hasil.masterBaru[k] ?? 0) > 0) && ` Pilihan baru: ${LABEL_MASTER.filter(([k]) => (hasil.masterBaru[k] ?? 0) > 0).map(([k, l]) => `${hasil.masterBaru[k]} ${l.toLowerCase()}`).join(', ')}.`}
+          {(hasil.peringatan ?? 0) > 0 && ` ${angka(hasil.peringatan ?? 0)} isian dilewati (peringatan).`}
         </p>}
         {pratinjau && r && <>
           <dl className="sdl-impor__ringkas" aria-label="Ringkasan pratinjau">
@@ -172,11 +183,12 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
             <div><dt>Berubah</dt><dd>{angka(r.berubah)}</dd></div>
             <div><dt>Sama</dt><dd>{angka(r.sama)}</dd></div>
             <div className={r.galat ? 'is-attention' : ''}><dt>Galat</dt><dd>{angka(r.galat)}</dd></div>
+            {r.peringatan !== undefined && <div><dt>Peringatan</dt><dd>{angka(r.peringatan)}</dd></div>}
           </dl>
           {(pratinjau.kolom.diabaikan.length > 0 || pratinjau.kolom.opsionalHilang.length > 0 || masterBaru > 0) && <ul className="sdl-impor__catatan">
             {masterBaru > 0 && <li><details className="sdl-impor__master">
-              <summary>Pilihan master baru yang akan dibuat: {pratinjau.masterBaru.jabatan.length} jabatan, {pratinjau.masterBaru.bagian.length} bagian</summary>
-              {([['Jabatan', pratinjau.masterBaru.jabatan], ['Bagian', pratinjau.masterBaru.bagian]] as const).filter(([, xs]) => xs.length > 0).map(([judul, xs]) =>
+              <summary>Pilihan baru yang akan ditambahkan ke daftar: {LABEL_MASTER.filter(([k]) => (pratinjau.masterBaru[k]?.length ?? 0) > 0).map(([k, l]) => `${pratinjau.masterBaru[k]!.length} ${l.toLowerCase()}`).join(', ')}</summary>
+              {LABEL_MASTER.map(([k, judul]) => [judul, pratinjau.masterBaru[k] ?? []] as const).filter(([, xs]) => xs.length > 0).map(([judul, xs]) =>
                 <div key={judul}><strong>{judul}</strong><ul>{xs.map(n => <li key={n}>{n}</li>)}</ul></div>)}
             </details></li>}
             {pratinjau.kolom.diabaikan.length > 0 && <li>Kolom diabaikan: {pratinjau.kolom.diabaikan.join(', ')}.</li>}
@@ -194,6 +206,18 @@ export default function SumdaPersonelImporR5H33({ onBack, onLost }: { onBack: ()
             </table></div>
             {pratinjau.galatTerpotong && <p className="sdl-sumda__muted">Hanya 1.000 galat pertama yang ditampilkan dari {angka(r.galat)}.</p>}
           </section>}
+          {peringatan.length > 0 && <details className="sdl-sumda__lipat">
+            <summary>Peringatan: {angka(r.peringatan ?? peringatan.length)} isian dilewati — barisnya tetap disimpan</summary>
+            <div className="table-scroll sdl-impor__tabel"><table className="data-table sdl-sumda__table">
+              <thead><tr><th className="is-num">Baris</th><th>Nomor</th><th>Kolom</th><th>Keterangan</th></tr></thead>
+              <tbody>{peringatan.map((w, i) => <tr key={`${w.baris}-${w.kolom}-${i}`}>
+                <td className="is-num sdl-sumda__mono">{w.baris}</td>
+                <td className="sdl-sumda__mono">{w.nrp ? `${w.nomorJenis ?? 'NRP'} ${w.nrp}` : <span className="sdl-sumda__muted">—</span>}</td>
+                <td>{w.kolom || '—'}</td><td>{PERINGATAN[w.kode] ?? w.kode}</td>
+              </tr>)}</tbody>
+            </table></div>
+            {pratinjau.peringatanTerpotong && <p className="sdl-sumda__muted">Hanya 1.000 peringatan pertama yang ditampilkan.</p>}
+          </details>}
           {pratinjau.perubahan.length > 0 && <details className="sdl-sumda__lipat">
             <summary>Perubahan pada personel yang sudah ada ({angka(r.berubah)}{r.berubah > pratinjau.perubahan.length ? `, ${pratinjau.perubahan.length} pertama ditampilkan` : ''})</summary>
             <div className="table-scroll sdl-impor__tabel"><table className="data-table sdl-sumda__table">

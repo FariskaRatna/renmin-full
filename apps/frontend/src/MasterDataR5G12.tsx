@@ -26,6 +26,7 @@ type Row = { code: string; name: string }
 type SetKey = 'jenis-surat' | 'kode-arsip' | 'disposisi' | 'jalur-surat' | 'penandatangan' | 'pemberi-nomor' | 'verifikator' | 'tembusan' | 'tipe-surat'
   | 'arsip-jenis' | 'arsip-status' | 'agenda-hadir' | 'personel-status' | 'kondisi-barang' | 'pid-kategori' | 'pid-tingkat-akses' | 'pid-status' | 'rb-status'
   | 'sumda-jabatan' | 'sumda-bagian'
+  | 'sumda-pangkat-pertama' | 'sumda-agama' | 'sumda-dikpol' | 'sumda-dikbang' | 'sumda-dikum'
 type Group = 'persuratan' | 'sumda' | 'binfung' | 'subbagren'
 
 // R5H8: kelompok tampilan halaman Master Data, satu tab per kelompok.
@@ -48,7 +49,7 @@ function autoCode(name: string): string {
   return c.slice(0, 24).replace(/_+$/, '')
 }
 
-const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; codeHint: string; nameLabel: string; group?: Group; autoCode?: boolean }[] = [
+const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; codeHint: string; nameLabel: string; group?: Group; autoCode?: boolean; nameMax?: number }[] = [
   {
     key: 'jenis-surat',
     title: 'Jenis Surat',
@@ -140,6 +141,17 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     key, title, blurb, group, autoCode: true,
     codeLabel: 'Kode (opsional)', codeHint: 'Kosongkan: dibuat otomatis dari nama', nameLabel: 'Nama pilihan',
   })),
+  // R5H56: lima daftar Master Personel yang HANYA dikelola Superadmin. Batas nama = lebar kolom personel.
+  ...([
+    ['sumda-pangkat-pertama', 'Pangkat Pertama Tambahan (PNS)', 'Pilihan tambahan "Pangkat Pertama" khusus PNS selain golongan, misalnya CAPEG. Bukan pangkat sekarang dan tidak ikut urutan maupun rekap. Tidak bisa dihapus selama dipakai personel.', 40],
+    ['sumda-agama', 'Agama', 'Pilihan "Agama" pada Master Personel. Nilai di luar daftar ini dilewati saat impor Excel (dilaporkan sebagai peringatan). Tidak bisa dihapus selama dipakai personel.', 40],
+    ['sumda-dikpol', 'Dikpol Pertama', 'Pilihan "Dikpol Pertama" pada Master Personel. Nilai baru dari impor Excel ditambahkan otomatis. Tidak bisa dihapus selama dipakai personel.', 100],
+    ['sumda-dikbang', 'Dikbang Akhir', 'Pilihan "Dikbang Akhir". Nama dibaca aturan UKP (mis. SESPIMMEN, PKN TK II, S2 STIK PTIK). Mengganti nama tidak mengubah data personel yang sudah tercatat. Nilai baru dari impor ditambahkan otomatis.', 100],
+    ['sumda-dikum', 'Dikum', 'Pilihan "Dikum". Nama dibaca aturan UKP (awalan S1/S2/S3). Mengganti nama tidak mengubah data personel yang sudah tercatat. Nilai baru dari impor ditambahkan otomatis.', 60],
+  ] as const).map(([key, title, blurb, nameMax]) => ({
+    key, title, blurb, group: 'sumda' as Group, autoCode: true, nameMax,
+    codeLabel: 'Kode (opsional)', codeHint: 'Kosongkan: dibuat otomatis dari nama', nameLabel: 'Nama pilihan',
+  })),
 ]
 // Himpunan lama berpola kode yang sama juga boleh dikosongkan kodenya.
 for (const s of SETS) if (!['jenis-surat', 'kode-arsip'].includes(s.key)) s.autoCode = true
@@ -162,7 +174,7 @@ async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> 
     throw new Error(
       e.error === 'duplicate' ? 'Kode atau nama itu sudah ada.'
       : e.error === 'invalid_code' ? 'Format kodenya tidak sesuai.'
-      : e.error === 'invalid_name' ? 'Nama harus 2 karakter atau lebih.'
+      : e.error === 'invalid_name' ? 'Nama tidak sah: minimal 2 karakter, tidak melebihi batas panjang, dan tanpa karakter tak terlihat.'
       : e.error === 'code_in_use' ? 'Pilihan ini masih dipakai data yang tercatat, jadi belum bisa dihapus. Ganti namanya saja bila perlu.'
       : e.error === 'code_immutable' ? 'Kode tidak dapat diubah. Hapus lalu buat baru bila memang perlu.'
       : e.error === 'not_found' ? 'Datanya sudah tidak ada.'
@@ -265,7 +277,7 @@ function MasterSet({ spec }: { spec: typeof SETS[number] }) {
         <input value={newCode} required={!spec.autoCode} maxLength={spec.autoCode?24:16} onChange={e=>setNewCode(e.target.value)} placeholder={spec.autoCode&&!spec.group?`${spec.codeHint} (boleh dikosongkan)`:spec.codeHint}/>
       </label>
       <label><span>{spec.nameLabel}</span>
-        <input value={newName} required minLength={2} maxLength={250} onChange={e=>setNewName(e.target.value)} placeholder="Nama lengkap"/>
+        <input value={newName} required minLength={2} maxLength={spec.nameMax ?? 250} onChange={e=>setNewName(e.target.value)} placeholder="Nama lengkap"/>
       </label>
       <button type="submit" className="btn primary" disabled={busy||(!spec.autoCode&&!newCode.trim())||newName.trim().length<2}>Tambah</button>
     </form>
@@ -279,7 +291,7 @@ function MasterSet({ spec }: { spec: typeof SETS[number] }) {
           {pagedRows.map(r => <tr key={r.code}>
             <td><code>{r.code}</code></td>
             <td>{editing === r.code
-              ? <input className="sdl-master__inline" value={editName} maxLength={250} autoFocus onChange={e=>setEditName(e.target.value)}/>
+              ? <input className="sdl-master__inline" value={editName} maxLength={spec.nameMax ?? 250} autoFocus onChange={e=>setEditName(e.target.value)}/>
               : r.name}</td>
             <td><div className="sdl-master__actions">
               {editing === r.code
