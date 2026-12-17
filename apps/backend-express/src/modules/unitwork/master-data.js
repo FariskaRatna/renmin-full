@@ -77,8 +77,10 @@ for (const o of OPSI_DROPDOWN) {
   SETS[o.set] = { table: 'sdl_opsi_dropdown', scope: o.set, codeRe: /^[A-Z][A-Z0-9_]{1,23}$/, nameMax: o.nameMax ?? 120, inUseSQL: opsiDropdownInUse(o), noComma: Boolean(o.multi) }
 }
 
-// R5H56 K11: karakter kendali, format tak terlihat (zero-width, pembalik arah U+202E, BOM, soft hyphen), dan surrogate
+// R5H56 K11: karakter kendali, format tak terlihat (zero-width, pembalik arah U+202E, soft hyphen), dan surrogate
 // tunggal ditolak di nama SEMUA set — supaya dua pilihan tidak tampil sama padahal berbeda, atau tampil terbalik.
+// Pengecualian: BOM (U+FEFF) sudah dibuang perapatan spasi (`\s` JavaScript mencakupnya) sebelum pemeriksaan ini -> nama
+// tersimpan tanpa BOM, bukan 400 (dokumen R5H56 § Menyimpang dari rencana).
 // eslint-disable-next-line no-control-regex
 const NAMA_TERLARANG = /[\u0000-\u001F\u007F-\u009F]|\p{Cf}/u
 export const namaTerlarang = (name) => NAMA_TERLARANG.test(name) || !name.isWellFormed()

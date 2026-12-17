@@ -58,7 +58,7 @@ const kirimImpor = (a, qs, bytes) => call(a, 'POST', `${PER}/impor?${qs}`, undef
   { multipart: [{ name: 'file', filename: 'uji-r5h56.xlsx', contentType: XLSX_TYPE, bytes }] })
 
 // Kode uji: berawalan R56, atau kode deterministik dari nama uji (D/E).
-const KODE_UJI = [kodeOpsi('DB', `${UJI} DIK A`), kodeOpsi('DK', `${UJI} S1`), kodeOpsi('DP', `${UJI} DIKTUK`)]
+const KODE_UJI = [kodeOpsi('DB', `${UJI} DIK A`), kodeOpsi('DK', `${UJI} S1`), kodeOpsi('DP', `${UJI} DIKTUK`), kodeOpsi('DK', `${UJI} SMA`)]
 const sidikUji = []
 
 async function bersihkan() {
@@ -121,7 +121,7 @@ async function main() {
 
     log('\nC. Operator hanya membaca')
     const od = await call(op, 'GET', '/api/v1/subbagsumda/opsi-dropdown/')
-    check('GET /subbagsumda/opsi-dropdown/ memuat lima daftar', od.status === 200 && LIMA.every((k) => Array.isArray(od.body?.[k])) && od.body['sumda-agama'].length >= 6, short(od))
+    check('GET /subbagsumda/opsi-dropdown/ TIDAK memuat lima daftar (review S3); Jabatan/Bagian tetap', od.status === 200 && LIMA.every((k) => !(k in (od.body ?? {}))) && Array.isArray(od.body?.['sumda-jabatan']), short(od))
     const po = await call(op, 'GET', `${PER}/opsi`)
     check('GET /personel/opsi: kunci baru + filter.agama dari daftar', po.status === 200 && Object.keys(SET_PILIHAN).every((k) => Array.isArray(po.body?.[k]))
       && po.body.agama[0]?.name === 'Islam' && po.body.pangkatPertamaTambahan.some((x) => x.name === 'CAPEG') && po.body.filter.agama.includes('Konghucu'), short(po))
@@ -207,6 +207,27 @@ async function main() {
     check('Dikbang baru masuk daftar', (await sql.query("SELECT 1 FROM sdl_opsi_dropdown WHERE set_key='sumda-dikbang' AND name=$1", [`${UJI} DIKBANG IMPOR`])).rowCount === 1)
     const p2 = await kirimImpor(op, 'mode=pratinjau', bytes)
     check('impor ulang: masterBaru kosong, 1 sama (baris PNS)', p2.body?.masterBaru?.dikbang?.length === 0 && p2.body.ringkasan.sama >= 1, JSON.stringify(p2.body?.ringkasan))
+
+    log('\nG. Review S1/S2: ganti nama lalu impor nama lama; batas pilihan baru per impor')
+    const kodeSma = kodeOpsi('DK', `${UJI} SMA`)
+    const t = await call(sa, 'POST', `${M}/sumda-dikum`, { code: kodeSma, name: `${UJI} SMA` })
+    const g = await call(sa, 'PATCH', `${M}/sumda-dikum/${kodeSma}`, { code: kodeSma, name: `${UJI} SMA Ganti` })
+    const bS1 = berkasImpor(['NAMA', 'PANGKAT', 'NRP', 'DIKUM'], [{ NAMA: 'Uji R5H56 Ganti Nama', PANGKAT: 'BRIPDA', NRP: N('s1'), DIKUM: `${UJI} SMA` }])
+    const pS1 = await kirimImpor(op, 'mode=pratinjau', bS1)
+    sidikUji.push(pS1.body?.sidik ?? '')
+    const sS1 = pS1.status === 200 ? await kirimImpor(op, `mode=simpan&sidik=${pS1.body.sidik}&harap=${pS1.body.harap}`, bS1) : pS1
+    const baruS1 = (await sql.query("SELECT code FROM sdl_opsi_dropdown WHERE set_key='sumda-dikum' AND name=$1", [`${UJI} SMA`])).rows
+    check('S1: pilihan diganti nama, impor nama lama → simpan 200 (bukan 409 master_bentrok), pilihan baru berkode lain',
+      t.status === 201 && g.status === 200 && sS1.status === 200 && baruS1.length === 1 && baruS1[0].code !== kodeSma && /^DK[0-9A-F]{12}$/.test(baruS1[0].code),
+      `${short(t)} | ${short(g)} | ${short(sS1)} | ${JSON.stringify(baruS1)}`)
+    check('S1: pilihan yang diganti nama tidak berubah', (await sql.query('SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND code=$2', ['sumda-dikum', kodeSma])).rows[0]?.name === `${UJI} SMA Ganti`)
+    const banyak = Array.from({ length: 101 }, (_, i) => ({ NAMA: `Uji R5H56 Batas ${i}`, PANGKAT: 'BRIPDA', NRP: N(`lim${i}`), DIKUM: `${UJI} BATAS ${String(i).padStart(3, '0')}` }))
+    const pB = await kirimImpor(op, 'mode=pratinjau', berkasImpor(['NAMA', 'PANGKAT', 'NRP', 'DIKUM'], banyak))
+    const wB = (pB.body?.peringatan ?? []).filter((w) => w.kode === 'pilihan_baru_terlalu_banyak')
+    check('S2: 101 Dikum baru → masterBaru.dikum 100, 1 peringatan pilihan_baru_terlalu_banyak di baris terakhir, 0 galat',
+      pB.status === 200 && pB.body.masterBaru.dikum.length === 100 && wB.length === 1 && wB[0].baris === 102 && wB[0].kolom === 'DIKUM' && pB.body.ringkasan.galat === 0,
+      `${short(pB)} ${JSON.stringify(wB)}`)
+    check('S2: pratinjau tidak menulis daftar', (await sql.query("SELECT count(*)::int AS n FROM sdl_opsi_dropdown WHERE name LIKE $1", [`${UJI} BATAS%`])).rows[0].n === 0)
 
     log('\nH. Audit K12')
     const au = (await sql.query("SELECT event_key, subject_id, metadata FROM sdl_audit_events WHERE subject_type='master_data' AND created_at >= $1", [mulai])).rows

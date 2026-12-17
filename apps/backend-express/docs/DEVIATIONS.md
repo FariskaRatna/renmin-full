@@ -125,6 +125,11 @@ T1–T12 di § Rencana Implementasi 0). Yang menyimpang dari dokumen `/fitur` at
 - **Kontrak** galat agama formulir `invalid_input` → `pilihan_tidak_dikenal`, dan kini tanpa beda huruf besar/kecil.
 - **Ditemukan x34 (bug lama R5G12)** `/admin/master/__proto__` (dan `constructor`) jatuh ke `Object.prototype` → 500. Kini 404
   `not_found` (`Object.hasOwn`). Hanya terjangkau Superadmin; tanpa dampak data.
+- **Review R5H56 (2026-12-17):** BOM U+FEFF di nama Master Data dibuang perapatan spasi (bukan 400). Impor: paling banyak
+  100 pilihan baru per daftar per impor (`pilihan_baru_terlalu_banyak`); kode bentrok dengan pilihan yang diganti nama →
+  kode turunan (sebelumnya seluruh impor 409 `master_bentrok`, juga untuk Jabatan/Bagian sejak R5H33). Lima daftar baru
+  tidak dikirim lewat `/subbagsumda/opsi-dropdown/`. Seed 105 menyaring sebagian karakter format saja dan `\s` Postgres
+  tidak mencakup NBSP (data lama sudah lewat `teks()`; entri tetap bisa diganti nama/dihapus).
 
 ### C36 — R5H55 Absen tahap 3: temuan dan penyimpangan (dicatat sebelum kode, aturan kontrak no. 3)
 

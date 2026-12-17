@@ -5,7 +5,8 @@ R5H55 di-merge lewat PR #29). K1–K4 diputuskan pemilik 2026-12-15. **Belum ada
 menjawab R1–R6.
 **`/implementasi` selesai (2026-12-17):** K5–K7 (dengan koreksi) dan K9–K13 disetujui pemilik 2026-12-17 sesuai rekomendasi.
 Migrasi 105, Master Data lima set + K11/K12, formulir, impor, verify `r5h56-sumda-master-data-personel.js`, x34 (55/55), dan
-frontend sudah di-commit (belum di-push). Berikutnya: persetujuan UI pemilik di browser, lalu `/verifikasi` dan `/review`.
+frontend sudah di-commit (belum di-push). `/verifikasi` lulus dan `/review` selesai 2026-12-17 (tanpa temuan Wajib); perbaikan
+S1–S3 + M1–M2 disetujui pemilik dan sudah dikerjakan (lihat § Hasil review). Berikutnya: persetujuan UI pemilik, lalu PR.
 Deploy butuh centang **"Izinkan migrasi"** (105).
 **`/rencana` disusun 2026-12-17** (bagian "Rencana Implementasi" di bawah): menunggu persetujuan pemilik untuk K5–K7 dan
 usulan baru K9–K13. Temuan T1: kolom `agama` terkunci CHECK enam nilai, jadi migrasi 105 tidak bisa tanpa ALTER (K10).
@@ -419,3 +420,24 @@ penjaga keanggotaan agama; (6) lookup CAPEG dibuka untuk Polri.
   karena berkas uji buatan saya memberi PNS nomor 8 digit (artefak data uji, bukan aplikasi). Impor CAPEG dengan NIP sah dibuktikan
   verify F.
 - **Dev:** migrasi 105 diterapkan di atas data UJIIMP; daftar Dik* awal di dev = 4 Dikpol, 24 Dikbang, 6 Dikum (dari data yang ada).
+
+## Hasil review (2026-12-17)
+
+Tanpa temuan Wajib. Disarankan yang dikerjakan (disetujui pemilik):
+
+| Kode | Temuan | Perbaikan |
+|---|---|---|
+| S1 | Pilihan diganti nama Superadmin, lalu impor memuat nama lamanya → kode deterministik bentrok → seluruh impor 409 `master_bentrok` (juga Jabatan/Bagian sejak R5H33) | `kodeBebas` di `personel-impor.js`: kode bentrok → kode turunan md5(nama + '#n'); verify G |
+| S2 | Tidak ada batas pilihan baru per impor (satu berkas bisa menambah ribuan pilihan) | `MAKS_PILIHAN_BARU = 100` per daftar per impor; kelebihan → peringatan `pilihan_baru_terlalu_banyak`, kolom dilewati; verify G |
+| S3 | `GET /subbagsumda/opsi-dropdown/` (hanya `operational`) ikut mengirim lima daftar ke unit mana pun | `bacaUnit: false` di lima entri; formulir tetap lewat `/personel/opsi`; x34 + verify C |
+| M1 | §5.7.3 kontrak tidak menunjuk ke § R5H56 | penunjuk ditambahkan |
+| M2 | BOM: komentar/kontrak menyiratkan 400, kenyataannya dibuang | komentar, kontrak, C37 diselaraskan |
+
+x34 diperluas: PATCH/DELETE operator ke lima daftar, PATCH Master Data oleh operator/unit lain, Superadmin di POST/PATCH
+personel dan impor, `__proto__`/`constructor` di GET/PATCH/DELETE, Dik* berkarakter format lewat impor, PATCH agama di luar
+daftar (400) vs nilai lama (200), opsi-dropdown tanpa lima daftar. Sesudah perbaikan: `npm test` 257/257, security 55/55,
+verify R5H56 + R5H33 lulus, frontend build OK.
+
+Tidak dikerjakan (Catatan): balapan hapus pilihan ‖ simpan personel (nilai jadi "nilai lama", tanpa eskalasi); `harap`
+tanpa peringatan; `autoCode` frontend memotong 24 karakter; filter seed 105 lebih sempit dari K11; filter agama memakai
+nama daftar terkini. M3 (angka CLAUDE.md) menunggu persetujuan pemilik.

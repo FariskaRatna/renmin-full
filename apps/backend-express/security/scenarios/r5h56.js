@@ -52,6 +52,7 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
     for (const [s, label] of [[op, 'operator ber-U'], [baca, 'operator baca'], [luar, 'grant unit lain']]) {
       status(await s.call('GET', `${M}/${set}`), 403, `${label} baca ${set}`)
       status(await tulis(s, set, 'R56A', 'Nama Uji'), 403, `${label} tulis ${set}`)
+      status(await s.call('PATCH', `${M}/${set}/R56A`, { code: 'R56A', name: 'Nama Uji' }, true), 403, `${label} ubah ${set}`)
       status(await s.call('DELETE', `${M}/${set}/R56A`, undefined, true), 403, `${label} hapus ${set}`)
     }
     status(await sa.call('GET', `${M}/${set}`), 200, `Superadmin baca ${set}`)
@@ -78,6 +79,23 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
     status(await op.call('POST', `${PER}/opsi/${s}`, { name: 'Pilihan Operator' }, true), 400, `operator POST /personel/opsi/${s}`)
   }
   equal(await jumlah("SELECT count(*) AS n FROM sdl_opsi_dropdown WHERE name='Pilihan Operator'"), 0, 'jalur operator tidak menulis baris')
+  // Review R5H56: PATCH/DELETE operator ke baris isian awal 105 juga 400, baris tidak berubah.
+  const islam = (await env.pool.query("SELECT code FROM sdl_opsi_dropdown WHERE set_key='sumda-agama' AND name='Islam'")).rows[0].code
+  const capeg = (await env.pool.query("SELECT code FROM sdl_opsi_dropdown WHERE set_key='sumda-pangkat-pertama' AND name='CAPEG'")).rows[0].code
+  for (const [s, code] of [['agama', islam], ['sumda-agama', islam], ['pangkat-pertama', capeg], ['dikum', islam], ['__proto__', islam]]) {
+    status(await op.call('PATCH', `${PER}/opsi/${s}/${code}`, { name: 'Ubah Operator' }, true), 400, `operator PATCH /personel/opsi/${s}`)
+    status(await op.call('DELETE', `${PER}/opsi/${s}/${code}`, undefined, true), 400, `operator DELETE /personel/opsi/${s}`)
+  }
+  equal(await jumlah("SELECT count(*) AS n FROM sdl_opsi_dropdown WHERE (set_key='sumda-agama' AND code=$1 AND name='Islam') OR (set_key='sumda-pangkat-pertama' AND code=$2 AND name='CAPEG')", [islam, capeg]), 2, 'baris isian awal tidak berubah')
+  // Review S3: rute generik opsi-dropdown (hanya `operational`) tidak membawa lima daftar, untuk unit mana pun.
+  for (const [s, label] of [[op, 'operator Sumda'], [luar, 'grant unit lain']]) {
+    const od = await s.call('GET', '/api/v1/subbagsumda/opsi-dropdown/')
+    equal(od.status === 200 && LIMA.every((k) => !(k in json(od))), true, `${label}: opsi-dropdown tanpa lima daftar`)
+  }
+  // Superadmin ditolak di jalur tulis operasional.
+  status(await sa.call('POST', PER, { nama: 'Superadmin R5H56', jenis: 'Polri', pangkat: 'BRIPDA', status: 'Aktif', tanggalPensiun: '2060-01-01', nrp: N('sa'), agama: 'Islam' }, true), 403, 'Superadmin POST personel')
+  status(await sa.call('PATCH', `${PER}/00000000-0000-4000-8000-000000000000`, { version: 1, agama: 'Islam' }, true), 403, 'Superadmin PATCH personel')
+  status(await sa.upload(`${PER}/impor?mode=pratinjau`, { filename: 'data.xlsx', data: buildXlsx([{ name: 'DATA KGB DAN SL', rows: [['NAMA']] }]) }), 403, 'Superadmin impor pratinjau')
   const opsi = json(await op.call('GET', `${PER}/opsi`))
   equal(Array.isArray(opsi.agama) && opsi.agama.length >= 6 && opsi.pangkatPertamaTambahan.some((x) => x.name === 'CAPEG'), true, 'operator membaca daftar baru')
 
@@ -99,6 +117,9 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   status(await sa.call('POST', `${M}/sumda-tidakada`, { code: 'R56X', name: 'Uji' }, true), 404, 'set tidak dikenal')
   status(await sa.call('POST', `${M}/__proto__`, { code: 'R56X', name: 'Uji' }, true), 404, 'set __proto__')
   status(await sa.call('GET', `${M}/constructor`), 404, 'set constructor')
+  status(await sa.call('GET', `${M}/__proto__`), 404, 'GET set __proto__')
+  status(await sa.call('PATCH', `${M}/constructor/R56X`, { code: 'R56X', name: 'Uji' }, true), 404, 'PATCH set constructor')
+  status(await sa.call('DELETE', `${M}/__proto__/R56X`, undefined, true), 404, 'DELETE set __proto__')
   equal(await jumlah("SELECT count(*) AS n FROM sdl_opsi_dropdown WHERE code LIKE 'R56%'"), 0, 'tidak ada baris dari masukan ditolak')
 
   // ---- 4. Tambah, pakai, hapus (409), formulir menolak nilai di luar daftar ----
@@ -109,6 +130,13 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   status(await op.call('POST', PER, { ...dasar, nrp: N('agama'), agama: 'Agama Liar' }, true), 400, 'formulir Agama di luar daftar')
   status(await op.call('POST', PER, { ...dasar, nrp: N('capeg'), pangkatPertama: 'CAPEG' }, true), 400, 'formulir CAPEG untuk Polri')
   status(await op.call('POST', PER, { ...dasar, nrp: N('pakai'), dikbangAkhir: 'DIKBANG UJI AMAN', agama: 'islam' }, true), 201, 'formulir nilai dari daftar')
+  // K10: CHECK agama dilonggarkan → aplikasi satu-satunya penjaga keanggotaan. Nilai lama di luar daftar boleh dipertahankan.
+  const pk = (await env.pool.query('SELECT id::text, version FROM sdl_sumda_personel WHERE nrp=$1', [N('pakai')])).rows[0]
+  await env.pool.query("UPDATE sdl_sumda_personel SET agama='Kepercayaan Lama' WHERE id=$1::uuid", [pk.id])
+  const badan = { ...dasar, nrp: N('pakai'), dikbangAkhir: 'Dikbang Uji Aman' }
+  status(await op.call('PATCH', `${PER}/${pk.id}`, { ...badan, agama: 'Agama Liar', version: pk.version }, true), 400, 'PATCH agama di luar daftar')
+  const tetap = await op.call('PATCH', `${PER}/${pk.id}`, { ...badan, agama: 'Kepercayaan Lama', version: pk.version }, true)
+  status(tetap, 200, 'PATCH agama lama (di luar daftar) dipertahankan')
   const hapus = await sa.call('DELETE', `${M}/sumda-dikbang/R56DIK`, undefined, true)
   status(hapus, 409, 'hapus pilihan yang dipakai'); contains(hapus, 'code_in_use', 'kode galat dipakai')
 
@@ -121,6 +149,13 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   equal(p.text.includes('AGAMA RAHASIA'), false, 'peringatan tanpa nilai sel')
   equal(json(p).ringkasan.galat, 0, 'agama tak dikenal bukan galat')
   equal(json(p).peringatan.map((w) => w.kode).sort().join(), 'pilihan_tidak_dikenal,pilihan_tidak_sah', 'peringatan agama + dikum "-"')
+  // K11 tidak bisa diakali lewat impor: Dik* berkarakter format/kendali → galat baris, tidak masuk daftar.
+  const jahat = buildXlsx([{ name: 'DATA KGB DAN SL', rows: [['NAMA', 'PANGKAT', 'NRP', 'DIKUM', 'DIKBANG AKHIR'].map((v) => ({ v, bold: true })),
+    ['Impor Jahat Satu', 'BRIPDA', N('jahat1'), 'SMA \u202EJAHAT', ''], ['Impor Jahat Dua', 'BRIPDA', N('jahat2'), '', 'DIK\u200BJAHAT']] }])
+  const pj = await op.upload(`${PER}/impor?mode=pratinjau`, { filename: 'data.xlsx', data: jahat })
+  status(pj, 200, 'pratinjau impor Dik* jahat')
+  equal(json(pj).ringkasan.galat === 2 && json(pj).masterBaru.dikum.length === 0 && json(pj).masterBaru.dikbang.length === 0, true, 'Dik* jahat → galat, tidak ke masterBaru')
+  equal(pj.text.includes('JAHAT'), false, 'galat tanpa nilai sel')
 
   // ---- 6. Audit K12 ----
   const au = (await env.pool.query("SELECT event_key, metadata FROM sdl_audit_events WHERE subject_type='master_data'")).rows

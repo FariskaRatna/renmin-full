@@ -24,6 +24,7 @@ const LABEL_MASTER: [keyof MasterBaru<unknown>, string][] = [['jabatan', 'Jabata
 const PERINGATAN: Record<string, string> = {
   pilihan_tidak_dikenal: 'Tidak ada di daftar pilihan Master Data; kolom ini dilewati (data lama dibiarkan). Minta Superadmin menambahkan pilihannya bila memang benar.',
   pilihan_tidak_sah: 'Isian "-" atau 1 karakter bukan pilihan; kolom ini dilewati.',
+  pilihan_baru_terlalu_banyak: 'Lebih dari 100 pilihan baru untuk kolom ini dalam satu berkas; kolom ini dilewati. Tambahkan lewat Master Data Superadmin atau impor bertahap.',
 }
 type Pratinjau = {
   sidik: string; harap: string; sheet: string; sheets: string[]

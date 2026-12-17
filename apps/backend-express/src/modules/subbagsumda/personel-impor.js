@@ -36,6 +36,11 @@ export const MAKS_BARIS = 5000
 const MAKS_GALAT = 1000 // K44
 const MAKS_PERINGATAN = 1000 // R5H56 K9
 /**
+ * R5H56 review S2 (pemilik 2026-12-17): paling banyak 100 pilihan BARU per daftar per impor. Nilai baru berikutnya
+ * (urutan baris Excel) -> peringatan `pilihan_baru_terlalu_banyak`, kolomnya dilewati. Mencegah satu berkas membanjiri daftar.
+ */
+export const MAKS_PILIHAN_BARU = 100
+/**
  * R5H56: isian yang nilai barunya otomatis masuk daftar (K4): [isian, kunci masterBaru, set_key, prefiks kode].
  * Jabatan/Bagian sejak R5H33; Dik* sejak R5H56. Agama dan Pangkat pertama TIDAK (K9: tak dikenal -> peringatan).
  */
@@ -158,6 +163,7 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
       if (kanon) { nilai[f] = kanon; continue }
       if (cur && cur[f] === nilai[f]) continue // sama dengan tersimpan: tidak mengubah apa pun, tidak menambah daftar (R2)
       if (!bermakna(nilai[f])) { awas('pilihan_tidak_sah', f); delete nilai[f]; continue }
+      if (masterBaru[kunci].size >= MAKS_PILIHAN_BARU) { awas('pilihan_baru_terlalu_banyak', f); delete nilai[f]; continue }
       masterBaru[kunci].set(nilai[f].toLowerCase(), nilai[f])
     }
     // R5H56 K9: Agama (alias sudah kanonik atau mentah) dan Pangkat pertama mentah dicocokkan dengan daftar Superadmin.
@@ -199,6 +205,29 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
 const ringkasan = (k, jumlahBaris) => ({ baris: jumlahBaris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, galat: k.galat.length, peringatan: k.peringatan.length })
 const harapDari = (r) => `${r.baru}.${r.berubah}.${r.sama}.${r.galat}`
 
+/**
+ * R5H56 review S1: kode deterministik (prefiks + md5 nama) bisa sudah dipakai pilihan yang NAMANYA diganti Superadmin
+ * (mis. "S1" -> "S1 Sarjana", kode tetap). Tanpa ini INSERT dilewati ON CONFLICT dan seluruh impor 409 master_bentrok.
+ * Kode bentrok -> kode turunan md5(nama + '#n'). Nama yang sama (beda huruf) tetap ditangkap indeks unik lower(name).
+ */
+async function kodeBebas(c, set, prefix, names) {
+  const awal = names.map((n) => kodeOpsi(prefix, n))
+  const ada = new Set((await c.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1 AND code = ANY($2)', [set, awal])).rows.map((r) => r.code))
+  const dipakai = new Set()
+  const out = []
+  for (let i = 0; i < names.length; i++) {
+    let code = awal[i]
+    for (let n = 1; ada.has(code) || dipakai.has(code); n++) {
+      if (n > 20) throw new HttpError(409, 'master_bentrok')
+      code = kodeOpsi(prefix, `${names[i]}#${n}`)
+      if (!ada.has(code) && (await c.query('SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1 AND code=$2', [set, code])).rowCount) ada.add(code)
+    }
+    dipakai.add(code)
+    out.push(code)
+  }
+  return out
+}
+
 async function simpan(c, k, KOLOM_ISIAN, actor) {
   // Master baru (K11): kode deterministik; nama kanonik dibaca balik.
   const masterBaru = Object.fromEntries(OTOMATIS.map((o) => [o[1], 0]))
@@ -207,7 +236,7 @@ async function simpan(c, k, KOLOM_ISIAN, actor) {
     if (!names.length) continue
     const r = await c.query(
       `INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1, x.code, x.name FROM unnest($2::text[], $3::text[]) AS x(code,name)
-       ON CONFLICT DO NOTHING`, [set, names.map((n) => kodeOpsi(prefix, n)), names])
+       ON CONFLICT DO NOTHING`, [set, await kodeBebas(c, set, prefix, names), names])
     masterBaru[f] = r.rowCount
     const ada = new Set((await c.query('SELECT lower(name) AS n FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name) = ANY($2)',
       [set, names.map((n) => n.toLowerCase())])).rows.map((x) => x.n))
