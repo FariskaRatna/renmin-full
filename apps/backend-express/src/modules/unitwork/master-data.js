@@ -81,6 +81,9 @@ for (const o of OPSI_DROPDOWN) {
 // tunggal ditolak di nama SEMUA set — supaya dua pilihan tidak tampil sama padahal berbeda, atau tampil terbalik.
 // eslint-disable-next-line no-control-regex
 const NAMA_TERLARANG = /[\u0000-\u001F\u007F-\u009F]|\p{Cf}/u
+export const namaTerlarang = (name) => NAMA_TERLARANG.test(name) || !name.isWellFormed()
+/** Untuk test: batas nama set (undefined bila set tidak dikenal). */
+export const nameMaxSet = (key) => SETS[key]?.nameMax
 
 /**
  * R5H56 K12: jejak audit perubahan Master Data (sebelumnya tidak ada). Metadata hanya {set, code} — tanpa nama.
@@ -134,7 +137,7 @@ function readBody(req, res, set) {
     return undefined
   }
   const n = [...name].length
-  if (n < 2 || n > set.nameMax || (set.noComma && name.includes(',')) || NAMA_TERLARANG.test(name) || !name.isWellFormed()) {
+  if (n < 2 || n > set.nameMax || (set.noComma && name.includes(',')) || namaTerlarang(name)) {
     deny(res, 400, 'invalid_name')
     return undefined
   }

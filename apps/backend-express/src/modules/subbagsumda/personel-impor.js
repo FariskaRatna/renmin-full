@@ -6,7 +6,7 @@ import { BODY_LIMITS } from '../../http/payload.js'
 import { buildXlsx } from '../../http/xlsx.js'
 import { BacaError, bacaXlsx } from '../../http/xlsx-baca.js'
 import { respond } from '../subbagren/shared.js'
-import { kodeOpsi } from './personel-opsi.js'
+import { SET_OPSI, SET_PILIHAN, kodeOpsi } from './personel-opsi.js'
 import { ISIAN_NOMOR, KOLOM_IMPOR, cariJudul, modeNomor, normJudul, normalisasiBaris } from './personel-normalisasi.js'
 import { HttpError, USIA_PENSIUN, makeHandle, pensiunDariLahir, teks } from './umum.js'
 
@@ -34,6 +34,20 @@ export const SHEET_BAWAAN = 'DATA KGB DAN SL'
 export const MAKS_BERKAS = 5 << 20 // K7 (K29 gugur)
 export const MAKS_BARIS = 5000
 const MAKS_GALAT = 1000 // K44
+const MAKS_PERINGATAN = 1000 // R5H56 K9
+/**
+ * R5H56: isian yang nilai barunya otomatis masuk daftar (K4): [isian, kunci masterBaru, set_key, prefiks kode].
+ * Jabatan/Bagian sejak R5H33; Dik* sejak R5H56. Agama dan Pangkat pertama TIDAK (K9: tak dikenal -> peringatan).
+ */
+const OTOMATIS = Object.freeze([
+  ['jabatan', 'jabatan', SET_OPSI.jabatan.key, SET_OPSI.jabatan.prefix],
+  ['bagian', 'bagian', SET_OPSI.bagian.key, SET_OPSI.bagian.prefix],
+  [SET_PILIHAN.dikpol.isian, 'dikpol', SET_PILIHAN.dikpol.key, SET_PILIHAN.dikpol.prefix],
+  [SET_PILIHAN.dikbang.isian, 'dikbang', SET_PILIHAN.dikbang.key, SET_PILIHAN.dikbang.prefix],
+  [SET_PILIHAN.dikum.isian, 'dikum', SET_PILIHAN.dikum.key, SET_PILIHAN.dikum.prefix],
+])
+/** R5H56 K13: nilai daftar minimal 2 karakter dan memuat huruf/angka (CHECK 047 menolak 1 karakter; "-" bukan pilihan). */
+const bermakna = (v) => [...v].length >= 2 && /[\p{L}\p{N}]/u.test(v)
 const MAKS_PERUBAHAN = 50
 const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.xlsx$/iu
 const KUERI = new Set(['mode', 'sheet', 'sidik', 'harap'])
@@ -71,7 +85,7 @@ async function urai(db, buf, namaSheet) {
     if (baris.length + galat.length >= MAKS_BARIS) throw new HttpError(413, 'terlalu_banyak')
     const h = normalisasiBaris(sel, ctx)
     if (h.galat) galat.push({ baris: r, nrp: kolomNomor.map((c) => sel.get(c)?.v).find(Boolean) || undefined, ...h.galat })
-    else baris.push({ baris: r, nilai: h.nilai, ada: h.ada, standar: h.standar, kgbTidakSah: h.kgbTidakSah })
+    else baris.push({ baris: r, nilai: h.nilai, ada: h.ada, standar: h.standar, kgbTidakSah: h.kgbTidakSah, mentah: h.mentah })
   }
   // K9: NRP (atau NIP, R5H37) ganda di dalam berkas -> semua barisnya galat. Dikelompokkan per NOMOR tanpa jenis kolom
   // (review D2): nomor yang sama sebagai NIP di satu baris dan NRP di baris lain juga ganda, bukan dua personel baru.
@@ -88,8 +102,10 @@ async function urai(db, buf, namaSheet) {
   }
   galat.sort((a, b) => a.baris - b.baris)
   sah.sort((a, b) => a.baris - b.baris)
+  // R5H56: judul kolom per isian, untuk `kolom` di peringatan.
+  const judulIsian = new Map([...judul.peta].map(([c, f]) => [f, judulKolom.get(c)]))
   return {
-    sheet: x.sheet, sheets: x.sheets, baris: sah, galat,
+    sheet: x.sheet, sheets: x.sheets, baris: sah, galat, judulIsian,
     kolom: { dikenali: judul.dikenali, diabaikan: judul.diabaikan, opsionalHilang: judul.opsionalHilang.filter((f) => !ISIAN_NOMOR.includes(f)) },
     jumlahBaris: sah.length + galat.length,
   }
@@ -110,12 +126,16 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
   const aktif = new Map(ada.filter((r) => !r.arsip).map((r) => [r.k, r]))
   const terarsip = new Set(ada.filter((r) => r.arsip).map((r) => r.k))
   const tukar = (k) => (k.startsWith('NIP:') ? `NRP:${k.slice(4)}` : `NIP:${k.slice(4)}`)
-  const master = { jabatan: new Map(), bagian: new Map() }
-  for (const r of (await db.query("SELECT set_key, name FROM sdl_opsi_dropdown WHERE set_key IN ('sumda-jabatan','sumda-bagian')")).rows) {
-    master[r.set_key === 'sumda-jabatan' ? 'jabatan' : 'bagian'].set(r.name.toLowerCase(), r.name)
+  // R5H56: tujuh daftar dimuat sekali (di dalam transaksi saat simpan, risiko 9). Kunci = set_key.
+  const SET_AGAMA = SET_PILIHAN.agama.key
+  const SET_PP = SET_PILIHAN.pangkatPertamaTambahan.key
+  const master = new Map([...OTOMATIS.map((o) => o[2]), SET_AGAMA, SET_PP].map((k) => [k, new Map()]))
+  for (const r of (await db.query('SELECT set_key, name FROM sdl_opsi_dropdown WHERE set_key = ANY($1)', [[...master.keys()]])).rows) {
+    master.get(r.set_key).set(r.name.toLowerCase(), r.name)
   }
-  const masterBaru = { jabatan: new Map(), bagian: new Map() }
-  const out = { baru: [], berubah: [], sama: 0, galat: [...hasil.galat], masterBaru }
+  const masterBaru = Object.fromEntries(OTOMATIS.map((o) => [o[1], new Map()]))
+  const out = { baru: [], berubah: [], sama: 0, galat: [...hasil.galat], peringatan: [], masterBaru }
+  const judulDari = (f) => hasil.judulIsian?.get(f) ?? f
   for (const b of hasil.baris) {
     const k = kunciNomor(b.nilai)
     const cur = aktif.get(k)
@@ -130,11 +150,30 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
     // R5H39 R6: kgb di luar format K6 hanya lolos bila persis sama dengan nilai tersimpan (tidak mengubah apa pun).
     if (b.kgbTidakSah && (!cur || cur.kgb !== b.nilai.kgb)) { out.galat.push({ baris: b.baris, nrp: nomorDari(b.nilai), nomorJenis: j, kode: 'kgb_tidak_sah', kolom: 'KGB' }); continue }
     const nilai = { ...b.nilai }
-    for (const f of ['jabatan', 'bagian']) {
+    // R5H56 K9/K13: peringatan tidak menghentikan baris; kolom yang diperingatkan tidak ditulis (semantik K30). Tanpa nilai.
+    const awas = (kode, f) => out.peringatan.push({ baris: b.baris, nrp: nomorDari(b.nilai), nomorJenis: j, kode, kolom: judulDari(f) })
+    for (const [f, kunci, set] of OTOMATIS) {
       if (!nilai[f]) continue
-      const kanon = master[f].get(nilai[f].toLowerCase()) ?? masterBaru[f].get(nilai[f].toLowerCase())
-      if (kanon) nilai[f] = kanon
-      else if (!cur || cur[f] !== nilai[f]) masterBaru[f].set(nilai[f].toLowerCase(), nilai[f])
+      const kanon = master.get(set).get(nilai[f].toLowerCase()) ?? masterBaru[kunci].get(nilai[f].toLowerCase())
+      if (kanon) { nilai[f] = kanon; continue }
+      if (cur && cur[f] === nilai[f]) continue // sama dengan tersimpan: tidak mengubah apa pun, tidak menambah daftar (R2)
+      if (!bermakna(nilai[f])) { awas('pilihan_tidak_sah', f); delete nilai[f]; continue }
+      masterBaru[kunci].set(nilai[f].toLowerCase(), nilai[f])
+    }
+    // R5H56 K9: Agama (alias sudah kanonik atau mentah) dan Pangkat pertama mentah dicocokkan dengan daftar Superadmin.
+    const mentah = b.mentah ?? {}
+    const agama = Object.hasOwn(mentah, 'agama') ? mentah.agama : nilai.agama
+    if (agama) {
+      const kanon = master.get(SET_AGAMA).get(agama.toLowerCase())
+      if (kanon) nilai.agama = kanon
+      else if (cur && cur.agama === agama) nilai.agama = agama
+      else { awas('pilihan_tidak_dikenal', 'agama'); delete nilai.agama }
+    }
+    if (Object.hasOwn(mentah, 'pangkatPertama')) {
+      // R3: daftar tambahan khusus PNS; pangkat pertama Polri yang tidak dikenal rank master juga peringatan.
+      const kanon = nilai.jenis === 'PNS' ? master.get(SET_PP).get(mentah.pangkatPertama.toLowerCase()) : undefined
+      if (kanon) nilai.pangkatPertama = kanon
+      else if (!(cur && cur.pangkatPertama === mentah.pangkatPertama && cur.jenis === nilai.jenis)) awas('pilihan_tidak_dikenal', 'pangkatPertama')
     }
     // K31/K32 (pemilik 2026-12-03): tanggal pensiun = lahir + 60, otomatis tetapi bisa dikoreksi lewat form. Diisi
     // untuk personel baru, atau bila tanggal pensiun masih kosong, atau bila tanggal lahir di berkas BERBEDA dari yang
@@ -152,16 +191,18 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
     else out.sama++
   }
   out.galat.sort((a, b) => a.baris - b.baris)
+  out.peringatan.sort((a, b) => a.baris - b.baris)
   return out
 }
 
-const ringkasan = (k, jumlahBaris) => ({ baris: jumlahBaris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, galat: k.galat.length })
+// R5H56 (aditif): `peringatan` ikut ringkasan, tetapi TIDAK masuk `harap` (tetap 4 angka).
+const ringkasan = (k, jumlahBaris) => ({ baris: jumlahBaris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, galat: k.galat.length, peringatan: k.peringatan.length })
 const harapDari = (r) => `${r.baru}.${r.berubah}.${r.sama}.${r.galat}`
 
 async function simpan(c, k, KOLOM_ISIAN, actor) {
   // Master baru (K11): kode deterministik; nama kanonik dibaca balik.
-  const masterBaru = { jabatan: 0, bagian: 0 }
-  for (const [f, set, prefix] of [['jabatan', 'sumda-jabatan', 'JB'], ['bagian', 'sumda-bagian', 'BG']]) {
+  const masterBaru = Object.fromEntries(OTOMATIS.map((o) => [o[1], 0]))
+  for (const [, f, set, prefix] of OTOMATIS) {
     const names = [...k.masterBaru[f].values()]
     if (!names.length) continue
     const r = await c.query(
@@ -223,9 +264,12 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
         ['NRP, NIP', 'Wajib salah satu per baris (tidak boleh keduanya). NRP: angka 8-18 digit. NIP: tepat 18 angka. Format sel sebagai TEKS: sel angka Excel kehilangan nol di depan dan digit ke-16 dst.'],
         ['NRP/NIP (satu kolom)', 'Tetap diterima sebagai pengganti kolom NRP dan NIP: nomor personel PNS disimpan sebagai NIP, selainnya sebagai NRP. Nomor 18 digit hanya untuk PNS.'],
         ['PANGKAT, PANGKAT PERTAMA', 'Polri: singkatan (BRIPTU, KOMBES POL). PNS: golongan (III/c) atau nama pangkat (PENATA, PENDA TK I/III/B).'],
+        ['PANGKAT PERTAMA (PNS)', 'Juga boleh nama dari daftar "Pangkat pertama tambahan" di Master Data Superadmin (mis. CAPEG). Nilai yang tidak dikenal tidak menggagalkan baris: kolom ini dilewati dan dilaporkan sebagai peringatan.'],
         ['Tanggal (TMT ..., TANGGAL LAHIR)', 'Tanggal Excel, atau teks dd/mm/yyyy, dd-mm-yyyy, yyyy-mm-dd, "5 Agustus 1998". Tahun 1940-2100.'],
         ['TANDA POLWAN / PNS WANITA', 'POLKI, POLWAN, PNS WANITA, atau kosong.'],
-        ['AGAMA', 'ISLAM, KRISTEN, KATOLIK, HINDU, BUDDHA, KONGHUCU, atau kosong.'],
+        ['AGAMA', 'Nama dari daftar Agama di Master Data Superadmin (bawaan: ISLAM, KRISTEN, KATOLIK, HINDU, BUDDHA, KONGHUCU), atau kosong. Nilai yang tidak dikenal tidak menggagalkan baris: kolom ini dilewati dan dilaporkan sebagai peringatan.'],
+        ['DIKPOL PERTAMA, DIKBANG AKHIR, DIKUM', 'Nilai baru otomatis ditambahkan ke daftar pilihan Master Data (dilaporkan di ringkasan). Isian "-" atau 1 karakter dilewati (peringatan).'],
+        ['JABATAN, BAGIAN', 'Nilai baru otomatis ditambahkan ke daftar pilihan. Isian "-" atau 1 karakter dilewati (peringatan).'],
         ['SL 8 ... SL 32', 'ADA, SUDAH, atau kosong.'],
         ['STATUS', 'Status pernikahan: MENIKAH, BELUM MENIKAH, atau kosong (BUKAN status aktif).'],
         ['STATUS DIKUM', 'Status pendidikan umum (untuk UKP): DINAS, NON DINAS, atau kosong. Berbeda dengan kolom STATUS.'],
@@ -274,7 +318,8 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
         sidik, harap: harapDari(r), sheet: hasil.sheet, sheets: hasil.sheets, kolom: hasil.kolom, ringkasan: r,
         galat: k.galat.slice(0, MAKS_GALAT), galatTerpotong: k.galat.length > MAKS_GALAT,
         perubahan: k.berubah.slice(0, MAKS_PERUBAHAN).map((b) => ({ baris: b.baris, nrp: b.nrp, nomorJenis: b.nomorJenis, kolom: b.fields })),
-        masterBaru: { jabatan: [...k.masterBaru.jabatan.values()], bagian: [...k.masterBaru.bagian.values()] },
+        masterBaru: Object.fromEntries(Object.entries(k.masterBaru).map(([f, m]) => [f, [...m.values()]])),
+        peringatan: k.peringatan.slice(0, MAKS_PERINGATAN), peringatanTerpotong: k.peringatan.length > MAKS_PERINGATAN,
       })
       return
     }
@@ -287,7 +332,7 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
       if (harapDari(r) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa') // K38
       const masterBaru = await simpan(c, k, KOLOM_ISIAN, req.actor)
       await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
-        [req.actor, 'subbagsumda.personel.impor', 'subbagsumda.personel', sidik, { baru: r.baru, berubah: r.berubah, sama: r.sama, galat: r.galat, baris: r.baris }])
+        [req.actor, 'subbagsumda.personel.impor', 'subbagsumda.personel', sidik, { baru: r.baru, berubah: r.berubah, sama: r.sama, galat: r.galat, baris: r.baris, peringatan: r.peringatan }])
       return { ...r, masterBaru }
     })
     respond(res, 200, out)
