@@ -4,6 +4,7 @@ Status: **`/fitur` selesai (2026-12-18)** di branch `feat/r5h57-sumda-master-dat
 (`feat/r5h56-sumda-master-data-superadmin` 11074b9, belum di-merge). R5H57 memakai fondasi R5H56: `nameMax` per set, `bacaUnit: false`,
 penolakan karakter tak terlihat (K11), dan audit `master_data.*` (K12). K1–K4 diputuskan pemilik 2026-12-18. **Belum ada kode.**
 Berikutnya: `/rencana`, yang juga harus menjawab R1–R7. PR R5H57 baru bisa dibuka **sesudah** PR R5H56 di-merge.
+**`/implementasi` berjalan (2026-12-18):** K5–K17 disetujui pemilik 2026-12-18 sesuai usulan.
 **`/rencana` disusun 2026-12-18** (bagian "Rencana Implementasi" di bawah): menunggu persetujuan pemilik untuk K5–K7 dan
 usulan K8–K17. Koreksi utama: formulir Kendaraan sudah menulis HURUF BESAR (T3); Master Data tidak punya fitur urutkan (T11).
 
