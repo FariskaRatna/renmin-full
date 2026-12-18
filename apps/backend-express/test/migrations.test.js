@@ -873,3 +873,43 @@ test('R5H56 105: satu ALTER agama persis + INSERT lima daftar pilihan saja; bata
     "UPDATE sdl_sumda_personel SET agama='Islam';",
     "DELETE FROM sdl_opsi_dropdown WHERE set_key='sumda-agama';"]) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
 })
+
+test('R5H57 106: lima ALTER persis berurutan + INSERT enam daftar saja; isi = konstanta lama; batas 60 = nameMax; tanpa UPDATE/DELETE', async () => {
+  const { readFile } = await import('node:fs/promises')
+  const { pernyataanTernormal, R5H57_STATEMENTS } = await import('../src/migrations/safety.js')
+  const { OPSI_DROPDOWN } = await import('../src/modules/unitwork/opsi-dropdown.js')
+  const { ISI_AWAL, SET_TAHAP2 } = await import('../src/modules/subbagsumda/pilihan-master.js')
+  const nama = 'sql/106_sumda_master_data_tahap2.sql'
+  const isi = await readFile(join(migrationsDir({}), nama.slice('sql/'.length)), 'utf8')
+  assert.equal(migrationSafetyIssue(nama, isi), '')
+  const st = pernyataanTernormal(isi)
+  assert.equal(R5H57_STATEMENTS.length, 5)
+  assert.deepEqual(st.slice(0, 5), R5H57_STATEMENTS)
+  for (const s of st.slice(5)) assert.match(s, /^INSERT INTO SDL_OPSI_DROPDOWN\(SET_KEY, CODE, NAME\) /)
+  assert.ok(!st.some((s) => /UPDATE |DELETE FROM|CASCADE|SDL_PERMISSIONS|DROP TABLE/.test(s)))
+  const baru = OPSI_DROPDOWN.filter((o) => o.pakai)
+  const setDiSql = new Set([...isi.matchAll(/'(sumda-[a-z-]+)'/g)].map((m) => m[1]))
+  assert.deepEqual([...setDiSql].sort(), baru.map((o) => o.set).sort())
+  assert.deepEqual(baru.map((o) => o.set).sort(), Object.values(SET_TAHAP2).map((x) => x.key).sort())
+  for (const o of baru) assert.equal(o.nameMax, 60, o.set)
+  for (const s of R5H57_STATEMENTS) {
+    assert.ok(!/VARCHAR\((?!60\))/.test(s), s)
+    for (const m of s.matchAll(/BETWEEN 2 AND (\d+)/g)) assert.equal(Number(m[1]), 60, s)
+  }
+  assert.match(isi, /length\(n\) BETWEEN 2 AND 60 /)
+  for (const [set, nilai] of Object.entries(ISI_AWAL)) {
+    const prefix = Object.values(SET_TAHAP2).find((x) => x.key === set).prefix
+    const re = new RegExp(`\\('${set}', '${prefix}' \\|\\| upper\\(substr\\(md5\\('([^']+)'\\), 1, 12\\)\\), '([^']+)'\\)`, 'g')
+    const m = [...isi.matchAll(re)]
+    assert.deepEqual(m.map((x) => x[2]), nilai, set)
+    for (const x of m) assert.equal(x[1], x[2].toLowerCase())
+  }
+  const prefiks = ['JB', 'BG', 'PP', 'AG', 'DP', 'DB', 'DK', ...Object.values(SET_TAHAP2).map((x) => x.prefix)]
+  assert.equal(new Set(prefiks).size, prefiks.length)
+  for (const x of ['ALTER TABLE sdl_sumda_aset DROP CONSTRAINT sdl_sumda_aset_kondisi_check;',
+    'ALTER TABLE sdl_sumda_diklat ALTER COLUMN jenis TYPE TEXT;',
+    "UPDATE sdl_sumda_aset SET kondisi='Baik';",
+    "DELETE FROM sdl_opsi_dropdown WHERE set_key='sumda-kondisi-aset';",
+    'ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_jenis_check, ALTER COLUMN jenis TYPE VARCHAR(61), ADD CONSTRAINT sdl_sumda_pengadaan_jenis_check CHECK (length(btrim(jenis)) BETWEEN 2 AND 61);',
+  ]) assert.notEqual(migrationSafetyIssue(nama, x), '', x)
+})
