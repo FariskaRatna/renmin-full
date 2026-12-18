@@ -2,7 +2,7 @@ import { Router } from 'express'
 
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
-import { OPSI_DROPDOWN, opsiDropdownInUse } from './opsi-dropdown.js'
+import { OPSI_DROPDOWN, gantiNamaSql, hitungGantiSql, opsiDropdownInUse } from './opsi-dropdown.js'
 import { SURAT_OPSI, suratOpsiInUse } from './surat-opsi.js'
 
 /**
@@ -74,7 +74,17 @@ for (const o of SURAT_OPSI) {
 // `AND set_key=...` untuk himpunan berskop. EXPRESS SAJA.
 for (const o of OPSI_DROPDOWN) {
   // R5H56 R5: `nameMax` per set (lebar kolom personel); bawaan 120 = CHECK name 047.
-  SETS[o.set] = { table: 'sdl_opsi_dropdown', scope: o.set, codeRe: /^[A-Z][A-Z0-9_]{1,23}$/, nameMax: o.nameMax ?? 120, inUseSQL: opsiDropdownInUse(o), noComma: Boolean(o.multi) }
+  // R5H57: `berantai`/`pakai` (ganti nama ikut mengganti data, K3/K10) dan `huruf` (Jenis Kendaraan HURUF BESAR, K9).
+  SETS[o.set] = {
+    table: 'sdl_opsi_dropdown', scope: o.set, codeRe: /^[A-Z][A-Z0-9_]{1,23}$/, nameMax: o.nameMax ?? 120, inUseSQL: opsiDropdownInUse(o),
+    noComma: Boolean(o.multi), berantai: Boolean(o.berantai), pakai: o.pakai ?? [], huruf: o.huruf ?? '',
+  }
+}
+
+/** R5H57 K10/R5: batas baris yang ikut diganti nama dalam satu PATCH (lebih -> 409, tanpa perubahan apa pun). */
+export const MAKS_BERANTAI = 10000
+class Ditolak extends Error {
+  constructor(code) { super(code); this.kode = code }
 }
 
 // R5H56 K11: karakter kendali, format tak terlihat (zero-width, pembalik arah U+202E, soft hyphen), dan surrogate
@@ -91,9 +101,11 @@ export const nameMaxSet = (key) => (Object.hasOwn(SETS, key) ? SETS[key].nameMax
  * R5H56 K12: jejak audit perubahan Master Data (sebelumnya tidak ada). Metadata hanya {set, code} — tanpa nama.
  * Ditulis di transaksi yang sama dengan perubahannya.
  */
-async function audit(c, actor, event, set, code) {
+async function audit(c, actor, event, set, code, jumlah) {
+  // R5H57 K10: ganti nama berantai menambah `jumlah` (baris data yang ikut diganti) — tetap tanpa nama lama/baru.
+  const meta = jumlah === undefined ? { set, code } : { set, code, jumlah }
   await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
-    [actor, `master_data.${event}`, 'master_data', `${set}:${code}`, { set, code }])
+    [actor, `master_data.${event}`, 'master_data', `${set}:${code}`, meta])
 }
 
 /** Padanan kodeArsipParts (master_data.go). "HUM.1.2." -> ["HUM", 2] */
@@ -134,7 +146,8 @@ function readBody(req, res, set) {
   }
   const raw = payload.value
   const code = String(raw.code ?? '').trim().toUpperCase()
-  const name = String(raw.name ?? '').split(/\s+/).filter(Boolean).join(' ')
+  let name = String(raw.name ?? '').split(/\s+/).filter(Boolean).join(' ')
+  if (set.huruf === 'besar') name = name.toUpperCase() // R5H57 K9; panjang diperiksa sesudahnya
   if (!set.codeRe.test(code)) {
     deny(res, 400, 'invalid_code')
     return undefined
@@ -239,8 +252,26 @@ export function createMasterDataRouter({ pool }) {
       return
     }
     let found
+    let diperbarui
     try {
       found = await withTransaction(pool, async (c) => {
+        if (set.berantai) {
+          // R5H57 K3/K10/K17: kunci pilihan dulu (urutan pilihan -> baris), lalu nama, lalu data yang memakai nama lama.
+          const lama = (await c.query('SELECT name FROM sdl_opsi_dropdown WHERE code=$1 AND set_key=$2 FOR UPDATE', [code, set.scope])).rows[0]
+          if (!lama) return false
+          await c.query('UPDATE sdl_opsi_dropdown SET name=$2,updated_at=now() WHERE code=$1 AND set_key=$3', [code, v.name, set.scope])
+          diperbarui = 0
+          if (lama.name !== v.name) {
+            await c.query("SET LOCAL lock_timeout = '5s'")
+            await c.query("SET LOCAL statement_timeout = '15s'")
+            let n = 0
+            for (const p of set.pakai) n += (await c.query(hitungGantiSql(p), [v.name, lama.name])).rows[0].n
+            if (n > MAKS_BERANTAI) throw new Ditolak('terlalu_banyak_dipakai')
+            for (const p of set.pakai) diperbarui += (await c.query(gantiNamaSql(p), [v.name, lama.name])).rowCount ?? 0
+          }
+          await audit(c, req.actor, 'update', req.params.set, code, diperbarui)
+          return true
+        }
         const result = set.table === 'sdl_surat_kode_arsip'
           ? await c.query('UPDATE sdl_surat_kode_arsip SET name=$2 WHERE code=$1', [code, v.name])
           : set.scope
@@ -251,6 +282,7 @@ export function createMasterDataRouter({ pool }) {
         return true
       })
     } catch (error) {
+      if (error instanceof Ditolak) { deny(res, 409, error.kode); return }
       if (error?.code === '23505') { deny(res, 409, 'duplicate'); return }
       deny(res, 503, 'database_unavailable')
       return
@@ -260,7 +292,8 @@ export function createMasterDataRouter({ pool }) {
       return
     }
     res.set('Cache-Control', 'no-store')
-    res.status(200).json({ code, name: v.name })
+    // R5H57: set berantai menambah `diperbarui` (jumlah baris data yang ikut diganti nama).
+    res.status(200).json(set.berantai ? { code, name: v.name, diperbarui } : { code, name: v.name })
   }))
 
   router.delete('/master/:set/:code', handle(async (req, res) => {
@@ -278,6 +311,9 @@ export function createMasterDataRouter({ pool }) {
         // sebagai teks di JSONB. Penghapusan karena itu tidak merusak surat yang
         // sudah ada, TAPI membuat kodenya yatim: tercetak di nomor surat tanpa
         // keterangan apa pun di master. Ditolak selama masih terpakai.
+        // R5H57 K17: kunci pilihan sebelum cek dipakai — formulir yang mencari pilihan FOR SHARE menunggu, jadi tidak ada
+        // data yang tersimpan dengan nama yang barusan dihapus (Catatan review R5H56).
+        if (set.scope && (await c.query('SELECT 1 FROM sdl_opsi_dropdown WHERE code=$1 AND set_key=$2 FOR UPDATE', [code, set.scope])).rowCount !== 1) return 'not_found'
         const used = await c.query({ text: set.inUseSQL, values: [code], rowMode: 'array' })
         if (used.rows[0][0] === true) return 'code_in_use'
         const result = set.scope

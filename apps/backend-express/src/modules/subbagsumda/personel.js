@@ -154,7 +154,8 @@ const KOLOM_TANGGAL_DB = new Set(['tmt_dinas', 'tanggal_pensiun', 'tanggal_lahir
 export async function namaMaster(c, set, nilai, lama = null) {
   if (nilai === '' || nilai === lama) return nilai
   const rapat = nilai.split(/\s+/).filter(Boolean).join(' ')
-  const r = (await c.query('SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2)', [set, rapat])).rows[0]
+  // R5H57 K17: FOR SHARE — hapus pilihan di Master Data mengunci FOR UPDATE dulu, jadi tidak ada nilai yatim (review R5H56).
+  const r = (await c.query('SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2) FOR SHARE', [set, rapat])).rows[0]
   if (!r) throw new HttpError(400, 'pilihan_tidak_dikenal')
   return r.name
 }
