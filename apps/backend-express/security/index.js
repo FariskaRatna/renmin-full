@@ -54,6 +54,7 @@ import { verifyR5H52SumdaAbsen } from './scenarios/r5h52.js'
 import { verifyR5H53SumdaAbsenRekap } from './scenarios/r5h53.js'
 import { verifyR5H55SumdaAbsenKeluarMasuk } from './scenarios/r5h55.js'
 import { verifyR5H56SumdaMasterDataPersonel } from './scenarios/r5h56.js'
+import { verifyR5H57SumdaMasterDataTahap2 } from './scenarios/r5h57.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
 /**
@@ -146,6 +147,8 @@ const SCENARIOS = [
   ['x33_r5h55_sumda_absen_keluar_masuk_guard', verifyR5H55SumdaAbsenKeluarMasuk],
   // R5H56: daftar pilihan Master Personel dikelola Superadmin (lima set Master Data, validasi nama, audit).
   ['x34_r5h56_sumda_master_data_personel_guard', verifyR5H56SumdaMasterDataPersonel],
+  // R5H57: daftar pilihan Subbagsumda tahap 2 (enam set Master Data, ganti nama berantai, rute opsi per modul).
+  ['x35_r5h57_sumda_master_data_tahap2_guard', verifyR5H57SumdaMasterDataTahap2],
 ]
 
 function line(text = '') {

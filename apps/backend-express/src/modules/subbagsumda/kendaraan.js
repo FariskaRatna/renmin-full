@@ -13,6 +13,7 @@ import {
   cekPemegang, nilaiKendaraan, nilaiPemegang, normBesar, sisaPajakSql, sisaServisSql, sisaStnkSql, subsatker as nilaiSubsatker,
   tahapPajakSql, tahapServisSql, tahapStnkSql,
 } from './kendaraan-nilai.js'
+import { SET_TAHAP2, cariPilihan, daftarPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -44,6 +45,7 @@ const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
 const MAKS_JADWAL = 500
 const MAKS_ENTRI = 200
 const MAKS_OPSI = 200
+const SET_JENIS = SET_TAHAP2.jenisKendaraan.key // R5H57 (migrasi 106)
 // T19/R7: batas lampiran kendaraan (BA serah terima tidak dihitung). MAKS_LAMPIRAN bersama Sumda (10) tidak diubah.
 const MAKS_LAMPIRAN_KENDARAAN = 20
 const MAKS_DATA_SERAH = 8192
@@ -148,11 +150,15 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
 
   router.get('/opsi', handle(async (req, res) => {
     await need(req, P.read)
-    const [jenis, sub] = await Promise.all([
-      pool.query(`SELECT DISTINCT jenis AS v FROM sdl_sumda_kendaraan WHERE status<>'Dihapus' ORDER BY 1 LIMIT ${MAKS_OPSI}`),
+    // R5H57 K2/K12: Jenis dari daftar Superadmin (urut abjad); `jenisLama` = nilai data hidup di luar daftar (untuk filter
+    // dan opsi "(data lama)" di formulir). Subsatker tetap dari data.
+    const [jenis, lama, sub] = await Promise.all([
+      daftarPilihan(pool, SET_JENIS, 'nama'),
+      pool.query(`SELECT DISTINCT k.jenis AS v FROM sdl_sumda_kendaraan k WHERE k.status<>'Dihapus' AND NOT EXISTS(
+         SELECT 1 FROM sdl_opsi_dropdown x WHERE x.set_key=$1 AND lower(x.name)=lower(k.jenis)) ORDER BY 1 LIMIT ${MAKS_OPSI}`, [SET_JENIS]),
       pool.query(`SELECT DISTINCT subsatker AS v FROM sdl_sumda_kendaraan WHERE status<>'Dihapus' AND subsatker<>'' ORDER BY 1 LIMIT ${MAKS_OPSI}`),
     ])
-    respond(res, 200, { jenis: jenis.rows.map((r) => r.v), subsatker: sub.rows.map((r) => r.v) })
+    respond(res, 200, { jenis, jenisLama: lama.rows.map((r) => r.v), subsatker: sub.rows.map((r) => r.v) })
   }))
 
   router.get('/jadwal', handle(async (req, res) => {
@@ -304,6 +310,7 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
     const v = nilaiKendaraan(b)
     const pg = nilaiPemegang(b)
     const item = await withTransaction(pool, async (c) => {
+      v.jenis = await pastikanPilihan(c, SET_JENIS, v.jenis) // R5H57 K2: Jenis dari daftar Superadmin
       await cekPemegang(c, pg.personelId)
       const id = (await c.query(
         `INSERT INTO sdl_sumda_kendaraan(golongan,jenis,merek_tipe,nopol_dinas,nomor_mesin,nomor_rangka,tahun,cc,kondisi,bbm,kode_barang,nup,
@@ -378,9 +385,11 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
     const kirimPemegang = FIELD_PEMEGANG.some((f) => Object.hasOwn(b, f))
     const pg = kirimPemegang ? nilaiPemegang(b) : null
     const item = await withTransaction(pool, async (c) => {
+      const kanon = await cariPilihan(c, SET_JENIS, v.jenis) // R5H57 K17: pilihan sebelum baris
       const k = await kunci(c, id)
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
       if (!BOLEH_UBAH.includes(k.status)) throw new HttpError(409, 'status_tidak_sesuai') // R6
+      v.jenis = pilihDenganLama(kanon, v.jenis, (await c.query('SELECT jenis FROM sdl_sumda_kendaraan WHERE id=$1::uuid', [id])).rows[0].jenis)
       // K11: pemegang hanya berpindah lewat serah terima (BA wajib). Nilai yang SAMA boleh ikut dikirim.
       if (pg && (pg.personelId !== (k.pemegang_personel_id ?? null) || pg.teks !== k.pemegang_teks || pg.jabatan !== k.pemegang_jabatan)) {
         throw new HttpError(409, 'pakai_serah_terima')

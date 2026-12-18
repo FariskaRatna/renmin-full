@@ -618,6 +618,7 @@ Tiga hal yang mudah salah diporting:
 ### 5.7.3 `/api/v1/admin/master/{set}` — 4 · guard **R** (Superadmin)
 
 > **R5H56 (2026-12-17):** lima set Sumda baru, `invalid_name` juga untuk karakter kendali/format tak terlihat di SEMUA set, audit `master_data.*`, `__proto__`/`constructor` → 404 — lihat § R5H56.
+> **R5H57 (2026-12-18):** enam set Sumda tahap 2, ganti nama berantai ke data (`diperbarui`, batas 10.000), Jenis Kendaraan HURUF BESAR, hapus mengunci pilihan dulu — lihat § R5H57.
 
 | # | Method | Path |
 |---|---|---|
@@ -2518,6 +2519,31 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
 - **Rollback** ke image Express sebelumnya: `/perkap/*` dan `/sop/*` → 404; image tanpa filter hierarki menampilkan Perkap/SOP
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
+
+## R5H57 — Subbagsumda: daftar pilihan tahap 2 dikelola Superadmin (2026-12-18, EXPRESS SAJA)
+
+Dokumen: `docs/R5H57-SUMDA-MASTER-DATA-TAHAP-2.md` (K1–K17). Migrasi **106** (lima kolom diperlebar ke `VARCHAR(60)`, CHECK
+enumerasi diganti CHECK bentuk 2..60; isi awal lima daftar = konstanta lama; Jenis Kendaraan dari data kendaraan belum Dihapus,
+HURUF BESAR). Deviasi C38. Tiga rute baca baru; tidak ada rute dihapus atau berganti path.
+
+| Endpoint | Perubahan |
+|---|---|
+| `GET/POST/PATCH/DELETE /api/v1/admin/master/:set` (§5.7.3) | Enam set baru: `sumda-jenis-diklat`, `sumda-kategori-kompetensi`, `sumda-kategori-aset`, `sumda-kondisi-aset`, `sumda-jenis-paket`, `sumda-jenis-kendaraan` (nama ≤ 60). `sumda-jenis-kendaraan` disimpan HURUF BESAR (K9). **PATCH enam set berantai (K3/K10):** bila nama berubah, semua baris data yang memakai nama lama (tanpa beda huruf, termasuk terarsip/Dihapus dan riwayat pemeliharaan aset) ikut diganti, `version` +1 (kecuali riwayat pemeliharaan), `updated_by/updated_at` tetap; respons `{code, name, diperbarui}`; lebih dari **10.000** baris → 409 `terlalu_banyak_dipakai` tanpa perubahan; habis waktu kunci (5 dtk) → 503. Audit `master_data.update` + `jumlah`. DELETE enam set: 409 `code_in_use` bila dipakai baris hidup (pengadaan: semua paket, K5). **Semua set `sdl_opsi_dropdown`:** pilihan dikunci `FOR UPDATE` sebelum pemeriksaan dipakai (K17); hasil terlihat sama |
+| `GET /api/v1/subbagsumda/opsi-dropdown/` | Tidak berubah: enam daftar baru **tidak** dikirim (`bacaUnit:false`) |
+| **Baru** `GET /api/v1/subbagsumda/diklat/opsi` | `{jenis: string[]}` urut Superadmin; butuh `subbagsumda.personel.read` |
+| **Baru** `GET /api/v1/subbagsumda/kompetensi/opsi` | `{kategori: string[]}` urut Superadmin; butuh `subbagsumda.personel.read` |
+| **Baru** `GET /api/v1/subbagsumda/aset/opsi` | `{kategori, kondisi, perKondisi:[{label, jumlah}]}`; `perKondisi` = aset belum Dihapus per kondisi, urut daftar, nilai di luar daftar di akhir; butuh `subbagsumda.inventaris.read` |
+| `GET /api/v1/subbagsumda/kendaraan/opsi` | `jenis` dari daftar (urut abjad, ≤ 1.000), bukan lagi `DISTINCT` data; + `jenisLama`: nilai jenis kendaraan belum Dihapus yang tidak ada di daftar (≤ 200). Rute opsi lain juga ≤ 1.000 nama |
+| `GET /api/v1/subbagsumda/pengadaan/capabilities` | `opsi.jenis` dari daftar; akun tanpa read/manage → `[]` |
+| `POST`/`PATCH` diklat, kompetensi, aset, `POST /aset/:id/pemeliharaan`, pengadaan, kendaraan | Jenis/Kategori/Kondisi harus ada di daftar (tanpa beda huruf; disimpan kanonik) atau, pada PATCH (dan pemeliharaan: kondisi aset sekarang), **sama persis dengan nilai tersimpan**; selainnya 400 `pilihan_tidak_dikenal` (sebelumnya `invalid_input`; Jenis Kendaraan sebelumnya teks bebas). Kosong/di atas 60 karakter tetap 400 `invalid_input` |
+| Filter `GET /diklat?jenis=`, `/kompetensi?kategori=`, `/aset?kategori=&kondisi=`, `/pengadaan?jenis=`, `/pengadaan/ekspor.csv?jenis=`, `/laporan/ekspor/aset?kondisi=` | Dicocokkan ke daftar tanpa beda huruf; tidak ada, berbentuk larik (kunci berulang `?jenis=a&jenis=b`), atau > 120 karakter → 400 `invalid_input` (kode sama) |
+| `GET /api/v1/subbagsumda/laporan/ringkasan` | `aset.perKondisi` mengikuti daftar dan urutannya; nilai di luar daftar di akhir |
+| `POST /api/v1/subbagsumda/kendaraan/impor` | JENIS dikanonikkan ke daftar; jenis baru ditambahkan saat simpan (kode turunan bila bentrok, pola R5H56 S1). Pratinjau + `masterBaru:{jenis: string[]}`, simpan + `masterBaru:{jenis: n}`. Lebih dari **100** jenis baru per impor: galat `pilihan_baru_terlalu_banyak` (kendaraan baru) / peringatan (kendaraan lama, jenis tidak diubah) (K13). Daftar sudah berisi **500** jenis (review D4): jenis baru → galat/peringatan `daftar_penuh` dengan pola yang sama. JENIS tanpa huruf/angka: galat `jenis_tidak_sah` (baru) / peringatan `pilihan_tidak_sah` (lama). Simpan: jenis baru yang tidak bisa dipastikan ada di daftar (Superadmin mengubah daftar di sela impor, atau > 20 bentrok kode) → 409 `master_bentrok`, tidak ada yang tersimpan (review D2/D3). **`harap` tetap 5 angka**, jadi perubahan daftar oleh Superadmin di antara pratinjau dan simpan tidak memicu 409 `pratinjau_kedaluwarsa` |
+| `GET /api/v1/subbagsumda/kendaraan/impor/contoh` | Baris Petunjuk JENIS |
+
+Rollback image ke sebelum R5H57 di atas skema 106: enam set diam (Master Data 404); baris berpilihan baru tidak bisa di-PATCH
+lewat image lama (enumerasi lama); laporan per kondisi hanya menghitung empat kondisi lama; Jenis Kendaraan kembali teks bebas (nilai
+baru bisa di luar daftar). CHECK enumerasi tidak dipasang ulang.
 
 ## R5H56 — Subbagsumda: daftar pilihan Master Personel dikelola Superadmin (2026-12-17, EXPRESS SAJA)
 

@@ -43,3 +43,28 @@ export async function hapusTambahan(sql, potret, sets = ['sumda-dikpol', 'sumda-
   const r = await sql.query('SELECT set_key, code FROM sdl_opsi_dropdown WHERE set_key = ANY($1)', [sets])
   await hapusMaster(sql, r.rows.filter((x) => !potret.has(`${x.set_key}\t${x.code}`)).map((x) => [x.set_key, x.code]))
 }
+
+/**
+ * R5H57: set ber-`pakai` (daftar Sumda tahap 2: diklat, kompetensi, aset, pengadaan, kendaraan). Verify memotret kode set
+ * sebelum uji, menyiapkan nama yang dibutuhkan lewat SQL, lalu `hapusPilihanBaru` menghapus HANYA kode yang muncul sesudahnya
+ * dan tidak dipakai baris hidup (predikat `opsiDropdownInUse`, K11) — data pengembangan lain tidak disentuh.
+ */
+const SET_PAKAI = new Map(OPSI_DROPDOWN.filter((o) => o.pakai).map((o) => [o.set, o]))
+export async function potretSet(sql, set) {
+  if (!SET_PAKAI.has(set)) throw new Error(`set bukan daftar ber-pakai: ${set}`)
+  return new Set((await sql.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1', [set])).rows.map((r) => r.code))
+}
+export async function siapkanPilihan(sql, set, prefix, names) {
+  for (const name of names) {
+    await sql.query(`INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1::text,$2::text,$3::text
+      WHERE NOT EXISTS(SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1::text AND lower(name)=lower($3::text)) ON CONFLICT DO NOTHING`, [set, kodeOpsi(prefix, name), name])
+  }
+}
+export async function hapusPilihanBaru(sql, set, potret) {
+  const o = SET_PAKAI.get(set)
+  for (const { code } of (await sql.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1', [set])).rows) {
+    if (potret.has(code)) continue
+    const dipakai = (await sql.query({ text: opsiDropdownInUse(o), values: [code], rowMode: 'array' })).rows[0][0]
+    if (!dipakai) await sql.query('DELETE FROM sdl_opsi_dropdown WHERE set_key=$1 AND code=$2', [set, code])
+  }
+}

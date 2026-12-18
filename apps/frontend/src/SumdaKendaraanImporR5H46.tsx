@@ -20,6 +20,7 @@ type Pratinjau = {
   ringkasan: Ringkasan; galat: Galat[]; galatTerpotong: boolean
   peringatan: { baris: number; nomorRangka: string; kode: string }[]; peringatanTerpotong: boolean
   perubahan: { baris: number; nomorRangka: string; kolom: { kolom: string; lama: unknown; baru: unknown }[] }[]
+  masterBaru?: { jenis: string[] } // R5H57: jenis baru yang akan ditambahkan ke daftar Master Data
 }
 
 const ERRORS: Record<string, string> = {
@@ -35,6 +36,7 @@ const ERRORS: Record<string, string> = {
   invalid_file_type: 'Nama berkas harus berakhiran .xlsx dan hanya berisi huruf, angka, spasi, titik, koma, tanda hubung, atau kurung.',
   berkas_berubah: 'Berkas berbeda dari yang dipratinjau. Periksa ulang berkas sebelum menyimpan.',
   pratinjau_kedaluwarsa: 'Data kendaraan berubah sejak pratinjau. Periksa ulang berkas sebelum menyimpan.',
+  master_bentrok: 'Daftar Jenis Kendaraan sedang diubah Superadmin. Pratinjau ulang lalu simpan lagi.',
   invalid_input: 'Permintaan tidak sah (golongan, nama sheet, atau sidik). Muat ulang halaman lalu coba lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
 }
@@ -44,7 +46,9 @@ const MASALAH: Record<string, string> = {
   teks_tidak_sah: 'Teks berisi karakter yang tidak sah atau terlalu panjang',
   nomor_rangka_kosong: 'Nomor rangka kosong',
   nomor_rangka_tidak_sah: 'Nomor rangka harus 3–40 karakter',
-  jenis_tidak_sah: 'Jenis harus 2–60 karakter',
+  jenis_tidak_sah: 'Jenis harus 2–60 karakter dan memuat huruf atau angka',
+  pilihan_baru_terlalu_banyak: 'Jenis baru melebihi 100 per impor; bagi berkas atau minta Superadmin menambah jenisnya dulu',
+  daftar_penuh: 'Daftar Jenis Kendaraan sudah berisi 500 jenis; minta Superadmin merapikan daftar atau menambah jenisnya',
   jenis_kosong: 'Jenis kosong (wajib untuk kendaraan baru)',
   nopol_tidak_sah: 'Nopol lebih dari 20 karakter',
   nomor_mesin_tidak_sah: 'Nomor mesin lebih dari 40 karakter',
@@ -68,6 +72,9 @@ const PERINGATAN: Record<string, string> = {
   rangka_pernah_dihapus: 'Nomor rangka ini pernah dihapus; akan dicatat sebagai kendaraan baru',
   nrp_tidak_cocok: 'NRP/NIP pemegang tidak cocok tepat satu personel Aktif; pemegang dicatat sebagai teks',
   pemegang_lama_diabaikan: 'PEMEGANG LAMA diabaikan karena PEMEGANG SEKARANG kosong',
+  pilihan_tidak_sah: 'JENIS tanpa huruf/angka diabaikan; jenis tersimpan tidak diubah',
+  pilihan_baru_terlalu_banyak: 'Jenis baru melebihi 100 per impor; jenis tersimpan tidak diubah',
+  daftar_penuh: 'Daftar Jenis Kendaraan sudah berisi 500 jenis; jenis tersimpan tidak diubah',
 }
 const LABEL_KOLOM: Record<string, string> = {
   jenis: 'Jenis', merek_tipe: 'Merek/tipe', nopol_dinas: 'Nopol dinas', nomor_mesin: 'Nomor mesin', tahun: 'Tahun', cc: 'CC',
@@ -118,9 +125,10 @@ export default function SumdaKendaraanImporR5H46({ onSelesai, onLost }: { onSele
     if (!file || !pratinjau || busy) return
     setBusy('simpan'); setError('')
     try {
-      const h = await kirim('simpan', pratinjau) as Ringkasan
+      const h = await kirim('simpan', pratinjau) as Ringkasan & { masterBaru?: { jenis: number } }
       setHasil(h); setPratinjau(null)
-      showToast(`Kendaraan diperbarui: ${angka(h.baru)} baru, ${angka(h.berubah)} diperbarui.`)
+      const jb = h.masterBaru?.jenis ?? 0
+      showToast(`Kendaraan diperbarui: ${angka(h.baru)} baru, ${angka(h.berubah)} diperbarui.${jb ? ` ${angka(jb)} jenis baru masuk daftar.` : ''}`)
     } catch (err) { gagal(err) } finally { setBusy('') }
   }
   function ulang() { pilihBerkas(null); if (fileRef.current) fileRef.current.value = '' }
@@ -194,6 +202,8 @@ export default function SumdaKendaraanImporR5H46({ onSelesai, onLost }: { onSele
             </table></div>
             {pratinjau.galatTerpotong && <p className="sdl-sumda__muted">Hanya 1.000 galat pertama yang ditampilkan dari {angka(r.galat)}.</p>}
           </section>}
+          {(pratinjau.masterBaru?.jenis.length ?? 0) > 0 && <p className="sdl-sumda__muted" role="note">
+            Jenis baru yang akan ditambahkan ke daftar Master Data ({angka(pratinjau.masterBaru!.jenis.length)}): {pratinjau.masterBaru!.jenis.join(', ')}</p>}
           {pratinjau.peringatan.length > 0 && <details className="sdl-sumda__lipat">
             <summary>Peringatan ({angka(r.peringatan)}) — baris tetap disimpan</summary>
             <div className="table-scroll sdl-impor__tabel"><table className="data-table sdl-sumda__table">

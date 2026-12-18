@@ -27,6 +27,7 @@ type SetKey = 'jenis-surat' | 'kode-arsip' | 'disposisi' | 'jalur-surat' | 'pena
   | 'arsip-jenis' | 'arsip-status' | 'agenda-hadir' | 'personel-status' | 'kondisi-barang' | 'pid-kategori' | 'pid-tingkat-akses' | 'pid-status' | 'rb-status'
   | 'sumda-jabatan' | 'sumda-bagian'
   | 'sumda-pangkat-pertama' | 'sumda-agama' | 'sumda-dikpol' | 'sumda-dikbang' | 'sumda-dikum'
+  | 'sumda-jenis-diklat' | 'sumda-kategori-kompetensi' | 'sumda-kategori-aset' | 'sumda-kondisi-aset' | 'sumda-jenis-paket' | 'sumda-jenis-kendaraan'
 type Group = 'persuratan' | 'sumda' | 'binfung' | 'subbagren'
 
 // R5H8: kelompok tampilan halaman Master Data, satu tab per kelompok.
@@ -49,7 +50,7 @@ function autoCode(name: string): string {
   return c.slice(0, 24).replace(/_+$/, '')
 }
 
-const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; codeHint: string; nameLabel: string; group?: Group; autoCode?: boolean; nameMax?: number }[] = [
+const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; codeHint: string; nameLabel: string; group?: Group; autoCode?: boolean; nameMax?: number; berantai?: boolean }[] = [
   {
     key: 'jenis-surat',
     title: 'Jenis Surat',
@@ -152,6 +153,19 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     key, title, blurb, group: 'sumda' as Group, autoCode: true, nameMax,
     codeLabel: 'Kode (opsional)', codeHint: 'Kosongkan: dibuat otomatis dari nama', nameLabel: 'Nama pilihan',
   })),
+  // R5H57: enam daftar modul Subbagsumda. Mengganti nama IKUT mengubah data yang memakai nama lama (K3/K10).
+  ...([
+    ['sumda-jenis-diklat', 'Jenis Diklat', 'Pilihan "Jenis" pada Diklat & Kompetensi.'],
+    ['sumda-kategori-kompetensi', 'Kategori Kompetensi', 'Pilihan "Kategori" pada sertifikat kompetensi personel.'],
+    ['sumda-kategori-aset', 'Kategori Aset', 'Pilihan "Kategori" pada Inventaris/BMN.'],
+    ['sumda-kondisi-aset', 'Kondisi Aset', 'Pilihan "Kondisi" pada Inventaris/BMN dan riwayat pemeliharaannya. Urutan daftar dipakai kartu kondisi di Ruang Kerja dan Laporan.'],
+    ['sumda-jenis-paket', 'Jenis Paket Pengadaan', 'Pilihan "Jenis" pada paket Pengadaan.'],
+    ['sumda-jenis-kendaraan', 'Jenis Kendaraan', 'Pilihan "Jenis" pada Kendaraan Dinas, disimpan HURUF BESAR dan diurutkan menurut abjad. Jenis baru dari impor DATA R4 ditambahkan otomatis.'],
+  ] as const).map(([key, title, blurb]) => ({
+    key, title, blurb: `${blurb} Mengganti nama ikut mengubah data yang memakai nama lama. Tidak bisa dihapus selama dipakai.`,
+    group: 'sumda' as Group, autoCode: true, nameMax: 60, berantai: true,
+    codeLabel: 'Kode (opsional)', codeHint: 'Kosongkan: dibuat otomatis dari nama', nameLabel: 'Nama pilihan',
+  })),
 ]
 // Himpunan lama berpola kode yang sama juga boleh dikosongkan kodenya.
 for (const s of SETS) if (!['jenis-surat', 'kode-arsip'].includes(s.key)) s.autoCode = true
@@ -178,6 +192,8 @@ async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> 
       : e.error === 'code_in_use' ? 'Pilihan ini masih dipakai data yang tercatat, jadi belum bisa dihapus. Ganti namanya saja bila perlu.'
       : e.error === 'code_immutable' ? 'Kode tidak dapat diubah. Hapus lalu buat baru bila memang perlu.'
       : e.error === 'not_found' ? 'Datanya sudah tidak ada.'
+      : e.error === 'terlalu_banyak_dipakai' ? 'Pilihan ini dipakai lebih dari 10.000 data, jadi namanya tidak bisa diganti sekaligus.'
+      : response.status === 503 ? 'Data sedang dipakai proses lain. Coba lagi sebentar lagi.'
       : response.status === 403 ? 'Hanya Superadmin yang dapat mengelola master data.'
       : 'Permintaan belum berhasil. Silakan coba lagi.')
   }
@@ -233,11 +249,18 @@ function MasterSet({ spec }: { spec: typeof SETS[number] }) {
 
   async function saveEdit(row: Row) {
     if (busy) return
+    const nama = editName.trim()
+    if (spec.berantai && nama !== row.name) {
+      const ok = await confirmDialog(
+        `Ganti "${row.name}" menjadi "${nama}"? Semua data yang memakai nama lama, termasuk yang sudah diarsipkan, ikut diganti.`,
+        { confirmLabel: 'Ganti nama' })
+      if (!ok) return
+    }
     setBusy(true)
     try {
-      await call(`/api/v1/admin/master/${spec.key}/${encodeURIComponent(row.code)}`, 'PATCH',
-        { code: row.code, name: editName.trim() })
-      showToast('Nama berhasil diperbarui.', 'success')
+      const r = await call<{ diperbarui?: number }>(`/api/v1/admin/master/${spec.key}/${encodeURIComponent(row.code)}`, 'PATCH',
+        { code: row.code, name: nama })
+      showToast(spec.berantai && r.diperbarui ? `Nama berhasil diperbarui. ${r.diperbarui.toLocaleString('id-ID')} data ikut diperbarui.` : 'Nama berhasil diperbarui.', 'success')
       setEditing(null)
       await load(search)
     } catch (e) { showToast(e instanceof Error ? e.message : 'Gagal menyimpan', 'error') }

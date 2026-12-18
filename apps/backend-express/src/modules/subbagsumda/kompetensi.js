@@ -6,12 +6,14 @@ import { parseGoInt, respond } from '../subbagren/shared.js'
 import { auditSumda } from './diklat.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
+import { SET_TAHAP2, cariPilihan, daftarPilihan, filterPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal, teks, cariNomorSql } from './umum.js'
 
 /**
  * R5H29: Subbagsumda — Kompetensi & alert kedaluwarsa. Migrasi 070. EXPRESS SAJA.
  *
  *   GET    /api/v1/subbagsumda/kompetensi/capabilities
+ *   GET    /api/v1/subbagsumda/kompetensi/opsi            {kategori} dari daftar Superadmin (R5H57)
  *   GET    /api/v1/subbagsumda/kompetensi?q=&personelId=&kategori=&tahap=&page=&size=
  *   GET    /api/v1/subbagsumda/kompetensi/alert?tahap=
  *   POST   /api/v1/subbagsumda/kompetensi             {personelId,nama,kategori,nomor,penerbit,tanggalTerbit,berlakuSampai,catatan[,dariPesertaId]}
@@ -26,7 +28,8 @@ import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, piliha
  * KUNCI: (kegiatan -> peserta ->) kompetensi -> personel FOR SHARE.
  */
 
-export const KATEGORI = Object.freeze(['Sertifikasi profesi', 'Kursus', 'Lisensi', 'Keahlian', 'Lainnya'])
+// R5H57: Kategori = daftar `sumda-kategori-kompetensi` dikelola Superadmin (migrasi 106), bukan konstanta.
+const SET_KATEGORI = SET_TAHAP2.kategoriKompetensi.key
 export const TAHAP_KOMPETENSI = Object.freeze(['H-60', 'H-30', 'KEDALUWARSA'])
 const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
 const P = { read: 'subbagsumda.personel.read', manage: 'subbagsumda.diklat.manage', archive: 'subbagsumda.diklat.archive' }
@@ -58,7 +61,7 @@ const FIELD = ['nama', 'kategori', 'nomor', 'penerbit', 'tanggalTerbit', 'berlak
 function nilai(b) {
   const v = {
     nama: teks(b.nama, 3, 200),
-    kategori: pilihan(b.kategori, KATEGORI),
+    kategori: teks(b.kategori, 2, 60), // R5H57: bentuk saja; keanggotaan daftar diperiksa di transaksi
     nomor: teks(b.nomor, 0, 100),
     penerbit: teks(b.penerbit, 0, 200),
     tanggalTerbit: tanggal(b.tanggalTerbit, 1950, 2100),
@@ -123,6 +126,12 @@ export function createSumdaKompetensiRouter({ pool, config, files: store = creat
     respond(res, 200, { canRead: read, canManage: manage, canArchive: archive })
   }))
 
+  // R5H57 K12: daftar Kategori untuk formulir/filter, butuh hak baca.
+  router.get('/opsi', handle(async (req, res) => {
+    await need(req, P.read)
+    respond(res, 200, { kategori: await daftarPilihan(pool, SET_KATEGORI) })
+  }))
+
   router.get('/alert', handle(async (req, res) => {
     await need(req, P.read)
     const tahap = String(req.query.tahap ?? '')
@@ -142,10 +151,9 @@ export function createSumdaKompetensiRouter({ pool, config, files: store = creat
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
     const personelId = String(req.query.personelId ?? '')
-    const kategori = String(req.query.kategori ?? '')
+    const kategori = await filterPilihan(pool, SET_KATEGORI, req.query.kategori ?? '')
     const tahap = String(req.query.tahap ?? '')
     if (personelId !== '' && !UUID_RE.test(personelId)) throw new HttpError(400, 'invalid_input')
-    if (kategori !== '' && !KATEGORI.includes(kategori)) throw new HttpError(400, 'invalid_input')
     if (tahap !== '' && !TAHAP_KOMPETENSI.includes(tahap)) throw new HttpError(400, 'invalid_input')
     const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
     const size = req.query.size === undefined ? 10 : parseGoInt(String(req.query.size))
@@ -175,6 +183,7 @@ export function createSumdaKompetensiRouter({ pool, config, files: store = creat
     if (dari !== null && (typeof dari !== 'string' || !UUID_RE.test(dari))) throw new HttpError(400, 'invalid_input')
     const v = nilai(b)
     const item = await withTransaction(pool, async (c) => {
+      v.kategori = await pastikanPilihan(c, SET_KATEGORI, v.kategori) // K17: pilihan dikunci lebih dulu
       if (dari !== null) {
         // K11/K24: kegiatan -> peserta -> personel. Peserta harus Lulus pada kegiatan Selesai yang belum terarsip.
         const ps = (await c.query(
@@ -224,11 +233,13 @@ export function createSumdaKompetensiRouter({ pool, config, files: store = creat
     const version = versi(b.version)
     const v = nilai(b)
     const item = await withTransaction(pool, async (c) => {
+      const kanon = await cariPilihan(c, SET_KATEGORI, v.kategori) // K17: pilihan dikunci sebelum baris
       const k = await kunci(c, id)
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
       const cur = (await c.query(
         `SELECT nama,kategori,nomor,penerbit,tanggal_terbit::text AS tanggal_terbit,berlaku_sampai::text AS berlaku_sampai,catatan
            FROM sdl_sumda_kompetensi WHERE id=$1::uuid`, [id])).rows[0]
+      v.kategori = pilihDenganLama(kanon, v.kategori, cur.kategori)
       const lama = { nama: cur.nama, kategori: cur.kategori, nomor: cur.nomor, penerbit: cur.penerbit, tanggalTerbit: cur.tanggal_terbit, berlakuSampai: cur.berlaku_sampai, catatan: cur.catatan }
       const berubah = FIELD.filter((f) => (lama[f] ?? null) !== (v[f] ?? null))
       await c.query(

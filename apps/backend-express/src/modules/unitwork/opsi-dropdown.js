@@ -43,10 +43,62 @@ export const OPSI_DROPDOWN = [
   { set: 'sumda-dikpol', unit: 'subbagsumda', kolom: 'dikpol_pertama', nameMax: 100, bacaUnit: false },
   { set: 'sumda-dikbang', unit: 'subbagsumda', kolom: 'dikbang_akhir', nameMax: 100, bacaUnit: false },
   { set: 'sumda-dikum', unit: 'subbagsumda', kolom: 'dikum', nameMax: 60, bacaUnit: false },
+  // R5H57 (migrasi 106): enam daftar Sumda tahap 2, HANYA Superadmin (K4). Kunci `pakai` (bukan `kolom`, T9): tabel/kolom
+  // pemakai di luar Master Personel, predikat "baris hidup" untuk cek dipakai (R2/K11), dan `versi` = naikkan version saat
+  // ganti nama berantai (K10). `berantai`: PATCH nama ikut mengganti data (K3). `urut`: urutan baca formulir (K14).
+  // `huruf: 'besar'`: nama disimpan HURUF BESAR (K9, sama dengan formulir/impor Kendaraan).
+  { set: 'sumda-jenis-diklat', unit: 'subbagsumda', nameMax: 60, bacaUnit: false, berantai: true, urut: 'seq',
+    pakai: [{ tabel: 'sdl_sumda_diklat', kolom: 'jenis', hidup: 'belumTerarsip', versi: true }] },
+  { set: 'sumda-kategori-kompetensi', unit: 'subbagsumda', nameMax: 60, bacaUnit: false, berantai: true, urut: 'seq',
+    pakai: [{ tabel: 'sdl_sumda_kompetensi', kolom: 'kategori', hidup: 'belumTerarsip', versi: true }] },
+  { set: 'sumda-kategori-aset', unit: 'subbagsumda', nameMax: 60, bacaUnit: false, berantai: true, urut: 'seq',
+    pakai: [{ tabel: 'sdl_sumda_aset', kolom: 'kategori', hidup: 'belumDihapus', versi: true }] },
+  { set: 'sumda-kondisi-aset', unit: 'subbagsumda', nameMax: 60, bacaUnit: false, berantai: true, urut: 'seq',
+    pakai: [{ tabel: 'sdl_sumda_aset', kolom: 'kondisi', hidup: 'belumDihapus', versi: true },
+      { tabel: 'sdl_sumda_aset_pemeliharaan', kolom: 'kondisi', hidup: 'asetBelumDihapus', versi: false }] },
+  { set: 'sumda-jenis-paket', unit: 'subbagsumda', nameMax: 60, bacaUnit: false, berantai: true, urut: 'seq',
+    pakai: [{ tabel: 'sdl_sumda_pengadaan', kolom: 'jenis', hidup: 'semua', versi: true }] },
+  { set: 'sumda-jenis-kendaraan', unit: 'subbagsumda', nameMax: 60, bacaUnit: false, berantai: true, urut: 'nama', huruf: 'besar',
+    pakai: [{ tabel: 'sdl_sumda_kendaraan', kolom: 'jenis', hidup: 'belumDihapus', versi: true }] },
 ]
+
+/**
+ * R5H57 R1/R2: predikat "baris hidup" (alias tabel `t`) untuk cek dipakai. Konstanta; dipilih lewat nama di entri `pakai`.
+ * Pengadaan tidak punya arsip/hapus dan paket Selesai/Dibatalkan tetap tampil (T17) -> semua paket dihitung (K11).
+ */
+export const HIDUP = Object.freeze({
+  belumTerarsip: 't.deleted_at IS NULL',
+  belumDihapus: "t.status<>'Dihapus'",
+  asetBelumDihapus: "EXISTS(SELECT 1 FROM sdl_sumda_aset a WHERE a.id=t.aset_id AND a.status<>'Dihapus')",
+  semua: 'TRUE',
+})
+/** Daftar putih tabel pemakai (R1). Identifier SQL hanya dari sini, tidak pernah dari request. */
+export const TABEL_PILIHAN = Object.freeze(['sdl_sumda_diklat', 'sdl_sumda_kompetensi', 'sdl_sumda_aset',
+  'sdl_sumda_aset_pemeliharaan', 'sdl_sumda_pengadaan', 'sdl_sumda_kendaraan'])
+const IDENT = /^[a-z_]+$/
+for (const o of OPSI_DROPDOWN) {
+  for (const p of o.pakai ?? []) {
+    if (!TABEL_PILIHAN.includes(p.tabel) || !IDENT.test(p.kolom) || !Object.hasOwn(HIDUP, p.hidup) || typeof p.versi !== 'boolean') {
+      throw new Error(`OPSI_DROPDOWN ${o.set}: entri pakai tidak sah`)
+    }
+  }
+}
+
+/**
+ * R5H57 K3/K10: ganti nama berantai satu target ($1 = nama baru, $2 = nama lama). SEMUA baris (termasuk terarsip/Dihapus),
+ * tanpa beda huruf; `updated_by/updated_at` sengaja tidak disentuh (pelabelan ulang oleh sistem, bukan suntingan operator).
+ */
+export const gantiNamaSql = (p) =>
+  `UPDATE ${p.tabel} SET ${p.kolom}=$1${p.versi ? ', version=version+1' : ''} WHERE lower(${p.kolom})=lower($2) AND ${p.kolom}<>$1`
+/** Jumlah baris yang akan diganti satu target (parameter sama dengan gantiNamaSql). */
+export const hitungGantiSql = (p) => `SELECT count(*)::int AS n FROM ${p.tabel} WHERE lower(${p.kolom})=lower($2) AND ${p.kolom}<>$1`
 
 /** EXISTS satu parameter ($1 = kode): data yang masih memakai NAMA pilihan itu. */
 export function opsiDropdownInUse(o) {
+  if (o.pakai) {
+    return `SELECT EXISTS(SELECT 1 FROM sdl_opsi_dropdown x WHERE x.set_key='${o.set}' AND x.code=$1 AND (` +
+      o.pakai.map((p) => `EXISTS(SELECT 1 FROM ${p.tabel} t WHERE ${HIDUP[p.hidup]} AND lower(t.${p.kolom})=lower(x.name))`).join(' OR ') + '))'
+  }
   if (o.kolom) {
     return `SELECT EXISTS(SELECT 1 FROM sdl_sumda_personel p JOIN sdl_opsi_dropdown x ON x.set_key='${o.set}' AND x.code=$1
 	 WHERE p.deleted_at IS NULL AND lower(p.${o.kolom})=lower(x.name))`

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { AlasanDialog, CariPersonel, MAKS_PDF, SUMDA_BASE, Shade, TidakTersedia, UUID_RE, labelNomor, makeApi, tgl, waktu, type PersonelCari } from './SumdaBersama'
+import { AlasanDialog, CariPersonel, MAKS_PDF, OpsiDaftar, SUMDA_BASE, Shade, TidakTersedia, UUID_RE, labelNomor, makeApi, tgl, waktu, type PersonelCari } from './SumdaBersama'
 import { hariIniWib } from './SumdaCutiR5H30'
 import SumdaKendaraanImporR5H46 from './SumdaKendaraanImporR5H46'
 import { confirmDialog, showToast } from './UIFeedback'
@@ -45,7 +45,8 @@ type Servis = { id: string; tanggal: string; jenis: string; uraian: string; pela
 type Lampiran = { id: string; jenis: string; filename: string; size: number; uploadedBy: string; uploadedByName: string; uploadedAt: string }
 type Detail = { item: Kendaraan; pemegang: EntriPemegang[]; servis: Servis[]; servisTerpotong: boolean; lampiran: Lampiran[]; riwayat: { dari: string | null; ke: string; catatan: string; oleh: string; pada: string }[] }
 type Caps = { canRead: boolean; canManage: boolean; canApprove: boolean }
-type Opsi = { jenis: string[]; subsatker: string[] }
+// R5H57: `jenis` = daftar Master Data Superadmin (abjad); `jenisLama` = nilai data di luar daftar (filter + "(data lama)").
+type Opsi = { jenis: string[]; jenisLama: string[]; subsatker: string[] }
 type JenisJadwal = 'pajak' | 'stnk' | 'servis'
 type Jadwal = {
   ringkas: { pajak: Record<TahapPs, number>; stnk: Record<TahapPs, number>; servis: Record<TahapServis, number> }
@@ -95,6 +96,7 @@ export const ERRORS_KENDARAAN: Record<string, string> = {
   evidence_encryption_unavailable: 'Penyimpanan berkas aman sedang tidak tersedia. Hubungi admin sistem.',
   evidence_integrity_failure: 'Berkas tidak lolos pemeriksaan keutuhan. Hubungi admin sistem.',
   not_found: 'Data tidak ditemukan.',
+  pilihan_tidak_dikenal: 'Jenis tidak ada di daftar (mungkin baru diganti Superadmin). Muat ulang lalu pilih lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses atau unduhan tidak dapat dicatat. Coba beberapa saat lagi.',
 }
 const PESAN_404 = 'Kendaraan Dinas tidak tersedia di server saat ini.'
@@ -138,7 +140,7 @@ export default function SumdaKendaraanR5H46({ tab, onTab, initialID, userId }: {
   const lost = useCallback(() => setUnavailable(true), [])
   const [caps, setCaps] = useState<Caps | null>(null)
   useEffect(() => { api<Caps>('/kendaraan/capabilities').then(setCaps).catch(e => { if (e instanceof TidakTersedia) lost() }) }, [lost])
-  const [opsi, setOpsi] = useState<Opsi>({ jenis: [], subsatker: [] })
+  const [opsi, setOpsi] = useState<Opsi>({ jenis: [], jenisLama: [], subsatker: [] })
   const [refresh, setRefresh] = useState(0)
   useEffect(() => { if (caps?.canRead) api<Opsi>('/kendaraan/opsi').then(setOpsi).catch(() => undefined) }, [caps, refresh])
   const [openId, setOpenId] = useState<string | null>(initialID && UUID_RE.test(initialID) ? initialID : null)
@@ -202,7 +204,7 @@ function DaftarKendaraan({ caps, opsi, onLost, onOpen, refresh, onChanged }: { c
       {caps?.canManage && <button type="button" className="btn primary" onClick={() => setForm(true)}>Tambah kendaraan</button>}
     </div>
     {lainTerbuka && <div id="kendaraan-filter-lain" className="sdl-sumda__filters" role="group" aria-label="Filter lain">
-      <label><span>Jenis</span><select value={f.jenis} onChange={set('jenis')}><option value="">Semua</option>{opsi.jenis.map(j => <option key={j}>{j}</option>)}</select></label>
+      <label><span>Jenis</span><select value={f.jenis} onChange={set('jenis')}><option value="">Semua</option>{[...opsi.jenis, ...opsi.jenisLama].map(j => <option key={j}>{j}</option>)}</select></label>
       <label><span>Subsatker</span><select value={f.subsatker} onChange={set('subsatker')}><option value="">Semua</option>{opsi.subsatker.map(s => <option key={s}>{s}</option>)}</select></label>
       <label><span>Luar Satker</span><select value={f.luarSatker} onChange={set('luarSatker')}><option value="">Semua</option><option value="1">Luar Satker saja</option><option value="0">Dalam satker saja</option></select></label>
       <label><span>Jadwal</span><select value={f.jadwal} onChange={set('jadwal')}><option value="">Semua</option><option value="pajak">Pajak bertanda</option><option value="stnk">STNK bertanda</option><option value="servis">Servis bertanda</option></select></label>
@@ -371,8 +373,8 @@ function FormKendaraan({ item, opsi, onClose, onSaved }: { item: Kendaraan | nul
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label><span>Golongan<b aria-hidden="true"> *</b></span><select value={v.golongan} onChange={set('golongan')}>
           {!v.golongan && <option value="">— Pilih —</option>}{GOLONGAN.map(g => <option key={g} value={g}>{LABEL_GOLONGAN[g]}</option>)}</select></label>
-        <label><span>Jenis<b aria-hidden="true"> *</b></span><input value={v.jenis} maxLength={60} list="kendaraan-jenis" placeholder="mis. SEDAN, JEEP HDTP, SEPEDA MOTOR" onChange={set('jenis')} />
-          <datalist id="kendaraan-jenis">{opsi.jenis.map(j => <option key={j} value={j} />)}</datalist></label>
+        <label><span>Jenis<b aria-hidden="true"> *</b></span><select value={v.jenis} required onChange={set('jenis')}><option value="" disabled>Pilih jenis</option><OpsiDaftar daftar={opsi.jenis} lama={item?.jenis} /></select>
+          {opsi.jenis.length === 0 && <small className="sdl-sumda__muted">Daftar Jenis Kendaraan masih kosong. Minta Superadmin mengisinya di Master Data, atau impor DATA R4.</small>}</label>
         <label><span>Merek / tipe</span><input value={v.merekTipe} maxLength={120} onChange={set('merekTipe')} /></label>
         <label><span>Nopol dinas</span><input value={v.nopolDinas} maxLength={20} onChange={set('nopolDinas')} /></label>
         <label><span>Nomor rangka<b aria-hidden="true"> *</b></span><input value={v.nomorRangka} maxLength={60} className="sdl-sumda__mono" onChange={set('nomorRangka')} /></label>

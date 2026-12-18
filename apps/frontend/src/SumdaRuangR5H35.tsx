@@ -25,7 +25,8 @@ type Jadwal = { ringkas: Record<Tahap, number>; items: AsetRingkas[] }
 type Ringkas = { terdaftar: number; pemeliharaan: number; usulanHapus: number; kondisi: { label: string; jumlah: number }[]; jadwal: Jadwal }
 
 type MenuLogistik = 'inventaris' | 'kendaraan' | 'arsip' | 'laporan'
-const KONDISI = ['Baik', 'Perlu Pemeriksaan', 'Rusak Ringan', 'Rusak Berat']
+// R5H57 K16: kartu kondisi dari daftar Master Data (/aset/opsi), maks. 8 kartu + "Lainnya".
+const MAKS_KARTU = 8
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak memegang hak baca Inventaris & BMN.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
@@ -53,11 +54,14 @@ function BlokInventaris({ onNavigate }: { onNavigate: Nav }) {
       const caps = await api<{ canRead: boolean }>('/aset/capabilities')
       if (!caps.canRead) { if (!batal) setTanpaHak(true); return }
       const total = (q: string) => api<Halaman>(`/aset?size=5${q}`).then(h => h.total)
-      const [terdaftar, pemeliharaan, usulanHapus, perKondisi, jadwal] = await Promise.all([
+      const [terdaftar, pemeliharaan, usulanHapus, opsi, jadwal] = await Promise.all([
         total(''), total(`&status=${enc('Pemeliharaan')}`), total(`&status=${enc('Usulan Penghapusan')}`),
-        Promise.all(KONDISI.map(k => total(`&kondisi=${enc(k)}`))), api<Jadwal>('/aset/jadwal'),
+        api<{ perKondisi: { label: string; jumlah: number }[] }>('/aset/opsi'), api<Jadwal>('/aset/jadwal'),
       ])
-      if (!batal) setData({ terdaftar, pemeliharaan, usulanHapus, kondisi: KONDISI.map((k, i) => ({ label: k, jumlah: perKondisi[i] })), jadwal })
+      const pk = opsi.perKondisi
+      const kondisi = pk.length <= MAKS_KARTU ? pk
+        : [...pk.slice(0, MAKS_KARTU - 1), { label: 'Lainnya', jumlah: pk.slice(MAKS_KARTU - 1).reduce((n, k) => n + k.jumlah, 0) }]
+      if (!batal) setData({ terdaftar, pemeliharaan, usulanHapus, kondisi, jadwal })
     })().catch(e => { if (!batal) setError(e instanceof TidakTersedia ? 'Inventaris & BMN tidak tersedia di server saat ini.' : (e as Error).message) })
     return () => { batal = true }
   }, [])

@@ -153,6 +153,19 @@ export const R5H56_SQL = [
 ]
 export const R5H56_STATEMENTS = R5H56_SQL.map((x) => pernyataanTernormal(x)[0])
 
+/**
+ * R5H57 K8 (2026-12-18): CHECK nilai tetap enam kolom Sumda (070/072/076) diganti batas bentuk 2..60 dan kolom diperlebar ke 60,
+ * supaya daftar `sdl_opsi_dropdown` yang dikelola Superadmin bukan ilusi. Lima ALTER persis berurutan (diuji); data tidak diubah.
+ */
+export const R5H57_SQL = [
+  "ALTER TABLE sdl_sumda_diklat DROP CONSTRAINT sdl_sumda_diklat_jenis_check, ALTER COLUMN jenis TYPE VARCHAR(60), ADD CONSTRAINT sdl_sumda_diklat_jenis_check CHECK (length(btrim(jenis)) BETWEEN 2 AND 60)",
+  "ALTER TABLE sdl_sumda_kompetensi DROP CONSTRAINT sdl_sumda_kompetensi_kategori_check, ALTER COLUMN kategori TYPE VARCHAR(60), ADD CONSTRAINT sdl_sumda_kompetensi_kategori_check CHECK (length(btrim(kategori)) BETWEEN 2 AND 60)",
+  "ALTER TABLE sdl_sumda_aset DROP CONSTRAINT sdl_sumda_aset_kategori_check, DROP CONSTRAINT sdl_sumda_aset_kondisi_check, ALTER COLUMN kategori TYPE VARCHAR(60), ALTER COLUMN kondisi TYPE VARCHAR(60), ADD CONSTRAINT sdl_sumda_aset_kategori_check CHECK (length(btrim(kategori)) BETWEEN 2 AND 60), ADD CONSTRAINT sdl_sumda_aset_kondisi_check CHECK (length(btrim(kondisi)) BETWEEN 2 AND 60)",
+  "ALTER TABLE sdl_sumda_aset_pemeliharaan DROP CONSTRAINT sdl_sumda_aset_pemeliharaan_kondisi_check, ALTER COLUMN kondisi TYPE VARCHAR(60), ADD CONSTRAINT sdl_sumda_aset_pemeliharaan_kondisi_check CHECK (length(btrim(kondisi)) BETWEEN 2 AND 60)",
+  "ALTER TABLE sdl_sumda_pengadaan DROP CONSTRAINT sdl_sumda_pengadaan_jenis_check, ALTER COLUMN jenis TYPE VARCHAR(60), ADD CONSTRAINT sdl_sumda_pengadaan_jenis_check CHECK (length(btrim(jenis)) BETWEEN 2 AND 60)",
+]
+export const R5H57_STATEMENTS = R5H57_SQL.map((x) => pernyataanTernormal(x)[0])
+
 // Pengecualian yang sudah ditinjau: pernyataan persis (dinormalkan huruf besar + spasi tunggal).
 // Nilai berupa string (satu pernyataan) atau array (beberapa pernyataan persis, sejak R6C).
 const REVIEWED_STATEMENTS = {
@@ -176,6 +189,8 @@ const REVIEWED_STATEMENTS = {
   'sql/101_sumda_pengadaan_berkas_pelaksanaan.sql': R5H51F_STATEMENTS,
   // R5H56 K10: CHECK agama dilonggarkan + kolom diperlebar (lihat R5H56_STATEMENTS).
   'sql/105_sumda_master_data_personel.sql': R5H56_STATEMENTS,
+  // R5H57 K8: CHECK enam kolom Sumda dilonggarkan + diperlebar (lihat R5H57_STATEMENTS).
+  'sql/106_sumda_master_data_tahap2.sql': R5H57_STATEMENTS,
   // Mencabut HANYA izin berlebih role Superadmin yang tetap. DELETE umum tetap dilarang.
   'sql/006_superadmin_limited.sql': "DELETE FROM SDL_ROLE_PERMISSIONS WHERE ROLE_KEY = 'SUPERADMIN' AND PERMISSION_KEY NOT IN ('IDENTITY.USERS.MANAGE', 'IDENTITY.ROLES.MANAGE')",
   // HANYA memperlebar batas ukuran lampiran surat masuk. Tidak ada kolom/tabel dihapus.

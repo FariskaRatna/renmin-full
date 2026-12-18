@@ -174,6 +174,8 @@ export const MANIFEST = [
   'sql/104_sumda_absen_keluar_masuk.sql',
   // R5H56: daftar pilihan Master Personel (Superadmin) — CHECK agama dilonggarkan + isi awal lima set (tanpa UPDATE).
   'sql/105_sumda_master_data_personel.sql',
+  // R5H57: daftar pilihan Sumda tahap 2 (Superadmin) — CHECK enam kolom dilonggarkan + isi awal enam set (tanpa UPDATE).
+  'sql/106_sumda_master_data_tahap2.sql',
 ]
 
 /**

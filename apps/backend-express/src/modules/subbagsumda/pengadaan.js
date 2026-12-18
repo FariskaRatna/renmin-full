@@ -9,6 +9,7 @@ import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran 
 import { muatKontrak, pasangKontrak } from './pengadaan-kontrak.js'
 import { muatPelaksanaan, pasangPelaksanaan } from './pengadaan-pelaksanaan.js'
 import { muatPersiapan, pasangPersiapan, progresSql, segarkanProgres } from './pengadaan-persiapan.js'
+import { SET_TAHAP2, cariPilihan, daftarPilihan, filterPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HARI_INI, HttpError, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -40,7 +41,8 @@ import { HARI_INI, HttpError, body, idParam, makeHandle, permit, pilihan, tangga
  * object storage di dalam transaksi.
  */
 
-export const JENIS_PAKET = Object.freeze(['Barang', 'Jasa'])
+// R5H57: Jenis Paket = daftar `sumda-jenis-paket` dikelola Superadmin (migrasi 106), bukan konstanta.
+const SET_JENIS = SET_TAHAP2.jenisPaket.key
 export const TAHAP = Object.freeze(['Persiapan', 'Pemilihan / Proses', 'Kontrak / Pesanan', 'Pelaksanaan', 'Serah Terima'])
 export const STATUS_PAKET = Object.freeze(['Persiapan', 'Berjalan', 'Tertunda', 'Selesai', 'Dibatalkan'])
 export const JENIS_DOKUMEN = Object.freeze({
@@ -149,7 +151,7 @@ function nilaiPaket(b) {
   if (!target) throw new HttpError(400, 'invalid_input')
   if (mulai && target < mulai) throw new HttpError(400, 'target_sebelum_mulai')
   return {
-    nama: teks(b.nama, 3, 200), referensiRen: opsional(b.referensiRen, 2, 200), jenis: pilihan(b.jenis, JENIS_PAKET),
+    nama: teks(b.nama, 3, 200), referensiRen: opsional(b.referensiRen, 2, 200), jenis: teks(b.jenis, 2, 60), /* R5H57: keanggotaan daftar di transaksi */
     nilai: nilaiRupiah(b.nilai),
     penanggungJawab: b.penanggungJawab === undefined ? null : opsional(b.penanggungJawab, 2, 200),
     penyedia: b.penyedia === undefined ? null : teks(b.penyedia, 0, 200),
@@ -158,19 +160,18 @@ function nilaiPaket(b) {
 }
 
 /** Filter daftar (dipakai daftar dan ekspor). Kunci query asing → 400. */
-function filterDaftar(query, tambahan = []) {
+async function filterDaftar(db, query, tambahan = []) {
   for (const k of Object.keys(query)) {
     if (!['q', 'status', 'jenis', 'tahap', 'bulan', 'perhatian', ...tambahan].includes(k)) throw new HttpError(400, 'invalid_input')
     if (typeof query[k] !== 'string') throw new HttpError(400, 'invalid_input')
   }
   const q = teks(query.q ?? '', 0, 100)
   const status = String(query.status ?? '')
-  const jenis = String(query.jenis ?? '')
+  const jenis = await filterPilihan(db, SET_JENIS, String(query.jenis ?? '')) // R5H57: daftar Superadmin
   const tahap = String(query.tahap ?? '')
   const bulan = String(query.bulan ?? '')
   const perhatian = String(query.perhatian ?? '')
   if (status !== '' && !STATUS_PAKET.includes(status)) throw new HttpError(400, 'invalid_input')
-  if (jenis !== '' && !JENIS_PAKET.includes(jenis)) throw new HttpError(400, 'invalid_input')
   if (tahap !== '' && !/^[0-4]$/.test(tahap)) throw new HttpError(400, 'invalid_input')
   if (bulan !== '' && !/^(20\d{2}|2100)-(0[1-9]|1[0-2])$/.test(bulan)) throw new HttpError(400, 'invalid_input')
   if (perhatian !== '' && perhatian !== '1') throw new HttpError(400, 'invalid_input')
@@ -257,11 +258,13 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
 
   router.get('/capabilities', handle(async (req, res) => {
     const [read, manage] = await Promise.all([P.read, P.manage].map((k) => can(req.actor, k)))
+    // R5H57 K12/T4: rute ini tanpa need(); daftar Jenis Paket hanya untuk pemegang read/manage.
+    const jenisPaket = read || manage ? await daftarPilihan(pool, SET_JENIS) : []
     respond(res, 200, {
       canRead: read || manage, canManage: manage, canExport: read || manage,
       ambangHari: AMBANG_HARI, maksLampiran: MAKS_LAMPIRAN,
       opsi: {
-        jenis: JENIS_PAKET, status: STATUS_PAKET,
+        jenis: jenisPaket, status: STATUS_PAKET,
         tahap: TAHAP.map((label, kode) => ({ kode, label })),
         jenisDokumen: Object.entries(JENIS_DOKUMEN).map(([kode, label]) => ({ kode, label })),
       },
@@ -321,7 +324,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
 
   router.get('/ekspor.csv', handle(async (req, res) => {
     await needRead(req)
-    const { where, args, filter } = filterDaftar(req.query)
+    const { where, args, filter } = await filterDaftar(pool, req.query)
     const rows = await withTransaction(pool, async (c) => {
       await c.query('SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY')
       await c.query("SET LOCAL statement_timeout = '10s'")
@@ -345,7 +348,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
 
   router.get('/', handle(async (req, res) => {
     await needRead(req)
-    const { where, args } = filterDaftar(req.query, ['page', 'size'])
+    const { where, args } = await filterDaftar(pool, req.query, ['page', 'size'])
     const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
     const size = req.query.size === undefined ? 10 : parseGoInt(String(req.query.size))
     if (page === undefined || page < 1 || page > 100000 || !UKURAN_HALAMAN.has(size)) throw new HttpError(400, 'invalid_input')
@@ -358,6 +361,7 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     await need(req, P.manage)
     const v = nilaiPaket(body(req, FIELD_PAKET))
     const item = await withTransaction(pool, async (c) => {
+      v.jenis = await pastikanPilihan(c, SET_JENIS, v.jenis)
       const tahun = (await c.query(`SELECT extract(year FROM ${HARI_INI})::int AS t`)).rows[0].t
       const urut = (await c.query(
         `INSERT INTO sdl_sumda_pengadaan_nomor(tahun) VALUES($1) ON CONFLICT(tahun)
@@ -412,8 +416,10 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     const version = versi(b.version)
     const v = nilaiPaket(b)
     const item = await withTransaction(pool, async (c) => {
+      const kanon = await cariPilihan(c, SET_JENIS, v.jenis) // R5H57 K17: pilihan sebelum baris
       const k = await kunci(c, id)
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
+      v.jenis = pilihDenganLama(kanon, v.jenis, (await c.query('SELECT jenis FROM sdl_sumda_pengadaan WHERE id=$1::uuid', [id])).rows[0].jenis)
       if (k.status === 'Dibatalkan' && [...v.catatan].length < 3) throw new HttpError(400, 'alasan_wajib')
       await c.query(
         `UPDATE sdl_sumda_pengadaan SET nama=$2,jenis=$3,referensi_ren=$4,nilai=$5::numeric,penanggung_jawab=coalesce($6,penanggung_jawab),penyedia=coalesce($7,penyedia),
