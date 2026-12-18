@@ -5,6 +5,7 @@ import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
+import { SET_TAHAP2, cariPilihan, daftarPilihan, filterPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
 /**
@@ -12,6 +13,7 @@ import { HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal
  * Dokumen: docs/R5H29-SUMDA-DIKLAT-KOMPETENSI.md (K1–K36). Kompetensi ada di kompetensi.js.
  *
  *   GET    /api/v1/subbagsumda/diklat/capabilities
+ *   GET    /api/v1/subbagsumda/diklat/opsi                    {jenis} dari daftar Superadmin (R5H57)
  *   GET    /api/v1/subbagsumda/diklat?q=&status=&jenis=&tahun=&page=&size=
  *   POST   /api/v1/subbagsumda/diklat                         {nama,jenis,penyelenggara,lokasi,nomorSurat,tanggalMulai,tanggalSelesai,catatan}
  *   GET    /api/v1/subbagsumda/diklat/:id
@@ -29,7 +31,8 @@ import { HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal
  * KUNCI tetap: kegiatan -> peserta -> personel (FOR SHARE). Batch personel dikunci ORDER BY id.
  */
 
-export const JENIS_DIKLAT = Object.freeze(['Pendidikan', 'Pelatihan', 'Kursus', 'Seminar/Lokakarya', 'Sertifikasi', 'Lainnya'])
+// R5H57: Jenis Diklat = daftar `sumda-jenis-diklat` dikelola Superadmin (migrasi 106), bukan konstanta.
+const SET_JENIS = SET_TAHAP2.jenisDiklat.key
 export const STATUS_DIKLAT = Object.freeze(['Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'])
 export const HASIL = Object.freeze(['Belum', 'Lulus', 'Tidak lulus', 'Tidak hadir'])
 const BERJALAN = ['Terjadwal', 'Berjalan']
@@ -63,7 +66,7 @@ const FIELD_KEGIATAN = ['nama', 'jenis', 'penyelenggara', 'lokasi', 'nomorSurat'
 function nilaiKegiatan(b) {
   const v = {
     nama: teks(b.nama, 3, 200),
-    jenis: pilihan(b.jenis, JENIS_DIKLAT),
+    jenis: teks(b.jenis, 2, 60), // R5H57: bentuk saja; keanggotaan daftar diperiksa di transaksi
     penyelenggara: teks(b.penyelenggara, 0, 200),
     lokasi: teks(b.lokasi, 0, 200),
     nomorSurat: teks(b.nomorSurat, 0, 100),
@@ -146,14 +149,19 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     respond(res, 200, { canRead: read, canManage: manage, canArchive: archive })
   }))
 
+  // R5H57 K12: daftar untuk formulir/filter, butuh hak baca (bukan capabilities yang terbuka, T4).
+  router.get('/opsi', handle(async (req, res) => {
+    await need(req, P.read)
+    respond(res, 200, { jenis: await daftarPilihan(pool, SET_JENIS) })
+  }))
+
   router.get('/', handle(async (req, res) => {
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
     const status = String(req.query.status ?? '')
-    const jenis = String(req.query.jenis ?? '')
+    const jenis = await filterPilihan(pool, SET_JENIS, String(req.query.jenis ?? ''))
     const tahunRaw = String(req.query.tahun ?? '')
     if (status !== '' && !STATUS_DIKLAT.includes(status)) throw new HttpError(400, 'invalid_input')
-    if (jenis !== '' && !JENIS_DIKLAT.includes(jenis)) throw new HttpError(400, 'invalid_input')
     const tahun = tahunRaw === '' ? null : parseGoInt(tahunRaw)
     if (tahunRaw !== '' && (tahun === undefined || tahun < 2000 || tahun > 2100)) throw new HttpError(400, 'invalid_input')
     const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
@@ -184,6 +192,7 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     const v = nilaiKegiatan(body(req, FIELD_KEGIATAN))
     if (!v.tanggalMulai) throw new HttpError(400, 'invalid_input')
     const item = await withTransaction(pool, async (c) => {
+      v.jenis = await pastikanPilihan(c, SET_JENIS, v.jenis)
       const r = await c.query(
         `INSERT INTO sdl_sumda_diklat(nama,jenis,penyelenggara,lokasi,nomor_surat,tanggal_mulai,tanggal_selesai,catatan,created_by,updated_by)
          VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$9) RETURNING id::text`,
@@ -237,12 +246,14 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     const version = versi(b.version)
     const v = nilaiKegiatan(b)
     const item = await withTransaction(pool, async (c) => {
+      const kanon = await cariPilihan(c, SET_JENIS, v.jenis) // K17: pilihan dikunci sebelum baris
       const cur = (await c.query(
         `SELECT nama,jenis,penyelenggara,lokasi,nomor_surat,tanggal_mulai::text AS tanggal_mulai,tanggal_selesai::text AS tanggal_selesai,
                 status,catatan,version,source_registry_id IS NOT NULL AS salinan
            FROM sdl_sumda_diklat WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
       if (!cur) throw new HttpError(404, 'not_found')
       if (cur.version !== version) throw new HttpError(409, 'version_conflict')
+      v.jenis = pilihDenganLama(kanon, v.jenis, cur.jenis)
       const lama = {
         nama: cur.nama, jenis: cur.jenis, penyelenggara: cur.penyelenggara, lokasi: cur.lokasi, nomorSurat: cur.nomor_surat,
         tanggalMulai: cur.tanggal_mulai, tanggalSelesai: cur.tanggal_selesai, catatan: cur.catatan,

@@ -49,6 +49,16 @@ export async function pastikanPilihan(c, set, nilai, lama = null) {
   return k
 }
 
+/**
+ * Pola PATCH (urutan kunci K17): modul memanggil `cariPilihan` (FOR SHARE) SEBELUM mengunci barisnya, lalu sesudah membaca
+ * baris memutuskan dengan fungsi ini: nilai sama persis dengan tersimpan -> dipertahankan; ada di daftar -> kanonik; selainnya 400.
+ */
+export function pilihDenganLama(kanon, nilai, lama) {
+  if (nilai === lama) return lama
+  if (kanon === null) throw new HttpError(400, 'pilihan_tidak_dikenal')
+  return kanon
+}
+
 /** Nama-nama daftar untuk formulir (urut seq, atau abjad untuk Jenis Kendaraan). */
 export async function daftarPilihan(db, set, urut = 'seq') {
   const order = urut === 'nama' ? 'lower(name), name' : 'seq, code'
