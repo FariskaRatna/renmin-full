@@ -56,8 +56,8 @@ export async function potretSet(sql, set) {
 }
 export async function siapkanPilihan(sql, set, prefix, names) {
   for (const name of names) {
-    await sql.query(`INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1,$2,$3
-      WHERE NOT EXISTS(SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($3)) ON CONFLICT DO NOTHING`, [set, kodeOpsi(prefix, name), name])
+    await sql.query(`INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1::text,$2::text,$3::text
+      WHERE NOT EXISTS(SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1::text AND lower(name)=lower($3::text)) ON CONFLICT DO NOTHING`, [set, kodeOpsi(prefix, name), name])
   }
 }
 export async function hapusPilihanBaru(sql, set, potret) {

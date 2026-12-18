@@ -158,7 +158,7 @@ async function main() {
     check('PATCH → 200, diperbarui = 2', g.status === 200 && g.body?.diperbarui === 2, short(g))
     const t1 = await sidik(d1.id); const t2 = await sidik(d2.id)
     check('diklat hidup: jenis baru, versi +1, kolom lain tetap', t1.jenis === `${UJI} Jenis Baru` && t1.version === s1.version + 1 &&
-      t1.nama === s1.nama && t1.updated_by === s1.updated_by && +t1.updated_at === +s1.updated_at)
+      t1.nama === s1.nama && t1.updated_by === s1.updated_by && String(t1.updated_at) === String(s1.updated_at), JSON.stringify({ s1, t1 }))
     check('diklat terarsip + varian huruf ikut, catatan bernama sama tidak berubah', t2.jenis === `${UJI} Jenis Baru` && t2.catatan === `${UJI} Jenis` && t2.version === s2.version + 1)
     const au = (await sql.query("SELECT metadata FROM sdl_audit_events WHERE event_key='master_data.update' AND metadata->>'code'=$1 AND created_at >= $2", [kJD, mulai])).rows
     check('audit {set,code,jumlah}', au.length === 1 && Object.keys(au[0].metadata).sort().join() === 'code,jumlah,set' && au[0].metadata.jumlah === 2, JSON.stringify(au))
@@ -171,7 +171,9 @@ async function main() {
     const e1 = await call(op, 'POST', `${S}/aset/${a1.id}/pemeliharaan`, { tanggal: hari, jenis: 'PERBAIKAN', uraian: 'Uji R5H57', pelaksana: '', kondisi: `${UJI} Kondisi`, jadwalBerikutnya: '', version: a1.version })
     check('pemeliharaan dengan kondisi dari daftar → 201', e1.status === 201, short(e1))
     const a2 = item(await aset({ kondisi: `${UJI} Kondisi` }), 'aset 2')
-    await sql.query("UPDATE sdl_sumda_aset SET status='Dihapus' WHERE id=$1::uuid", [a2.id])
+    // Aset Dihapus lewat SQL (maker-checker 072: pengusul op, pemutus kabag).
+    await sql.query(`UPDATE sdl_sumda_aset SET status='Dihapus', status_sebelum='Aktif', usulan_by=$2, usulan_at=now(), decided_by=$3, decided_at=now()
+      WHERE id=$1::uuid`, [a2.id, op.id, kabag.id])
     const gk = await gantiNama('sumda-kondisi-aset', kKN, `${UJI} Kondisi Baru`)
     const kondisi = (await sql.query('SELECT kondisi FROM sdl_sumda_aset WHERE id = ANY($1::uuid[])', [[a1.id, a2.id]])).rows.map((r) => r.kondisi)
     const kondisiP = (await sql.query('SELECT kondisi FROM sdl_sumda_aset_pemeliharaan WHERE aset_id=$1::uuid', [a1.id])).rows.map((r) => r.kondisi)
@@ -237,7 +239,7 @@ async function main() {
     check('kondisi hanya dipakai aset Dihapus + riwayatnya → 409 (aset 1 hidup)', (await call(sa, 'DELETE', `${M}/sumda-kondisi-aset/${kKN}`)).status === 409)
     const kJP = await tambahPilihan('sumda-jenis-paket', `${UJI} Paket`)
     const p2 = item(await paket({ jenis: `${UJI} Paket` }), 'paket 2')
-    await sql.query("UPDATE sdl_sumda_pengadaan SET status='Dibatalkan' WHERE id=$1::uuid", [p2.id])
+    await sql.query("UPDATE sdl_sumda_pengadaan SET status='Dibatalkan', catatan='Dibatalkan uji' WHERE id=$1::uuid", [p2.id])
     check('pengadaan Dibatalkan tetap memakai → 409 (K5)', (await call(sa, 'DELETE', `${M}/sumda-jenis-paket/${kJP}`)).status === 409)
 
     log('\nF. Filter, ekspor, laporan, rute opsi')
