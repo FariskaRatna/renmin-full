@@ -59,10 +59,18 @@ export function pilihDenganLama(kanon, nilai, lama) {
   return kanon
 }
 
-/** Nama-nama daftar untuk formulir (urut seq, atau abjad untuk Jenis Kendaraan). */
+/**
+ * Review R5H57 D4: batas total daftar yang bisa diisi impor operator (Jenis Kendaraan). Superadmin tetap bisa menambah lewat
+ * Master Data; impor yang akan melewati batas ini memberi galat/peringatan `daftar_penuh`.
+ */
+export const MAKS_DAFTAR_IMPOR = 500
+/** Review R5H57 D4: pembaca daftar selalu berbatas (formulir/filter), walau daftar membengkak. */
+export const MAKS_DAFTAR_BACA = 1000
+
+/** Nama-nama daftar untuk formulir (urut seq, atau abjad untuk Jenis Kendaraan). Paling banyak MAKS_DAFTAR_BACA. */
 export async function daftarPilihan(db, set, urut = 'seq') {
   const order = urut === 'nama' ? 'lower(name), name' : 'seq, code'
-  return (await db.query(`SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY ${order}`, [set])).rows.map((r) => r.name)
+  return (await db.query(`SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY ${order} LIMIT ${MAKS_DAFTAR_BACA}`, [set])).rows.map((r) => r.name)
 }
 
 /** Nilai filter daftar: '' = tanpa filter; selainnya harus ada di daftar (-> nama kanonik), atau 400 `invalid_input`. */

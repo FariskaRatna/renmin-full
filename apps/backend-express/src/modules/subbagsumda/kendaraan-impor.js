@@ -8,7 +8,7 @@ import { BacaError, bacaXlsx } from '../../http/xlsx-baca.js'
 import { respond } from '../subbagren/shared.js'
 import { GOLONGAN, P, SUBJEK, kunciIdentitas, normBesar, normNomor, normNopol } from './kendaraan-nilai.js'
 import { MAKS_PILIHAN_BARU } from './personel-impor.js'
-import { SET_TAHAP2, kodeBebas } from './pilihan-master.js'
+import { MAKS_DAFTAR_IMPOR, SET_TAHAP2, kodeBebas } from './pilihan-master.js'
 import { HttpError, teks } from './umum.js'
 
 /**
@@ -225,6 +225,13 @@ function urai(buf, namaSheet) {
 
 /** Klasifikasi baru/berubah/sama/galat/peringatan. `lock` = di dalam transaksi simpan (FOR UPDATE). */
 async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
+  // R5H57 K2/K13: Jenis dikanonikkan ke daftar `sumda-jenis-kendaraan`; jenis baru masuk daftar saat simpan (maks. 100 per impor,
+  // daftar maks. MAKS_DAFTAR_IMPOR). Review D1 (K17): saat simpan, daftar dikunci FOR SHARE PALING AWAL — sebelum baris
+  // kendaraan/personel — searah dengan ganti nama Master Data (pilihan FOR UPDATE -> UPDATE kendaraan), jadi tidak deadlock.
+  const daftarJenis = new Map((await db.query(
+    `SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY code${lock ? ' FOR SHARE' : ''}`, [SET_JENIS])).rows
+    .map((r) => [r.name.toLowerCase(), r.name]))
+  const sisaDaftar = Math.max(0, MAKS_DAFTAR_IMPOR - daftarJenis.size)
   const kunciRangka = [...new Set(hasil.baris.map((b) => kunciIdentitas(b.nilai.nomorRangka)))]
   const ada = (await db.query(
     `SELECT k.id::text, k.version, k.status, k.golongan, k.jenis, k.merek_tipe, k.nopol_dinas, k.nomor_mesin, k.tahun, k.cc, k.kondisi, k.bbm,
@@ -257,11 +264,6 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
     for (const n of [r.nrp, r.nip]) if (n && nomor.includes(n)) personel.set(n, [...(personel.get(n) ?? []), r.id])
   }
 
-  // R5H57 K2/K13: Jenis dikanonikkan ke daftar `sumda-jenis-kendaraan`; jenis baru masuk daftar saat simpan (maks. 100 per impor).
-  // Saat simpan, seluruh set dikunci FOR SHARE (urutan K17: pilihan dulu) supaya ganti nama/hapus Superadmin menunggu.
-  const daftarJenis = new Map((await db.query(
-    `SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY code${lock ? ' FOR SHARE' : ''}`, [SET_JENIS])).rows
-    .map((r) => [r.name.toLowerCase(), r.name]))
   const out = { baru: [], berubah: [], sama: 0, galat: [...hasil.galat], peringatan: [], masterBaru: new Map() }
   for (const b of hasil.baris) {
     const n = b.nilai
@@ -277,9 +279,11 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
       else if (!/[\p{L}\p{N}]/u.test(n.jenis)) {
         if (!cur) { galat('jenis_tidak_sah', 'JENIS'); continue }
         peringatan('pilihan_tidak_sah'); n.jenis = ''
-      } else if (!out.masterBaru.has(n.jenis.toLowerCase()) && out.masterBaru.size >= MAKS_PILIHAN_BARU) {
-        if (!cur) { galat('pilihan_baru_terlalu_banyak', 'JENIS'); continue }
-        peringatan('pilihan_baru_terlalu_banyak'); n.jenis = ''
+      } else if (!out.masterBaru.has(n.jenis.toLowerCase()) && out.masterBaru.size >= Math.min(MAKS_PILIHAN_BARU, sisaDaftar)) {
+        // K13 + review D4: batas per impor (100) atau daftar sudah penuh (MAKS_DAFTAR_IMPOR).
+        const kode = out.masterBaru.size >= sisaDaftar ? 'daftar_penuh' : 'pilihan_baru_terlalu_banyak'
+        if (!cur) { galat(kode, 'JENIS'); continue }
+        peringatan(kode); n.jenis = ''
       } else {
         n.jenis = out.masterBaru.get(n.jenis.toLowerCase()) ?? n.jenis
         jenisBaru = n.jenis
@@ -354,6 +358,14 @@ async function simpan(c, k, golongan, actor) {
     await c.query(
       `INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1, x.code, x.name FROM unnest($2::text[], $3::text[]) AS x(code,name)
        ON CONFLICT DO NOTHING`, [SET_JENIS, await kodeBebas(c, SET_JENIS, 'JK', names), names])
+    // Review R5H57 D2: ON CONFLICT bisa melewati baris (Superadmin menambah nama/kode yang sama di sela impor). Baca balik
+    // dengan FOR SHARE: semua nama harus ada (dan terkunci sampai commit, jadi tidak bisa dihapus); nama kanonik dipakai.
+    const ada = new Map((await c.query(
+      `SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name) = ANY($2::text[]) ORDER BY code FOR SHARE`,
+      [SET_JENIS, names.map((x) => x.toLowerCase())])).rows.map((r) => [r.name.toLowerCase(), r.name]))
+    if (ada.size !== names.length) throw new HttpError(409, 'master_bentrok')
+    for (const b of k.baru) if (b.nilai.jenis && ada.has(b.nilai.jenis.toLowerCase())) b.nilai.jenis = ada.get(b.nilai.jenis.toLowerCase())
+    for (const b of k.berubah) if (b.gabung.jenis && ada.has(b.gabung.jenis.toLowerCase())) b.gabung.jenis = ada.get(b.gabung.jenis.toLowerCase())
   }
   const audit = []
   for (const b of k.baru) {
@@ -425,7 +437,7 @@ export function pasangImporKendaraan(router, { pool, need, handle }) {
         [{ v: 'Kolom', bold: true }, { v: 'Isian', bold: true }],
         ['Judul', 'Dua baris seperti DATA R4: GOLONGAN KENDARAAN (JENIS, MERK), NO. POL. (DINAS), KEADAAN (BB, RR, RB), RANJEN (PERTAMAX, SOLAR).'],
         ['Golongan', 'Dipilih saat mengimpor (R2 atau R4), berlaku untuk satu berkas.'],
-        ['JENIS', 'Wajib untuk kendaraan baru; disimpan HURUF BESAR. Dicocokkan ke daftar Jenis Kendaraan (Master Data Superadmin) tanpa beda huruf; jenis baru otomatis masuk daftar, paling banyak 100 per impor.'],
+        ['JENIS', 'Wajib untuk kendaraan baru; disimpan HURUF BESAR. Dicocokkan ke daftar Jenis Kendaraan (Master Data Superadmin) tanpa beda huruf; jenis baru otomatis masuk daftar, paling banyak 100 per impor dan selama daftar belum berisi 500 jenis.'],
         ['NOMOR RANGKA', 'Wajib dan unik; kunci pencocokan dengan kendaraan yang sudah tercatat. Spasi diabaikan.'],
         ['KEADAAN', 'Tanda X tepat di satu kolom BB (Baik), RR (Rusak Ringan), atau RB (Rusak Berat). Wajib untuk kendaraan baru.'],
         ['RANJEN', 'Tanda X di PERTAMAX atau SOLAR (Jenis BBM); boleh kosong.'],

@@ -159,7 +159,7 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
     const status = String(req.query.status ?? '')
-    const jenis = await filterPilihan(pool, SET_JENIS, String(req.query.jenis ?? ''))
+    const jenis = await filterPilihan(pool, SET_JENIS, req.query.jenis ?? '')
     const tahunRaw = String(req.query.tahun ?? '')
     if (status !== '' && !STATUS_DIKLAT.includes(status)) throw new HttpError(400, 'invalid_input')
     const tahun = tahunRaw === '' ? null : parseGoInt(tahunRaw)

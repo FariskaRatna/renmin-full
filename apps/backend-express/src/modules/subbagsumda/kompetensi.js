@@ -151,7 +151,7 @@ export function createSumdaKompetensiRouter({ pool, config, files: store = creat
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
     const personelId = String(req.query.personelId ?? '')
-    const kategori = await filterPilihan(pool, SET_KATEGORI, String(req.query.kategori ?? ''))
+    const kategori = await filterPilihan(pool, SET_KATEGORI, req.query.kategori ?? '')
     const tahap = String(req.query.tahap ?? '')
     if (personelId !== '' && !UUID_RE.test(personelId)) throw new HttpError(400, 'invalid_input')
     if (tahap !== '' && !TAHAP_KOMPETENSI.includes(tahap)) throw new HttpError(400, 'invalid_input')

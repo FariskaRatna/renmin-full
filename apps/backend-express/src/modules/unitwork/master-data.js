@@ -256,14 +256,16 @@ export function createMasterDataRouter({ pool }) {
     try {
       found = await withTransaction(pool, async (c) => {
         if (set.berantai) {
+          // Review R5H57 D5: batas waktu kunci dipasang SEBELUM kunci pertama, supaya PATCH tidak menunggu tanpa batas di
+          // belakang impor/transaksi panjang yang memegang FOR SHARE (habis waktu -> 503).
+          await c.query("SET LOCAL lock_timeout = '5s'")
+          await c.query("SET LOCAL statement_timeout = '15s'")
           // R5H57 K3/K10/K17: kunci pilihan dulu (urutan pilihan -> baris), lalu nama, lalu data yang memakai nama lama.
           const lama = (await c.query('SELECT name FROM sdl_opsi_dropdown WHERE code=$1 AND set_key=$2 FOR UPDATE', [code, set.scope])).rows[0]
           if (!lama) return false
           await c.query('UPDATE sdl_opsi_dropdown SET name=$2,updated_at=now() WHERE code=$1 AND set_key=$3', [code, v.name, set.scope])
           diperbarui = 0
           if (lama.name !== v.name) {
-            await c.query("SET LOCAL lock_timeout = '5s'")
-            await c.query("SET LOCAL statement_timeout = '15s'")
             let n = 0
             for (const p of set.pakai) n += (await c.query(hitungGantiSql(p), [v.name, lama.name])).rows[0].n
             if (n > MAKS_BERANTAI) throw new Ditolak('terlalu_banyak_dipakai')

@@ -202,8 +202,8 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
   router.get('/', handle(async (req, res) => {
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
-    const kategori = await filterPilihan(pool, SET_KATEGORI, String(req.query.kategori ?? ''))
-    const kondisi = await filterPilihan(pool, SET_KONDISI, String(req.query.kondisi ?? ''))
+    const kategori = await filterPilihan(pool, SET_KATEGORI, req.query.kategori ?? '')
+    const kondisi = await filterPilihan(pool, SET_KONDISI, req.query.kondisi ?? '')
     const status = String(req.query.status ?? '')
     const tahap = String(req.query.tahap ?? '')
     if (status !== '' && !STATUS_ASET.includes(status)) throw new HttpError(400, 'invalid_input')
