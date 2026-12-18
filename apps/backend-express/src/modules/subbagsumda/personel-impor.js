@@ -6,7 +6,8 @@ import { BODY_LIMITS } from '../../http/payload.js'
 import { buildXlsx } from '../../http/xlsx.js'
 import { BacaError, bacaXlsx } from '../../http/xlsx-baca.js'
 import { respond } from '../subbagren/shared.js'
-import { SET_OPSI, SET_PILIHAN, kodeOpsi } from './personel-opsi.js'
+import { SET_OPSI, SET_PILIHAN } from './personel-opsi.js'
+import { kodeBebas } from './pilihan-master.js'
 import { ISIAN_NOMOR, KOLOM_IMPOR, cariJudul, modeNomor, normJudul, normalisasiBaris } from './personel-normalisasi.js'
 import { HttpError, USIA_PENSIUN, makeHandle, pensiunDariLahir, teks } from './umum.js'
 
@@ -205,29 +206,7 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
 const ringkasan = (k, jumlahBaris) => ({ baris: jumlahBaris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, galat: k.galat.length, peringatan: k.peringatan.length })
 const harapDari = (r) => `${r.baru}.${r.berubah}.${r.sama}.${r.galat}`
 
-/**
- * R5H56 review S1: kode deterministik (prefiks + md5 nama) bisa sudah dipakai pilihan yang NAMANYA diganti Superadmin
- * (mis. "S1" -> "S1 Sarjana", kode tetap). Tanpa ini INSERT dilewati ON CONFLICT dan seluruh impor 409 master_bentrok.
- * Kode bentrok -> kode turunan md5(nama + '#n'). Nama yang sama (beda huruf) tetap ditangkap indeks unik lower(name).
- */
-async function kodeBebas(c, set, prefix, names) {
-  const awal = names.map((n) => kodeOpsi(prefix, n))
-  const ada = new Set((await c.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1 AND code = ANY($2)', [set, awal])).rows.map((r) => r.code))
-  const dipakai = new Set()
-  const out = []
-  for (let i = 0; i < names.length; i++) {
-    let code = awal[i]
-    for (let n = 1; ada.has(code) || dipakai.has(code); n++) {
-      if (n > 20) throw new HttpError(409, 'master_bentrok')
-      code = kodeOpsi(prefix, `${names[i]}#${n}`)
-      if (!ada.has(code) && (await c.query('SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1 AND code=$2', [set, code])).rowCount) ada.add(code)
-    }
-    dipakai.add(code)
-    out.push(code)
-  }
-  return out
-}
-
+// R5H56 review S1: `kodeBebas` dipindah ke pilihan-master.js (R5H57, dipakai juga impor Kendaraan).
 async function simpan(c, k, KOLOM_ISIAN, actor) {
   // Master baru (K11): kode deterministik; nama kanonik dibaca balik.
   const masterBaru = Object.fromEntries(OTOMATIS.map((o) => [o[1], 0]))
