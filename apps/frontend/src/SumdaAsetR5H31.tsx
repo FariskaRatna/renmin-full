@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { AlasanDialog, CariPersonel, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, type LampiranItem, type PersonelCari, labelNomor } from './SumdaBersama'
+import { AlasanDialog, CariPersonel, LampiranPdf, OpsiDaftar, Shade, TidakTersedia, UUID_RE, makeApi, tgl, useDaftar, waktu, type LampiranItem, type PersonelCari, labelNomor } from './SumdaBersama'
 import { hariIniWib } from './SumdaCutiR5H30'
 import { showToast } from './UIFeedback'
 import './ProgarR5H11.css'
@@ -28,8 +28,6 @@ type Entri = { id: string; tanggal: string; jenis: string; uraian: string; pelak
 type Detail = { item: Aset; pemeliharaan: Entri[]; pemeliharaanTerpotong: boolean; lampiran: LampiranItem[]; riwayat: { dari: string | null; ke: string; catatan: string; oleh: string; pada: string }[] }
 type Caps = { canRead: boolean; canManage: boolean; canApprove: boolean }
 
-const KATEGORI = ['Komputer', 'Perangkat Jaringan', 'Perabot', 'Elektronik', 'Kendaraan', 'Lainnya']
-const KONDISI = ['Baik', 'Perlu Pemeriksaan', 'Rusak Ringan', 'Rusak Berat']
 const STATUS: StatusAset[] = ['Aktif', 'Pemeliharaan', 'Usulan Penghapusan', 'Dihapus']
 const JENIS: Record<string, string> = { RUTIN: 'Rutin', PERBAIKAN: 'Perbaikan', PEMERIKSAAN: 'Pemeriksaan' }
 
@@ -50,9 +48,12 @@ const ERRORS: Record<string, string> = {
   evidence_encryption_unavailable: 'Penyimpanan berkas aman sedang tidak tersedia. Hubungi admin sistem.',
   evidence_integrity_failure: 'Berkas tidak lolos pemeriksaan keutuhan. Hubungi admin sistem.',
   not_found: 'Data tidak ditemukan.',
+  pilihan_tidak_dikenal: 'Pilihan tidak ada di daftar (mungkin baru diganti Superadmin). Muat ulang lalu pilih lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
 }
 const api = makeApi(ERRORS, 'Inventaris & BMN tidak tersedia di server saat ini.')
+// R5H57: Kategori dan Kondisi = daftar Master Data Superadmin (/aset/opsi).
+const useOpsiAset = () => useDaftar(() => api<{ kategori: string[]; kondisi: string[] }>('/aset/opsi'), { kategori: [] as string[], kondisi: [] as string[] })
 const enc = encodeURIComponent
 
 function TahapBadge({ t }: { t: Tahap | null }) {
@@ -93,6 +94,7 @@ export default function SumdaAsetR5H31({ tab, onTab, initialID, userId, legacy, 
 }
 
 function DaftarAset({ caps, onLost, onOpen, refresh }: { caps: Caps | null; onLost: () => void; onOpen: (id: string) => void; refresh: number }) {
+  const opsi = useOpsiAset()
   const [q, setQ] = useState(''); const [qLive, setQLive] = useState('')
   const [kategori, setKategori] = useState(''); const [kondisi, setKondisi] = useState(''); const [status, setStatus] = useState('')
   const [page, setPage] = useState(1); const [size, setSize] = useState(10)
@@ -112,8 +114,8 @@ function DaftarAset({ caps, onLost, onOpen, refresh }: { caps: Caps | null; onLo
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari aset</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari kode BMN, nama, atau lokasi…" onChange={e => setQLive(e.target.value)} /></label>
-      <label><span className="sdl-sumda__sr">Kategori</span><select value={kategori} onChange={e => setKategori(e.target.value)}><option value="">Semua kategori</option>{KATEGORI.map(k => <option key={k}>{k}</option>)}</select></label>
-      <label><span className="sdl-sumda__sr">Kondisi</span><select value={kondisi} onChange={e => setKondisi(e.target.value)}><option value="">Semua kondisi</option>{KONDISI.map(k => <option key={k}>{k}</option>)}</select></label>
+      <label><span className="sdl-sumda__sr">Kategori</span><select value={kategori} onChange={e => setKategori(e.target.value)}><option value="">Semua kategori</option><OpsiDaftar daftar={opsi.kategori} /></select></label>
+      <label><span className="sdl-sumda__sr">Kondisi</span><select value={kondisi} onChange={e => setKondisi(e.target.value)}><option value="">Semua kondisi</option><OpsiDaftar daftar={opsi.kondisi} /></select></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Belum dihapus</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
       <span className="sdl-sumda__grow" />
       {caps?.canManage && <button type="button" className="btn primary" onClick={() => setForm({ item: null })}>Tambah aset</button>}
@@ -166,10 +168,11 @@ function JadwalAset({ onLost, onOpen, refresh }: { onLost: () => void; onOpen: (
 }
 
 function FormAset({ item, onClose, onSaved }: { item: Aset | null; onClose: () => void; onSaved: (id: string) => void }) {
+  const opsi = useOpsiAset()
   const [v, setV] = useState({
-    kodeBmn: item?.kodeBmn ?? '', nama: item?.nama ?? '', kategori: item?.kategori ?? 'Komputer', merekTipe: item?.merekTipe ?? '',
+    kodeBmn: item?.kodeBmn ?? '', nama: item?.nama ?? '', kategori: item?.kategori ?? '', merekTipe: item?.merekTipe ?? '',
     tahunPerolehan: item?.tahunPerolehan ? String(item.tahunPerolehan) : '', jumlah: String(item?.jumlah ?? 1), satuan: item?.satuan ?? 'unit',
-    lokasi: item?.lokasi ?? '', kondisi: item?.kondisi ?? 'Baik', jadwalPemeliharaan: item?.jadwalPemeliharaan ?? '', catatan: item?.catatan ?? '',
+    lokasi: item?.lokasi ?? '', kondisi: item?.kondisi ?? '', jadwalPemeliharaan: item?.jadwalPemeliharaan ?? '', catatan: item?.catatan ?? '',
   })
   const [pj, setPj] = useState<{ id: string; label: string } | null>(item?.penanggungJawab.id ? { id: item.penanggungJawab.id, label: pjTeks(item) } : null)
   const [pjTeksV, setPjTeks] = useState(item?.penanggungJawab.teks ?? '')
@@ -190,12 +193,12 @@ function FormAset({ item, onClose, onSaved }: { item: Aset | null; onClose: () =
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label><span>Kode BMN<b aria-hidden="true"> *</b></span><input value={v.kodeBmn} maxLength={64} onChange={set('kodeBmn')} /><small>Huruf, angka, spasi, titik, garis miring, tanda hubung, kurung.</small></label>
         <label><span>Nama aset<b aria-hidden="true"> *</b></span><input value={v.nama} maxLength={200} onChange={set('nama')} /></label>
-        <label><span>Kategori<b aria-hidden="true"> *</b></span><select value={v.kategori} onChange={set('kategori')}>{KATEGORI.map(k => <option key={k}>{k}</option>)}</select></label>
+        <label><span>Kategori<b aria-hidden="true"> *</b></span><select value={v.kategori} required onChange={set('kategori')}><option value="" disabled>Pilih kategori</option><OpsiDaftar daftar={opsi.kategori} lama={item?.kategori} /></select></label>
         <label><span>Merek / tipe</span><input value={v.merekTipe} maxLength={200} onChange={set('merekTipe')} /></label>
         <label><span>Tahun perolehan</span><input type="number" min={1900} max={2100} value={v.tahunPerolehan} onChange={set('tahunPerolehan')} /></label>
         <label><span>Jumlah<b aria-hidden="true"> *</b></span><span className="sdl-r5h31__jumlah"><input type="number" min={1} value={v.jumlah} onChange={set('jumlah')} /><input aria-label="Satuan" value={v.satuan} maxLength={32} onChange={set('satuan')} /></span></label>
         <label><span>Lokasi umum</span><input value={v.lokasi} maxLength={200} placeholder="Ruangan/gudang (bukan lokasi operasional)" onChange={set('lokasi')} /></label>
-        <label><span>Kondisi<b aria-hidden="true"> *</b></span><select value={v.kondisi} onChange={set('kondisi')}>{KONDISI.map(k => <option key={k}>{k}</option>)}</select></label>
+        <label><span>Kondisi<b aria-hidden="true"> *</b></span><select value={v.kondisi} required onChange={set('kondisi')}><option value="" disabled>Pilih kondisi</option><OpsiDaftar daftar={opsi.kondisi} lama={item?.kondisi} /></select></label>
         <label><span>Jadwal pemeliharaan</span><input type="date" min="2000-01-01" max="2100-12-31" value={v.jadwalPemeliharaan} onChange={set('jadwalPemeliharaan')} /></label>
         <label className="sdl-sumda__wide"><span>Penanggung jawab</span>
           {pj ? <div className="sdl-karier__picked"><span><strong>{pj.label}</strong></span><button type="button" className="btn" onClick={() => setPj(null)}>Ganti</button></div>
@@ -275,6 +278,7 @@ function DetailAset({ id, caps, userId, onClose, onChanged, onLost, onOpenFiles 
 }
 
 function FormEntri({ a, entri, onClose, onSaved }: { a: Aset; entri: Entri[]; onClose: () => void; onSaved: () => void }) {
+  const opsi = useOpsiAset()
   const [v, setV] = useState({ tanggal: hariIniWib(), jenis: 'RUTIN', uraian: '', pelaksana: '', kondisi: a.kondisi, jadwalBerikutnya: '', koreksiDari: '' })
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
@@ -293,7 +297,7 @@ function FormEntri({ a, entri, onClose, onSaved }: { a: Aset; entri: Entri[]; on
         <label><span>Jenis<b aria-hidden="true"> *</b></span><select value={v.jenis} onChange={set('jenis')}>{Object.entries(JENIS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
         <label className="sdl-sumda__wide"><span>Uraian<b aria-hidden="true"> *</b></span><textarea rows={2} maxLength={1000} value={v.uraian} onChange={set('uraian')} /></label>
         <label><span>Pelaksana</span><input value={v.pelaksana} maxLength={200} onChange={set('pelaksana')} /></label>
-        <label><span>Kondisi sesudahnya<b aria-hidden="true"> *</b></span><select value={v.kondisi} onChange={set('kondisi')}>{KONDISI.map(k => <option key={k}>{k}</option>)}</select></label>
+        <label><span>Kondisi sesudahnya<b aria-hidden="true"> *</b></span><select value={v.kondisi} required onChange={set('kondisi')}><OpsiDaftar daftar={opsi.kondisi} lama={a.kondisi} /></select></label>
         <label><span>Jadwal berikutnya{v.jenis === 'RUTIN' && <b aria-hidden="true"> *</b>}</span><input type="date" min={v.tanggal} max="2100-12-31" value={v.jadwalBerikutnya} onChange={set('jadwalBerikutnya')} /></label>
         {entri.length > 0 && <label><span>Koreksi atas entri</span><select value={v.koreksiDari} onChange={set('koreksiDari')}><option value="">— bukan koreksi —</option>{entri.map(e => <option key={e.id} value={e.id}>{tgl(e.tanggal)} · {JENIS[e.jenis]} · {e.uraian.slice(0, 30)}</option>)}</select></label>}
       </div>

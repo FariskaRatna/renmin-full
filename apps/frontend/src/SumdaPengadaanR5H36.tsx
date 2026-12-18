@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { MAKS_PDF, SUMDA_BASE, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
+import { MAKS_PDF, OpsiDaftar, SUMDA_BASE, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu } from './SumdaBersama'
 import { hariIniWib } from './SumdaCutiR5H30'
 import { BlokBelanjaRutin } from './SumdaBelanjaRutinR5H50'
 import { TahapPaket, type Kontrak, type Pelaksanaan, type Pemilihan, type Persiapan, type SerahTerima, type TahapSelesai } from './SumdaAlmatsusPersiapanR5H51'
@@ -75,6 +75,7 @@ const ERRORS: Record<string, string> = {
   file_storage_unavailable: 'Penyimpanan berkas sedang tidak tersedia. Coba beberapa saat lagi.',
   nomor_ganda: 'Nomor paket bentrok. Coba simpan sekali lagi.',
   not_found: 'Data tidak ditemukan.',
+  pilihan_tidak_dikenal: 'Jenis paket tidak ada di daftar (mungkin baru diganti Superadmin). Muat ulang lalu pilih lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
 }
 const api = makeApi(ERRORS, 'Modul Pengadaan tidak tersedia di server saat ini.')
@@ -240,7 +241,7 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari paket</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari nomor, nama paket, referensi REN…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
-      <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{caps.opsi.jenis.map(s => <option key={s}>{s}</option>)}</select></label>
+      <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option><OpsiDaftar daftar={caps.opsi.jenis} /></select></label>
       <label><span className="sdl-sumda__sr">Tahap</span><select value={tahap} onChange={e => setTahap(e.target.value)}><option value="">Semua tahap</option>{TAHAP.map((t, i) => <option key={t} value={String(i)}>{t}</option>)}</select></label>
       <span className="sdl-sumda__grow" />
       {caps.canExport && <a className="btn" href={`${SUMDA_BASE}/pengadaan/ekspor.csv${filter.size ? `?${filter}` : ''}`} download>Ekspor CSV</a>}
@@ -377,7 +378,7 @@ function Field({ label, wajib, wide, children, hint }: { label: string; wajib?: 
 
 function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket | null; onClose: () => void; onSaved: (p: Paket) => void }) {
   const [v, setV] = useState({
-    nama: item?.nama ?? '', referensiRen: item?.referensiRen ?? '', jenis: item?.jenis ?? 'Barang', nilai: item?.nilai ?? '',
+    nama: item?.nama ?? '', referensiRen: item?.referensiRen ?? '', jenis: item?.jenis ?? '', nilai: item?.nilai ?? '',
     tanggalMulai: item ? item.tanggalMulai : hariIniWib(),
     targetSelesai: item?.targetSelesai ?? '', catatan: item?.catatan ?? '',
   })
@@ -402,7 +403,7 @@ function FormPaket({ caps, item, onClose, onSaved }: { caps: Caps; item: Paket |
       <div className="sdl-progar__fields sdl-sumda__grid">
         <Field label="Nama paket" wajib wide><input value={v.nama} maxLength={200} autoFocus onChange={set('nama')} /></Field>
         <Field label="Referensi REN / penugasan" hint="Opsional."><input value={v.referensiRen} maxLength={200} placeholder="mis. REN-2026-014" onChange={set('referensiRen')} /></Field>
-        <Field label="Jenis" wajib><select value={v.jenis} onChange={set('jenis')}>{caps.opsi.jenis.map(j => <option key={j}>{j}</option>)}</select></Field>
+        <Field label="Jenis" wajib><select value={v.jenis} required onChange={set('jenis')}><option value="" disabled>Pilih jenis</option><OpsiDaftar daftar={caps.opsi.jenis} lama={item?.jenis} /></select></Field>
         <Field label="Nilai paket (Rp)" wajib hint={v.nilai.replace(/\D/g, '') ? rupiah(v.nilai.replace(/\D/g, '')) : undefined}>
           <input inputMode="numeric" value={v.nilai} maxLength={20} placeholder="185000000" onChange={set('nilai')} /></Field>
         <Field label="Tanggal mulai"><input type="date" min="2000-01-01" max="2100-12-31" value={v.tanggalMulai} onChange={set('tanggalMulai')} /></Field>

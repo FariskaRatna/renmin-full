@@ -183,3 +183,21 @@ export function AlasanDialog({ judul, petunjuk, onClose, onSubmit }: { judul: st
 export function StatusPengajuan({ status }: { status: string }) {
   return <span className={`sdl-karier__status is-${status.toLowerCase()}`}>{status}</span>
 }
+
+/**
+ * R5H57: daftar pilihan yang dikelola Superadmin (Master Data). Dimuat sekali per halaman; gagal → daftar kosong
+ * (formulir tetap bisa menampilkan nilai tersimpan, server yang memutuskan).
+ */
+export function useDaftar<T>(load: () => Promise<T>, awal: T): T {
+  const [v, setV] = useState<T>(awal)
+  useEffect(() => { let hidup = true; load().then(r => { if (hidup) setV(r) }).catch(() => {}); return () => { hidup = false } }, [])
+  return v
+}
+
+/** R5H57: <option> dari daftar; nilai tersimpan di luar daftar (data lama/sebelum ganti nama) tampil "(data lama)". */
+export function OpsiDaftar({ daftar, lama }: { daftar: string[]; lama?: string }) {
+  return <>
+    {lama && !daftar.includes(lama) && <option value={lama}>{lama} (data lama)</option>}
+    {daftar.map(x => <option key={x} value={x}>{x}</option>)}
+  </>
+}

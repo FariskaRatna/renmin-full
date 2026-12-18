@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Pager, type PagerState } from './PaginationR5H5'
-import { ApiError, LampiranPdf, Shade, TidakTersedia, UUID_RE, makeApi, tgl, waktu, labelNomor } from './SumdaBersama'
+import { ApiError, LampiranPdf, OpsiDaftar, Shade, TidakTersedia, UUID_RE, makeApi, tgl, useDaftar, waktu, labelNomor } from './SumdaBersama'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
@@ -25,10 +25,8 @@ type Kompetensi = { id: string; personelId: string; nama: string; kategori: stri
 type Caps = { canRead: boolean; canManage: boolean; canArchive: boolean }
 type PersonelCari = { id: string; nrp: string; nip?: string; nama: string; status: string }
 
-const JENIS = ['Pendidikan', 'Pelatihan', 'Kursus', 'Seminar/Lokakarya', 'Sertifikasi', 'Lainnya']
 const STATUS: StatusK[] = ['Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan']
 const HASIL: Hasil[] = ['Belum', 'Lulus', 'Tidak lulus', 'Tidak hadir']
-const KATEGORI = ['Sertifikasi profesi', 'Kursus', 'Lisensi', 'Keahlian', 'Lainnya']
 const TAHAP: { key: Tahap; label: string }[] = [{ key: 'H-60', label: 'H-60 · 2 bulan' }, { key: 'H-30', label: 'H-30 · 1 bulan' }, { key: 'KEDALUWARSA', label: 'Kedaluwarsa' }]
 
 const ERRORS: Record<string, string> = {
@@ -51,10 +49,14 @@ const ERRORS: Record<string, string> = {
   evidence_encryption_unavailable: 'Penyimpanan berkas aman sedang tidak tersedia. Hubungi admin sistem.',
   evidence_integrity_failure: 'Berkas tidak lolos pemeriksaan keutuhan. Hubungi admin sistem.',
   not_found: 'Data tidak ditemukan.',
+  pilihan_tidak_dikenal: 'Pilihan tidak ada di daftar (mungkin baru diganti Superadmin). Muat ulang lalu pilih lagi.',
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
 }
 const api = makeApi(ERRORS, 'Diklat & Kompetensi tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
+// R5H57: Jenis Diklat dan Kategori Kompetensi = daftar Master Data Superadmin.
+const useJenis = () => useDaftar(() => api<{ jenis: string[] }>('/diklat/opsi').then(r => r.jenis), [] as string[])
+const useKategori = () => useDaftar(() => api<{ kategori: string[] }>('/kompetensi/opsi').then(r => r.kategori), [] as string[])
 
 function Badge({ status }: { status: StatusK }) { return <span className={`sdl-diklat__status is-${status.toLowerCase()}`}>{status}</span> }
 function TahapBadge({ tahap }: { tahap: Tahap | null }) {
@@ -119,6 +121,7 @@ export default function SumdaDiklatR5H29({ tab, onTab, initialID, userId, legacy
 
 function KegiatanView({ initialID, userId, onLost, onKompetensi }: { initialID?: string; userId: string; onLost: () => void; onKompetensi: () => void }) {
   const caps = useCaps('/diklat/capabilities', onLost)
+  const JENIS = useJenis()
   const [q, setQ] = useState(''); const [qLive, setQLive] = useState('')
   const [status, setStatus] = useState(''); const [jenis, setJenis] = useState(''); const [tahun, setTahun] = useState('')
   const [page, setPage] = useState(1); const [size, setSize] = useState(10)
@@ -142,7 +145,7 @@ function KegiatanView({ initialID, userId, onLost, onKompetensi }: { initialID?:
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari kegiatan</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari nama kegiatan, penyelenggara, nomor surat…" onChange={e => setQLive(e.target.value)} /></label>
       <label><span className="sdl-sumda__sr">Tahun</span><select value={tahun} onChange={e => setTahun(e.target.value)}><option value="">Semua tahun</option>{[thn + 1, thn, thn - 1, thn - 2, thn - 3].map(y => <option key={y}>{y}</option>)}</select></label>
-      <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option>{JENIS.map(j => <option key={j}>{j}</option>)}</select></label>
+      <label><span className="sdl-sumda__sr">Jenis</span><select value={jenis} onChange={e => setJenis(e.target.value)}><option value="">Semua jenis</option><OpsiDaftar daftar={JENIS} /></select></label>
       <label><span className="sdl-sumda__sr">Status</span><select value={status} onChange={e => setStatus(e.target.value)}><option value="">Semua status</option>{STATUS.map(s => <option key={s}>{s}</option>)}</select></label>
       <span className="sdl-sumda__grow" />
       {caps?.canManage && <button type="button" className="btn primary" onClick={() => setForm({ item: null })}>Tambah kegiatan</button>}
@@ -172,7 +175,8 @@ function KegiatanView({ initialID, userId, onLost, onKompetensi }: { initialID?:
 
 function FormKegiatan({ item, onClose, onSaved }: { item: Kegiatan | null; onClose: () => void; onSaved: (k: Kegiatan) => void }) {
   const final = item ? !['Terjadwal', 'Berjalan'].includes(item.status) : false
-  const [v, setV] = useState({ nama: item?.nama ?? '', jenis: item?.jenis ?? 'Pelatihan', penyelenggara: item?.penyelenggara ?? '', lokasi: item?.lokasi ?? '', nomorSurat: item?.nomorSurat ?? '', tanggalMulai: item?.tanggalMulai ?? '', tanggalSelesai: item?.tanggalSelesai ?? '', catatan: item?.catatan ?? '' })
+  const JENIS = useJenis()
+  const [v, setV] = useState({ nama: item?.nama ?? '', jenis: item?.jenis ?? '', penyelenggara: item?.penyelenggara ?? '', lokasi: item?.lokasi ?? '', nomorSurat: item?.nomorSurat ?? '', tanggalMulai: item?.tanggalMulai ?? '', tanggalSelesai: item?.tanggalSelesai ?? '', catatan: item?.catatan ?? '' })
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
   async function submit(e: FormEvent) {
@@ -191,7 +195,7 @@ function FormKegiatan({ item, onClose, onSaved }: { item: Kegiatan | null; onClo
         {final && <p>Kegiatan sudah {item!.status.toLowerCase()}; hanya catatan yang bisa diubah.</p>}</header>
       <div className="sdl-progar__fields sdl-sumda__grid">
         <label className="sdl-sumda__wide"><span>Nama kegiatan<b aria-hidden="true"> *</b></span><input value={v.nama} maxLength={200} disabled={final} autoFocus onChange={set('nama')} /></label>
-        <label><span>Jenis<b aria-hidden="true"> *</b></span><select value={v.jenis} disabled={final} onChange={set('jenis')}>{JENIS.map(j => <option key={j}>{j}</option>)}</select></label>
+        <label><span>Jenis<b aria-hidden="true"> *</b></span><select value={v.jenis} required disabled={final} onChange={set('jenis')}><option value="" disabled>Pilih jenis</option><OpsiDaftar daftar={JENIS} lama={item?.jenis} /></select></label>
         <label><span>No. surat perintah</span><input value={v.nomorSurat} maxLength={100} disabled={final} onChange={set('nomorSurat')} /></label>
         <label><span>Penyelenggara</span><input value={v.penyelenggara} maxLength={200} disabled={final} onChange={set('penyelenggara')} /></label>
         <label><span>Lokasi</span><input value={v.lokasi} maxLength={200} disabled={final} onChange={set('lokasi')} /></label>
@@ -355,6 +359,7 @@ function HasilPeserta({ k, p, caps, userId, onClose }: { k: Kegiatan; p: Peserta
 /* ----------------------------------------------------------- Kompetensi */
 
 function FormKompetensi({ item, dari, onClose, onSaved }: { item?: Kompetensi; dari?: { peserta: Peserta; kegiatan: Kegiatan }; onClose: () => void; onSaved: (k: Kompetensi) => void }) {
+  const KATEGORI = useKategori()
   const [personel, setPersonel] = useState<PersonelCari | null>(dari ? { id: dari.peserta.personelId, nrp: dari.peserta.nrp, nip: dari.peserta.nip, nama: dari.peserta.nama, status: dari.peserta.personelStatus } : null)
   const [v, setV] = useState({
     nama: item?.nama ?? dari?.kegiatan.nama ?? '', kategori: item?.kategori ?? (dari?.kegiatan.jenis === 'Sertifikasi' ? 'Sertifikasi profesi' : 'Kursus'),
@@ -384,7 +389,7 @@ function FormKompetensi({ item, dari, onClose, onSaved }: { item?: Kompetensi; d
             {!dari && <button type="button" className="btn" onClick={() => setPersonel(null)}>Ganti</button>}</div>
             : <CariPersonel statusAktif={false} onPilih={setPersonel} />}</label>
         <label className="sdl-sumda__wide"><span>Nama kompetensi / sertifikat<b aria-hidden="true"> *</b></span><input value={v.nama} maxLength={200} onChange={set('nama')} /></label>
-        <label><span>Kategori<b aria-hidden="true"> *</b></span><select value={v.kategori} onChange={set('kategori')}>{KATEGORI.map(x => <option key={x}>{x}</option>)}</select></label>
+        <label><span>Kategori<b aria-hidden="true"> *</b></span><select value={v.kategori} required onChange={set('kategori')}><option value="" disabled>Pilih kategori</option><OpsiDaftar daftar={KATEGORI} lama={item?.kategori ?? v.kategori} /></select></label>
         <label><span>Nomor</span><input value={v.nomor} maxLength={100} onChange={set('nomor')} /></label>
         <label><span>Penerbit</span><input value={v.penerbit} maxLength={200} onChange={set('penerbit')} /></label>
         <label><span>Tanggal terbit</span><input type="date" min="1950-01-01" max="2100-12-31" value={v.tanggalTerbit} onChange={set('tanggalTerbit')} /></label>
@@ -399,6 +404,7 @@ function FormKompetensi({ item, dari, onClose, onSaved }: { item?: Kompetensi; d
 
 function KompetensiView({ initialID, userId, onLost }: { initialID?: string; userId: string; onLost: () => void }) {
   const caps = useCaps('/kompetensi/capabilities', onLost)
+  const KATEGORI = useKategori()
   const [q, setQ] = useState(''); const [qLive, setQLive] = useState('')
   const [tahap, setTahap] = useState<Tahap | ''>(''); const [kategori, setKategori] = useState('')
   const [page, setPage] = useState(1); const [size, setSize] = useState(10)
@@ -429,7 +435,7 @@ function KompetensiView({ initialID, userId, onLost }: { initialID?: string; use
     <div className="sdl-sumda__toolbar">
       <label className="sdl-sumda__search"><span className="sdl-sumda__sr">Cari kompetensi</span>
         <input type="search" value={qLive} maxLength={100} placeholder="Cari kompetensi, nomor, penerbit, nama/NRP/NIP personel…" onChange={e => setQLive(e.target.value)} /></label>
-      <label><span className="sdl-sumda__sr">Kategori</span><select value={kategori} onChange={e => setKategori(e.target.value)}><option value="">Semua kategori</option>{KATEGORI.map(x => <option key={x}>{x}</option>)}</select></label>
+      <label><span className="sdl-sumda__sr">Kategori</span><select value={kategori} onChange={e => setKategori(e.target.value)}><option value="">Semua kategori</option><OpsiDaftar daftar={KATEGORI} /></select></label>
       <span className="sdl-sumda__grow" />
       {caps?.canManage && <button type="button" className="btn primary" onClick={() => setForm({})}>Catat kompetensi</button>}
     </div>
