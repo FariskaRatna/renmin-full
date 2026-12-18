@@ -22,6 +22,7 @@ import { bacaXlsx } from '../src/http/xlsx-baca.js'
 import { buildXlsx } from '../src/http/xlsx.js'
 import { tahapPajakSql, tahapServisSql } from '../src/modules/subbagsumda/kendaraan-nilai.js'
 import { hariDari } from '../src/modules/subbagsumda/umum.js'
+import { hapusPilihanBaru, potretSet, siapkanPilihan } from './sumda-master-uji.js'
 import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
 
 const config = loadConfig()
@@ -92,6 +93,9 @@ async function main() {
   const [op, staf, ka, kabag, binfung] = await Promise.all(nama.map(actorFor))
   const mulai = (await sql.query('SELECT now() AS t')).rows[0].t
   await bersihkan()
+  // R5H57: Jenis wajib dari daftar Superadmin; impor uji menambah JEEP/BUS/… → dihapus lagi di akhir bila tidak dipakai.
+  const potretJenis = await potretSet(sql, 'sumda-jenis-kendaraan')
+  await siapkanPilihan(sql, 'sumda-jenis-kendaraan', 'JK', ['SEDAN'])
   const hari = (await sql.query("SELECT ((now() AT TIME ZONE 'Asia/Jakarta')::date)::text AS d")).rows[0].d
 
   let urut = 0
@@ -424,6 +428,7 @@ async function main() {
     }
   } finally {
     await bersihkan()
+    await hapusPilihanBaru(sql, 'sumda-jenis-kendaraan', potretJenis)
     await sql.query(`DELETE FROM sdl_audit_events WHERE subject_type='subbagsumda.kendaraan' AND created_at >= $1
       AND actor_id = ANY($2::uuid[]) AND event_key IN ('subbagsumda.kendaraan.impor','subbagsumda.kendaraan.export')`, [mulai, [op.id, kabag.id]])
   }
