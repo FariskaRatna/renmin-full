@@ -1,12 +1,12 @@
 # R5H57 — Subbagsumda: daftar pilihan tahap 2 dikelola Superadmin (Diklat, Kompetensi, Inventaris, Pengadaan, Kendaraan)
 
-Status: **`/fitur` selesai (2026-12-18)** di branch `feat/r5h57-sumda-master-data-tahap2`, **ditumpuk di atas R5H56**
-(`feat/r5h56-sumda-master-data-superadmin` 11074b9, belum di-merge). R5H57 memakai fondasi R5H56: `nameMax` per set, `bacaUnit: false`,
-penolakan karakter tak terlihat (K11), dan audit `master_data.*` (K12). K1–K4 diputuskan pemilik 2026-12-18. **Belum ada kode.**
-Berikutnya: `/rencana`, yang juga harus menjawab R1–R7. PR R5H57 baru bisa dibuka **sesudah** PR R5H56 di-merge.
-**`/implementasi` berjalan (2026-12-18):** K5–K17 disetujui pemilik 2026-12-18 sesuai usulan.
-**`/rencana` disusun 2026-12-18** (bagian "Rencana Implementasi" di bawah): menunggu persetujuan pemilik untuk K5–K7 dan
-usulan K8–K17. Koreksi utama: formulir Kendaraan sudah menulis HURUF BESAR (T3); Master Data tidak punya fitur urutkan (T11).
+Status: **`/implementasi` selesai (2026-12-18)** di branch `feat/r5h57-sumda-master-data-tahap2`, **ditumpuk di atas R5H56**
+(`feat/r5h56-sumda-master-data-superadmin` 11074b9, belum di-merge; PR R5H57 baru bisa dibuka **sesudah** PR R5H56 di-merge).
+K1–K4 diputuskan pemilik 2026-12-18; K5–K17 disetujui sesuai usulan 2026-12-18. Migrasi **106** diterapkan di dev (uji coba
+BEGIN/ROLLBACK lebih dulu, termasuk seed Jenis Kendaraan dengan data sementara). Hasil uji saat implementasi: `npm test` 262/262,
+verify R5H57 lulus (A–I), regresi verify R5H29/R5H31/R5H32/R5H33/R5H36/R5H46/R5H50/R5H51/R5H56 lulus, `npm run verify` exit 0
+(paritas email 16/16), suite keamanan **56/56** (x35 baru), `npm run build` frontend lulus. Belum: persetujuan UI pemilik di browser,
+`/verifikasi` resmi (uji mutasi, golden), `/review`. Belum di-push.
 
 ## Kebutuhan (kata pemilik)
 
@@ -391,3 +391,19 @@ nama; `FOR SHARE` di `cariPilihan` dibuang.
 9. Verify R5H57 + penyesuaian R5H46/`sumda-master-uji`. 10. x35 + setup x25 → 56/56.
 11. Frontend → `npm run build` → persetujuan UI pemilik di browser.
 12. Dokumen kontrak/R2D5/MIGRATION-PLAN/status → `/verifikasi` + `/review`.
+
+## Menyimpang dari rencana (implementasi 2026-12-18)
+
+1. **Seed Jenis Kendaraan memakai `upper()`** di migrasi 106 (rencana § 4 hanya merapatkan spasi). Alasannya K9: daftar selalu HURUF
+   BESAR, jadi "sedan" dan "SEDAN" di data lama harus menjadi satu pilihan `SEDAN`. Diuji di dev (BEGIN/ROLLBACK): `sedan`, ` Sedan  `
+   → `SEDAN`; `JEEP  HDTP`, `Jeep hdtp` → `JEEP HDTP`; `--` tidak di-seed.
+2. **Riwayat pemeliharaan aset:** kondisi boleh dari daftar **atau** sama persis dengan kondisi aset sekarang (pola nilai lama
+   formulir), supaya aset berkondisi di luar daftar tetap bisa dicatat pemeliharaannya tanpa mengubah kondisi.
+3. **Formulir baru tanpa nilai bawaan.** Dulu Jenis Diklat = Pelatihan, Kategori Aset = Komputer, Kondisi = Baik, Jenis Paket = Barang
+   terisi otomatis; sekarang pengguna memilih ("Pilih …"), karena Superadmin bisa mengganti nama/menghapus nilai bawaan itu.
+   Kategori Kompetensi dari peserta diklat tetap menebak Sertifikasi profesi/Kursus seperti dulu.
+4. **Filter Jenis di daftar Kendaraan** tetap pencocokan teks (tidak divalidasi ke daftar), karena data lama di luar daftar
+   (`jenisLama`) juga harus bisa disaring; opsi filter = daftar + `jenisLama`.
+5. **Dev:** tabel kendaraan di dev kosong, jadi daftar Jenis Kendaraan dev kosong setelah 106 (K15). Verify R5H46/R5H57 menyiapkan
+   `SEDAN` sendiri dan menghapus pilihan tambahan di akhir bila tidak dipakai.
+6. Nama fungsi `perKondisiAset(c)` (rencana: `perKondisiAsetSql`) karena mengembalikan hasil, bukan potongan SQL.
