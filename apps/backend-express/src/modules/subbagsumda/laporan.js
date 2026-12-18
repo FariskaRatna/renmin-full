@@ -2,13 +2,14 @@ import { Router } from 'express'
 
 import { withTransaction } from '../../db.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
-import { KONDISI, STATUS_ASET, tahapAsetSql } from './aset.js'
+import { STATUS_ASET, perKondisiAset, tahapAsetSql } from './aset.js'
 import { JENIS_ARSIP, bolehArsip, tahapRetensiSql } from './arsip.js'
 import { berkasCsv, pasangHeaderCsv } from './csv.js'
 import { BATAS_EKSPOR, MODUL_EKSPOR } from './ekspor.js'
 import { GOLONGAN, KONDISI_KENDARAAN, PAJAK_STNK_30_SQL, SERVIS_14_SQL } from './kendaraan-nilai.js'
 import { KATEGORI } from './kinerja.js'
 import { tahapKompetensiSql } from './kompetensi.js'
+import { filterPilihan } from './pilihan-master.js'
 import { proyeksiPensiunSql, tahapSql } from './personel.js'
 import { periodeSah } from './ukp-aturan.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, makeHandle, permit } from './umum.js'
@@ -118,14 +119,13 @@ async function ringkasan(c, tahun, actor, hak) {
   }
   let aset = null
   if (hak.inventaris) {
-    const kondisi = await q(`SELECT kondisi, count(*)::int AS n FROM sdl_sumda_aset WHERE status<>'Dihapus' GROUP BY 1`)
     const status = await q('SELECT status, count(*)::int AS n FROM sdl_sumda_aset GROUP BY 1')
     const r = await satu(`SELECT count(*) FILTER (WHERE a.status<>'Dihapus')::int AS aktif,
       count(*) FILTER (WHERE ${tahapAsetSql()} IS NOT NULL)::int AS jt, count(*) FILTER (WHERE a.status IN ('Pemeliharaan','Usulan Penghapusan'))::int AS p
       FROM sdl_sumda_aset a`)
     aset = {
       terdaftar: r.aktif, pemeliharaan14: r.jt,
-      perKondisi: KONDISI.map((k) => ({ label: k, jumlah: kondisi.find((x) => x.kondisi === k)?.n ?? 0 })),
+      perKondisi: await perKondisiAset(c), // R5H57 K16: ikut daftar Superadmin + nilai di luar daftar di akhir
       perStatus: STATUS_ASET.map((s) => ({ label: s, jumlah: status.find((x) => x.status === s)?.n ?? 0 })),
     }
     register.push({ modul: 'aset', jumlah: r.aktif, diproses: r.p })
@@ -229,6 +229,7 @@ export function createSumdaLaporanRouter({ pool }) {
         if (!periodeSah(raw)) throw new HttpError(400, 'invalid_input')
         filter[k] = raw
       }
+      else if (m.filter[k].opsi) filter[k] = await filterPilihan(pool, m.filter[k].opsi, raw) // R5H57: daftar Superadmin
       else if (m.filter[k].includes(raw)) filter[k] = raw
       else throw new HttpError(400, 'invalid_input')
     }

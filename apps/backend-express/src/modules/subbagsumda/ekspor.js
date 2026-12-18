@@ -1,4 +1,5 @@
-import { KONDISI, STATUS_ASET, tahapAsetSql } from './aset.js'
+import { STATUS_ASET, tahapAsetSql } from './aset.js'
+import { SET_TAHAP2 } from './pilihan-master.js'
 import { JENIS_ARSIP, STATUS_ARSIP, bolehArsip, tahapRetensiSql } from './arsip.js'
 import { JENIS_CUTI, STATUS_CUTI } from './cuti.js'
 import { STATUS_DIKLAT } from './diklat.js'
@@ -171,7 +172,7 @@ export const MODUL_EKSPOR = Object.freeze({
   },
   aset: {
     hak: 'subbagsumda.inventaris.read',
-    filter: { status: STATUS_ASET, kondisi: KONDISI },
+    filter: { status: STATUS_ASET, kondisi: { opsi: SET_TAHAP2.kondisiAset.key } }, // R5H57: kondisi dari daftar Superadmin
     header: ['Kode BMN', 'Nama', 'Kategori', 'Merek/tipe', 'Tahun perolehan', 'Jumlah', 'Satuan', 'Lokasi', 'Kondisi', 'Penanggung jawab', 'Jadwal pemeliharaan', 'Tahap pemeliharaan', 'Status'],
     sql: (f) => {
       const args = []

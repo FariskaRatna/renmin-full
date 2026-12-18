@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
+import { SET_TAHAP2, cariPilihan, daftarPilihan, filterPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks } from './umum.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
@@ -12,6 +13,7 @@ import { createFileStore } from '../../storage/files.js'
  * Migrasi 072. EXPRESS SAJA. Dokumen: docs/R5H31-SUMDA-KINERJA-INVENTARIS.md (K1–K49).
  *
  *   GET    /api/v1/subbagsumda/aset/capabilities
+ *   GET    /api/v1/subbagsumda/aset/opsi                 {kategori,kondisi,perKondisi} dari daftar Superadmin (R5H57)
  *   GET    /api/v1/subbagsumda/aset?q=&kategori=&kondisi=&status=&tahap=&page=&size=
  *   GET    /api/v1/subbagsumda/aset/jadwal?tahap=                           (K20)
  *   POST   /api/v1/subbagsumda/aset                    field K17
@@ -26,8 +28,21 @@ import { createFileStore } from '../../storage/files.js'
  * KUNCI: POST: personel PJ (FOR SHARE). Route lain: aset (FOR UPDATE) dulu, baru personel PJ.
  */
 
-export const KATEGORI_ASET = Object.freeze(['Komputer', 'Perangkat Jaringan', 'Perabot', 'Elektronik', 'Kendaraan', 'Lainnya'])
-export const KONDISI = Object.freeze(['Baik', 'Perlu Pemeriksaan', 'Rusak Ringan', 'Rusak Berat'])
+// R5H57: Kategori dan Kondisi = daftar Superadmin (migrasi 106), bukan konstanta. Kondisi dipakai aset + riwayat pemeliharaan.
+const SET_KATEGORI = SET_TAHAP2.kategoriAset.key
+const SET_KONDISI = SET_TAHAP2.kondisiAset.key
+
+/**
+ * R5H57 K16/T7: jumlah aset belum Dihapus per kondisi, urut daftar (`seq`); nilai di luar daftar (data lama/sebelum ganti nama)
+ * ditambahkan di akhir supaya jumlahnya = aset terdaftar. Satu rumus untuk /aset/opsi, Ruang Kerja, dan Laporan.
+ */
+export async function perKondisiAset(c) {
+  const daftar = await daftarPilihan(c, SET_KONDISI)
+  const hitung = (await c.query("SELECT kondisi, count(*)::int AS n FROM sdl_sumda_aset WHERE status<>'Dihapus' GROUP BY 1 ORDER BY 1")).rows
+  const out = daftar.map((k) => ({ label: k, jumlah: hitung.find((x) => x.kondisi === k)?.n ?? 0 }))
+  for (const h of hitung) if (!daftar.includes(h.kondisi)) out.push({ label: h.kondisi, jumlah: h.n })
+  return out
+}
 export const STATUS_ASET = Object.freeze(['Aktif', 'Pemeliharaan', 'Usulan Penghapusan', 'Dihapus'])
 export const JENIS_PEMELIHARAAN = Object.freeze(['RUTIN', 'PERBAIKAN', 'PEMERIKSAAN'])
 export const TAHAP_ASET = Object.freeze(['H-14', 'JATUH_TEMPO'])
@@ -133,8 +148,8 @@ function nilaiAset(b, kodeLama = null) {
   const pjTeks = teks(b.penanggungJawabTeks, 0, 200)
   if (pjId && pjTeks) throw new HttpError(400, 'invalid_input')
   return {
-    kode, nama: teks(b.nama, 3, 200), kategori: pilihan(b.kategori, KATEGORI_ASET), merekTipe: teks(b.merekTipe, 0, 200),
-    tahunPerolehan, jumlah: b.jumlah, satuan: teks(b.satuan, 0, 32), lokasi: teks(b.lokasi, 0, 200), kondisi: pilihan(b.kondisi, KONDISI),
+    kode, nama: teks(b.nama, 3, 200), kategori: teks(b.kategori, 2, 60), merekTipe: teks(b.merekTipe, 0, 200),
+    tahunPerolehan, jumlah: b.jumlah, satuan: teks(b.satuan, 0, 32), lokasi: teks(b.lokasi, 0, 200), kondisi: teks(b.kondisi, 2, 60), // R5H57: bentuk; keanggotaan daftar di transaksi
     pjId, pjTeks, jadwal: tanggal(b.jadwalPemeliharaan, 2000, 2100), catatan: teks(b.catatan, 0, 2000, { multiline: true }),
   }
 }
@@ -160,6 +175,16 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
     respond(res, 200, { canRead: read, canManage: manage, canApprove: approve })
   }))
 
+  // R5H57 K12/K16: daftar Kategori/Kondisi + jumlah per kondisi (Ruang Kerja), butuh inventaris.read.
+  router.get('/opsi', handle(async (req, res) => {
+    await need(req, P.read)
+    respond(res, 200, {
+      kategori: await daftarPilihan(pool, SET_KATEGORI),
+      kondisi: await daftarPilihan(pool, SET_KONDISI),
+      perKondisi: await perKondisiAset(pool),
+    })
+  }))
+
   router.get('/jadwal', handle(async (req, res) => {
     await need(req, P.read)
     const tahap = String(req.query.tahap ?? '')
@@ -177,12 +202,10 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
   router.get('/', handle(async (req, res) => {
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
-    const kategori = String(req.query.kategori ?? '')
-    const kondisi = String(req.query.kondisi ?? '')
+    const kategori = await filterPilihan(pool, SET_KATEGORI, String(req.query.kategori ?? ''))
+    const kondisi = await filterPilihan(pool, SET_KONDISI, String(req.query.kondisi ?? ''))
     const status = String(req.query.status ?? '')
     const tahap = String(req.query.tahap ?? '')
-    if (kategori !== '' && !KATEGORI_ASET.includes(kategori)) throw new HttpError(400, 'invalid_input')
-    if (kondisi !== '' && !KONDISI.includes(kondisi)) throw new HttpError(400, 'invalid_input')
     if (status !== '' && !STATUS_ASET.includes(status)) throw new HttpError(400, 'invalid_input')
     if (tahap !== '' && !TAHAP_ASET.includes(tahap)) throw new HttpError(400, 'invalid_input')
     const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
@@ -209,6 +232,8 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
     await need(req, P.manage)
     const v = nilaiAset(body(req, FIELD_ASET))
     const item = await withTransaction(pool, async (c) => {
+      v.kategori = await pastikanPilihan(c, SET_KATEGORI, v.kategori)
+      v.kondisi = await pastikanPilihan(c, SET_KONDISI, v.kondisi)
       await cekPJ(c, v.pjId, null)
       const id = (await c.query(
         `INSERT INTO sdl_sumda_aset(kode_bmn,nama,kategori,merek_tipe,tahun_perolehan,jumlah,satuan,lokasi,kondisi,
@@ -255,9 +280,15 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
     const b = body(req, [...FIELD_ASET, 'version'])
     const version = versi(b.version)
     const item = await withTransaction(pool, async (c) => {
+      // K17: pilihan dikunci sebelum baris aset. Nilai lama (kategori/kondisi tersimpan) boleh dipertahankan.
+      const kanonKategori = typeof b.kategori === 'string' ? await cariPilihan(c, SET_KATEGORI, b.kategori) : null
+      const kanonKondisi = typeof b.kondisi === 'string' ? await cariPilihan(c, SET_KONDISI, b.kondisi) : null
       const k = await kunci(c, id)
       const v = nilaiAset(b, k.kode_bmn)
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
+      const tersimpan = (await c.query('SELECT kategori, kondisi FROM sdl_sumda_aset WHERE id=$1::uuid', [id])).rows[0]
+      v.kategori = pilihDenganLama(kanonKategori, v.kategori, tersimpan.kategori)
+      v.kondisi = pilihDenganLama(kanonKondisi, v.kondisi, tersimpan.kondisi)
       if (!['Aktif', 'Pemeliharaan'].includes(k.status)) throw new HttpError(409, 'status_tidak_sesuai') // K40/K41
       await cekPJ(c, v.pjId, k.penanggung_jawab_id)
       await c.query(
@@ -333,7 +364,7 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
     const jenis = pilihan(b.jenis, JENIS_PEMELIHARAAN)
     const uraian = teks(b.uraian, 3, 1000, { multiline: true })
     const pelaksana = teks(b.pelaksana, 0, 200)
-    const kondisi = pilihan(b.kondisi, KONDISI)
+    const kondisiMasuk = teks(b.kondisi, 2, 60) // R5H57: keanggotaan daftar di transaksi
     const jadwal = tanggal(b.jadwalBerikutnya, 2000, 2100)
     if (jenis === 'RUTIN' && !jadwal) throw new HttpError(400, 'invalid_input') // K42
     if (jadwal && jadwal <= tgl) throw new HttpError(400, 'invalid_input')
@@ -343,9 +374,12 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
       koreksi = b.koreksiDari
     }
     const item = await withTransaction(pool, async (c) => {
+      const kanon = await cariPilihan(c, SET_KONDISI, kondisiMasuk) // K17: pilihan sebelum baris
       const k = await kunci(c, id)
       if (k.version !== version) throw new HttpError(409, 'version_conflict')
       if (!['Aktif', 'Pemeliharaan'].includes(k.status)) throw new HttpError(409, 'status_tidak_sesuai') // K40/K41
+      // R5H57: kondisi dari daftar, atau sama persis dengan kondisi aset sekarang (nilai lama).
+      const kondisi = pilihDenganLama(kanon, kondisiMasuk, (await c.query('SELECT kondisi FROM sdl_sumda_aset WHERE id=$1::uuid', [id])).rows[0].kondisi)
       const hari = (await c.query(`SELECT (${HARI_INI})::text AS d`)).rows[0].d
       if (tgl > hari) throw new HttpError(400, 'invalid_input') // K42: tidak di masa depan (WIB)
       // FK komposit (koreksi_dari, aset_id): entri aset lain -> 23503 -> 400.
