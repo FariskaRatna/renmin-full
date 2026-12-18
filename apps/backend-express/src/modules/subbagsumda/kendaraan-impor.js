@@ -7,6 +7,8 @@ import { buildXlsx } from '../../http/xlsx.js'
 import { BacaError, bacaXlsx } from '../../http/xlsx-baca.js'
 import { respond } from '../subbagren/shared.js'
 import { GOLONGAN, P, SUBJEK, kunciIdentitas, normBesar, normNomor, normNopol } from './kendaraan-nilai.js'
+import { MAKS_PILIHAN_BARU } from './personel-impor.js'
+import { SET_TAHAP2, kodeBebas } from './pilihan-master.js'
 import { HttpError, teks } from './umum.js'
 
 /**
@@ -32,6 +34,7 @@ const MAKS_BARIS = 2000
 const MAKS_GALAT = 1000
 const MAKS_PERINGATAN = 1000
 const MAKS_PERUBAHAN = 50
+const SET_JENIS = SET_TAHAP2.jenisKendaraan.key // R5H57 K2 (migrasi 106)
 const MAKS_KOLOM_JUDUL = 64
 const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.xlsx$/iu
 const KUERI = new Set(['mode', 'golongan', 'sheet', 'sidik', 'harap'])
@@ -254,13 +257,35 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
     for (const n of [r.nrp, r.nip]) if (n && nomor.includes(n)) personel.set(n, [...(personel.get(n) ?? []), r.id])
   }
 
-  const out = { baru: [], berubah: [], sama: 0, galat: [...hasil.galat], peringatan: [] }
+  // R5H57 K2/K13: Jenis dikanonikkan ke daftar `sumda-jenis-kendaraan`; jenis baru masuk daftar saat simpan (maks. 100 per impor).
+  // Saat simpan, seluruh set dikunci FOR SHARE (urutan K17: pilihan dulu) supaya ganti nama/hapus Superadmin menunggu.
+  const daftarJenis = new Map((await db.query(
+    `SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY code${lock ? ' FOR SHARE' : ''}`, [SET_JENIS])).rows
+    .map((r) => [r.name.toLowerCase(), r.name]))
+  const out = { baru: [], berubah: [], sama: 0, galat: [...hasil.galat], peringatan: [], masterBaru: new Map() }
   for (const b of hasil.baris) {
     const n = b.nilai
     const k = kunciIdentitas(n.nomorRangka)
     const cur = aktif.get(k)
     const galat = (kode, kolom) => out.galat.push({ baris: b.baris, nomorRangka: n.nomorRangka, kode, kolom })
     const peringatan = (kode) => out.peringatan.push({ baris: b.baris, nomorRangka: n.nomorRangka, kode })
+    let jenisBaru = null
+    if (n.jenis) {
+      const kanon = daftarJenis.get(n.jenis.toLowerCase())
+      if (kanon) n.jenis = kanon
+      else if (cur && n.jenis === cur.jenis) { /* nilai lama di luar daftar: tidak berubah, tidak ditambahkan */ }
+      else if (!/[\p{L}\p{N}]/u.test(n.jenis)) {
+        if (!cur) { galat('jenis_tidak_sah', 'JENIS'); continue }
+        peringatan('pilihan_tidak_sah'); n.jenis = ''
+      } else if (!out.masterBaru.has(n.jenis.toLowerCase()) && out.masterBaru.size >= MAKS_PILIHAN_BARU) {
+        if (!cur) { galat('pilihan_baru_terlalu_banyak', 'JENIS'); continue }
+        peringatan('pilihan_baru_terlalu_banyak'); n.jenis = ''
+      } else {
+        n.jenis = out.masterBaru.get(n.jenis.toLowerCase()) ?? n.jenis
+        jenisBaru = n.jenis
+      }
+    }
+    const daftarkan = () => { if (jenisBaru) out.masterBaru.set(jenisBaru.toLowerCase(), jenisBaru) }
     const nopolLain = n.nopolDinas && nopolAda.get(kunciIdentitas(n.nopolDinas))
     const kodeLain = n.kodeNup && kodeAda.get(`${n.kodeNup.kodeBarang}/${n.kodeNup.nup}`)
     if (cur) {
@@ -290,8 +315,10 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
       const pemegangSimpan = normBesar(cur.pemegang_teks || cur.p_nama || '')
       if (n.sekarang && normBesar(n.sekarang) !== pemegangSimpan) peringatan('pemegang_beda')
       if (n.subsatker !== null && (n.subsatker !== cur.subsatker || n.luarSatker !== cur.luar_satker) && (n.subsatker !== '' || n.luarSatker)) peringatan('subsatker_beda')
-      if (fields.length) out.berubah.push({ baris: b.baris, id: cur.id, version: cur.version, nomorRangka: n.nomorRangka, gabung, fields })
-      else out.sama++
+      if (fields.length) {
+        out.berubah.push({ baris: b.baris, id: cur.id, version: cur.version, nomorRangka: n.nomorRangka, gabung, fields })
+        if (fields.some((f) => f.kolom === 'jenis')) daftarkan()
+      } else out.sama++
       continue
     }
     if (!n.jenis) { galat('jenis_kosong', 'JENIS'); continue }
@@ -308,6 +335,7 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
     const teksPemegang = personelId ? '' : n.sekarang
     if (n.lama && !personelId && !teksPemegang) peringatan('pemegang_lama_diabaikan')
     out.baru.push({ baris: b.baris, nilai: n, personelId, teksPemegang })
+    daftarkan()
   }
   out.galat.sort((a, b) => a.baris - b.baris)
   out.peringatan.sort((a, b) => a.baris - b.baris)
@@ -320,6 +348,13 @@ const ringkasan = (k, jumlahBaris) => ({
 const harapDari = (r) => `${r.baru}.${r.berubah}.${r.sama}.${r.galat}.${r.peringatan}`
 
 async function simpan(c, k, golongan, actor) {
+  // R5H57 K2: jenis baru masuk daftar lebih dulu (kode turunan bila bentrok dengan pilihan yang diganti nama, pola R5H56 S1).
+  const names = [...k.masterBaru.values()]
+  if (names.length) {
+    await c.query(
+      `INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1, x.code, x.name FROM unnest($2::text[], $3::text[]) AS x(code,name)
+       ON CONFLICT DO NOTHING`, [SET_JENIS, await kodeBebas(c, SET_JENIS, 'JK', names), names])
+  }
   const audit = []
   for (const b of k.baru) {
     const n = b.nilai
@@ -390,6 +425,7 @@ export function pasangImporKendaraan(router, { pool, need, handle }) {
         [{ v: 'Kolom', bold: true }, { v: 'Isian', bold: true }],
         ['Judul', 'Dua baris seperti DATA R4: GOLONGAN KENDARAAN (JENIS, MERK), NO. POL. (DINAS), KEADAAN (BB, RR, RB), RANJEN (PERTAMAX, SOLAR).'],
         ['Golongan', 'Dipilih saat mengimpor (R2 atau R4), berlaku untuk satu berkas.'],
+        ['JENIS', 'Wajib untuk kendaraan baru; disimpan HURUF BESAR. Dicocokkan ke daftar Jenis Kendaraan (Master Data Superadmin) tanpa beda huruf; jenis baru otomatis masuk daftar, paling banyak 100 per impor.'],
         ['NOMOR RANGKA', 'Wajib dan unik; kunci pencocokan dengan kendaraan yang sudah tercatat. Spasi diabaikan.'],
         ['KEADAAN', 'Tanda X tepat di satu kolom BB (Baik), RR (Rusak Ringan), atau RB (Rusak Berat). Wajib untuk kendaraan baru.'],
         ['RANJEN', 'Tanda X di PERTAMAX atau SOLAR (Jenis BBM); boleh kosong.'],
@@ -438,6 +474,7 @@ export function pasangImporKendaraan(router, { pool, need, handle }) {
         galat: k.galat.slice(0, MAKS_GALAT), galatTerpotong: k.galat.length > MAKS_GALAT,
         peringatan: k.peringatan.slice(0, MAKS_PERINGATAN), peringatanTerpotong: k.peringatan.length > MAKS_PERINGATAN,
         perubahan: k.berubah.slice(0, MAKS_PERUBAHAN).map((b) => ({ baris: b.baris, nomorRangka: b.nomorRangka, kolom: b.fields })),
+        masterBaru: { jenis: [...k.masterBaru.values()] }, // R5H57 K2 (≤ 100)
       })
       return
     }
@@ -451,7 +488,7 @@ export function pasangImporKendaraan(router, { pool, need, handle }) {
       await simpan(c, k, golongan, req.actor)
       await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
         [req.actor, `${SUBJEK}.impor`, SUBJEK, sidik, { baru: r.baru, berubah: r.berubah, sama: r.sama, galat: r.galat, peringatan: r.peringatan, golongan }])
-      return r
+      return { ...r, masterBaru: { jenis: k.masterBaru.size } } // R5H57 K2
     })
     respond(res, 200, out)
   }))
