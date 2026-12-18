@@ -55,6 +55,8 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
     br_r5h46_kelola: [M],
   }
   for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
+  // R5H57: Jenis Kendaraan wajib dari daftar Superadmin (migrasi 106; database ephemeral kosong).
+  await env.pool.query("INSERT INTO sdl_opsi_dropdown(set_key,code,name) VALUES('sumda-jenis-kendaraan','JKSEDAN','SEDAN') ON CONFLICT DO NOTHING")
   // Batas CAPTCHA 60/menit per IP dihitung lintas skenario: baris skenario sebelumnya dimundurkan (pola r5h31.js).
   await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
   const users = {}
