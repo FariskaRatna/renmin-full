@@ -20,7 +20,7 @@ import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
 import { buildXlsx } from '../src/http/xlsx.js'
 import { kodeOpsi } from '../src/modules/subbagsumda/personel-opsi.js'
-import { ISI_AWAL } from '../src/modules/subbagsumda/pilihan-master.js'
+import { ISI_AWAL, MAKS_DAFTAR_BACA, MAKS_DAFTAR_IMPOR } from '../src/modules/subbagsumda/pilihan-master.js'
 import { MAKS_BERANTAI } from '../src/modules/unitwork/master-data.js'
 import { hapusPilihanBaru, potretSet, siapkanPilihan } from './sumda-master-uji.js'
 import { awalanUji, nrpUji, sqlNomorUji } from './sumda-nomor-uji.js'
@@ -293,7 +293,32 @@ async function main() {
     const kTurunan = await kodeDari('sumda-jenis-kendaraan', `${UJI} JEEP`)
     check('nama lama diimpor lagi → pilihan baru berkode turunan', sv4.status === 200 && kTurunan && kTurunan !== kJeep, `${short(sv4)} ${kTurunan}`)
 
+    // Review D4: daftar Jenis Kendaraan penuh (MAKS_DAFTAR_IMPOR) → jenis baru galat `daftar_penuh`.
+    const isi = (await sql.query("SELECT count(*)::int AS n FROM sdl_opsi_dropdown WHERE set_key='sumda-jenis-kendaraan'")).rows[0].n
+    const pengisi = Array.from({ length: Math.max(0, MAKS_DAFTAR_IMPOR - 2 - isi) }, (_, i) => `${UJI} ISI ${i}`)
+    await sql.query(`INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT 'sumda-jenis-kendaraan', 'JKUJ' || upper(substr(md5(x), 1, 12)), x
+      FROM unnest($1::text[]) AS x ON CONFLICT DO NOTHING`, [pengisi])
+    const pr5 = await kirim('mode=pratinjau&golongan=R4', berkasR4(Array.from({ length: 5 }, (_, i) => baris(400 + i, `${UJI} PENUH ${i}`))))
+    check(`daftar ${MAKS_DAFTAR_IMPOR - 2}: 2 jenis baru diterima, 3 galat daftar_penuh`, pr5.status === 200 && pr5.body.masterBaru.jenis.length === 2 &&
+      pr5.body.galat.filter((x) => x.kode === 'daftar_penuh').length === 3, short(pr5))
+    await sql.query("DELETE FROM sdl_opsi_dropdown WHERE set_key='sumda-jenis-kendaraan' AND name = ANY($1::text[])", [pengisi])
+    const vo2 = (await call(op, 'GET', `${S}/kendaraan/opsi`)).body
+    check('/kendaraan/opsi tetap terbatas', vo2.jenis.length <= MAKS_DAFTAR_BACA)
+
     log('\nH. Balapan')
+    // Review D1 (K17): impor simpan ‖ ganti nama jenis yang dipakai impor → tanpa 503/deadlock, tanpa jenis yatim.
+    await siapkanPilihan(sql, 'sumda-jenis-kendaraan', 'JK', [`${UJI} BALAP`])
+    const kBalap = await kodeDari('sumda-jenis-kendaraan', `${UJI} BALAP`)
+    const b6 = berkasR4(Array.from({ length: 30 }, (_, i) => baris(500 + i, `${UJI} BALAP`)))
+    const pr6 = await kirim('mode=pratinjau&golongan=R4', b6)
+    const [sv6, gn6] = await Promise.all([
+      kirim(`mode=simpan&golongan=R4&sidik=${pr6.body.sidik}&harap=${pr6.body.harap}`, b6),
+      gantiNama('sumda-jenis-kendaraan', kBalap, `${UJI} BALAP BARU`),
+    ])
+    const yatimV = (await sql.query(`SELECT count(*)::int AS n FROM sdl_sumda_kendaraan k WHERE k.nomor_rangka LIKE '${RANGKA}IMP5%'
+      AND NOT EXISTS(SELECT 1 FROM sdl_opsi_dropdown x WHERE x.set_key='sumda-jenis-kendaraan' AND lower(x.name)=lower(k.jenis))`)).rows[0].n
+    check('impor simpan ‖ ganti nama: keduanya 200, tanpa jenis yatim', sv6.status === 200 && gn6.status === 200 && yatimV === 0,
+      `${sv6.status} ${gn6.status} yatim ${yatimV}`)
     const kH = await tambahPilihan('sumda-kategori-aset', `${UJI} Balap`)
     const hasil = await Promise.all([
       gantiNama('sumda-kategori-aset', kH, `${UJI} Balap Baru`),

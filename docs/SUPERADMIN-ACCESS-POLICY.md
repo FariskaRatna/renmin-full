@@ -7,6 +7,10 @@ Superadmin = administrator identitas/role, **bukan operator lintas unit/subdit**
 - User Management: create/edit/disable users and manage scoped role assignments as part of user provisioning.
 - Role & Permission Management: create/update non-protected roles and permissions.
 - Kunjungi landing portal (tanpa data operasional).
+- Master Data daftar pilihan (`/api/v1/admin/master/:set`). **Pengecualian sadar R5H57 (K3/K10):** mengganti nama pilihan di
+  enam daftar Subbagsumda (Jenis Diklat, Kategori Kompetensi, Kategori/Kondisi Aset, Jenis Paket, Jenis Kendaraan) ikut mengubah
+  kolom label di data operasional (maks. 10.000 baris, termasuk terarsip/Dihapus), dan respons `diperbarui` memberi tahu jumlah
+  baris yang memakai nama itu. Superadmin tetap tidak bisa membaca baris data; jejaknya audit `master_data.update {set, code, jumlah}`.
 
 ## Wajib ditolak
 - Workspace Urmin, Subbagren, Subbagsumda, Subbagbinfung (semua menu tetap terlihat tetapi disabled di FE).

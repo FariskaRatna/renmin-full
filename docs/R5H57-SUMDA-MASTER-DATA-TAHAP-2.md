@@ -407,3 +407,18 @@ nama; `FOR SHARE` di `cariPilihan` dibuang.
 5. **Dev:** tabel kendaraan di dev kosong, jadi daftar Jenis Kendaraan dev kosong setelah 106 (K15). Verify R5H46/R5H57 menyiapkan
    `SEDAN` sendiri dan menghapus pilihan tambahan di akhir bila tidak dipakai.
 6. Nama fungsi `perKondisiAset(c)` (rencana: `perKondisiAsetSql`) karena mengembalikan hasil, bukan potongan SQL.
+
+## Perbaikan `/review` (2026-12-18, disetujui pemilik)
+
+| Kode | Perbaikan |
+|---|---|
+| D1 | Impor Kendaraan mengunci daftar Jenis `FOR SHARE` **paling awal** (sebelum kendaraan/personel), searah K17; verify H: impor simpan ‖ ganti nama → keduanya 200, tanpa yatim |
+| D2 | Sesudah INSERT jenis baru, impor membaca balik daftar `FOR SHARE`; nama yang hilang → 409 `master_bentrok`; nama kanonik dipakai |
+| D3 | `master_bentrok` + catatan `harap` dicatat di kontrak § R5H57 |
+| D4 | Batas total daftar untuk impor **500** jenis (`MAKS_DAFTAR_IMPOR`) → galat/peringatan `daftar_penuh`; semua pembaca daftar `LIMIT 1000` |
+| D5 | `lock_timeout`/`statement_timeout` ganti nama berantai dipasang sebelum kunci pertama |
+| — | Filter daftar berbentuk larik (kunci berulang `?jenis=a&jenis=b`) → 400 (sebelumnya diterima sebagai teks); x35 + must_change_password di rute opsi |
+
+Catatan review yang diterima sesuai keputusan K3/K10 (tidak diubah): Superadmin bisa melihat jumlah baris per nilai lewat
+`diperbarui` dan mengubah massal kolom label lewat ganti nama (dicatat di `SUPERADMIN-ACCESS-POLICY.md`); riwayat pemeliharaan aset
+ikut berganti label; dua ganti nama serentak Kategori dan Kondisi Aset bisa 503 lalu diulang.

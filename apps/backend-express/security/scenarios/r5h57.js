@@ -95,6 +95,16 @@ export async function verifyR5H57SumdaMasterDataTahap2({ env }) {
     status(await sa.call('GET', path), 403, `Superadmin ${path}`)
     status(await op.call('GET', path), 200, `operator ${path}`)
   }
+  // Review: must_change_password memblokir rute opsi; filter berbentuk larik/terlalu panjang → 400, bukan 500/lolos.
+  const opId = env.users.get('penuh_r5h57').id
+  await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [opId])
+  try { for (const [path] of OPSI) status(await op.call('GET', path), 403, `must_change_password ${path}`) } finally {
+    await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [opId])
+  }
+  for (const q of ['/api/v1/subbagsumda/diklat?jenis=Pelatihan&jenis=Kursus', '/api/v1/subbagsumda/aset?kondisi=Baik&kondisi=Baik', '/api/v1/subbagsumda/kompetensi?kategori=Kursus&kategori=Lisensi',
+    '/api/v1/subbagsumda/pengadaan?jenis=Barang&jenis=Jasa', `/api/v1/subbagsumda/diklat?jenis=${'J'.repeat(121)}`]) {
+    status(await op.call('GET', q), 400, `filter tidak sah ${q.slice(0, 60)}`)
+  }
   const capSempit = json(await sempit.call('GET', '/api/v1/subbagsumda/pengadaan/capabilities'))
   equal(capSempit.canRead === false && Array.isArray(capSempit.opsi.jenis) && capSempit.opsi.jenis.length === 0, true, 'capabilities pengadaan tanpa hak → daftar kosong')
   const capOp = json(await op.call('GET', '/api/v1/subbagsumda/pengadaan/capabilities'))

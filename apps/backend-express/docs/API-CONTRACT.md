@@ -2533,16 +2533,17 @@ HURUF BESAR). Deviasi C38. Tiga rute baca baru; tidak ada rute dihapus atau berg
 | **Baru** `GET /api/v1/subbagsumda/diklat/opsi` | `{jenis: string[]}` urut Superadmin; butuh `subbagsumda.personel.read` |
 | **Baru** `GET /api/v1/subbagsumda/kompetensi/opsi` | `{kategori: string[]}` urut Superadmin; butuh `subbagsumda.personel.read` |
 | **Baru** `GET /api/v1/subbagsumda/aset/opsi` | `{kategori, kondisi, perKondisi:[{label, jumlah}]}`; `perKondisi` = aset belum Dihapus per kondisi, urut daftar, nilai di luar daftar di akhir; butuh `subbagsumda.inventaris.read` |
-| `GET /api/v1/subbagsumda/kendaraan/opsi` | `jenis` dari daftar (urut abjad), bukan lagi `DISTINCT` data; + `jenisLama`: nilai jenis kendaraan belum Dihapus yang tidak ada di daftar (≤ 200) |
+| `GET /api/v1/subbagsumda/kendaraan/opsi` | `jenis` dari daftar (urut abjad, ≤ 1.000), bukan lagi `DISTINCT` data; + `jenisLama`: nilai jenis kendaraan belum Dihapus yang tidak ada di daftar (≤ 200). Rute opsi lain juga ≤ 1.000 nama |
 | `GET /api/v1/subbagsumda/pengadaan/capabilities` | `opsi.jenis` dari daftar; akun tanpa read/manage → `[]` |
 | `POST`/`PATCH` diklat, kompetensi, aset, `POST /aset/:id/pemeliharaan`, pengadaan, kendaraan | Jenis/Kategori/Kondisi harus ada di daftar (tanpa beda huruf; disimpan kanonik) atau, pada PATCH (dan pemeliharaan: kondisi aset sekarang), **sama persis dengan nilai tersimpan**; selainnya 400 `pilihan_tidak_dikenal` (sebelumnya `invalid_input`; Jenis Kendaraan sebelumnya teks bebas). Kosong/di atas 60 karakter tetap 400 `invalid_input` |
-| Filter `GET /diklat?jenis=`, `/kompetensi?kategori=`, `/aset?kategori=&kondisi=`, `/pengadaan?jenis=`, `/pengadaan/ekspor.csv?jenis=`, `/laporan/ekspor/aset?kondisi=` | Dicocokkan ke daftar tanpa beda huruf; tidak ada → 400 `invalid_input` (kode sama) |
+| Filter `GET /diklat?jenis=`, `/kompetensi?kategori=`, `/aset?kategori=&kondisi=`, `/pengadaan?jenis=`, `/pengadaan/ekspor.csv?jenis=`, `/laporan/ekspor/aset?kondisi=` | Dicocokkan ke daftar tanpa beda huruf; tidak ada, berbentuk larik (kunci berulang `?jenis=a&jenis=b`), atau > 120 karakter → 400 `invalid_input` (kode sama) |
 | `GET /api/v1/subbagsumda/laporan/ringkasan` | `aset.perKondisi` mengikuti daftar dan urutannya; nilai di luar daftar di akhir |
-| `POST /api/v1/subbagsumda/kendaraan/impor` | JENIS dikanonikkan ke daftar; jenis baru ditambahkan saat simpan (kode turunan bila bentrok, pola R5H56 S1). Pratinjau + `masterBaru:{jenis: string[]}`, simpan + `masterBaru:{jenis: n}`. Lebih dari **100** jenis baru per impor: galat `pilihan_baru_terlalu_banyak` (kendaraan baru) / peringatan (kendaraan lama, jenis tidak diubah) (K13). JENIS tanpa huruf/angka: galat `jenis_tidak_sah` (baru) / peringatan `pilihan_tidak_sah` (lama). **`harap` tetap 5 angka** |
+| `POST /api/v1/subbagsumda/kendaraan/impor` | JENIS dikanonikkan ke daftar; jenis baru ditambahkan saat simpan (kode turunan bila bentrok, pola R5H56 S1). Pratinjau + `masterBaru:{jenis: string[]}`, simpan + `masterBaru:{jenis: n}`. Lebih dari **100** jenis baru per impor: galat `pilihan_baru_terlalu_banyak` (kendaraan baru) / peringatan (kendaraan lama, jenis tidak diubah) (K13). Daftar sudah berisi **500** jenis (review D4): jenis baru → galat/peringatan `daftar_penuh` dengan pola yang sama. JENIS tanpa huruf/angka: galat `jenis_tidak_sah` (baru) / peringatan `pilihan_tidak_sah` (lama). Simpan: jenis baru yang tidak bisa dipastikan ada di daftar (Superadmin mengubah daftar di sela impor, atau > 20 bentrok kode) → 409 `master_bentrok`, tidak ada yang tersimpan (review D2/D3). **`harap` tetap 5 angka**, jadi perubahan daftar oleh Superadmin di antara pratinjau dan simpan tidak memicu 409 `pratinjau_kedaluwarsa` |
 | `GET /api/v1/subbagsumda/kendaraan/impor/contoh` | Baris Petunjuk JENIS |
 
 Rollback image ke sebelum R5H57 di atas skema 106: enam set diam (Master Data 404); baris berpilihan baru tidak bisa di-PATCH
-lewat image lama (enumerasi lama); laporan per kondisi hanya menghitung empat kondisi lama. CHECK enumerasi tidak dipasang ulang.
+lewat image lama (enumerasi lama); laporan per kondisi hanya menghitung empat kondisi lama; Jenis Kendaraan kembali teks bebas (nilai
+baru bisa di luar daftar). CHECK enumerasi tidak dipasang ulang.
 
 ## R5H56 — Subbagsumda: daftar pilihan Master Personel dikelola Superadmin (2026-12-17, EXPRESS SAJA)
 
