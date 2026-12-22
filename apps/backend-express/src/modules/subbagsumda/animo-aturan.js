@@ -4,8 +4,23 @@ export const PANGKAT_REKAP_ANIMO = Object.freeze(['BRIGPOL', 'BRIPKA', 'AIPDA', 
 export const JENJANG_DIKUM = Object.freeze(['SD', 'SMP', 'SMA', 'D1', 'D2', 'D3', 'D4', 'S1', 'S2', 'S3'])
 /** K10: padanan dikum akhir (nilai unik berkas dummy: S1, SMA, S2, D3; riwayat memuat MI, MTS, MA, SMK/STM). */
 export const PADANAN_DIKUM = Object.freeze({
-  MI: 'SD', SLTP: 'SMP', MTS: 'SMP', MA: 'SMA', SMK: 'SMA', STM: 'SMA', 'SMK/STM': 'SMA', SMEA: 'SMA', SLTA: 'SMA', SMU: 'SMA',
-  'D-1': 'D1', 'D-2': 'D2', 'D-3': 'D3', 'D-4': 'D4', 'S-1': 'S1', 'S-2': 'S2', 'S-3': 'S3',
+  MI: 'SD',
+  SLTP: 'SMP',
+  MTS: 'SMP',
+  MA: 'SMA',
+  SMK: 'SMA',
+  STM: 'SMA',
+  'SMK/STM': 'SMA',
+  SMEA: 'SMA',
+  SLTA: 'SMA',
+  SMU: 'SMA',
+  'D-1': 'D1',
+  'D-2': 'D2',
+  'D-3': 'D3',
+  'D-4': 'D4',
+  'S-1': 'S1',
+  'S-2': 'S2',
+  'S-3': 'S3',
 })
 export const ATURAN_ANIMO = Object.freeze({
   BRIGPOL: Object.freeze({ SMA: 7, D3: 6, S1: 5, S2: 4 }),
@@ -17,7 +32,10 @@ export const LEBAR_REKAP_ANIMO = 8
 
 /** → kode JENJANG_DIKUM · '' (kosong) · null (tak dikenal). */
 export function normDikum(raw) {
-  const s = String(raw ?? '').toUpperCase().replace(/\s+/g, ' ').trim()
+  const s = String(raw ?? '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim()
   if (s === '') return ''
   if (JENJANG_DIKUM.includes(s)) return s
   return PADANAN_DIKUM[s] ?? null
@@ -52,14 +70,26 @@ export function rekapAnimo(items, dari, lebar = LEBAR_REKAP_ANIMO) {
   const diLuar = { tanpaAturan: 0, dataKurang: 0, setelahRentang: 0 }
   for (const it of items) {
     const h = tahunMemenuhi(it)
-    if (h.keterangan === 'tanpa_aturan') { diLuar.tanpaAturan++; continue }
-    if (h.keterangan === 'data_kurang') { diLuar.dataKurang++; continue }
+    if (h.keterangan === 'tanpa_aturan') {
+      diLuar.tanpaAturan++
+      continue
+    }
+    if (h.keterangan === 'data_kurang') {
+      diLuar.dataKurang++
+      continue
+    }
     const t = tahunAnimo(h, dari, lebar)
-    if (t === null) { diLuar.setelahRentang++; continue }
+    if (t === null) {
+      diLuar.setelahRentang++
+      continue
+    }
     const b = baris.find((x) => x.pangkat === it.pangkat)
     b.perTahun[t - dari]++
     b.total++
   }
-  const total = { perTahun: tahun.map((_, i) => baris.reduce((s, b) => s + b.perTahun[i], 0)), total: baris.reduce((s, b) => s + b.total, 0) }
+  const total = {
+    perTahun: tahun.map((_, i) => baris.reduce((s, b) => s + b.perTahun[i], 0)),
+    total: baris.reduce((s, b) => s + b.total, 0),
+  }
   return { dari, tahun, baris, total, diLuar }
 }

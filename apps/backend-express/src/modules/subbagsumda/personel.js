@@ -19,7 +19,26 @@ import { AKREDITASI, STATUS_DIKUM } from './ukp-aturan.js'
 import { normalKgb } from './kgb-aturan.js'
 import { RINGKAS_JADWAL_SQL } from './kgb.js'
 import { jumlahCalonSl } from './satyalancana.js'
-import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks, NRP_BARU_RE, NIP_RE, cariNomorSql } from './umum.js'
+import {
+  GOLONGAN_PNS,
+  HARI_INI,
+  HttpError,
+  USIA_PENSIUN,
+  UUID_RE,
+  hariDari,
+  body,
+  cekPangkat,
+  idParam,
+  makeHandle,
+  pensiunDariLahir,
+  permit,
+  pilihan,
+  tanggal,
+  teks,
+  NRP_BARU_RE,
+  NIP_RE,
+  cariNomorSql,
+} from './umum.js'
 
 // R5H33 K2 (migrasi 075): Aktif / Tidak aktif murni. MPP -> Aktif, Pensiun/Nonaktif -> Tidak aktif (satu arah).
 export const STATUS = Object.freeze(['Aktif', 'Tidak aktif'])
@@ -63,41 +82,122 @@ const P = {
   review: 'subbagsumda.pensiun.review',
 }
 
-const handle = makeHandle({ sdl_sumda_personel_nrp_aktif_idx: 'duplicate_nrp', sdl_sumda_personel_nip_aktif_idx: 'duplicate_nip' })
+const handle = makeHandle({
+  sdl_sumda_personel_nrp_aktif_idx: 'duplicate_nrp',
+  sdl_sumda_personel_nip_aktif_idx: 'duplicate_nip',
+})
 
 const FIELD_TANGGAL = ['tanggalLahir', 'tmtPangkatTerakhir', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb']
-const FIELD_INPUT = ['nrp', 'nip', 'nama', 'jenis', 'pangkat', 'jabatan', 'nivelering', 'bagian', 'tmtPangkatPertama', 'tanggalPensiun', 'status',
-  'pangkatPertama', 'tanda', 'agama', 'dikpolPertama', 'dikbangAkhir', 'dikum', 'kgb', 'tandaKehormatan',
-  'sl8', 'sl16', 'sl24', 'sl25', 'sl32', 'statusPernikahan', ...FIELD_TANGGAL,
+const FIELD_INPUT = [
+  'nrp',
+  'nip',
+  'nama',
+  'jenis',
+  'pangkat',
+  'jabatan',
+  'nivelering',
+  'bagian',
+  'tmtPangkatPertama',
+  'tanggalPensiun',
+  'status',
+  'pangkatPertama',
+  'tanda',
+  'agama',
+  'dikpolPertama',
+  'dikbangAkhir',
+  'dikum',
+  'kgb',
+  'tandaKehormatan',
+  'sl8',
+  'sl16',
+  'sl24',
+  'sl25',
+  'sl32',
+  'statusPernikahan',
+  ...FIELD_TANGGAL,
   // R5H42 K2/K4 (aditif). R12: pada PATCH kunci yang ABSEN berarti nilai lama dipertahankan.
-  'dikumStatus', 'dikumAkreditasi', 'dikjur', 'percepatanDikjurDipakai', 'percepatanIjazahDipakai',
+  'dikumStatus',
+  'dikumAkreditasi',
+  'dikjur',
+  'percepatanDikjurDipakai',
+  'percepatanIjazahDipakai',
   // R5H52 K3 (aditif): status penugasan ("NKRI 7") dan jabatan lama, teks bebas. Kunci yang absen = nilai lama.
-  'statusPenugasan', 'jabatanLama']
+  'statusPenugasan',
+  'jabatanLama',
+]
 /** Nama kolom DB untuk tiap isian (urutan = urutan parameter INSERT/UPDATE). */
 export const KOLOM_ISIAN = Object.freeze({
-  nrp: 'nrp', nip: 'nip', nama: 'nama', jenis: 'jenis', pangkat: 'pangkat', jabatan: 'jabatan', nivelering: 'nivelering', bagian: 'unit_kerja',
-  tmtPangkatPertama: 'tmt_dinas', tanggalPensiun: 'tanggal_pensiun', status: 'status', pangkatPertama: 'pangkat_pertama',
-  tanda: 'tanda', agama: 'agama', dikpolPertama: 'dikpol_pertama', dikbangAkhir: 'dikbang_akhir', dikum: 'dikum', kgb: 'kgb',
-  tandaKehormatan: 'tanda_kehormatan', sl8: 'sl_8', sl16: 'sl_16', sl24: 'sl_24', sl25: 'sl_25', sl32: 'sl_32',
-  statusPernikahan: 'status_pernikahan', tanggalLahir: 'tanggal_lahir', tmtPangkatTerakhir: 'tmt_pangkat_terakhir', tmtMds: 'tmt_mds',
-  tmtPangkatPerwira: 'tmt_pangkat_perwira', tmtKgb: 'tmt_kgb',
-  dikumStatus: 'dikum_status', dikumAkreditasi: 'dikum_akreditasi', dikjur: 'dikjur', // R5H42 K2/K4 (085)
+  nrp: 'nrp',
+  nip: 'nip',
+  nama: 'nama',
+  jenis: 'jenis',
+  pangkat: 'pangkat',
+  jabatan: 'jabatan',
+  nivelering: 'nivelering',
+  bagian: 'unit_kerja',
+  tmtPangkatPertama: 'tmt_dinas',
+  tanggalPensiun: 'tanggal_pensiun',
+  status: 'status',
+  pangkatPertama: 'pangkat_pertama',
+  tanda: 'tanda',
+  agama: 'agama',
+  dikpolPertama: 'dikpol_pertama',
+  dikbangAkhir: 'dikbang_akhir',
+  dikum: 'dikum',
+  kgb: 'kgb',
+  tandaKehormatan: 'tanda_kehormatan',
+  sl8: 'sl_8',
+  sl16: 'sl_16',
+  sl24: 'sl_24',
+  sl25: 'sl_25',
+  sl32: 'sl_32',
+  statusPernikahan: 'status_pernikahan',
+  tanggalLahir: 'tanggal_lahir',
+  tmtPangkatTerakhir: 'tmt_pangkat_terakhir',
+  tmtMds: 'tmt_mds',
+  tmtPangkatPerwira: 'tmt_pangkat_perwira',
+  tmtKgb: 'tmt_kgb',
+  dikumStatus: 'dikum_status',
+  dikumAkreditasi: 'dikum_akreditasi',
+  dikjur: 'dikjur', // R5H42 K2/K4 (085)
 })
-const KOLOM_PENANDA = Object.freeze({ percepatanDikjurDipakai: 'percepatan_dikjur_dipakai', percepatanIjazahDipakai: 'percepatan_ijazah_dipakai' })
+const KOLOM_PENANDA = Object.freeze({
+  percepatanDikjurDipakai: 'percepatan_dikjur_dipakai',
+  percepatanIjazahDipakai: 'percepatan_ijazah_dipakai',
+})
 const KOLOM_ABSEN = Object.freeze({ statusPenugasan: 'status_penugasan', jabatanLama: 'jabatan_lama' })
 const KOLOM_TULIS = Object.freeze({ ...KOLOM_ISIAN, ...KOLOM_PENANDA, ...KOLOM_ABSEN })
 /** R12: kunci R5H42 yang absen -> nilai lama (PATCH) atau bawaan kolom (POST). */
-const FIELD_R5H42 = Object.freeze({ dikumStatus: '', dikumAkreditasi: '', dikjur: '', percepatanDikjurDipakai: false, percepatanIjazahDipakai: false })
+const FIELD_R5H42 = Object.freeze({
+  dikumStatus: '',
+  dikumAkreditasi: '',
+  dikjur: '',
+  percepatanDikjurDipakai: false,
+  percepatanIjazahDipakai: false,
+})
 /** R5H52 (pola R12 R5H42): kunci Absen yang absen -> nilai lama (PATCH) atau '' (POST). */
 const FIELD_R5H52 = Object.freeze({ statusPenugasan: '', jabatanLama: '' })
 export const BATAS_ABSEN = Object.freeze({ statusPenugasan: 30, jabatanLama: 200 })
-const KOLOM_TANGGAL_DB = new Set(['tmt_dinas', 'tanggal_pensiun', 'tanggal_lahir', 'tmt_pangkat_terakhir', 'tmt_mds', 'tmt_pangkat_perwira', 'tmt_kgb'])
+const KOLOM_TANGGAL_DB = new Set([
+  'tmt_dinas',
+  'tanggal_pensiun',
+  'tanggal_lahir',
+  'tmt_pangkat_terakhir',
+  'tmt_mds',
+  'tmt_pangkat_perwira',
+  'tmt_kgb',
+])
 
 export async function namaMaster(c, set, nilai, lama = null) {
   if (nilai === '' || nilai === lama) return nilai
   const rapat = nilai.split(/\s+/).filter(Boolean).join(' ')
   // R5H57 K17: FOR SHARE — hapus pilihan di Master Data mengunci FOR UPDATE dulu, jadi tidak ada nilai yatim (review R5H56).
-  const r = (await c.query('SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2) FOR SHARE', [set, rapat])).rows[0]
+  const r = (
+    await c.query('SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2) FOR SHARE', [
+      set,
+      rapat,
+    ])
+  ).rows[0]
   if (!r) throw new HttpError(400, 'pilihan_tidak_dikenal')
   return r.name
 }
@@ -123,8 +223,11 @@ async function validasi(c, b, lama = null, id = null) {
     dikum: teks(b.dikum, 0, 60),
     kgb: teks(b.kgb, 0, 20),
     tandaKehormatan: teks(b.tandaKehormatan, 0, 300),
-    sl8: pilihan(b.sl8 ?? '', SL), sl16: pilihan(b.sl16 ?? '', SL), sl24: pilihan(b.sl24 ?? '', SL),
-    sl25: pilihan(b.sl25 ?? '', SL), sl32: pilihan(b.sl32 ?? '', SL),
+    sl8: pilihan(b.sl8 ?? '', SL),
+    sl16: pilihan(b.sl16 ?? '', SL),
+    sl24: pilihan(b.sl24 ?? '', SL),
+    sl25: pilihan(b.sl25 ?? '', SL),
+    sl32: pilihan(b.sl32 ?? '', SL),
     statusPernikahan: pilihan(b.statusPernikahan ?? '', STATUS_PERNIKAHAN),
   }
   // R5H42 K2/K4. R12: kunci yang absen -> nilai lama, supaya formulir lama yang masih ter-cache tidak menghapus isian baru.
@@ -163,7 +266,8 @@ async function validasi(c, b, lama = null, id = null) {
   const bentrok = await c.query(
     `SELECT 1 FROM sdl_sumda_personel WHERE deleted_at IS NULL AND id IS DISTINCT FROM $1::uuid
         AND (lower(btrim(nip)) = lower(btrim($2::text)) OR lower(btrim(nrp)) = lower(btrim($3::text))) LIMIT 1`,
-    [id, v.nrp, v.nip])
+    [id, v.nrp, v.nip],
+  )
   if (bentrok.rowCount) throw new HttpError(409, 'nomor_beda_kolom')
   const pangkatTetap = lama !== null && v.pangkat === lama.pangkat && v.jenis === lama.jenis
   if (v.pangkat !== '' && !pangkatTetap) await cekPangkat(c, v.jenis, v.pangkat)
@@ -171,8 +275,12 @@ async function validasi(c, b, lama = null, id = null) {
   if (v.pangkatPertama !== '' && !pangkatPertamaTetap) {
     // R5H56 K2/R3: PNS boleh golongan ATAU nama dari daftar tambahan Superadmin (mis. CAPEG); Polri tetap rank master.
     if (v.jenis === 'PNS' && !GOLONGAN_PNS.includes(v.pangkatPertama)) {
-      const r = (await c.query("SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2)",
-        [SET_PILIHAN.pangkatPertamaTambahan.key, namaRapat(v.pangkatPertama)])).rows[0]
+      const r = (
+        await c.query('SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2)', [
+          SET_PILIHAN.pangkatPertamaTambahan.key,
+          namaRapat(v.pangkatPertama),
+        ])
+      ).rows[0]
       if (!r) throw new HttpError(400, 'invalid_rank')
       v.pangkatPertama = r.name
     } else await cekPangkat(c, v.jenis, v.pangkatPertama)
@@ -203,26 +311,62 @@ const BELUM_LENGKAP = `(p.status='Aktif' AND (p.tanggal_pensiun IS NULL OR p.jen
 
 export function mapPersonel(r) {
   const out = {
-    id: r.id, nrp: r.nrp ?? '', nip: r.nip ?? '', nama: r.nama, jenis: r.jenis ?? '', pangkat: r.pangkat, pangkatLabel: r.pangkat_label,
-    jabatan: r.jabatan, nivelering: r.nivelering ?? '', bagian: r.unit_kerja, tmtPangkatPertama: r.tmt_dinas ?? '',
-    tanggalPensiun: r.tanggal_pensiun ?? '', status: r.status, version: r.version, salinan: r.salinan,
+    id: r.id,
+    nrp: r.nrp ?? '',
+    nip: r.nip ?? '',
+    nama: r.nama,
+    jenis: r.jenis ?? '',
+    pangkat: r.pangkat,
+    pangkatLabel: r.pangkat_label,
+    jabatan: r.jabatan,
+    nivelering: r.nivelering ?? '',
+    bagian: r.unit_kerja,
+    tmtPangkatPertama: r.tmt_dinas ?? '',
+    tanggalPensiun: r.tanggal_pensiun ?? '',
+    status: r.status,
+    version: r.version,
+    salinan: r.salinan,
     perluDilengkapi: STATUS_DIPANTAU.includes(r.status) && (!r.tanggal_pensiun || !r.jenis),
-    sisaHari: r.sisa_hari ?? null, tahap: r.tahap ?? null, createdAt: r.created_at, updatedAt: r.updated_at,
+    sisaHari: r.sisa_hari ?? null,
+    tahap: r.tahap ?? null,
+    createdAt: r.created_at,
+    updatedAt: r.updated_at,
   }
   if (Object.hasOwn(r, 'tanda')) {
     Object.assign(out, {
-      tanggalLahir: r.tanggal_lahir ?? '', tanda: r.tanda, agama: r.agama, pangkatPertama: r.pangkat_pertama,
-      pangkatPertamaLabel: r.pangkat_pertama_label, tmtPangkatTerakhir: r.tmt_pangkat_terakhir ?? '', tmtMds: r.tmt_mds ?? '',
-      tmtPangkatPerwira: r.tmt_pangkat_perwira ?? '', dikpolPertama: r.dikpol_pertama, dikbangAkhir: r.dikbang_akhir, dikum: r.dikum,
-      tmtKgb: r.tmt_kgb ?? '', kgb: r.kgb, tandaKehormatan: r.tanda_kehormatan, sl8: r.sl_8, sl16: r.sl_16, sl24: r.sl_24,
-      sl25: r.sl_25, sl32: r.sl_32, statusPernikahan: r.status_pernikahan, tahunDikpol: r.tahun_dikpol ?? null,
-      lamaDinas: r.lama_dinas ?? null, saranTanggalPensiun: r.saran_pensiun ?? '',
-      dikumStatus: r.dikum_status, dikumAkreditasi: r.dikum_akreditasi, dikjur: r.dikjur, // R5H42
-      percepatanDikjurDipakai: r.percepatan_dikjur_dipakai, percepatanIjazahDipakai: r.percepatan_ijazah_dipakai,
+      tanggalLahir: r.tanggal_lahir ?? '',
+      tanda: r.tanda,
+      agama: r.agama,
+      pangkatPertama: r.pangkat_pertama,
+      pangkatPertamaLabel: r.pangkat_pertama_label,
+      tmtPangkatTerakhir: r.tmt_pangkat_terakhir ?? '',
+      tmtMds: r.tmt_mds ?? '',
+      tmtPangkatPerwira: r.tmt_pangkat_perwira ?? '',
+      dikpolPertama: r.dikpol_pertama,
+      dikbangAkhir: r.dikbang_akhir,
+      dikum: r.dikum,
+      tmtKgb: r.tmt_kgb ?? '',
+      kgb: r.kgb,
+      tandaKehormatan: r.tanda_kehormatan,
+      sl8: r.sl_8,
+      sl16: r.sl_16,
+      sl24: r.sl_24,
+      sl25: r.sl_25,
+      sl32: r.sl_32,
+      statusPernikahan: r.status_pernikahan,
+      tahunDikpol: r.tahun_dikpol ?? null,
+      lamaDinas: r.lama_dinas ?? null,
+      saranTanggalPensiun: r.saran_pensiun ?? '',
+      dikumStatus: r.dikum_status,
+      dikumAkreditasi: r.dikum_akreditasi,
+      dikjur: r.dikjur, // R5H42
+      percepatanDikjurDipakai: r.percepatan_dikjur_dipakai,
+      percepatanIjazahDipakai: r.percepatan_ijazah_dipakai,
     })
   }
   // R5H52 (aditif): hanya bila kolomnya dipilih (daftar/detail), sehingga alert dan dashboard tidak berubah.
-  if (Object.hasOwn(r, 'status_penugasan')) Object.assign(out, { statusPenugasan: r.status_penugasan, jabatanLama: r.jabatan_lama })
+  if (Object.hasOwn(r, 'status_penugasan'))
+    Object.assign(out, { statusPenugasan: r.status_penugasan, jabatanLama: r.jabatan_lama })
   return out
 }
 
@@ -240,8 +384,17 @@ async function ambil(c, id) {
 }
 
 /** K17: [kunci query, kolom DB, panjang maks]. */
-const FILTER_KOLOM = [['bagian', 'unit_kerja', 200], ['pangkat', 'pangkat', 200], ['jenis', 'jenis', 8], ['jabatan', 'jabatan', 200],
-  ['nivelering', 'nivelering', 100], ['tanda', 'tanda', 12], ['agama', 'agama', 40], ['dikum', 'dikum', 60], ['dikbang', 'dikbang_akhir', 100]]
+const FILTER_KOLOM = [
+  ['bagian', 'unit_kerja', 200],
+  ['pangkat', 'pangkat', 200],
+  ['jenis', 'jenis', 8],
+  ['jabatan', 'jabatan', 200],
+  ['nivelering', 'nivelering', 100],
+  ['tanda', 'tanda', 12],
+  ['agama', 'agama', 40],
+  ['dikum', 'dikum', 60],
+  ['dikbang', 'dikbang_akhir', 100],
+]
 const FILTER_DITERIMA = new Set(['q', 'status', 'lengkap', 'page', 'size', ...FILTER_KOLOM.map(([k]) => k)])
 
 export function createSumdaPersonelRouter({ pool, config }) {
@@ -250,150 +403,214 @@ export function createSumdaPersonelRouter({ pool, config }) {
   const { can, need } = permit(pool)
 
   // Didaftarkan SEBELUM /:id — Express mencocokkan berurutan.
-  router.get('/capabilities', handle(async (req, res) => {
-    const [read, create, update, archive, review] = await Promise.all(
-      [P.read, P.create, P.update, P.archive, P.review].map((k) => can(req.actor, k)))
-    respond(res, 200, {
-      canRead: read, canCreate: create, canUpdate: update, canArchive: archive, canReview: review,
-      canImport: read && create && update, canManageOpsi: update, // R5H33 K1/K27; read: review R5H34 D1
-      canImportAnimo: read && create && update, canEditDsp: create && update, // R5H34 (aditif)
-    })
-  }))
+  router.get(
+    '/capabilities',
+    handle(async (req, res) => {
+      const [read, create, update, archive, review] = await Promise.all(
+        [P.read, P.create, P.update, P.archive, P.review].map((k) => can(req.actor, k)),
+      )
+      respond(res, 200, {
+        canRead: read,
+        canCreate: create,
+        canUpdate: update,
+        canArchive: archive,
+        canReview: review,
+        canImport: read && create && update,
+        canManageOpsi: update, // R5H33 K1/K27; read: review R5H34 D1
+        canImportAnimo: read && create && update,
+        canEditDsp: create && update, // R5H34 (aditif)
+      })
+    }),
+  )
 
   // R5H33 K26/K27: master Jabatan/Bagian (sebelum /:id).
   pasangOpsiPersonel(router, { pool, need, json, P, TANDA, USIA_PENSIUN })
   // R5H33 K1/K5–K9: impor Excel (sebelum /:id).
   pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN })
 
-  router.get('/', handle(async (req, res) => {
-    await need(req, P.read)
-    const q = teks(req.query.q ?? '', 0, 100)
-    const status = String(req.query.status ?? '')
-    if (status !== '' && !STATUS.includes(status)) throw new HttpError(400, 'invalid_input')
-    // R5H33 K17: filter per kolom (nilai dicocokkan persis); `unitKerja` diganti `bagian`.
-    const filter = {}
-    for (const [k, kol, maks] of FILTER_KOLOM) filter[kol] = [k, teks(req.query[k] ?? '', 0, maks)]
-    for (const k of Object.keys(req.query)) if (!FILTER_DITERIMA.has(k)) throw new HttpError(400, 'invalid_input')
-    const lengkap = String(req.query.lengkap ?? '')
-    if (lengkap !== '' && lengkap !== 'belum') throw new HttpError(400, 'invalid_input')
-    const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
-    const size = req.query.size === undefined ? 10 : parseGoInt(String(req.query.size))
-    if (page === undefined || page < 1 || page > 100000 || !UKURAN_HALAMAN.has(size)) throw new HttpError(400, 'invalid_input')
+  router.get(
+    '/',
+    handle(async (req, res) => {
+      await need(req, P.read)
+      const q = teks(req.query.q ?? '', 0, 100)
+      const status = String(req.query.status ?? '')
+      if (status !== '' && !STATUS.includes(status)) throw new HttpError(400, 'invalid_input')
+      // R5H33 K17: filter per kolom (nilai dicocokkan persis); `unitKerja` diganti `bagian`.
+      const filter = {}
+      for (const [k, kol, maks] of FILTER_KOLOM) filter[kol] = [k, teks(req.query[k] ?? '', 0, maks)]
+      for (const k of Object.keys(req.query)) if (!FILTER_DITERIMA.has(k)) throw new HttpError(400, 'invalid_input')
+      const lengkap = String(req.query.lengkap ?? '')
+      if (lengkap !== '' && lengkap !== 'belum') throw new HttpError(400, 'invalid_input')
+      const page = req.query.page === undefined ? 1 : parseGoInt(String(req.query.page))
+      const size = req.query.size === undefined ? 10 : parseGoInt(String(req.query.size))
+      if (page === undefined || page < 1 || page > 100000 || !UKURAN_HALAMAN.has(size))
+        throw new HttpError(400, 'invalid_input')
 
-    const where = ['p.deleted_at IS NULL']
-    const args = []
-    if (q !== '') {
-      args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
-      const n = `$${args.length}`
-      where.push(`(p.nama ILIKE ${n} OR ${cariNomorSql('p', n)} OR p.pangkat ILIKE ${n} OR coalesce(rm.short_name,'') ILIKE ${n}
+      const where = ['p.deleted_at IS NULL']
+      const args = []
+      if (q !== '') {
+        args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
+        const n = `$${args.length}`
+        where.push(`(p.nama ILIKE ${n} OR ${cariNomorSql('p', n)} OR p.pangkat ILIKE ${n} OR coalesce(rm.short_name,'') ILIKE ${n}
         OR p.jabatan ILIKE ${n} OR p.unit_kerja ILIKE ${n} OR p.nivelering ILIKE ${n})`)
-    }
-    if (status !== '') { args.push(status); where.push(`p.status=$${args.length}`) }
-    for (const [kol, [, nilai]] of Object.entries(filter)) {
-      if (nilai === '') continue
-      args.push(nilai)
-      where.push(kol === 'pangkat' ? `(p.pangkat=$${args.length} OR rm.short_name=$${args.length})` : `p.${kol}=$${args.length}`)
-    }
-    if (lengkap === 'belum') where.push(BELUM_LENGKAP)
-    const w = where.join(' AND ')
+      }
+      if (status !== '') {
+        args.push(status)
+        where.push(`p.status=$${args.length}`)
+      }
+      for (const [kol, [, nilai]] of Object.entries(filter)) {
+        if (nilai === '') continue
+        args.push(nilai)
+        where.push(
+          kol === 'pangkat'
+            ? `(p.pangkat=$${args.length} OR rm.short_name=$${args.length})`
+            : `p.${kol}=$${args.length}`,
+        )
+      }
+      if (lengkap === 'belum') where.push(BELUM_LENGKAP)
+      const w = where.join(' AND ')
 
-    const total = Number((await pool.query(`SELECT count(*) ${DARI} WHERE ${w}`, args)).rows[0].count)
-    const rows = (await pool.query(
-      `SELECT ${KOLOM_DAFTAR} ${DARI} WHERE ${w} ORDER BY lower(p.nama), p.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
-    respond(res, 200, { items: rows.map(mapPersonel), total, page, size })
-  }))
+      const total = Number((await pool.query(`SELECT count(*) ${DARI} WHERE ${w}`, args)).rows[0].count)
+      const rows = (
+        await pool.query(
+          `SELECT ${KOLOM_DAFTAR} ${DARI} WHERE ${w} ORDER BY lower(p.nama), p.id LIMIT ${size} OFFSET ${(page - 1) * size}`,
+          args,
+        )
+      ).rows
+      respond(res, 200, { items: rows.map(mapPersonel), total, page, size })
+    }),
+  )
 
-  router.post('/', json, handle(async (req, res) => {
-    await need(req, P.create)
-    const b = body(req, FIELD_INPUT)
-    const item = await withTransaction(pool, async (c) => {
-      const v = await validasi(c, b)
-      const isian = Object.keys(KOLOM_TULIS)
-      const r = await c.query(
-        `INSERT INTO sdl_sumda_personel(${isian.map((k) => KOLOM_TULIS[k]).join(',')},created_by,updated_by)
+  router.post(
+    '/',
+    json,
+    handle(async (req, res) => {
+      await need(req, P.create)
+      const b = body(req, FIELD_INPUT)
+      const item = await withTransaction(pool, async (c) => {
+        const v = await validasi(c, b)
+        const isian = Object.keys(KOLOM_TULIS)
+        const r = await c.query(
+          `INSERT INTO sdl_sumda_personel(${isian.map((k) => KOLOM_TULIS[k]).join(',')},created_by,updated_by)
          VALUES(${isian.map((_, i) => `$${i + 1}`).join(',')},$${isian.length + 1},$${isian.length + 1}) RETURNING id::text`,
-        [...isian.map((k) => v[k]), req.actor])
-      const id = r.rows[0].id
-      await audit(c, req.actor, 'subbagsumda.personel.create', id, { status: v.status })
-      return ambil(c, id)
-    })
-    respond(res, 201, { item })
-  }))
+          [...isian.map((k) => v[k]), req.actor],
+        )
+        const id = r.rows[0].id
+        await audit(c, req.actor, 'subbagsumda.personel.create', id, { status: v.status })
+        return ambil(c, id)
+      })
+      respond(res, 201, { item })
+    }),
+  )
 
-  router.get('/:id', handle(async (req, res) => {
-    await need(req, P.read)
-    const id = idParam(req.params.id)
-    const item = await ambil(pool, id)
-    // R5H28 K13/K28 (aditif, hanya di GET ini): riwayat karier & mutasi personel, terbaru di atas.
-    const rk = (await pool.query(
-      `SELECT k.id::text,k.jenis,k.status,k.tanggal_usulan::text AS tanggal_usulan,k.tanggal_efektif::text AS tanggal_efektif,
+  router.get(
+    '/:id',
+    handle(async (req, res) => {
+      await need(req, P.read)
+      const id = idParam(req.params.id)
+      const item = await ambil(pool, id)
+      // R5H28 K13/K28 (aditif, hanya di GET ini): riwayat karier & mutasi personel, terbaru di atas.
+      const rk = (
+        await pool.query(
+          `SELECT k.id::text,k.jenis,k.status,k.tanggal_usulan::text AS tanggal_usulan,k.tanggal_efektif::text AS tanggal_efektif,
               k.usulan_pangkat,coalesce(ur.short_name,k.usulan_pangkat) AS usulan_pangkat_label,k.usulan_jabatan,k.usulan_unit_kerja
          FROM sdl_sumda_karier k
          JOIN sdl_sumda_personel p ON p.id=k.personel_id
          LEFT JOIN sdl_polri_rank_master ur ON p.jenis IS DISTINCT FROM 'PNS' AND ur.code=k.usulan_pangkat
-        WHERE k.personel_id=$1::uuid ORDER BY k.created_at DESC, k.id LIMIT 50`, [id])).rows
-    item.riwayatKarier = rk.map((r) => ({
-      id: r.id, jenis: r.jenis, status: r.status, tanggalUsulan: r.tanggal_usulan, tanggalEfektif: r.tanggal_efektif ?? '',
-      ringkas: r.jenis === 'UKP' ? `Pangkat → ${r.usulan_pangkat_label}` : r.jenis === 'MUTASI' ? [r.usulan_jabatan, r.usulan_unit_kerja].filter(Boolean).join(' · ')
-        : r.jenis === 'PENYESUAIAN_JABATAN' ? `Jabatan → ${r.usulan_jabatan}` : 'Kenaikan gaji berkala',
-    }))
-    // R5H29 K18 (aditif, hanya di GET ini): riwayat diklat dan kompetensi personel.
-    item.riwayatDiklat = await riwayatDiklatPersonel(pool, id)
-    item.kompetensi = await kompetensiPersonel(pool, id)
-    item.cutiTahunIni = await cutiTahunIni(pool, id) // R5H30 K20/K41 (aditif)
-    item.riwayatKesejahteraan = await kesejahteraanPersonel(pool, id)
-    // R5H31 K16 (aditif): isi kinerja hanya untuk pencatat/kinerja.read — disamarkan di SQL.
-    item.kinerja = await kinerjaPersonel(pool, id, req.actor, await can(req.actor, 'subbagsumda.kinerja.read'))
-    // R5H32 K24/K45 (aditif): arsip yang menautkan personel ini — hanya baris terlihat (Terbatas K29), null tanpa arsip.read.
-    item.arsip = (await can(req.actor, 'subbagsumda.arsip.read'))
-      ? await arsipPersonel(pool, id, req.actor, await can(req.actor, 'subbagsumda.arsip.restricted')) : null
-    respond(res, 200, { item })
-  }))
+        WHERE k.personel_id=$1::uuid ORDER BY k.created_at DESC, k.id LIMIT 50`,
+          [id],
+        )
+      ).rows
+      item.riwayatKarier = rk.map((r) => ({
+        id: r.id,
+        jenis: r.jenis,
+        status: r.status,
+        tanggalUsulan: r.tanggal_usulan,
+        tanggalEfektif: r.tanggal_efektif ?? '',
+        ringkas:
+          r.jenis === 'UKP'
+            ? `Pangkat → ${r.usulan_pangkat_label}`
+            : r.jenis === 'MUTASI'
+              ? [r.usulan_jabatan, r.usulan_unit_kerja].filter(Boolean).join(' · ')
+              : r.jenis === 'PENYESUAIAN_JABATAN'
+                ? `Jabatan → ${r.usulan_jabatan}`
+                : 'Kenaikan gaji berkala',
+      }))
+      // R5H29 K18 (aditif, hanya di GET ini): riwayat diklat dan kompetensi personel.
+      item.riwayatDiklat = await riwayatDiklatPersonel(pool, id)
+      item.kompetensi = await kompetensiPersonel(pool, id)
+      item.cutiTahunIni = await cutiTahunIni(pool, id) // R5H30 K20/K41 (aditif)
+      item.riwayatKesejahteraan = await kesejahteraanPersonel(pool, id)
+      // R5H31 K16 (aditif): isi kinerja hanya untuk pencatat/kinerja.read — disamarkan di SQL.
+      item.kinerja = await kinerjaPersonel(pool, id, req.actor, await can(req.actor, 'subbagsumda.kinerja.read'))
+      // R5H32 K24/K45 (aditif): arsip yang menautkan personel ini — hanya baris terlihat (Terbatas K29), null tanpa arsip.read.
+      item.arsip = (await can(req.actor, 'subbagsumda.arsip.read'))
+        ? await arsipPersonel(pool, id, req.actor, await can(req.actor, 'subbagsumda.arsip.restricted'))
+        : null
+      respond(res, 200, { item })
+    }),
+  )
 
-  router.patch('/:id', json, handle(async (req, res) => {
-    await need(req, P.update)
-    const id = idParam(req.params.id)
-    const b = body(req, [...FIELD_INPUT, 'version'])
-    if (!Number.isSafeInteger(b.version) || b.version < 1) throw new HttpError(400, 'invalid_input')
-    const item = await withTransaction(pool, async (c) => {
-      const isian = Object.keys(KOLOM_TULIS)
-      const cur = (await c.query(
-        `SELECT ${isian.map((k) => `${KOLOM_TULIS[k]}${KOLOM_TANGGAL_DB.has(KOLOM_TULIS[k]) ? '::text' : ''} AS "${k}"`).join(',')},version
-           FROM sdl_sumda_personel WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE`, [id])).rows[0]
-      if (!cur) throw new HttpError(404, 'not_found')
-      if (cur.version !== b.version) throw new HttpError(409, 'version_conflict')
-      const v = await validasi(c, b, cur, id)
-      // Audit hanya NAMA field yang berubah, tanpa nilainya (R4: data pribadi tidak masuk audit).
-      const berubah = isian.filter((k) => (cur[k] ?? null) !== (v[k] ?? null))
-      // K15: kolom catatan TIDAK disentuh.
-      await c.query(
-        `UPDATE sdl_sumda_personel SET ${isian.map((k, i) => `${KOLOM_TULIS[k]}=$${i + 2}`).join(',')},
+  router.patch(
+    '/:id',
+    json,
+    handle(async (req, res) => {
+      await need(req, P.update)
+      const id = idParam(req.params.id)
+      const b = body(req, [...FIELD_INPUT, 'version'])
+      if (!Number.isSafeInteger(b.version) || b.version < 1) throw new HttpError(400, 'invalid_input')
+      const item = await withTransaction(pool, async (c) => {
+        const isian = Object.keys(KOLOM_TULIS)
+        const cur = (
+          await c.query(
+            `SELECT ${isian.map((k) => `${KOLOM_TULIS[k]}${KOLOM_TANGGAL_DB.has(KOLOM_TULIS[k]) ? '::text' : ''} AS "${k}"`).join(',')},version
+           FROM sdl_sumda_personel WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE`,
+            [id],
+          )
+        ).rows[0]
+        if (!cur) throw new HttpError(404, 'not_found')
+        if (cur.version !== b.version) throw new HttpError(409, 'version_conflict')
+        const v = await validasi(c, b, cur, id)
+        // Audit hanya NAMA field yang berubah, tanpa nilainya (R4: data pribadi tidak masuk audit).
+        const berubah = isian.filter((k) => (cur[k] ?? null) !== (v[k] ?? null))
+        // K15: kolom catatan TIDAK disentuh.
+        await c.query(
+          `UPDATE sdl_sumda_personel SET ${isian.map((k, i) => `${KOLOM_TULIS[k]}=$${i + 2}`).join(',')},
                 updated_by=$${isian.length + 2},updated_at=now(),version=version+1 WHERE id=$1::uuid`,
-        [id, ...isian.map((k) => v[k]), req.actor])
-      await audit(c, req.actor, 'subbagsumda.personel.update', id, { fields: berubah, version: cur.version + 1 })
-      return ambil(c, id)
-    })
-    respond(res, 200, { item })
-  }))
+          [id, ...isian.map((k) => v[k]), req.actor],
+        )
+        await audit(c, req.actor, 'subbagsumda.personel.update', id, { fields: berubah, version: cur.version + 1 })
+        return ambil(c, id)
+      })
+      respond(res, 200, { item })
+    }),
+  )
 
-  router.delete('/:id', handle(async (req, res) => {
-    await need(req, P.archive)
-    const id = idParam(req.params.id)
-    const version = parseGoInt(String(req.query.version ?? ''))
-    if (version === undefined || version < 1) throw new HttpError(400, 'invalid_input')
-    await withTransaction(pool, async (c) => {
-      const cur = (await c.query(
-        'SELECT version FROM sdl_sumda_personel WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE', [id])).rows[0]
-      if (!cur) throw new HttpError(404, 'not_found')
-      if (cur.version !== version) throw new HttpError(409, 'version_conflict')
-      await c.query(
-        'UPDATE sdl_sumda_personel SET deleted_at=now(),updated_by=$2,updated_at=now(),version=version+1 WHERE id=$1::uuid',
-        [id, req.actor])
-      await audit(c, req.actor, 'subbagsumda.personel.archive', id, { version: version + 1 })
-    })
-    res.set('Cache-Control', 'no-store')
-    res.status(204).end()
-  }))
+  router.delete(
+    '/:id',
+    handle(async (req, res) => {
+      await need(req, P.archive)
+      const id = idParam(req.params.id)
+      const version = parseGoInt(String(req.query.version ?? ''))
+      if (version === undefined || version < 1) throw new HttpError(400, 'invalid_input')
+      await withTransaction(pool, async (c) => {
+        const cur = (
+          await c.query('SELECT version FROM sdl_sumda_personel WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE', [
+            id,
+          ])
+        ).rows[0]
+        if (!cur) throw new HttpError(404, 'not_found')
+        if (cur.version !== version) throw new HttpError(409, 'version_conflict')
+        await c.query(
+          'UPDATE sdl_sumda_personel SET deleted_at=now(),updated_by=$2,updated_at=now(),version=version+1 WHERE id=$1::uuid',
+          [id, req.actor],
+        )
+        await audit(c, req.actor, 'subbagsumda.personel.archive', id, { version: version + 1 })
+      })
+      res.set('Cache-Control', 'no-store')
+      res.status(204).end()
+    }),
+  )
 
   return router
 }
@@ -407,7 +624,9 @@ const ALERT_SQL = `
 
 function mapAlert(r) {
   return {
-    personel: mapPersonel(r), sisaHari: r.sisa_hari, tahap: r.tahap,
+    personel: mapPersonel(r),
+    sisaHari: r.sisa_hari,
+    tahap: r.tahap,
     ditinjau: r.reviewed_at ? { oleh: r.reviewed_name ?? '', pada: r.reviewed_at } : null,
   }
 }
@@ -417,59 +636,100 @@ export function createSumdaPensiunRouter({ pool }) {
   const json = rawBody(BODY_LIMITS.SUMDA)
   const { need } = permit(pool)
 
-  router.get('/alert', handle(async (req, res) => {
-    await need(req, P.read)
-    const tahap = String(req.query.tahap ?? '')
-    if (tahap !== '' && !TAHAP.includes(tahap)) throw new HttpError(400, 'invalid_input')
-    const rows = (await pool.query(`${ALERT_SQL} ORDER BY sisa_hari, lower(p.nama), p.id`)).rows.map(mapAlert)
-    const ringkas = Object.fromEntries(TAHAP.map((k) => [k, rows.filter((a) => a.tahap === k).length]))
-    respond(res, 200, {
-      ringkas,
-      belumDitinjau: rows.filter((a) => !a.ditinjau).length,
-      items: tahap === '' ? rows : rows.filter((a) => a.tahap === tahap),
-    })
-  }))
+  router.get(
+    '/alert',
+    handle(async (req, res) => {
+      await need(req, P.read)
+      const tahap = String(req.query.tahap ?? '')
+      if (tahap !== '' && !TAHAP.includes(tahap)) throw new HttpError(400, 'invalid_input')
+      const rows = (await pool.query(`${ALERT_SQL} ORDER BY sisa_hari, lower(p.nama), p.id`)).rows.map(mapAlert)
+      const ringkas = Object.fromEntries(TAHAP.map((k) => [k, rows.filter((a) => a.tahap === k).length]))
+      respond(res, 200, {
+        ringkas,
+        belumDitinjau: rows.filter((a) => !a.ditinjau).length,
+        items: tahap === '' ? rows : rows.filter((a) => a.tahap === tahap),
+      })
+    }),
+  )
 
-  router.post('/alert/tinjau', json, handle(async (req, res) => {
-    await need(req, P.review)
-    const { items } = body(req, ['items'])
-    if (!Array.isArray(items) || items.length < 1 || items.length > MAKS_TINJAU) throw new HttpError(400, 'invalid_input')
-    const kunci = ['personelId', 'tahap', 'tanggalPensiun']
-    for (const it of items) {
-      if (it === null || typeof it !== 'object' || Array.isArray(it)) throw new HttpError(400, 'invalid_input')
-      const keys = Object.keys(it)
-      if (keys.length !== kunci.length || !kunci.every((k) => Object.hasOwn(it, k))) throw new HttpError(400, 'invalid_input')
-      if (typeof it.personelId !== 'string' || !UUID_RE.test(it.personelId)) throw new HttpError(400, 'invalid_input')
-      pilihan(it.tahap, TAHAP)
-      if (tanggal(it.tanggalPensiun, 2000, 2100) === null) throw new HttpError(400, 'invalid_input')
-    }
-    const ids = [...new Set(items.map((it) => it.personelId.toLowerCase()))]
-    const n = await withTransaction(pool, async (c) => {
-      // Kunci baris lalu hitung ulang tahap SEKARANG; satu saja yang berubah -> batal semua.
-      const now = new Map((await c.query(
-        `SELECT p.id::text, p.tanggal_pensiun::text AS tanggal_pensiun, ${tahapSql()} AS tahap
-           FROM sdl_sumda_personel p WHERE p.id = ANY($1::uuid[]) AND p.deleted_at IS NULL FOR SHARE`, [ids])).rows
-        .map((r) => [r.id, r]))
+  router.post(
+    '/alert/tinjau',
+    json,
+    handle(async (req, res) => {
+      await need(req, P.review)
+      const { items } = body(req, ['items'])
+      if (!Array.isArray(items) || items.length < 1 || items.length > MAKS_TINJAU)
+        throw new HttpError(400, 'invalid_input')
+      const kunci = ['personelId', 'tahap', 'tanggalPensiun']
       for (const it of items) {
-        const cur = now.get(it.personelId.toLowerCase())
-        if (!cur || cur.tahap !== it.tahap || cur.tanggal_pensiun !== it.tanggalPensiun) throw new HttpError(409, 'alert_berubah')
+        if (it === null || typeof it !== 'object' || Array.isArray(it)) throw new HttpError(400, 'invalid_input')
+        const keys = Object.keys(it)
+        if (keys.length !== kunci.length || !kunci.every((k) => Object.hasOwn(it, k)))
+          throw new HttpError(400, 'invalid_input')
+        if (typeof it.personelId !== 'string' || !UUID_RE.test(it.personelId)) throw new HttpError(400, 'invalid_input')
+        pilihan(it.tahap, TAHAP)
+        if (tanggal(it.tanggalPensiun, 2000, 2100) === null) throw new HttpError(400, 'invalid_input')
       }
-      const baru = (await c.query(
-        `INSERT INTO sdl_sumda_pensiun_tinjau(personel_id,tahap,tanggal_pensiun,reviewed_by)
+      const ids = [...new Set(items.map((it) => it.personelId.toLowerCase()))]
+      const n = await withTransaction(pool, async (c) => {
+        // Kunci baris lalu hitung ulang tahap SEKARANG; satu saja yang berubah -> batal semua.
+        const now = new Map(
+          (
+            await c.query(
+              `SELECT p.id::text, p.tanggal_pensiun::text AS tanggal_pensiun, ${tahapSql()} AS tahap
+           FROM sdl_sumda_personel p WHERE p.id = ANY($1::uuid[]) AND p.deleted_at IS NULL FOR SHARE`,
+              [ids],
+            )
+          ).rows.map((r) => [r.id, r]),
+        )
+        for (const it of items) {
+          const cur = now.get(it.personelId.toLowerCase())
+          if (!cur || cur.tahap !== it.tahap || cur.tanggal_pensiun !== it.tanggalPensiun)
+            throw new HttpError(409, 'alert_berubah')
+        }
+        const baru = (
+          await c.query(
+            `INSERT INTO sdl_sumda_pensiun_tinjau(personel_id,tahap,tanggal_pensiun,reviewed_by)
          SELECT x.id::uuid, x.tahap, x.tgl::date, $4 FROM unnest($1::text[],$2::text[],$3::text[]) AS x(id,tahap,tgl)
          ON CONFLICT DO NOTHING RETURNING personel_id::text, tahap`,
-        [items.map((i) => i.personelId.toLowerCase()), items.map((i) => i.tahap), items.map((i) => i.tanggalPensiun), req.actor])).rows
-      for (const r of baru) await audit(c, req.actor, 'subbagsumda.pensiun.review', r.personel_id, { tahap: r.tahap })
-      return baru.length
-    })
-    respond(res, 200, { ditinjau: n })
-  }))
+            [
+              items.map((i) => i.personelId.toLowerCase()),
+              items.map((i) => i.tahap),
+              items.map((i) => i.tanggalPensiun),
+              req.actor,
+            ],
+          )
+        ).rows
+        for (const r of baru) await audit(c, req.actor, 'subbagsumda.pensiun.review', r.personel_id, { tahap: r.tahap })
+        return baru.length
+      })
+      respond(res, 200, { ditinjau: n })
+    }),
+  )
 
   return router
 }
 
 /** Hanya kunci metadata tanpa data pribadi yang diteruskan ke klien (termasuk Kabagrenmin). */
-const RINCIAN_KUNCI = ['fields', 'status', 'tahap', 'version', 'sumber', 'disalin', 'baru', 'berubah', 'sama', 'galat', 'baris', 'mpp', 'pensiun', 'nonaktif', 'set', 'pindah', 'tidakStandar']
+const RINCIAN_KUNCI = [
+  'fields',
+  'status',
+  'tahap',
+  'version',
+  'sumber',
+  'disalin',
+  'baru',
+  'berubah',
+  'sama',
+  'galat',
+  'baris',
+  'mpp',
+  'pensiun',
+  'nonaktif',
+  'set',
+  'pindah',
+  'tidakStandar',
+]
 function rincianAman(m) {
   const out = {}
   for (const k of RINCIAN_KUNCI) if (m && Object.hasOwn(m, k)) out[k] = m[k]
@@ -477,9 +737,13 @@ function rincianAman(m) {
 }
 
 const AKTIVITAS_EVENT = [
-  'subbagsumda.personel.create', 'subbagsumda.personel.update', 'subbagsumda.personel.archive',
-  'subbagsumda.pensiun.review', 'subbagsumda.personel.salin_registry',
-  'subbagsumda.personel.impor', 'subbagsumda.personel.konversi_status', // R5H33 K39: bukan event per baris impor
+  'subbagsumda.personel.create',
+  'subbagsumda.personel.update',
+  'subbagsumda.personel.archive',
+  'subbagsumda.pensiun.review',
+  'subbagsumda.personel.salin_registry',
+  'subbagsumda.personel.impor',
+  'subbagsumda.personel.konversi_status', // R5H33 K39: bukan event per baris impor
   'subbagsumda.personel.pisah_nip', // R5H37: jejak migrasi 078 (hitungan saja)
 ]
 
@@ -487,9 +751,12 @@ export function createSumdaDashboardRouter({ pool }) {
   const router = Router()
   const { can, need } = permit(pool)
 
-  router.get('/', handle(async (req, res) => {
-    await need(req, P.read)
-    const tot = (await pool.query(`
+  router.get(
+    '/',
+    handle(async (req, res) => {
+      await need(req, P.read)
+      const tot = (
+        await pool.query(`
       WITH a AS (${ALERT_SQL})
       SELECT (SELECT count(*) FROM sdl_sumda_personel WHERE deleted_at IS NULL) AS personel,
              (SELECT count(*) FROM sdl_sumda_personel WHERE deleted_at IS NULL AND status='Aktif') AS aktif,
@@ -500,65 +767,91 @@ export function createSumdaDashboardRouter({ pool }) {
              (SELECT count(*) FROM a) AS alert,
              (SELECT count(*) FROM a WHERE reviewed_at IS NULL) AS belum_ditinjau,
              (SELECT count(*) FROM sdl_sumda_karier k JOIN sdl_sumda_personel kp ON kp.id=k.personel_id
-               WHERE k.status='Diproses' AND kp.deleted_at IS NULL) AS karier_menunggu`)).rows[0]
-    const tahunIni = (await pool.query(`SELECT extract(year FROM ${HARI_INI})::int AS t`)).rows[0].t // R5H34
-    // K19: kartu "Pensiun 6 bulan" = jumlah grafik proyeksi (bulan berjalan s.d. +5).
-    const proyeksi = (await pool.query(proyeksiPensiunSql(6))).rows
-    const alertTerdekat = (await pool.query(`${ALERT_SQL} ORDER BY sisa_hari, lower(p.nama), p.id LIMIT 5`)).rows.map(mapAlert)
-    const terdekat = (await pool.query(
-      `SELECT ${KOLOM} ${DARI} WHERE p.deleted_at IS NULL AND p.status='Aktif' AND ${sisaSql()} >= 0
-        ORDER BY p.tanggal_pensiun, lower(p.nama), p.id LIMIT 5`)).rows.map(mapPersonel)
-    const aktivitas = (await pool.query(`
+               WHERE k.status='Diproses' AND kp.deleted_at IS NULL) AS karier_menunggu`)
+      ).rows[0]
+      const tahunIni = (await pool.query(`SELECT extract(year FROM ${HARI_INI})::int AS t`)).rows[0].t // R5H34
+      // K19: kartu "Pensiun 6 bulan" = jumlah grafik proyeksi (bulan berjalan s.d. +5).
+      const proyeksi = (await pool.query(proyeksiPensiunSql(6))).rows
+      const alertTerdekat = (await pool.query(`${ALERT_SQL} ORDER BY sisa_hari, lower(p.nama), p.id LIMIT 5`)).rows.map(
+        mapAlert,
+      )
+      const terdekat = (
+        await pool.query(
+          `SELECT ${KOLOM} ${DARI} WHERE p.deleted_at IS NULL AND p.status='Aktif' AND ${sisaSql()} >= 0
+        ORDER BY p.tanggal_pensiun, lower(p.nama), p.id LIMIT 5`,
+        )
+      ).rows.map(mapPersonel)
+      const aktivitas = (
+        await pool.query(
+          `
       SELECT e.event_key, e.subject_id, e.metadata, e.created_at, u.display_name, p.nama
         FROM sdl_audit_events e
         LEFT JOIN sdl_users u ON u.id=e.actor_id
         LEFT JOIN sdl_sumda_personel p ON p.id::text=e.subject_id AND p.deleted_at IS NULL
        WHERE e.subject_type='subbagsumda.personel' AND e.event_key = ANY($1::text[])
-       ORDER BY e.created_at DESC, e.id DESC LIMIT 5`, [AKTIVITAS_EVENT])).rows
-    const ukp = await bacaTerkunci(pool, async (c) => {
-      const tahunDepan = (await prediksiDaftar(c)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length
-      const berkas = await calonBerkas(c, await periodeIni(c))
-      return { tahunDepan, berkasBelum: berkas.items.filter((i) => !i.ringkas.lengkap).length }
-    })
-    respond(res, 200, {
-      totals: {
-        personel: Number(tot.personel), aktif: Number(tot.aktif), tidakAktif: Number(tot.tidak_aktif), // R5H33 K25
-        alert: Number(tot.alert), belumDitinjau: Number(tot.belum_ditinjau), belumLengkap: Number(tot.belum_lengkap),
-        enamBulan: proyeksi.reduce((s, b) => s + b.jumlah, 0),
-        karierMenunggu: Number(tot.karier_menunggu), // R5H28 K14 (aditif)
-        cutiMenunggu: Number(tot.cuti_menunggu), // R5H33 K41 (aditif): pengganti kartu layanan saat Kesejahteraan disembunyikan
-        kompetensiKedaluwarsa60: (await pool.query(KOMPETENSI_60_SQL)).rows[0].n, // R5H29 K18/K31 (aditif)
-        cutiHariIni: (await pool.query(CUTI_HARI_INI_SQL)).rows[0].n, // R5H30 K21/K40 (aditif)
-        layananMenunggu: Number((await pool.query(LAYANAN_MENUNGGU_SQL)).rows[0].n),
-        pembinaanLewatTenggat: (await can(req.actor, 'subbagsumda.kinerja.read')) ? (await pool.query(PEMBINAAN_LEWAT_TENGGAT_SQL)).rows[0].n : null,
-        // R5H31 K47: angka aset hanya bagi pemegang inventaris.read (dashboard sendiri memakai personel.read).
-        pemeliharaanJatuhTempo14: (await can(req.actor, 'subbagsumda.inventaris.read')) ? (await pool.query(PEMELIHARAAN_14_SQL)).rows[0].n : null,
-        // R5H32 K25/K36: dihitung atas arsip TERLIHAT (Terbatas milik orang lain tidak menggerakkan angka); null tanpa arsip.read.
-        arsipRetensi30: (await can(req.actor, 'subbagsumda.arsip.read'))
-          ? (await pool.query(arsipRetensi30Sql(), [req.actor, await can(req.actor, 'subbagsumda.arsip.restricted')])).rows[0].n : null,
-        ukpTahunDepan: ukp.tahunDepan,
-        ukpBerkasBelumLengkap: ukp.berkasBelum, // R5H42 K9 (aditif); hak P.read, sama dengan tab Berkas
-        animoTahunDepan: (await rekapAnimoData(pool, tahunIni + 1)).total.perTahun[0],
-        // R5H39 K14 (aditif): rumus jadwal yang sama dengan tab Jadwal KGB; null tanpa kgb.read.
-        ...(await can(req.actor, 'subbagsumda.kgb.read')
-          ? await pool.query(RINGKAS_JADWAL_SQL).then((r) => ({ kgbJatuhTempo90: r.rows[0].jatuh_tempo, kgbTerlewat: r.rows[0].terlewat }))
-          : { kgbJatuhTempo90: null, kgbTerlewat: null }),
-        // R5H40 K14/R4 (aditif): rumus calon yang sama dengan tab Calon; null tanpa sl.read.
-        slCalon: (await can(req.actor, 'subbagsumda.sl.read')) ? await jumlahCalonSl(pool) : null,
-      },
-      proyeksi,
-      alertTerdekat,
-      terdekat,
-      aktivitas: aktivitas.map((a) => ({
-        jenis: a.event_key.replace(/^subbagsumda\./, ''),
-        personelId: /salin_registry|impor|konversi_status|pisah_nip/.test(a.event_key) ? null : a.subject_id,
-        personelNama: a.nama ?? null,
-        oleh: a.display_name ?? 'Sistem (migrasi)',
-        pada: a.created_at,
-        rincian: rincianAman(a.metadata),
-      })),
-    })
-  }))
+       ORDER BY e.created_at DESC, e.id DESC LIMIT 5`,
+          [AKTIVITAS_EVENT],
+        )
+      ).rows
+      const ukp = await bacaTerkunci(pool, async (c) => {
+        const tahunDepan = (await prediksiDaftar(c)).filter(
+          (x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1,
+        ).length
+        const berkas = await calonBerkas(c, await periodeIni(c))
+        return { tahunDepan, berkasBelum: berkas.items.filter((i) => !i.ringkas.lengkap).length }
+      })
+      respond(res, 200, {
+        totals: {
+          personel: Number(tot.personel),
+          aktif: Number(tot.aktif),
+          tidakAktif: Number(tot.tidak_aktif), // R5H33 K25
+          alert: Number(tot.alert),
+          belumDitinjau: Number(tot.belum_ditinjau),
+          belumLengkap: Number(tot.belum_lengkap),
+          enamBulan: proyeksi.reduce((s, b) => s + b.jumlah, 0),
+          karierMenunggu: Number(tot.karier_menunggu), // R5H28 K14 (aditif)
+          cutiMenunggu: Number(tot.cuti_menunggu), // R5H33 K41 (aditif): pengganti kartu layanan saat Kesejahteraan disembunyikan
+          kompetensiKedaluwarsa60: (await pool.query(KOMPETENSI_60_SQL)).rows[0].n, // R5H29 K18/K31 (aditif)
+          cutiHariIni: (await pool.query(CUTI_HARI_INI_SQL)).rows[0].n, // R5H30 K21/K40 (aditif)
+          layananMenunggu: Number((await pool.query(LAYANAN_MENUNGGU_SQL)).rows[0].n),
+          pembinaanLewatTenggat: (await can(req.actor, 'subbagsumda.kinerja.read'))
+            ? (await pool.query(PEMBINAAN_LEWAT_TENGGAT_SQL)).rows[0].n
+            : null,
+          // R5H31 K47: angka aset hanya bagi pemegang inventaris.read (dashboard sendiri memakai personel.read).
+          pemeliharaanJatuhTempo14: (await can(req.actor, 'subbagsumda.inventaris.read'))
+            ? (await pool.query(PEMELIHARAAN_14_SQL)).rows[0].n
+            : null,
+          // R5H32 K25/K36: dihitung atas arsip TERLIHAT (Terbatas milik orang lain tidak menggerakkan angka); null tanpa arsip.read.
+          arsipRetensi30: (await can(req.actor, 'subbagsumda.arsip.read'))
+            ? (await pool.query(arsipRetensi30Sql(), [req.actor, await can(req.actor, 'subbagsumda.arsip.restricted')]))
+                .rows[0].n
+            : null,
+          ukpTahunDepan: ukp.tahunDepan,
+          ukpBerkasBelumLengkap: ukp.berkasBelum, // R5H42 K9 (aditif); hak P.read, sama dengan tab Berkas
+          animoTahunDepan: (await rekapAnimoData(pool, tahunIni + 1)).total.perTahun[0],
+          // R5H39 K14 (aditif): rumus jadwal yang sama dengan tab Jadwal KGB; null tanpa kgb.read.
+          ...((await can(req.actor, 'subbagsumda.kgb.read'))
+            ? await pool
+                .query(RINGKAS_JADWAL_SQL)
+                .then((r) => ({ kgbJatuhTempo90: r.rows[0].jatuh_tempo, kgbTerlewat: r.rows[0].terlewat }))
+            : { kgbJatuhTempo90: null, kgbTerlewat: null }),
+          // R5H40 K14/R4 (aditif): rumus calon yang sama dengan tab Calon; null tanpa sl.read.
+          slCalon: (await can(req.actor, 'subbagsumda.sl.read')) ? await jumlahCalonSl(pool) : null,
+        },
+        proyeksi,
+        alertTerdekat,
+        terdekat,
+        aktivitas: aktivitas.map((a) => ({
+          jenis: a.event_key.replace(/^subbagsumda\./, ''),
+          personelId: /salin_registry|impor|konversi_status|pisah_nip/.test(a.event_key) ? null : a.subject_id,
+          personelNama: a.nama ?? null,
+          oleh: a.display_name ?? 'Sistem (migrasi)',
+          pada: a.created_at,
+          rincian: rincianAman(a.metadata),
+        })),
+      })
+    }),
+  )
 
   return router
 }

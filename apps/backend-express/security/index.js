@@ -39,7 +39,13 @@ import { verifyR5H53SumdaAbsenRekap } from './scenarios/r5h53.js'
 import { verifyR5H55SumdaAbsenKeluarMasuk } from './scenarios/r5h55.js'
 import { verifyR5H56SumdaMasterDataPersonel } from './scenarios/r5h56.js'
 import { verifyR5H57SumdaMasterDataTahap2 } from './scenarios/r5h57.js'
-import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
+import {
+  verifyR6CBadCredentials,
+  verifyR6CFilterBeforeFetch,
+  verifyR6CGuards,
+  verifyR6CNoLeak,
+  verifyR6CS3Isolation,
+} from './scenarios/r6c.js'
 
 const SCENARIOS = [
   ['01_public_status_and_secure_headers', core.publicStatusAndSecureHeaders],

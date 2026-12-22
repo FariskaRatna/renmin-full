@@ -42,9 +42,7 @@ export async function apply(pool, expected, password) {
       'SELECT id::text AS id, username FROM sdl_users ORDER BY username FOR UPDATE',
     )
     if (users.length !== expected) {
-      throw new Error(
-        `account count changed since CLI confirmation: expected ${expected}, now ${users.length}`,
-      )
+      throw new Error(`account count changed since CLI confirmation: expected ${expected}, now ${users.length}`)
     }
 
     const admins = await client.query(
@@ -141,7 +139,7 @@ async function main() {
 
   process.stdout.write(
     `SUCCESS: ${changed} user password hashes rotated atomically; ` +
-    'force-change enabled; sessions and OTP challenges revoked.\n',
+      'force-change enabled; sessions and OTP challenges revoked.\n',
   )
 }
 

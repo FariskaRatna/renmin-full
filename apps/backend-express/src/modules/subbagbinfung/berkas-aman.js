@@ -26,42 +26,81 @@ function pengurai(b) {
       while (i < b.length && b[i] !== 10 && b[i] !== 13) i++
     }
   }
-  const token = () => { const a = i; while (i < b.length && !SPASI.has(b[i]) && !PEMBATAS.has(b[i])) i++; return b.toString('latin1', a, i) }
+  const token = () => {
+    const a = i
+    while (i < b.length && !SPASI.has(b[i]) && !PEMBATAS.has(b[i])) i++
+    return b.toString('latin1', a, i)
+  }
   function nilai(dalam) {
     if (dalam > MAKS_KEDALAMAN) throw new Gagal()
     lewati()
     if (i >= b.length) throw new Gagal()
     const c = b[i]
     if (c === 0x3c && b[i + 1] === 0x3c) return kamus(dalam + 1)
-    if (c === 0x3c) { const j = b.indexOf(0x3e, i); if (j < 0) throw new Gagal(); i = j + 1; return '<hex>' }
+    if (c === 0x3c) {
+      const j = b.indexOf(0x3e, i)
+      if (j < 0) throw new Gagal()
+      i = j + 1
+      return '<hex>'
+    }
     if (c === 0x28) {
       let n = 0
       for (; i < b.length; i++) {
-        if (b[i] === 0x5c) { i++; continue }
+        if (b[i] === 0x5c) {
+          i++
+          continue
+        }
         if (b[i] === 0x28) n++
-        else if (b[i] === 0x29 && --n === 0) { i++; return '(str)' }
+        else if (b[i] === 0x29 && --n === 0) {
+          i++
+          return '(str)'
+        }
       }
       throw new Gagal()
     }
     if (c === 0x5b) {
-      i++; const isi = []
-      for (;;) { lewati(); if (b[i] === 0x5d) { i++; return `[${isi.join(' ')}]` } isi.push(nilai(dalam + 1)) }
+      i++
+      const isi = []
+      for (;;) {
+        lewati()
+        if (b[i] === 0x5d) {
+          i++
+          return `[${isi.join(' ')}]`
+        }
+        isi.push(nilai(dalam + 1))
+      }
     }
-    if (c === 0x2f) { i++; return `/${urai(token())}` }
+    if (c === 0x2f) {
+      i++
+      return `/${urai(token())}`
+    }
     const t = token()
     if (t === '') throw new Gagal()
     return t
   }
   function kamus(dalam) {
     i += 2
-    const isi = new Map(); let kunci = null; let terakhir = null
+    const isi = new Map()
+    let kunci = null
+    let terakhir = null
     for (;;) {
       lewati()
       if (i >= b.length) throw new Gagal()
-      if (b[i] === 0x3e && b[i + 1] === 0x3e) { i += 2; return isi }
+      if (b[i] === 0x3e && b[i + 1] === 0x3e) {
+        i += 2
+        return isi
+      }
       const v = nilai(dalam)
-      if (kunci !== null) { isi.set(kunci, v); terakhir = kunci; kunci = null; continue }
-      if (v.startsWith('/')) { kunci = v.slice(1); continue }
+      if (kunci !== null) {
+        isi.set(kunci, v)
+        terakhir = kunci
+        kunci = null
+        continue
+      }
+      if (v.startsWith('/')) {
+        kunci = v.slice(1)
+        continue
+      }
       // Bukan nama di posisi kunci: lanjutan nilai sebelumnya (referensi tak langsung "5 0 R").
       if (terakhir === null) throw new Gagal()
       isi.set(terakhir, `${isi.get(terakhir)} ${v}`)
@@ -70,7 +109,8 @@ function pengurai(b) {
   return {
     /** Kamus tingkat atas di posisi `pos` (setelah `N G obj`) dan posisi awal data stream, atau null. */
     objek(pos) {
-      i = pos; lewati()
+      i = pos
+      lewati()
       if (b[i] !== 0x3c || b[i + 1] !== 0x3c) return null
       const k = kamus(0)
       lewati()
@@ -88,12 +128,19 @@ export function pdfAmanDimuat(buf) {
   const s = buf.toString('latin1')
   const p = pengurai(buf)
   const re = /(\d+)\s+(\d+)\s+obj\b/g
-  let m; let n = 0; let total = 0
+  let m
+  let n = 0
+  let total = 0
   try {
     while ((m = re.exec(s)) !== null) {
       if (++n > MAKS_OBJEK) return false
       let o
-      try { o = p.objek(m.index + m[0].length) } catch (e) { if (e instanceof Gagal) continue; throw e }
+      try {
+        o = p.objek(m.index + m[0].length)
+      } catch (e) {
+        if (e instanceof Gagal) continue
+        throw e
+      }
       if (!o || o.data < 0) continue
       const tipe = (o.kamus.get('Type') ?? '').trim()
       const takLangsung = /\bR$/.test(tipe)
@@ -107,11 +154,14 @@ export function pdfAmanDimuat(buf) {
       total += keluar.length
       if (total >= TOTAL) return false
     }
-  } catch { return false }
+  } catch {
+    return false
+  }
   return true
 }
 
-const NAMA_TERLARANG = /(^|\/)(vbaProject|vbaData)[^/]*$|(^|\/)(activeX|externalLinks|macrosheets|customUI)\/|oleObject[^/]*$|\.(bin|exe|dll|js|vbs|hta|scr|bat|cmd|ps1|lnk|xlsm|docm|pptm|xlam|dotm)$/i
+const NAMA_TERLARANG =
+  /(^|\/)(vbaProject|vbaData)[^/]*$|(^|\/)(activeX|externalLinks|macrosheets|customUI)\/|oleObject[^/]*$|\.(bin|exe|dll|js|vbs|hta|scr|bat|cmd|ps1|lnk|xlsm|docm|pptm|xlam|dotm)$/i
 const EMBED_BOLEH = /\/embeddings\/[^/]+\.(xlsx|docx|pptx|png|jpe?g|emf|wmf)$/i
 const PRINTER_SETTINGS = /^(xl|word|ppt)\/printerSettings\/printerSettings\d{1,3}\.bin$/
 /** Review R5H48 D5: DEVMODE asli < 64 KB; relasi yang menunjuk ke printerSettings wajib bertipe …/printerSettings. */
@@ -122,7 +172,11 @@ const TARGET_PRINTER = /(^|\/)printerSettings\d{1,3}\.bin$/i
 function ukuranEntri(buf) {
   try {
     let eocd = -1
-    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break }
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--)
+      if (buf.readUInt32LE(i) === 0x06054b50) {
+        eocd = i
+        break
+      }
     if (eocd < 0) return null
     const count = buf.readUInt16LE(eocd + 10)
     let p = buf.readUInt32LE(eocd + 16)
@@ -130,12 +184,16 @@ function ukuranEntri(buf) {
     for (let n = 0; n < count; n++) {
       if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) return null
       const usize = buf.readUInt32LE(p + 24)
-      const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32)
+      const nlen = buf.readUInt16LE(p + 28)
+      const xlen = buf.readUInt16LE(p + 30)
+      const clen = buf.readUInt16LE(p + 32)
       out.set(buf.toString('utf8', p + 46, p + 46 + nlen), usize)
       p += 46 + nlen + xlen + clen
     }
     return out
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
 const MAKS_RELS = 300
 
@@ -152,7 +210,11 @@ export function officeAman(buf) {
   const rels = [...names].filter((n) => /\.rels$/i.test(n))
   if (rels.length > MAKS_RELS) return false
   let isi
-  try { isi = readZip(buf, new Set(['[Content_Types].xml', ...rels])) } catch { return false }
+  try {
+    isi = readZip(buf, new Set(['[Content_Types].xml', ...rels]))
+  } catch {
+    return false
+  }
   const ct = isi.get('[Content_Types].xml') ?? ''
   if (/macroEnabled|vbaProject|vbaData|activeX|oleObject/i.test(ct)) return false
   for (const r of rels) {
@@ -173,14 +235,21 @@ export async function tipeBerkasDariIsi(blob, ext) {
   const tipe = ext === 'jpeg' ? 'jpg' : ext
   if (tipe === 'pdf') {
     const tail = blob.subarray(Math.max(0, blob.length - 2048))
-    if (detectFileType(blob) !== 'application/pdf' || blob.subarray(0, 5).toString('latin1') !== '%PDF-' || !tail.includes('%%EOF')) return ''
+    if (
+      detectFileType(blob) !== 'application/pdf' ||
+      blob.subarray(0, 5).toString('latin1') !== '%PDF-' ||
+      !tail.includes('%%EOF')
+    )
+      return ''
     // Review K15–K20 S1: ObjStm/XRef yang mengembang tanpa batas ditolak SEBELUM pdf-lib (berkas-aman.js).
     if (!pdfAmanDimuat(blob)) return ''
     // Pola review R5H29 S2: PDF terenkripsi atau tanpa halaman terbaca ditolak.
     try {
       const doc = await PDFDocument.load(blob, { ignoreEncryption: true, updateMetadata: false })
       if (doc.isEncrypted || doc.getPageCount() < 1) return ''
-    } catch { return '' }
+    } catch {
+      return ''
+    }
     return 'pdf'
   }
   if (tipe === 'jpg') return detectFileType(blob) === 'image/jpeg' ? 'jpg' : ''
@@ -214,13 +283,14 @@ export function webpSah(buf) {
   if (p !== len || chunk.length === 0) return null
   const vp8 = (d) => {
     if (d.length < 10 || (d[0] & 1) !== 0 || d[3] !== 0x9d || d[4] !== 0x01 || d[5] !== 0x2a) return null
-    const w = d.readUInt16LE(6) & 0x3fff; const h = d.readUInt16LE(8) & 0x3fff
+    const w = d.readUInt16LE(6) & 0x3fff
+    const h = d.readUInt16LE(8) & 0x3fff
     return w > 0 && h > 0 ? { lebar: w, tinggi: h } : null
   }
   const vp8l = (d) => {
     if (d.length < 5 || d[0] !== 0x2f) return null
     const bits = d.readUInt32LE(1)
-    if ((bits >>> 29) !== 0) return null
+    if (bits >>> 29 !== 0) return null
     return { lebar: (bits & 0x3fff) + 1, tinggi: ((bits >>> 14) & 0x3fff) + 1 }
   }
   const gambar = (c) => (c.fourcc === 'VP8 ' ? vp8(c.data) : c.fourcc === 'VP8L' ? vp8l(c.data) : null)
@@ -230,14 +300,21 @@ export function webpSah(buf) {
   const flag = c0.data[0]
   if ((flag & 0xc1) !== 0 || c0.data[1] !== 0 || c0.data[2] !== 0 || c0.data[3] !== 0) return null
   if (flag & 0x02) return null
-  const lebar = c0.data.readUIntLE(4, 3) + 1; const tinggi = c0.data.readUIntLE(7, 3) + 1
+  const lebar = c0.data.readUIntLE(4, 3) + 1
+  const tinggi = c0.data.readUIntLE(7, 3) + 1
   let i = 0
   const meta = []
-  if (sisa[i]?.fourcc === 'ICCP') { meta.push(sisa[i].data); i++ }
+  if (sisa[i]?.fourcc === 'ICCP') {
+    meta.push(sisa[i].data)
+    i++
+  }
   // Review R5H49 D3: flag VP8X harus cocok dengan chunk yang ada; ALPH hanya bersama VP8 (lossy).
   if (Boolean(flag & 0x20) !== (i === 1)) return null
   let alph = false
-  if (sisa[i]?.fourcc === 'ALPH') { alph = true; i++ }
+  if (sisa[i]?.fourcc === 'ALPH') {
+    alph = true
+    i++
+  }
   if (alph && (!(flag & 0x10) || sisa[i]?.fourcc !== 'VP8 ')) return null
   const g = sisa[i] ? gambar(sisa[i]) : null
   if (!g || g.lebar !== lebar || g.tinggi !== tinggi) return null
@@ -246,7 +323,8 @@ export function webpSah(buf) {
   for (; i < sisa.length; i++) {
     const f = sisa[i].fourcc
     if ((f !== 'EXIF' && f !== 'XMP ') || lihat.has(f)) return null
-    lihat.add(f); meta.push(sisa[i].data)
+    lihat.add(f)
+    meta.push(sisa[i].data)
   }
   if (Boolean(flag & 0x08) !== lihat.has('EXIF') || Boolean(flag & 0x04) !== lihat.has('XMP ')) return null
   return Object.defineProperty({ lebar, tinggi }, 'meta', { value: meta, enumerable: false })
@@ -262,7 +340,9 @@ export async function gambarAman(blob, tipe, { maksPiksel = 40_000_000, maksSisi
     if (m.format !== format || (m.pages ?? 1) > 1) return false
     if (!(m.width > 0 && m.height > 0) || m.width > maksSisi || m.height > maksSisi) return false
     return m.width * m.height <= maksPiksel
-  } catch { return false }
+  } catch {
+    return false
+  }
 }
 
 export function ekorZip(buf) {
@@ -279,7 +359,8 @@ const PNG_ANIMASI = new Set(['acTL', 'fcTL', 'fdAT'])
 export function pngStruktur(buf) {
   if (buf.length < 8 + 25 + 12 || !buf.subarray(0, 8).equals(SIG_PNG)) return null
   const meta = []
-  let p = 8; let n = 0
+  let p = 8
+  let n = 0
   while (p + 12 <= buf.length) {
     if (++n > 100000) return null
     const len = buf.readUInt32BE(p)
@@ -289,7 +370,8 @@ export function pngStruktur(buf) {
     if (PNG_ANIMASI.has(tipe)) return null
     if (PNG_TEKS.has(tipe)) meta.push(buf.subarray(p + 8, p + 8 + len))
     p += 12 + len
-    if (tipe === 'IEND') return p === buf.length ? Object.defineProperty({}, 'meta', { value: meta, enumerable: false }) : null
+    if (tipe === 'IEND')
+      return p === buf.length ? Object.defineProperty({}, 'meta', { value: meta, enumerable: false }) : null
   }
   return null
 }
@@ -297,13 +379,15 @@ export function pngStruktur(buf) {
 export function jpgStruktur(buf) {
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null
   const meta = []
-  let p = 2; let n = 0
+  let p = 2
+  let n = 0
   while (p < buf.length) {
     if (++n > 100000 || buf[p] !== 0xff) return null
     while (buf[p] === 0xff && p < buf.length) p++
     if (p >= buf.length) return null
     const m = buf[p++]
-    if (m === 0xd9) return p === buf.length ? Object.defineProperty({}, 'meta', { value: meta, enumerable: false }) : null
+    if (m === 0xd9)
+      return p === buf.length ? Object.defineProperty({}, 'meta', { value: meta, enumerable: false }) : null
     if ((m >= 0xd0 && m <= 0xd7) || m === 0x01) continue
     if (p + 2 > buf.length) return null
     const len = buf.readUInt16BE(p)
@@ -312,16 +396,31 @@ export function jpgStruktur(buf) {
     p += len
     if (m === 0xda) {
       // Data entropi: berhenti di FF yang diikuti marker sungguhan (bukan 00, bukan RST D0–D7).
-      while (p + 1 < buf.length && !(buf[p] === 0xff && buf[p + 1] !== 0x00 && !(buf[p + 1] >= 0xd0 && buf[p + 1] <= 0xd7))) p++
+      while (
+        p + 1 < buf.length &&
+        !(buf[p] === 0xff && buf[p + 1] !== 0x00 && !(buf[p + 1] >= 0xd0 && buf[p + 1] <= 0xd7))
+      )
+        p++
       if (p + 1 >= buf.length) return null
     }
   }
   return null
 }
 
-const PENANDA_ASING = [/%PDF-/, /<\s*html/i, /<\s*script/i, /<\s*svg/i, /<\s*iframe/i, /<\?php/i, /PK\x03\x04/, /PK\x05\x06/]
+const PENANDA_ASING = [
+  /%PDF-/,
+  /<\s*html/i,
+  /<\s*script/i,
+  /<\s*svg/i,
+  /<\s*iframe/i,
+  /<\?php/i,
+  /PK\x03\x04/,
+  /PK\x05\x06/,
+]
 /** Review R5H49 D3: penanda berkas/markup lain di potongan metadata (latin1 agar byte apa pun terbaca). */
 export function muatanAsing(potongan) {
-  return potongan.some((b) => { const t = b.toString('latin1'); return PENANDA_ASING.some((re) => re.test(t)) })
+  return potongan.some((b) => {
+    const t = b.toString('latin1')
+    return PENANDA_ASING.some((re) => re.test(t))
+  })
 }
-

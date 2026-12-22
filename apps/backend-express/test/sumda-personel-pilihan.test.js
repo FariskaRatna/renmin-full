@@ -16,15 +16,30 @@ test('SET_PILIHAN selaras OPSI_DROPDOWN: kolom, nameMax = maks, dan tidak bisa d
     assert.equal(nameMaxSet(x.key), x.maks)
     assert.ok(!Object.values(SET_OPSI).some((s) => s.key === x.key), `${x.key} tidak boleh di SET_OPSI`)
   }
-  assert.deepEqual(Object.fromEntries(Object.values(SET_PILIHAN).map((x) => [x.kolom, x.maks])),
-    { pangkat_pertama: 40, agama: 40, dikpol_pertama: 100, dikbang_akhir: 100, dikum: 60 })
+  assert.deepEqual(Object.fromEntries(Object.values(SET_PILIHAN).map((x) => [x.kolom, x.maks])), {
+    pangkat_pertama: 40,
+    agama: 40,
+    dikpol_pertama: 100,
+    dikbang_akhir: 100,
+    dikum: 60,
+  })
   assert.equal(nameMaxSet('sumda-jabatan'), 120)
   assert.equal(nameMaxSet('jenis-surat'), 120)
 })
 
 test('K11: nama Master Data berkarakter kendali/format tak terlihat/surrogate tunggal ditolak; nama biasa diterima', () => {
-  for (const ok of ['Islam', 'PKN TK II', 'Kepercayaan terhadap Tuhan YME', 'S1 Hukum', 'Nota Dinas', 'Ğüçlü']) assert.equal(namaTerlarang(ok), false, ok)
-  for (const bad of ['Isl\u0007am', 'Islam\u202E', 'Isl\u200Bam', '\uFEFFIslam', 'Is\u00ADlam', 'Islam\u0085', 'Islam\uD800', 'Islam\u2066'])
+  for (const ok of ['Islam', 'PKN TK II', 'Kepercayaan terhadap Tuhan YME', 'S1 Hukum', 'Nota Dinas', 'Ğüçlü'])
+    assert.equal(namaTerlarang(ok), false, ok)
+  for (const bad of [
+    'Isl\u0007am',
+    'Islam\u202E',
+    'Isl\u200Bam',
+    '\uFEFFIslam',
+    'Is\u00ADlam',
+    'Islam\u0085',
+    'Islam\uD800',
+    'Islam\u2066',
+  ])
     assert.equal(namaTerlarang(bad), true, JSON.stringify(bad))
 })
 
@@ -32,7 +47,9 @@ const JUDUL = ['NAMA', 'PANGKAT', 'NRP', 'AGAMA', 'PANGKAT PERTAMA', 'DIKBANG AK
 const ctx = {
   peta: new Map(JUDUL.map((j, i) => [i + 1, KOLOM_IMPOR[j]])),
   judulKolom: new Map(JUDUL.map((j, i) => [i + 1, j])),
-  kodePolri: new Set(['BRIPTU', 'KOMBES']), date1904: false, modeNomor: 'campur',
+  kodePolri: new Set(['BRIPTU', 'KOMBES']),
+  date1904: false,
+  modeNomor: 'campur',
 }
 const baris = (v) => new Map(v.map((x, i) => [i + 1, { v: x }]).filter(([, s]) => s.v !== ''))
 

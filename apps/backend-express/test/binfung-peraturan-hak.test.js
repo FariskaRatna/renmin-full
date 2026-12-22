@@ -9,7 +9,12 @@ import * as perpol from '../src/modules/subbagbinfung/perpol.js'
 
 /** R5H43: cetakan yang sama dipakai dua menu; tiap menu diuji dengan tabel dan permission-nya sendiri. */
 const MENU = [
-  { nama: 'R5H41 Dokumen Hukum', buat: dokumenHukum.createDokumenHukumRouter, P: dokumenHukum.P, tabel: 'sdl_binfung_dokumen_hukum_lampiran_versi' },
+  {
+    nama: 'R5H41 Dokumen Hukum',
+    buat: dokumenHukum.createDokumenHukumRouter,
+    P: dokumenHukum.P,
+    tabel: 'sdl_binfung_dokumen_hukum_lampiran_versi',
+  },
   { nama: 'R5H43 Perpol', buat: perpol.createPerpolRouter, P: perpol.P, tabel: 'sdl_binfung_perpol_lampiran_versi' },
 ]
 
@@ -24,8 +29,12 @@ function poolTiruan() {
   const pool = {
     async query(sql, params = []) {
       // Cek hak `permit` (umum.js, PERMIT_SQL tidak diekspor): SELECT EXISTS(...) dengan [aktor, permission].
-      const cekHak = sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
-      if (cekHak) { hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: true }] } }
+      const cekHak =
+        sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
+      if (cekHak) {
+        hakDicek.push(params[1])
+        return { rowCount: 1, rows: [{ ok: true }] }
+      }
       tercatat.push({ sql, params })
       return { rowCount: 0, rows: [] }
     },
@@ -36,9 +45,14 @@ function poolTiruan() {
 async function jalankan(menu, path) {
   const { pool, tercatat, hakDicek } = poolTiruan()
   const app = express()
-  app.use((req, _res, next) => { req.actor = AKTOR; next() })
+  app.use((req, _res, next) => {
+    req.actor = AKTOR
+    next()
+  })
   app.use('/dh', menu.buat({ pool, config: {}, files: {} }))
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/dh${path}`)
     return { status: res.status, tercatat, hakDicek }
@@ -50,14 +64,22 @@ async function jalankan(menu, path) {
 function periksaHakDiWhere(menu, tercatat, hakDicek) {
   // Review R5H43 S2: lapis pertama (needRead) juga harus memeriksa permission menu itu sendiri, bukan menu lain.
   assert.ok(hakDicek.length > 0, 'needRead memeriksa hak')
-  for (const k of hakDicek) assert.ok([menu.P.read, menu.P.manage].includes(k), `permission yang dicek milik menu ini: ${k}`)
+  for (const k of hakDicek)
+    assert.ok([menu.P.read, menu.P.manage].includes(k), `permission yang dicek milik menu ini: ${k}`)
   const q = tercatat.find((t) => t.sql.includes(menu.tabel))
   assert.ok(q, 'query berkas harus dijalankan')
   const where = q.sql.slice(q.sql.indexOf('WHERE'))
   assert.ok(where.includes(hakBaca('$3', '$4')), 'predikat hakBaca($3,$4) harus ada di WHERE query berkas')
   assert.equal(q.params[2], AKTOR, '$3 = aktor')
-  assert.deepEqual([...q.params[3]].sort(), [menu.P.manage, menu.P.read].sort(), '$4 = permission baca/kelola menu itu sendiri')
-  assert.ok(!tercatat.some((t) => MENU.some((m) => m !== menu && t.sql.includes(m.tabel))), 'tidak menyentuh tabel menu lain')
+  assert.deepEqual(
+    [...q.params[3]].sort(),
+    [menu.P.manage, menu.P.read].sort(),
+    '$4 = permission baca/kelola menu itu sendiri',
+  )
+  assert.ok(
+    !tercatat.some((t) => MENU.some((m) => m !== menu && t.sql.includes(m.tabel))),
+    'tidak menyentuh tabel menu lain',
+  )
 }
 
 for (const menu of MENU) {

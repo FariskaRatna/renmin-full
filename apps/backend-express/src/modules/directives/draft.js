@@ -40,11 +40,7 @@ function validLocalDateTime(value) {
   const minute = Number(value.slice(14, 16))
   if (month < 1 || month > 12 || day < 1 || hour > 23 || minute > 59) return false
   const probe = new Date(Date.UTC(year, month - 1, day))
-  return (
-    probe.getUTCFullYear() === year &&
-    probe.getUTCMonth() === month - 1 &&
-    probe.getUTCDate() === day
-  )
+  return probe.getUTCFullYear() === year && probe.getUTCMonth() === month - 1 && probe.getUTCDate() === day
 }
 
 /** Padanan validDraft (draft.go:35). Judul dan isi TIDAK punya batas bawah. */
@@ -142,8 +138,19 @@ export function putDraft({ pool }) {
            section_keys=EXCLUDED.section_keys,incoming_id=EXCLUDED.incoming_id,sheet=EXCLUDED.sheet,
            revision=d.revision+1,updated_at=NOW()
          WHERE d.revision=$10 RETURNING revision,updated_at`,
-        [req.actor, d.title, d.body, d.kind, d.priority, d.dueAt, recipients, sectionKeys,
-          d.incomingId ?? null, d.revision, sheet],
+        [
+          req.actor,
+          d.title,
+          d.body,
+          d.kind,
+          d.priority,
+          d.dueAt,
+          recipients,
+          sectionKeys,
+          d.incomingId ?? null,
+          d.revision,
+          sheet,
+        ],
       ))
     } catch {
       deny(res, 503)

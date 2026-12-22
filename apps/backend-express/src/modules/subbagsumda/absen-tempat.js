@@ -1,7 +1,8 @@
 import { GOLONGAN_PNS } from './umum.js'
 
 /** Kunci nama di SQL: rapat (spasi tunggal, NBSP = spasi, tanpa spasi tepi) dan huruf kecil. */
-export const kunciNamaSql = (expr) => `lower(btrim(regexp_replace(translate(${expr}, chr(160), ' '), '\\s+', ' ', 'g')))`
+export const kunciNamaSql = (expr) =>
+  `lower(btrim(regexp_replace(translate(${expr}, chr(160), ' '), '\\s+', ' ', 'g')))`
 
 const GOL = `ARRAY[${GOLONGAN_PNS.map((g) => `'${g}'`).join(',')}]::text[]`
 
@@ -68,13 +69,26 @@ export const TANPA_FORMASI = 'tanpa-formasi'
 /** Baris SQL -> objek API. */
 export function mapBaris(r) {
   return {
-    keadaan: r.keadaan, slot: r.slot ?? null,
+    keadaan: r.keadaan,
+    slot: r.slot ?? null,
     bagian: { id: r.b_id ?? null, nama: r.b_nama ?? '' },
-    formasiId: r.f_id ?? null, jabatan: r.jabatan ?? '', nivelering: r.nivelering ?? '',
-    personel: r.p_id ? {
-      id: r.p_id, nama: r.nama, jenis: r.jenis ?? '', pangkat: r.pangkat ?? '', pangkatLabel: r.pangkat_label ?? '',
-      nrp: r.nrp ?? '', nip: r.nip ?? '', tanda: r.tanda ?? '', statusPenugasan: r.status_penugasan ?? '', jabatanLama: r.jabatan_lama ?? '',
-    } : null,
+    formasiId: r.f_id ?? null,
+    jabatan: r.jabatan ?? '',
+    nivelering: r.nivelering ?? '',
+    personel: r.p_id
+      ? {
+          id: r.p_id,
+          nama: r.nama,
+          jenis: r.jenis ?? '',
+          pangkat: r.pangkat ?? '',
+          pangkatLabel: r.pangkat_label ?? '',
+          nrp: r.nrp ?? '',
+          nip: r.nip ?? '',
+          tanda: r.tanda ?? '',
+          statusPenugasan: r.status_penugasan ?? '',
+          jabatanLama: r.jabatan_lama ?? '',
+        }
+      : null,
   }
 }
 

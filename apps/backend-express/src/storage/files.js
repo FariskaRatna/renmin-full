@@ -36,7 +36,8 @@ export function createFileStore(config, { client } = {}) {
       if (!fileKey) throw new FileStorageUnavailable()
       payload = sealEvidence(fileKey, data)
     } else {
-      if (!data.subarray(0, 4).equals(EVIDENCE_FORMAT.ENVELOPE)) throw new Error(`unsealed data for evidence table ${table}`)
+      if (!data.subarray(0, 4).equals(EVIDENCE_FORMAT.ENVELOPE))
+        throw new Error(`unsealed data for evidence table ${table}`)
       payload = data
     }
     if (!s3) throw new FileStorageUnavailable()
@@ -51,7 +52,11 @@ export function createFileStore(config, { client } = {}) {
       storageKey,
       batalkan: async (error) => {
         if (error?.commitUncertain) return
-        try { await s3.delete(storageKey) } catch { /* best effort; pembersih K10 menyapu sisanya */ }
+        try {
+          await s3.delete(storageKey)
+        } catch {
+          /* best effort; pembersih K10 menyapu sisanya */
+        }
       },
     }
   }
@@ -59,7 +64,11 @@ export function createFileStore(config, { client } = {}) {
   async function ambil(table, storageKey, legacy) {
     const spec = tableSpec(table)
     if (storageKey === null || storageKey === undefined) return legacy
-    if (typeof storageKey !== 'string' || !STORAGE_KEY_PATTERN.test(storageKey) || !storageKey.startsWith(`${spec.prefix}/`)) {
+    if (
+      typeof storageKey !== 'string' ||
+      !STORAGE_KEY_PATTERN.test(storageKey) ||
+      !storageKey.startsWith(`${spec.prefix}/`)
+    ) {
       throw new FileIntegrityError()
     }
     if (!s3) throw new FileStorageUnavailable()

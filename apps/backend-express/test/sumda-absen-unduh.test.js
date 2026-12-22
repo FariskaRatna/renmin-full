@@ -6,30 +6,58 @@ import express from 'express'
 import { MAKS_UNDUH } from '../src/modules/subbagsumda/absen-baca.js'
 import { P, createSumdaAbsenRouter } from '../src/modules/subbagsumda/absen.js'
 
-const AKTOR = ['11111111-1111-4111-8111-111111111111', '22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333']
+const AKTOR = [
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222',
+  '33333333-3333-4333-8333-333333333333',
+]
 
 function poolTertahan() {
   let lepas
-  const gerbang = new Promise((r) => { lepas = r })
+  const gerbang = new Promise((r) => {
+    lepas = r
+  })
   const data = []
   const query = async (sql, params = []) => {
     const s = sql.trimStart()
-    if (s.startsWith('SELECT EXISTS(') && typeof params[1] === 'string' && params[1].startsWith('subbagsumda.')) return { rowCount: 1, rows: [{ ok: true }] }
+    if (s.startsWith('SELECT EXISTS(') && typeof params[1] === 'string' && params[1].startsWith('subbagsumda.'))
+      return { rowCount: 1, rows: [{ ok: true }] }
     if (/^(BEGIN|COMMIT|ROLLBACK|SET )/.test(s)) return { rowCount: 0, rows: [] }
     data.push(sql)
     await gerbang
     throw new Error('query tiruan selesai') // → 503; yang diuji hanya jatah dan pelepasannya
   }
-  return { pool: { query, async connect() { return { query, release() {} } } }, data, lepas: () => lepas() }
+  return {
+    pool: {
+      query,
+      async connect() {
+        return { query, release() {} }
+      },
+    },
+    data,
+    lepas: () => lepas(),
+  }
 }
 
 async function server(pool) {
   const app = express()
-  app.use((req, _res, next) => { req.actor = req.get('x-aktor'); next() })
+  app.use((req, _res, next) => {
+    req.actor = req.get('x-aktor')
+    next()
+  })
   app.use('/ab', createSumdaAbsenRouter({ pool }))
-  const s = await new Promise((resolve) => { const x = app.listen(0, '127.0.0.1', () => resolve(x)) })
-  const get = (path, aktor) => fetch(`http://127.0.0.1:${s.address().port}/ab${path}`, { headers: { 'x-aktor': aktor } })
-  return { get, close: () => { s.closeAllConnections?.(); return new Promise((r) => s.close(r)) } }
+  const s = await new Promise((resolve) => {
+    const x = app.listen(0, '127.0.0.1', () => resolve(x))
+  })
+  const get = (path, aktor) =>
+    fetch(`http://127.0.0.1:${s.address().port}/ab${path}`, { headers: { 'x-aktor': aktor } })
+  return {
+    get,
+    close: () => {
+      s.closeAllConnections?.()
+      return new Promise((r) => s.close(r))
+    },
+  }
 }
 
 const tunggu = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -65,7 +93,10 @@ test('R5H54 D4: unduhan kedua aktor yang sama dan unduhan di atas MAKS_UNDUH →
       assert.equal((await lain).status, 503)
       // Sesudah selesai (walau gagal), jatah aktor pertama kembali: tidak lagi 429.
       assert.notEqual((await sv.get(path, AKTOR[0])).status, 429, `${path}: jatah dilepas`)
-    } finally { lepas(); await sv.close() }
+    } finally {
+      lepas()
+      await sv.close()
+    }
   }
 })
 
@@ -74,8 +105,15 @@ test('R5H54 D4: tanpa absen.read tetap 403 (hak sebelum jatah)', async () => {
     if (sql.trimStart().startsWith('SELECT EXISTS(')) return { rowCount: 1, rows: [{ ok: params[1] !== P.read }] }
     return { rowCount: 0, rows: [] }
   }
-  const sv = await server({ query, async connect() { return { query, release() {} } } })
+  const sv = await server({
+    query,
+    async connect() {
+      return { query, release() {} }
+    },
+  })
   try {
     for (const path of ['/unduh', '/rekap/unduh']) assert.equal((await sv.get(path, AKTOR[0])).status, 403, path)
-  } finally { await sv.close() }
+  } finally {
+    await sv.close()
+  }
 })

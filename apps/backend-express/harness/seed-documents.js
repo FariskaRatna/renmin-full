@@ -160,32 +160,51 @@ const DOCUMENT_TABLES = [
 
 const HARNESS_ROLE_PERMISSIONS = {
   br_op_subbagren: [
-    'subbagren.usulan.read', 'subbagren.usulan.create', 'subbagren.usulan.update',
+    'subbagren.usulan.read',
+    'subbagren.usulan.create',
+    'subbagren.usulan.update',
     'subbagren.usulan.submit',
-    'subbagren.anggaran.read', 'subbagren.anggaran.pagu.register',
+    'subbagren.anggaran.read',
+    'subbagren.anggaran.pagu.register',
     'subbagren.anggaran.realisasi.record',
-    'subbagren.anggaran.bukti.read', 'subbagren.anggaran.bukti.upload',
-    'urmin.disposisi.execute', 'urmin.disposisi.forward',
+    'subbagren.anggaran.bukti.read',
+    'subbagren.anggaran.bukti.upload',
+    'urmin.disposisi.execute',
+    'urmin.disposisi.forward',
   ],
   br_staf_subbagren: [
-    'subbagren.usulan.read', 'subbagren.usulan.create', 'subbagren.usulan.update',
+    'subbagren.usulan.read',
+    'subbagren.usulan.create',
+    'subbagren.usulan.update',
     'subbagren.usulan.submit',
     'urmin.disposisi.execute',
   ],
   br_kasubbagren: [
-    'subbagren.usulan.read', 'subbagren.usulan.create', 'subbagren.usulan.update',
-    'subbagren.usulan.submit', 'subbagren.usulan.review', 'subbagren.usulan.consolidate',
-    'subbagren.anggaran.pagu.verify', 'subbagren.anggaran.realisasi.verify',
-    'subbagren.anggaran.bukti.read', 'subbagren.anggaran.bukti.verify',
+    'subbagren.usulan.read',
+    'subbagren.usulan.create',
+    'subbagren.usulan.update',
+    'subbagren.usulan.submit',
+    'subbagren.usulan.review',
+    'subbagren.usulan.consolidate',
+    'subbagren.anggaran.pagu.verify',
+    'subbagren.anggaran.realisasi.verify',
+    'subbagren.anggaran.bukti.read',
+    'subbagren.anggaran.bukti.verify',
     'subbagren.anggaran.reconcile',
-    'urmin.disposisi.issue', 'urmin.disposisi.review', 'urmin.disposisi.final.submit',
+    'urmin.disposisi.issue',
+    'urmin.disposisi.review',
+    'urmin.disposisi.final.submit',
   ],
   br_kabagrenmin: [
-    'subbagren.usulan.read', 'subbagren.usulan.consolidate',
-    'subbagren.anggaran.reconcile', 'subbagren.anggaran.bukti.read',
-    'subbagren.anggaran.pagu.register', 'subbagren.anggaran.realisasi.record',
+    'subbagren.usulan.read',
+    'subbagren.usulan.consolidate',
+    'subbagren.anggaran.reconcile',
+    'subbagren.anggaran.bukti.read',
+    'subbagren.anggaran.pagu.register',
+    'subbagren.anggaran.realisasi.record',
     'subbagren.anggaran.bukti.upload',
-    'urmin.disposisi.final.monitor', 'urmin.disposisi.final.approve',
+    'urmin.disposisi.final.monitor',
+    'urmin.disposisi.final.approve',
   ],
 }
 
@@ -235,17 +254,22 @@ async function userIds(client) {
   const byName = new Map(rows.map((row) => [row.username, row.id]))
 
   const required = [
-    'ka-urmin', 'staf-urmin', 'op-urmin',
-    'kasubbagren', 'op-subbagren', 'staf-subbagren',
-    'kasubbagsumda', 'op-subbagsumda',
-    'kasubbagbinfung', 'op-subbagbinfung',
+    'ka-urmin',
+    'staf-urmin',
+    'op-urmin',
+    'kasubbagren',
+    'op-subbagren',
+    'staf-subbagren',
+    'kasubbagsumda',
+    'op-subbagsumda',
+    'kasubbagbinfung',
+    'op-subbagbinfung',
     'kabagrenmin',
   ]
   const missing = required.filter((name) => !byName.has(name))
   if (missing.length > 0) {
     throw new Error(
-      `akun operasional belum ada: ${missing.join(', ')}.\n` +
-      '       Jalankan "local-setup.cmd seed" lebih dulu.',
+      `akun operasional belum ada: ${missing.join(', ')}.\n` + '       Jalankan "local-setup.cmd seed" lebih dulu.',
     )
   }
   return Object.fromEntries(required.map((name) => [name, byName.get(name)]))
@@ -287,13 +311,17 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_unit_work_tasks(id,record_id,from_user,to_user,instruction,status,response,created_at,updated_at)
        VALUES($1,$2,$3,$4,$5,'pending','',$6,$6)`,
-      [ID.workTask, ID.workUrmin, u['ka-urmin'], u['staf-urmin'],
-        'Mohon tindak lanjuti berkas kerja persuratan ini.', at(5)],
+      [
+        ID.workTask,
+        ID.workUrmin,
+        u['ka-urmin'],
+        u['staf-urmin'],
+        'Mohon tindak lanjuti berkas kerja persuratan ini.',
+        at(5),
+      ],
     )
 
-    await client.query(
-      "INSERT INTO sdl_surat_jenis(code,name) VALUES('ND','Nota Dinas') ON CONFLICT(code) DO NOTHING",
-    )
+    await client.query("INSERT INTO sdl_surat_jenis(code,name) VALUES('ND','Nota Dinas') ON CONFLICT(code) DO NOTHING")
     await client.query("DELETE FROM sdl_surat_jenis WHERE code IN ('ZX','ZY','ZZ')")
 
     for (const [id, kind, ref, title, work, owner, minute] of [
@@ -342,12 +370,27 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     }
 
     for (const [id, record, status, instruction, minute] of [
-      [ID.taskWriteReceive, ID.workWriteReceive, 'pending',
-        'Mohon terima tugas ini sebagai uji transisi pending ke received.', 206],
-      [ID.taskWriteComplete, ID.workWriteComplete, 'received',
-        'Mohon selesaikan tugas ini sebagai uji transisi received ke completed.', 207],
-      [ID.taskWriteCancel, ID.workWriteCancel, 'pending',
-        'Tugas ini akan dibatalkan pemberinya sebagai uji transisi cancelled.', 208],
+      [
+        ID.taskWriteReceive,
+        ID.workWriteReceive,
+        'pending',
+        'Mohon terima tugas ini sebagai uji transisi pending ke received.',
+        206,
+      ],
+      [
+        ID.taskWriteComplete,
+        ID.workWriteComplete,
+        'received',
+        'Mohon selesaikan tugas ini sebagai uji transisi received ke completed.',
+        207,
+      ],
+      [
+        ID.taskWriteCancel,
+        ID.workWriteCancel,
+        'pending',
+        'Tugas ini akan dibatalkan pemberinya sebagai uji transisi cancelled.',
+        208,
+      ],
     ]) {
       await client.query(
         `INSERT INTO sdl_unit_work_tasks(id,record_id,from_user,to_user,instruction,status,response,created_at,updated_at)
@@ -357,16 +400,56 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     }
 
     for (const [work, register, code, title, nomor, perihal, file, minute] of [
-      [ID.workRegistryUpdate, ID.registryWriteUpdate, 'SK-2026-911',
-        'Surat keluar uji penyuntingan', 'SK/911/XI/2026', 'Permintaan data dukung perencanaan', null, 210],
-      [ID.workRegistryDelete, ID.registryWriteDelete, 'SK-2026-912',
-        'Surat keluar uji penghapusan', 'SK/912/XI/2026', 'Pemberitahuan pembatalan kegiatan', null, 212],
-      [ID.workRegistrySubmit, ID.registryWriteSubmit, 'SK-2026-913',
-        'Surat keluar uji pengajuan', 'SK/913/XI/2026', 'Permohonan persetujuan pelaksanaan', ID.fileRegistrySubmit, 214],
-      [ID.workRegistryApprove, ID.registryWriteApprove, 'SK-2026-914',
-        'Surat keluar uji persetujuan', 'SK/914/XI/2026', 'Permohonan persetujuan anggaran', ID.fileRegistryApprove, 216],
-      [ID.workRegistryReject, ID.registryWriteReject, 'SK-2026-915',
-        'Surat keluar uji penolakan', 'SK/915/XI/2026', 'Permohonan persetujuan perjalanan', ID.fileRegistryReject, 218],
+      [
+        ID.workRegistryUpdate,
+        ID.registryWriteUpdate,
+        'SK-2026-911',
+        'Surat keluar uji penyuntingan',
+        'SK/911/XI/2026',
+        'Permintaan data dukung perencanaan',
+        null,
+        210,
+      ],
+      [
+        ID.workRegistryDelete,
+        ID.registryWriteDelete,
+        'SK-2026-912',
+        'Surat keluar uji penghapusan',
+        'SK/912/XI/2026',
+        'Pemberitahuan pembatalan kegiatan',
+        null,
+        212,
+      ],
+      [
+        ID.workRegistrySubmit,
+        ID.registryWriteSubmit,
+        'SK-2026-913',
+        'Surat keluar uji pengajuan',
+        'SK/913/XI/2026',
+        'Permohonan persetujuan pelaksanaan',
+        ID.fileRegistrySubmit,
+        214,
+      ],
+      [
+        ID.workRegistryApprove,
+        ID.registryWriteApprove,
+        'SK-2026-914',
+        'Surat keluar uji persetujuan',
+        'SK/914/XI/2026',
+        'Permohonan persetujuan anggaran',
+        ID.fileRegistryApprove,
+        216,
+      ],
+      [
+        ID.workRegistryReject,
+        ID.registryWriteReject,
+        'SK-2026-915',
+        'Surat keluar uji penolakan',
+        'SK/915/XI/2026',
+        'Permohonan persetujuan perjalanan',
+        ID.fileRegistryReject,
+        218,
+      ],
     ]) {
       const fields = outgoingFields(nomor, perihal)
       await client.query(
@@ -412,13 +495,31 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
           outgoingFields('SK/914/XI/2026', 'Permohonan persetujuan anggaran'),
           [{ id: ID.fileRegistryApprove, sha256: sha256Hex(PDF_BYTES) }],
         ),
-        at(217), u['ka-urmin'], 'Diajukan untuk persetujuan Kabagrenmin.',
+        at(217),
+        u['ka-urmin'],
+        'Diajukan untuk persetujuan Kabagrenmin.',
       ],
     )
 
     for (const [id, number, sender, subject, classification, status, minute] of [
-      [ID.incomingRegistered, '001/UJI/2026', 'Bagian Perencanaan Polda', 'Permintaan data uji harness', 'biasa', 'registered', 11],
-      [ID.incomingDraft, '002/UJI/2026', 'Bagian Sumber Daya Polda', 'Nota dinas klasifikasi penting', 'penting', 'draft', 12],
+      [
+        ID.incomingRegistered,
+        '001/UJI/2026',
+        'Bagian Perencanaan Polda',
+        'Permintaan data uji harness',
+        'biasa',
+        'registered',
+        11,
+      ],
+      [
+        ID.incomingDraft,
+        '002/UJI/2026',
+        'Bagian Sumber Daya Polda',
+        'Nota dinas klasifikasi penting',
+        'penting',
+        'draft',
+        12,
+      ],
     ]) {
       await client.query(
         `INSERT INTO sdl_urmin_incoming(id,letter_number,sender,letter_date,received_date,subject,classification,status,created_by,updated_by,created_at,updated_at)
@@ -443,22 +544,33 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_urmin_incoming_attachments(id,incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,created_at)
        VALUES($1,$2,$3,'surat-masuk.pdf','application/pdf',$4,$5,$6,$7)`,
-      [ID.attachment, ID.incomingRegistered, u['op-urmin'],
-        PDF_BYTES.length, sha256Hex(PDF_BYTES), PDF_BYTES, at(13)],
+      [ID.attachment, ID.incomingRegistered, u['op-urmin'], PDF_BYTES.length, sha256Hex(PDF_BYTES), PDF_BYTES, at(13)],
     )
 
     await client.query(
       `INSERT INTO sdl_urmin_distributions(id,incoming_id,sent_by,recipient_unit,recipient_user,status,reason,sent_at)
        VALUES($1,$2,$3,'subbagren',$4,'sent',$5,$6)`,
-      [ID.distribution, ID.incomingRegistered, u['ka-urmin'], u['op-subbagren'],
-        'Diteruskan ke Subbagren untuk penyiapan bahan.', at(14)],
+      [
+        ID.distribution,
+        ID.incomingRegistered,
+        u['ka-urmin'],
+        u['op-subbagren'],
+        'Diteruskan ke Subbagren untuk penyiapan bahan.',
+        at(14),
+      ],
     )
 
     await client.query(
       `INSERT INTO sdl_urmin_distributions(id,incoming_id,sent_by,recipient_unit,recipient_user,status,reason,sent_at)
        VALUES($1,$2,$3,'subbagren',$4,'sent',$5,$6)`,
-      [ID.distributionWriteInbox, ID.incomingWriteInbox, u['ka-urmin'], u['kasubbagren'],
-        'Diteruskan ke Kasubbagren untuk uji rantai kotak masuk.', at(34)],
+      [
+        ID.distributionWriteInbox,
+        ID.incomingWriteInbox,
+        u['ka-urmin'],
+        u['kasubbagren'],
+        'Diteruskan ke Kasubbagren untuk uji rantai kotak masuk.',
+        at(34),
+      ],
     )
 
     await client.query(
@@ -475,8 +587,15 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_urmin_distributions(id,incoming_id,sent_by,recipient_unit,recipient_user,status,reason,sent_at,received_at)
        VALUES($1,$2,$3,'urmin',$4,'received',$5,$6,$7)`,
-      [ID.distributionKabagArahan, ID.incomingKabagArahan, u['op-urmin'], u['kabagrenmin'],
-        'Surat masuk menunggu arahan Kabagrenmin untuk uji harness.', at(41), at(42)],
+      [
+        ID.distributionKabagArahan,
+        ID.incomingKabagArahan,
+        u['op-urmin'],
+        u['kabagrenmin'],
+        'Surat masuk menunggu arahan Kabagrenmin untuk uji harness.',
+        at(41),
+        at(42),
+      ],
     )
 
     await client.query(
@@ -493,18 +612,29 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_urmin_distributions(id,incoming_id,sent_by,recipient_unit,recipient_user,status,reason,sent_at)
        VALUES($1,$2,$3,'urmin',$4,'sent',$5,$6)`,
-      [ID.distributionStafMenunggu, ID.incomingStafMenunggu, u['staf-urmin'], u['kabagrenmin'],
-        'Surat masuk diajukan staf dan menunggu dibuka Kabagrenmin.', at(44)],
+      [
+        ID.distributionStafMenunggu,
+        ID.incomingStafMenunggu,
+        u['staf-urmin'],
+        u['kabagrenmin'],
+        'Surat masuk diajukan staf dan menunggu dibuka Kabagrenmin.',
+        at(44),
+      ],
     )
 
     await client.query(
       `INSERT INTO sdl_urmin_disposition_tasks(id,distribution_id,incoming_id,unit_key,issued_by,assigned_to,instruction,due_date,status,depth,version,created_at,updated_at)
        VALUES($1,$2,$3,'subbagren',$4,$5,$6,'2026-11-30','pending',0,1,$7,$7)`,
-      [ID.dispositionTask, ID.distribution, ID.incomingRegistered,
-        u['kasubbagren'], u['op-subbagren'],
-        'Siapkan bahan jawaban dan laporkan hasilnya.', at(15)],
+      [
+        ID.dispositionTask,
+        ID.distribution,
+        ID.incomingRegistered,
+        u['kasubbagren'],
+        u['op-subbagren'],
+        'Siapkan bahan jawaban dan laporkan hasilnya.',
+        at(15),
+      ],
     )
-
 
     await client.query(
       `INSERT INTO sdl_urmin_incoming(id,letter_number,sender,letter_date,received_date,subject,classification,status,created_by,updated_by,created_at,updated_at)
@@ -533,24 +663,58 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     }
 
     for (const [id, distribution, instruction, due, status, accepted, minute] of [
-      [ID.taskWriteAccept, ID.distributionDispositionAccept,
+      [
+        ID.taskWriteAccept,
+        ID.distributionDispositionAccept,
         'Uji penerimaan disposisi: terima tugas ini lalu kerjakan.',
-        '2027-03-31', 'pending', null, 41],
-      [ID.taskWriteComplete, ID.distributionDispositionComplete,
+        '2027-03-31',
+        'pending',
+        null,
+        41,
+      ],
+      [
+        ID.taskWriteComplete,
+        ID.distributionDispositionComplete,
         'Uji penyelesaian disposisi: selesaikan dan laporkan hasilnya.',
-        '2027-03-31', 'in_progress', at(42), 42],
-      [ID.taskWriteCandidates, ID.distributionDispositionCandidates,
+        '2027-03-31',
+        'in_progress',
+        at(42),
+        42,
+      ],
+      [
+        ID.taskWriteCandidates,
+        ID.distributionDispositionCandidates,
         'Uji daftar calon penerusan disposisi berjenjang.',
-        '2027-12-31', 'in_progress', at(43), 43],
-      [ID.taskWriteForward, ID.distributionDispositionForward,
+        '2027-12-31',
+        'in_progress',
+        at(43),
+        43,
+      ],
+      [
+        ID.taskWriteForward,
+        ID.distributionDispositionForward,
         'Uji penerusan disposisi berjenjang kepada staf pelaksana.',
-        '2027-12-31', 'in_progress', at(44), 44],
+        '2027-12-31',
+        'in_progress',
+        at(44),
+        44,
+      ],
     ]) {
       await client.query(
         `INSERT INTO sdl_urmin_disposition_tasks(id,distribution_id,incoming_id,unit_key,issued_by,assigned_to,instruction,due_date,status,accepted_at,depth,version,created_at,updated_at)
          VALUES($1,$2,$3,'subbagren',$4,$5,$6,$7::date,$8,$9,0,1,$10,$10)`,
-        [id, distribution, ID.incomingDisposition, u['kasubbagren'], u['op-subbagren'],
-          instruction, due, status, accepted, at(minute)],
+        [
+          id,
+          distribution,
+          ID.incomingDisposition,
+          u['kasubbagren'],
+          u['op-subbagren'],
+          instruction,
+          due,
+          status,
+          accepted,
+          at(minute),
+        ],
       )
     }
 
@@ -564,18 +728,32 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
       await client.query(
         `INSERT INTO sdl_urmin_disposition_tasks(id,distribution_id,incoming_id,unit_key,issued_by,assigned_to,instruction,due_date,status,accepted_at,completed_at,completion_note,depth,version,created_at,updated_at)
          VALUES($1,$2,$3,'subbagren',$4,$5,$6,'2027-03-31','completed',$7,$8,$9,0,1,$7,$8)`,
-        [id, ID.distributionDispositionDone, ID.incomingDisposition,
-          u['kasubbagren'], u['op-subbagren'], instruction,
-          at(minute), at(minute + 100),
-          'Pekerjaan telah diselesaikan dan hasilnya dilaporkan.'],
+        [
+          id,
+          ID.distributionDispositionDone,
+          ID.incomingDisposition,
+          u['kasubbagren'],
+          u['op-subbagren'],
+          instruction,
+          at(minute),
+          at(minute + 100),
+          'Pekerjaan telah diselesaikan dan hasilnya dilaporkan.',
+        ],
       )
     }
 
     await client.query(
       `INSERT INTO sdl_urmin_disposition_files(id,disposition_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,created_at)
        VALUES($1,$2,$3,'bukti-tindak-lanjut.pdf','application/pdf',$4,$5,$6,$7)`,
-      [ID.dispositionFile, ID.taskWriteHistory, u['op-subbagren'],
-        PDF_BYTES.length, sha256Hex(PDF_BYTES), PDF_BYTES, at(150)],
+      [
+        ID.dispositionFile,
+        ID.taskWriteHistory,
+        u['op-subbagren'],
+        PDF_BYTES.length,
+        sha256Hex(PDF_BYTES),
+        PDF_BYTES,
+        at(150),
+      ],
     )
 
     for (const [event, reason, minute] of [
@@ -586,8 +764,7 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
       await client.query(
         `INSERT INTO sdl_urmin_disposition_events(disposition_id,actor_id,event_key,reason,created_at)
          VALUES($1,$2,$3,$4,$5)`,
-        [ID.taskWriteHistory, event === 'issued' ? u['kasubbagren'] : u['op-subbagren'],
-          event, reason, at(minute)],
+        [ID.taskWriteHistory, event === 'issued' ? u['kasubbagren'] : u['op-subbagren'], event, reason, at(minute)],
       )
     }
 
@@ -607,8 +784,7 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_urmin_final_approvals(root_task_id,submitted_by,submission_reason,submitted_at,status,version)
        VALUES($1,$2,$3,$4,'pending',1)`,
-      [ID.taskWriteDecideFinal, u['kasubbagren'],
-        'Seluruh tugas pada kasus ini telah selesai dan ditelaah.', at(170)],
+      [ID.taskWriteDecideFinal, u['kasubbagren'], 'Seluruh tugas pada kasus ini telah selesai dan ditelaah.', at(170)],
     )
 
     for (const [id, title, classification, status, owner, minute] of [
@@ -626,8 +802,7 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_subbagren_review_cases(proposal_id,review_status,revision_count,has_revision,updated_by,updated_at)
        VALUES($1,'approved',0,false,$2,$3),($4,'pending',0,false,$5,$6)`,
-      [ID.proposalApproved, u['kasubbagren'], at(19),
-        ID.proposalPenting, u['kasubbagren'], at(20)],
+      [ID.proposalApproved, u['kasubbagren'], at(19), ID.proposalPenting, u['kasubbagren'], at(20)],
     )
 
     for (const [id, title, status, owner, minute] of [
@@ -649,16 +824,30 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
        VALUES($1,'pending',0,false,$4,$5),
              ($2,'revision_requested',0,false,$4,$6),
              ($3,'revision_requested',0,true,$4,$7)`,
-      [ID.proposalWriteReview, ID.proposalWriteRevision, ID.proposalWriteResubmit,
-        u['kasubbagren'], at(32), at(33), at(34)],
+      [
+        ID.proposalWriteReview,
+        ID.proposalWriteRevision,
+        ID.proposalWriteResubmit,
+        u['kasubbagren'],
+        at(32),
+        at(33),
+        at(34),
+      ],
     )
 
     // Pagu terverifikasi; pemeriksa wajib orang lain daripada pendaftarnya.
     await client.query(
       `INSERT INTO sdl_subbagren_pagu(id,proposal_id,amount,authorization_number,authorization_issuer,authorization_date,status,created_by,reviewed_by,review_reason,reviewed_at,version,created_at)
        VALUES($1,$2,200000000,'DIPA-2026-0001','Biro Perencanaan Polda','2026-01-15','verified',$3,$4,$5,$6,2,$7)`,
-      [ID.pagu, ID.proposalApproved, u['op-subbagren'], u['kasubbagren'],
-        'Dokumen otorisasi sudah dicocokkan dengan arsip.', at(21), at(21)],
+      [
+        ID.pagu,
+        ID.proposalApproved,
+        u['op-subbagren'],
+        u['kasubbagren'],
+        'Dokumen otorisasi sudah dicocokkan dengan arsip.',
+        at(21),
+        at(21),
+      ],
     )
 
     await client.query(
@@ -671,8 +860,7 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_subbagren_evidence(id,realisasi_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,status,version,created_at)
        VALUES($1,$2,$3,'bukti-bayar.pdf','application/pdf',$4,$5,$6,'pending',1,$7)`,
-      [ID.evidence, ID.realisasi, u['op-subbagren'],
-        PDF_BYTES.length, sha256Hex(PDF_BYTES), sealed, at(23)],
+      [ID.evidence, ID.realisasi, u['op-subbagren'], PDF_BYTES.length, sha256Hex(PDF_BYTES), sealed, at(23)],
     )
 
     for (const [id, title, minute] of [
@@ -704,12 +892,18 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
       await client.query(
         `INSERT INTO sdl_subbagren_pagu(id,proposal_id,amount,authorization_number,authorization_issuer,authorization_date,status,created_by,reviewed_by,review_reason,reviewed_at,version,created_at)
          VALUES($1,$2,200000000,$3,'Biro Perencanaan Polda','2026-01-15',$4,$5,$6,$7,$8,$9,$10)`,
-        [id, proposal, authNumber, status, u['op-subbagren'],
+        [
+          id,
+          proposal,
+          authNumber,
+          status,
+          u['op-subbagren'],
           reviewed ? u['kasubbagren'] : null,
           reviewed ? 'Dokumen otorisasi sudah dicocokkan dengan arsip.' : '',
           reviewed ? at(minute) : null,
           reviewed ? 2 : 1,
-          at(minute)],
+          at(minute),
+        ],
       )
     }
 
@@ -722,8 +916,15 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_subbagren_evidence(id,realisasi_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,status,version,created_at)
        VALUES($1,$2,$3,'bukti-rantai-uji.pdf','application/pdf',$4,$5,$6,'pending',1,$7)`,
-      [ID.evidenceWriteChain, ID.realisasiWriteChain, u['op-subbagren'],
-        PDF_BYTES.length, sha256Hex(PDF_BYTES), sealEvidence(evidenceKey, PDF_BYTES), at(48)],
+      [
+        ID.evidenceWriteChain,
+        ID.realisasiWriteChain,
+        u['op-subbagren'],
+        PDF_BYTES.length,
+        sha256Hex(PDF_BYTES),
+        sealEvidence(evidenceKey, PDF_BYTES),
+        at(48),
+      ],
     )
 
     await client.query(
@@ -735,8 +936,12 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_leadership_directives(id,issuer_id,title,body,kind,priority,created_at)
        VALUES($1,$2,'Arahan uji harness',$3,'umum','biasa',$4)`,
-      [ID.directive, u['kabagrenmin'],
-        'Seluruh unit agar menyiapkan bahan evaluasi triwulan sesuai format yang berlaku.', at(24)],
+      [
+        ID.directive,
+        u['kabagrenmin'],
+        'Seluruh unit agar menyiapkan bahan evaluasi triwulan sesuai format yang berlaku.',
+        at(24),
+      ],
     )
     await client.query(
       `INSERT INTO sdl_leadership_directive_recipients(directive_id,recipient_id)
@@ -746,8 +951,7 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(
       `INSERT INTO sdl_leadership_directive_files(id,issuer_id,filename,mime_type,size_bytes,sha256,file_data,created_at)
        VALUES($1,$2,'lampiran-arahan.pdf','application/pdf',$3,$4,$5,$6)`,
-      [ID.directiveFile, u['kabagrenmin'],
-        PDF_BYTES.length, sha256Hex(PDF_BYTES), PDF_BYTES, at(25)],
+      [ID.directiveFile, u['kabagrenmin'], PDF_BYTES.length, sha256Hex(PDF_BYTES), PDF_BYTES, at(25)],
     )
 
     await client.query(

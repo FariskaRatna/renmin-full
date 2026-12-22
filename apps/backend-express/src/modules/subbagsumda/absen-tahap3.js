@@ -48,11 +48,29 @@ export function statusSprin({ tmtMulai = null, tmtBerakhir = null }, hariIni) {
   if (tmtBerakhir < hariIni) return 'berakhir'
   return hari(tmtBerakhir) - hari(hariIni) <= AMBANG_SPRIN_HARI ? 'segera_berakhir' : 'berlaku'
 }
-export const STATUS_SPRIN = Object.freeze(['berlaku', 'segera_berakhir', 'berakhir', 'belum_mulai', 'periksa', 'tanpa_sprin'])
+export const STATUS_SPRIN = Object.freeze([
+  'berlaku',
+  'segera_berakhir',
+  'berakhir',
+  'belum_mulai',
+  'periksa',
+  'tanpa_sprin',
+])
 
 export const KOLOM_KM_XLSX = Object.freeze({
-  NAMA: 'nama', PANGKAT: 'pangkat', NRP: 'nomor', NIP: 'nomor', 'NRP/NIP': 'nomor', JABATAN: 'jabatan',
-  STATUS: 'jenis', JENIS: 'jenis', TMT: 'tmt', KETERANGAN: 'keterangan', 'NO TR': 'noTr', 'NO. TR': 'noTr', 'NOMOR TR': 'noTr',
+  NAMA: 'nama',
+  PANGKAT: 'pangkat',
+  NRP: 'nomor',
+  NIP: 'nomor',
+  'NRP/NIP': 'nomor',
+  JABATAN: 'jabatan',
+  STATUS: 'jenis',
+  JENIS: 'jenis',
+  TMT: 'tmt',
+  KETERANGAN: 'keterangan',
+  'NO TR': 'noTr',
+  'NO. TR': 'noTr',
+  'NOMOR TR': 'noTr',
 })
 const WAJIB_KM = ['jenis', 'tmt', 'nama']
 const kosong = (s) => s === '' || s === '-' || s === '–'
@@ -81,35 +99,78 @@ export function uraiKeluarMasuk(x) {
       const sel = d.rows.get(r)
       if (!isiCols.some((c) => sel.has(c) && !kosong(sel.get(c).v))) continue
       hitung.baris++
-      const w = (kode, kolom) => { peringatan.push({ kode, sheet: d.sheet, baris: r, kolom }); hitung.dilewati++ }
+      const w = (kode, kolom) => {
+        peringatan.push({ kode, sheet: d.sheet, baris: r, kolom })
+        hitung.dilewati++
+      }
       const jRaw = String(ambil(sel, 'jenis')?.v ?? '')
       const jenis = jRaw.length > 20 ? '' : jRaw.trim().toUpperCase()
-      if (!JENIS_KM.includes(jenis)) { w('km_jenis_tidak_dikenal', 'STATUS'); continue }
+      if (!JENIS_KM.includes(jenis)) {
+        w('km_jenis_tidak_dikenal', 'STATUS')
+        continue
+      }
       let tmt = null
-      try { tmt = tanggalSel(ambil(sel, 'tmt'), x.date1904, 'TMT') } catch (e) { if (!(e instanceof GalatBaris)) throw e }
-      if (!tmt) { w('km_tmt_tidak_sah', 'TMT'); continue }
+      try {
+        tmt = tanggalSel(ambil(sel, 'tmt'), x.date1904, 'TMT')
+      } catch (e) {
+        if (!(e instanceof GalatBaris)) throw e
+      }
+      if (!tmt) {
+        w('km_tmt_tidak_sah', 'TMT')
+        continue
+      }
       const v = {}
       let gagal = null
-      for (const [f, kolom] of [['nama', 'NAMA'], ['pangkat', 'PANGKAT'], ['jabatan', 'JABATAN'], ['keterangan', 'KETERANGAN'], ['noTr', 'NO TR']]) {
+      for (const [f, kolom] of [
+        ['nama', 'NAMA'],
+        ['pangkat', 'PANGKAT'],
+        ['jabatan', 'JABATAN'],
+        ['keterangan', 'KETERANGAN'],
+        ['noTr', 'NO TR'],
+      ]) {
         const t = teksSel(ambil(sel, f)?.v, BATAS_KM[f])
-        if (t === null || t === false) { gagal = kolom; break }
+        if (t === null || t === false) {
+          gagal = kolom
+          break
+        }
         v[f] = kosong(t) ? '' : t
       }
-      if (gagal) { w('km_teks_tidak_sah', gagal); continue }
+      if (gagal) {
+        w('km_teks_tidak_sah', gagal)
+        continue
+      }
       let nomor = ''
-      try { nomor = nomorSel(ambil(sel, 'nomor'), 'nomor_tidak_sah', 'NRP') ?? '' } catch (e) {
+      try {
+        nomor = nomorSel(ambil(sel, 'nomor'), 'nomor_tidak_sah', 'NRP') ?? ''
+      } catch (e) {
         if (!(e instanceof GalatBaris)) throw e
         w('km_nomor_tidak_sah', 'NRP')
         continue
       }
-      if (v.nama === '' && nomor === '') { w('km_identitas_kosong', 'NAMA'); continue }
-      const isi = { jenis, tmt, nama: v.nama, pangkat: v.pangkat, nomor: nomor.trim(), jabatan: v.jabatan, keterangan: v.keterangan, noTr: v.noTr }
+      if (v.nama === '' && nomor === '') {
+        w('km_identitas_kosong', 'NAMA')
+        continue
+      }
+      const isi = {
+        jenis,
+        tmt,
+        nama: v.nama,
+        pangkat: v.pangkat,
+        nomor: nomor.trim(),
+        jabatan: v.jabatan,
+        keterangan: v.keterangan,
+        noTr: v.noTr,
+      }
       const kunci = kunciKejadian(isi)
       const lama = kejadian.get(kunci)
       if (lama) {
         hitung.gandaDiBerkas++
         const sama = ['nama', 'pangkat', 'jabatan', 'keterangan'].every((f) => lama[f] === isi[f])
-        peringatan.push({ kode: sama ? 'kejadian_ganda_di_berkas' : 'kejadian_ganda_beda_isi', sheet: d.sheet, baris: r })
+        peringatan.push({
+          kode: sama ? 'kejadian_ganda_di_berkas' : 'kejadian_ganda_beda_isi',
+          sheet: d.sheet,
+          baris: r,
+        })
         continue
       }
       kejadian.set(kunci, { ...isi, kunci, sheet: d.sheet, baris: r })
@@ -126,7 +187,10 @@ export function ringkasKejadian(kejadian) {
     const b = k.tmt.slice(0, 7)
     bulan.set(b, (bulan.get(b) ?? 0) + 1)
   }
-  const perBulan = [...bulan.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 36).map(([b, jumlah]) => ({ bulan: b, jumlah }))
+  const perBulan = [...bulan.entries()]
+    .sort((a, b) => (a[0] < b[0] ? 1 : -1))
+    .slice(0, 36)
+    .map(([b, jumlah]) => ({ bulan: b, jumlah }))
   return { perJenis, perBulan }
 }
 
@@ -140,11 +204,20 @@ export function kelompokSprin(judul) {
   let cur = null
   for (const c of [...judul.keys()].sort((a, b) => a - b)) {
     const j = normJudul(judul.get(c)?.v)
-    if (RE_NO.test(j)) { cur = { nomor: c, mulai: null, berakhir: null }; kelompok.push(cur) } else if (RE_MULAI.test(j)) {
-      if (!cur || cur.mulai !== null) { cur = { nomor: null, mulai: null, berakhir: null }; kelompok.push(cur) }
+    if (RE_NO.test(j)) {
+      cur = { nomor: c, mulai: null, berakhir: null }
+      kelompok.push(cur)
+    } else if (RE_MULAI.test(j)) {
+      if (!cur || cur.mulai !== null) {
+        cur = { nomor: null, mulai: null, berakhir: null }
+        kelompok.push(cur)
+      }
       cur.mulai = c
     } else if (RE_AKHIR.test(j)) {
-      if (!cur || cur.berakhir !== null) { cur = { nomor: null, mulai: null, berakhir: null }; kelompok.push(cur) }
+      if (!cur || cur.berakhir !== null) {
+        cur = { nomor: null, mulai: null, berakhir: null }
+        kelompok.push(cur)
+      }
       cur.berakhir = c
     }
   }
@@ -160,7 +233,10 @@ export function sprinBaris(sel, kelompok, date1904) {
     const isi = [k.nomor, k.mulai, k.berakhir].some((c) => c !== null && sel.has(c) && !kosong(sel.get(c).v))
     if (!isi) continue
     const nomorT = teksSel(cel(k.nomor)?.v, BATAS_SPRIN.nomor)
-    if (nomorT === null || nomorT === false) { peringatan.push('sprin_teks_tidak_sah'); continue }
+    if (nomorT === null || nomorT === false) {
+      peringatan.push('sprin_teks_tidak_sah')
+      continue
+    }
     let tmtMulai = null
     let tmtBerakhir = null
     try {
@@ -172,7 +248,10 @@ export function sprinBaris(sel, kelompok, date1904) {
       continue
     }
     const nomor = kosong(nomorT) ? '' : nomorT
-    if (nomor === '' && !tmtMulai) { peringatan.push('sprin_tidak_lengkap'); continue }
+    if (nomor === '' && !tmtMulai) {
+      peringatan.push('sprin_tidak_lengkap')
+      continue
+    }
     if (nomor === '') peringatan.push('sprin_tanpa_nomor')
     const tanggalTerbalik = !!(tmtMulai && tmtBerakhir && tmtBerakhir < tmtMulai)
     if (tanggalTerbalik) peringatan.push('sprin_tanggal_terbalik')

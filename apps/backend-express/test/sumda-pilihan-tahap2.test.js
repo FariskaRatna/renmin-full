@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
-import { HIDUP, OPSI_DROPDOWN, TABEL_PILIHAN, gantiNamaSql, hitungGantiSql, opsiDropdownInUse } from '../src/modules/unitwork/opsi-dropdown.js'
+import {
+  HIDUP,
+  OPSI_DROPDOWN,
+  TABEL_PILIHAN,
+  gantiNamaSql,
+  hitungGantiSql,
+  opsiDropdownInUse,
+} from '../src/modules/unitwork/opsi-dropdown.js'
 import { MAKS_BERANTAI, nameMaxSet } from '../src/modules/unitwork/master-data.js'
 import { SET_TAHAP2 } from '../src/modules/subbagsumda/pilihan-master.js'
 
@@ -9,7 +16,12 @@ import { SET_TAHAP2 } from '../src/modules/subbagsumda/pilihan-master.js'
 const tahap2 = OPSI_DROPDOWN.filter((o) => o.pakai)
 
 test('R5H57: enam entri pakai = SET_TAHAP2, semuanya Superadmin-saja (bacaUnit false) dan berantai', () => {
-  assert.deepEqual(tahap2.map((o) => o.set).sort(), Object.values(SET_TAHAP2).map((x) => x.key).sort())
+  assert.deepEqual(
+    tahap2.map((o) => o.set).sort(),
+    Object.values(SET_TAHAP2)
+      .map((x) => x.key)
+      .sort(),
+  )
   for (const o of tahap2) {
     assert.equal(o.unit, 'subbagsumda')
     assert.equal(o.bacaUnit, false, o.set)

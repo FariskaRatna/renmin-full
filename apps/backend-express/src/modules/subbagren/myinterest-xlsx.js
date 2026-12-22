@@ -7,23 +7,36 @@ const MAX_ENTRY = 16 << 20
 const MAX_KEGIATAN = 500
 
 export class FormatError extends Error {
-  constructor(code) { super(code); this.code = code }
+  constructor(code) {
+    super(code)
+    this.code = code
+  }
 }
-const fail = (code) => { throw new FormatError(code) }
+const fail = (code) => {
+  throw new FormatError(code)
+}
 
 /** Isi beberapa entri zip (nama -> teks UTF-8). Entri yang tidak ada dilewati. Diekspor untuk R5H38 (berkas-aman.js). */
 export function readZip(buf, wanted) {
   if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) fail('bukan_xlsx')
   let eocd = -1
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break }
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--)
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocd = i
+      break
+    }
   if (eocd < 0) fail('bukan_xlsx')
   const count = buf.readUInt16LE(eocd + 10)
   let p = buf.readUInt32LE(eocd + 16)
   const out = new Map()
   for (let n = 0; n < count; n++) {
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) fail('bukan_xlsx')
-    const method = buf.readUInt16LE(p + 10); const csize = buf.readUInt32LE(p + 20); const usize = buf.readUInt32LE(p + 24)
-    const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32)
+    const method = buf.readUInt16LE(p + 10)
+    const csize = buf.readUInt32LE(p + 20)
+    const usize = buf.readUInt32LE(p + 24)
+    const nlen = buf.readUInt16LE(p + 28)
+    const xlen = buf.readUInt16LE(p + 30)
+    const clen = buf.readUInt16LE(p + 32)
     const off = buf.readUInt32LE(p + 42)
     const name = buf.toString('utf8', p + 46, p + 46 + nlen)
     p += 46 + nlen + xlen + clen
@@ -34,8 +47,12 @@ export function readZip(buf, wanted) {
     const raw = buf.subarray(start, start + csize)
     let data
     try {
-      data = method === 0 ? raw : method === 8 ? inflateRawSync(raw, { maxOutputLength: MAX_ENTRY }) : fail('bukan_xlsx')
-    } catch (e) { if (e instanceof FormatError) throw e; fail('bukan_xlsx') }
+      data =
+        method === 0 ? raw : method === 8 ? inflateRawSync(raw, { maxOutputLength: MAX_ENTRY }) : fail('bukan_xlsx')
+    } catch (e) {
+      if (e instanceof FormatError) throw e
+      fail('bukan_xlsx')
+    }
     out.set(name, data.toString('utf8'))
   }
   return out
@@ -45,25 +62,37 @@ export function zipNames(buf) {
   try {
     if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) return null
     let eocd = -1
-    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break }
+    for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--)
+      if (buf.readUInt32LE(i) === 0x06054b50) {
+        eocd = i
+        break
+      }
     if (eocd < 0) return null
     const count = buf.readUInt16LE(eocd + 10)
     let p = buf.readUInt32LE(eocd + 16)
     const names = new Set()
     for (let n = 0; n < count; n++) {
       if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) return null
-      const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32)
+      const nlen = buf.readUInt16LE(p + 28)
+      const xlen = buf.readUInt16LE(p + 30)
+      const clen = buf.readUInt16LE(p + 32)
       if (p + 46 + nlen > buf.length) return null
       names.add(buf.toString('utf8', p + 46, p + 46 + nlen))
       p += 46 + nlen + xlen + clen
     }
     return names
-  } catch { return null }
+  } catch {
+    return null
+  }
 }
 
 const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-const unxml = (s) => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) =>
-  e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e.toLowerCase()])
+const unxml = (s) =>
+  s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) =>
+    e[0] === '#'
+      ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)))
+      : ENT[e.toLowerCase()],
+  )
 const textOf = (xml) => unxml([...elemen(xml, 't')].map((e) => e.inner ?? '').join(''))
 
 function colIndex(ref) {
@@ -105,7 +134,19 @@ function readSheet(buf) {
   return rows
 }
 
-const JENIS = { pegawai: 'pegawai', barang: 'barang', modal: 'modal', 'beban bunga': 'bunga', bunga: 'bunga', subsidi: 'subsidi', hibah: 'hibah', bansos: 'bansos', 'lain-lain': 'lain', lainnya: 'lain', transfer: 'transfer' }
+const JENIS = {
+  pegawai: 'pegawai',
+  barang: 'barang',
+  modal: 'modal',
+  'beban bunga': 'bunga',
+  bunga: 'bunga',
+  subsidi: 'subsidi',
+  hibah: 'hibah',
+  bansos: 'bansos',
+  'lain-lain': 'lain',
+  lainnya: 'lain',
+  transfer: 'transfer',
+}
 
 /** "220.556.769.000" / 220556769000 / "1.234,56" -> BigInt rupiah bulat. */
 function rupiah(cell) {
@@ -130,18 +171,26 @@ export function parseMyinterest(buf) {
   const rows = readSheet(buf)
   const nums = [...rows.keys()].sort((a, b) => a - b)
   const all = (r) => [...(rows.get(r)?.values() ?? [])].map((c) => c.v)
-  if (!nums.some((r) => all(r).some((v) => /realisasi belanja per jenis kegiatan/i.test(v)))) fail('format_tidak_dikenali')
-  let tanggalAwal = null; let tanggalAkhir = null; let waktuUnduh = ''
-  for (const r of nums) for (const v of all(r)) {
-    const t = v.match(/(\d{4}-\d{2}-\d{2})\s*s\.?\s*d\.?\s*(\d{4}-\d{2}-\d{2})/i)
-    if (t && !tanggalAwal) { tanggalAwal = t[1]; tanggalAkhir = t[2] }
-    const w = v.match(/^waktu unduh[^:]*:\s*(.+)$/i)
-    if (w && !waktuUnduh) waktuUnduh = w[1].slice(0, 80)
-  }
+  if (!nums.some((r) => all(r).some((v) => /realisasi belanja per jenis kegiatan/i.test(v))))
+    fail('format_tidak_dikenali')
+  let tanggalAwal = null
+  let tanggalAkhir = null
+  let waktuUnduh = ''
+  for (const r of nums)
+    for (const v of all(r)) {
+      const t = v.match(/(\d{4}-\d{2}-\d{2})\s*s\.?\s*d\.?\s*(\d{4}-\d{2}-\d{2})/i)
+      if (t && !tanggalAwal) {
+        tanggalAwal = t[1]
+        tanggalAkhir = t[2]
+      }
+      const w = v.match(/^waktu unduh[^:]*:\s*(.+)$/i)
+      if (w && !waktuUnduh) waktuUnduh = w[1].slice(0, 80)
+    }
   if (!tanggalAwal) fail('tanggal_tidak_ditemukan')
   const hdr = nums.find((r) => all(r).some((v) => /^keterangan$/i.test(v)))
   if (!hdr) fail('format_tidak_dikenali')
-  const head = rows.get(hdr); const sub = rows.get(hdr + 1) ?? new Map()
+  const head = rows.get(hdr)
+  const sub = rows.get(hdr + 1) ?? new Map()
   const colOf = (re, map) => [...map.entries()].find(([, c]) => re.test(c.v))?.[0]
   const ketCol = colOf(/^keterangan$/i, head)
   const kodeCol = colOf(/kode/i, head)
@@ -149,7 +198,9 @@ export function parseMyinterest(buf) {
   const jenisCols = [...sub.entries()].map(([col, c]) => [col, JENIS[c.v.toLowerCase()]]).filter(([, k]) => k)
   if (!ketCol || !kodeCol || !totalCol || !jenisCols.length) fail('format_tidak_dikenali')
 
-  const kegiatan = []; let grand = null; let cur = null
+  const kegiatan = []
+  let grand = null
+  let cur = null
   for (const r of nums.filter((x) => x > hdr + 1)) {
     const row = rows.get(r)
     const ket = (row.get(ketCol)?.v ?? '').toUpperCase()
@@ -159,18 +210,27 @@ export function parseMyinterest(buf) {
     const sum = Object.values(vals).reduce((a, b) => a + b, 0n)
     if (sum !== total) fail('total_tidak_cocok')
     if (ket === 'PAGU') {
-      const label = [...row.entries()].filter(([col]) => col < ketCol).map(([, c]) => c.v).join(' | ')
-      if (/grand\s*total/i.test(label)) { grand = { pagu: total }; cur = grand; continue }
+      const label = [...row.entries()]
+        .filter(([col]) => col < ketCol)
+        .map(([, c]) => c.v)
+        .join(' | ')
+      if (/grand\s*total/i.test(label)) {
+        grand = { pagu: total }
+        cur = grand
+        continue
+      }
       const kn = (row.get(kodeCol)?.v ?? '').split('|')
-      const kode = kn[0].trim(); const nama = kn.slice(1).join('|').trim()
+      const kode = kn[0].trim()
+      const nama = kn.slice(1).join('|').trim()
       if (!/^[0-9A-Za-z.]{1,20}$/.test(kode) || !nama || nama.length > 300) fail('kegiatan_tidak_valid')
       if (kegiatan.some((k) => k.kode === kode)) fail('kegiatan_ganda')
       cur = { kode, nama, pagu: vals, realisasi: null }
       kegiatan.push(cur)
       if (kegiatan.length > MAX_KEGIATAN) fail('format_tidak_dikenali')
     } else {
-      if (!cur || cur.realisasi !== null && cur !== grand) fail('format_tidak_dikenali')
-      if (cur === grand) grand.realisasi = total; else cur.realisasi = vals
+      if (!cur || (cur.realisasi !== null && cur !== grand)) fail('format_tidak_dikenali')
+      if (cur === grand) grand.realisasi = total
+      else cur.realisasi = vals
     }
   }
   if (!kegiatan.length || kegiatan.some((k) => !k.realisasi)) fail('format_tidak_dikenali')
@@ -178,9 +238,14 @@ export function parseMyinterest(buf) {
   const totalRealisasi = kegiatan.reduce((n, k) => n + Object.values(k.realisasi).reduce((a, b) => a + b, 0n), 0n)
   if (grand && (grand.pagu !== totalPagu || grand.realisasi !== totalRealisasi)) fail('total_tidak_cocok')
   return {
-    tanggalAwal, tanggalAkhir, waktuUnduh, totalPagu, totalRealisasi,
+    tanggalAwal,
+    tanggalAkhir,
+    waktuUnduh,
+    totalPagu,
+    totalRealisasi,
     kegiatan: kegiatan.map((k) => ({
-      kode: k.kode, nama: k.nama,
+      kode: k.kode,
+      nama: k.nama,
       jenis: Object.fromEntries(jenisCols.map(([, j]) => [j, { pagu: k.pagu[j], realisasi: k.realisasi[j] }])),
     })),
   }

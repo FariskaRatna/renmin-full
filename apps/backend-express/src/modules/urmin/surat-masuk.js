@@ -119,46 +119,51 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     return doc
   }
 
-  router.get('/capabilities', handle(async (req, res) => {
-    const draft = { createdBy: req.actor, classification: 'biasa', status: 'draft' }
-    const canCreate = await decision(req.actor, 'urmin.surat_masuk.create', draft)
-    respond(res, 200, { canCreate })
-  }))
+  router.get(
+    '/capabilities',
+    handle(async (req, res) => {
+      const draft = { createdBy: req.actor, classification: 'biasa', status: 'draft' }
+      const canCreate = await decision(req.actor, 'urmin.surat_masuk.create', draft)
+      respond(res, 200, { canCreate })
+    }),
+  )
 
-  router.get('/', handle(async (req, res) => {
-    const q = (req.query.q ?? '').toString().trim()
-    // Batas dihitung dari string setelah trim, dalam BYTE seperti len() di Go.
-    if (Buffer.byteLength(q, 'utf8') > 100) {
-      fail(res, 400, 'invalid_query')
-      return
-    }
+  router.get(
+    '/',
+    handle(async (req, res) => {
+      const q = (req.query.q ?? '').toString().trim()
+      // Batas dihitung dari string setelah trim, dalam BYTE seperti len() di Go.
+      if (Buffer.byteLength(q, 'utf8') > 100) {
+        fail(res, 400, 'invalid_query')
+        return
+      }
 
-    let candidates
-    try {
-      const { rows } = await pool.query(
-        `${INCOMING_COLUMNS} WHERE unit_key='urmin' AND ($1='' OR letter_number ILIKE '%'||$1||'%'
-           OR sender ILIKE '%'||$1||'%' OR subject ILIKE '%'||$1||'%')
-         ORDER BY created_at DESC,id DESC LIMIT 200`,
-        [q],
-      )
-      candidates = rows.map(mapIncoming)
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-
-    const items = []
-    for (const doc of candidates) {
-      if (await decision(req.actor, 'urmin.surat_masuk.read', doc)) items.push(doc)
-    }
-
-    // Metadata hanya diminta untuk ID yang SUDAH lolos otorisasi.
-    const workflowStatuses = {}
-    const workflowSince = {}
-    if (items.length > 0) {
+      let candidates
       try {
         const { rows } = await pool.query(
-          `SELECT i.incoming_id::text AS id,i.route_status,i.kabag_recipient::text AS kabag,
+          `${INCOMING_COLUMNS} WHERE unit_key='urmin' AND ($1='' OR letter_number ILIKE '%'||$1||'%'
+           OR sender ILIKE '%'||$1||'%' OR subject ILIKE '%'||$1||'%')
+         ORDER BY created_at DESC,id DESC LIMIT 200`,
+          [q],
+        )
+        candidates = rows.map(mapIncoming)
+      } catch {
+        fail(res, 503, 'unavailable')
+        return
+      }
+
+      const items = []
+      for (const doc of candidates) {
+        if (await decision(req.actor, 'urmin.surat_masuk.read', doc)) items.push(doc)
+      }
+
+      // Metadata hanya diminta untuk ID yang SUDAH lolos otorisasi.
+      const workflowStatuses = {}
+      const workflowSince = {}
+      if (items.length > 0) {
+        try {
+          const { rows } = await pool.query(
+            `SELECT i.incoming_id::text AS id,i.route_status,i.kabag_recipient::text AS kabag,
              CASE WHEN i.kabag_recipient IS NULL THEN false ELSE EXISTS(
                SELECT 1 FROM sdl_urmin_distributions d
                 WHERE d.incoming_id=i.incoming_id AND d.sent_by=i.kabag_recipient
@@ -172,559 +177,617 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
              i.submitted_at
            FROM sdl_urmin_incoming_intake i
            WHERE i.incoming_id=ANY(string_to_array($1,',')::uuid[])`,
-          [items.map((doc) => doc.id).join(',')],
-        )
-        for (const row of rows) {
-          let status = row.route_status
-          if (row.route_status === 'awaiting_kabag') {
-            if (row.directed) status = 'directive_issued'
-            else if (row.forwarded) status = 'dispatched'
-            else if (row.received) status = 'read_kabag'
+            [items.map((doc) => doc.id).join(',')],
+          )
+          for (const row of rows) {
+            let status = row.route_status
+            if (row.route_status === 'awaiting_kabag') {
+              if (row.directed) status = 'directive_issued'
+              else if (row.forwarded) status = 'dispatched'
+              else if (row.received) status = 'read_kabag'
+            }
+            workflowStatuses[row.id] = status
+            if (row.submitted_at !== null && row.submitted_at !== undefined) {
+              workflowSince[row.id] = row.submitted_at
+            }
           }
-          workflowStatuses[row.id] = status
-          if (row.submitted_at !== null && row.submitted_at !== undefined) {
-            workflowSince[row.id] = row.submitted_at
-          }
+        } catch {
+          fail(res, 503, 'unavailable')
+          return
         }
+      }
+
+      respond(res, 200, { items, limited: candidates.length === 200, workflowStatuses, workflowSince })
+    }),
+  )
+
+  router.post(
+    '/',
+    json,
+    handle(async (req, res) => {
+      const decoded = decodeTyped(req, PAYLOAD_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
+      }
+      const p = decoded.value
+      if (!validPayload(p)) {
+        fail(res, 400, 'invalid_input')
+        return
+      }
+      const draft = { createdBy: req.actor, classification: p.classification, status: 'draft' }
+      if (!(await decision(req.actor, 'urmin.surat_masuk.create', draft))) {
+        fail(res, 403, 'access_denied')
+        return
+      }
+
+      let doc
+      try {
+        doc = await withTransaction(pool, async (client) => {
+          const { rows } = await client.query(
+            `INSERT INTO sdl_urmin_incoming(letter_number,sender,letter_date,received_date,subject,classification,derajat,created_by,updated_by)
+           VALUES($1,$2,$3::date,$4::date,$5,$6,$7,$8,$8) ${INCOMING_RETURNING}`,
+            [
+              p.letterNumber.trim(),
+              p.sender.trim(),
+              p.letterDate,
+              p.receivedDate,
+              p.subject.trim(),
+              p.classification,
+              normalizeDerajat(p.derajat),
+              req.actor,
+            ],
+          )
+          const created = mapIncoming(rows[0])
+          await addHistory(client, created.id, req.actor, 'created', null, 'draft', p.reason.trim(), created.version)
+          await audit(client, req.actor, 'urmin.surat_masuk.created', created.id)
+          return created
+        })
       } catch {
         fail(res, 503, 'unavailable')
         return
       }
-    }
+      respond(res, 201, { item: doc })
+    }),
+  )
 
-    respond(res, 200, { items, limited: candidates.length === 200, workflowStatuses, workflowSince })
-  }))
+  router.get(
+    '/:id',
+    handle(async (req, res) => {
+      const doc = await loadOr404(req, res)
+      if (!doc) return
+      if (!(await decision(req.actor, 'urmin.surat_masuk.read', doc))) {
+        fail(res, 404, 'not_found')
+        return
+      }
 
-  router.post('/', json, handle(async (req, res) => {
-    const decoded = decodeTyped(req, PAYLOAD_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const p = decoded.value
-    if (!validPayload(p)) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
-    const draft = { createdBy: req.actor, classification: p.classification, status: 'draft' }
-    if (!(await decision(req.actor, 'urmin.surat_masuk.create', draft))) {
-      fail(res, 403, 'access_denied')
-      return
-    }
-
-    let doc
-    try {
-      doc = await withTransaction(pool, async (client) => {
-        const { rows } = await client.query(
-          `INSERT INTO sdl_urmin_incoming(letter_number,sender,letter_date,received_date,subject,classification,derajat,created_by,updated_by)
-           VALUES($1,$2,$3::date,$4::date,$5,$6,$7,$8,$8) ${INCOMING_RETURNING}`,
-          [p.letterNumber.trim(), p.sender.trim(), p.letterDate, p.receivedDate,
-            p.subject.trim(), p.classification, normalizeDerajat(p.derajat), req.actor],
-        )
-        const created = mapIncoming(rows[0])
-        await addHistory(client, created.id, req.actor, 'created', null, 'draft', p.reason.trim(), created.version)
-        await audit(client, req.actor, 'urmin.surat_masuk.created', created.id)
-        return created
-      })
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    respond(res, 201, { item: doc })
-  }))
-
-  router.get('/:id', handle(async (req, res) => {
-    const doc = await loadOr404(req, res)
-    if (!doc) return
-    if (!(await decision(req.actor, 'urmin.surat_masuk.read', doc))) {
-      fail(res, 404, 'not_found')
-      return
-    }
-
-    let history
-    try {
-      const { rows } = await pool.query(
-        `SELECT h.action,h.from_status,h.to_status,h.reason,h.version,u.display_name,h.created_at
+      let history
+      try {
+        const { rows } = await pool.query(
+          `SELECT h.action,h.from_status,h.to_status,h.reason,h.version,u.display_name,h.created_at
            FROM sdl_urmin_incoming_history h JOIN sdl_users u ON u.id=h.actor_id
           WHERE h.incoming_id=$1 ORDER BY h.version ASC`,
-        [doc.id],
-      )
-      history = rows.map((row) => ({
-        action: row.action,
-        fromStatus: row.from_status,
-        toStatus: row.to_status,
-        reason: row.reason,
-        version: Number(row.version),
-        actor: row.display_name,
-        at: row.created_at,
-      }))
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
+          [doc.id],
+        )
+        history = rows.map((row) => ({
+          action: row.action,
+          fromStatus: row.from_status,
+          toStatus: row.to_status,
+          reason: row.reason,
+          version: Number(row.version),
+          actor: row.display_name,
+          at: row.created_at,
+        }))
+      } catch {
+        fail(res, 503, 'unavailable')
+        return
+      }
 
-    const canEdit = await decision(req.actor, 'urmin.surat_masuk.update', doc)
-    respond(res, 200, { item: doc, history, canEdit })
-  }))
+      const canEdit = await decision(req.actor, 'urmin.surat_masuk.update', doc)
+      respond(res, 200, { item: doc, history, canEdit })
+    }),
+  )
 
-  const mutating = (register) => handle(async (req, res) => {
-    const decoded = decodeTyped(req, register ? REGISTER_SCHEMA : PAYLOAD_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const p = decoded.value
-    if (register) {
-      if (!validReason(p.reason) || p.version < 1) {
+  const mutating = (register) =>
+    handle(async (req, res) => {
+      const decoded = decodeTyped(req, register ? REGISTER_SCHEMA : PAYLOAD_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
+      }
+      const p = decoded.value
+      if (register) {
+        if (!validReason(p.reason) || p.version < 1) {
+          fail(res, 400, 'invalid_input')
+          return
+        }
+      } else if (!validPayload(p) || p.version < 1) {
         fail(res, 400, 'invalid_input')
         return
       }
-    } else if (!validPayload(p) || p.version < 1) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
 
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const doc = await loadIncoming(client, req.params.id, true)
-        if (!doc) return { status: 404, code: 'not_found' }
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          const doc = await loadIncoming(client, req.params.id, true)
+          if (!doc) return { status: 404, code: 'not_found' }
 
-        if (!(await decision(req.actor, 'urmin.surat_masuk.update', doc))) {
-          return { status: 404, code: 'not_found' }
-        }
-        if (doc.version !== p.version || doc.status !== 'draft') {
-          return { status: 409, code: 'version_or_status_conflict' }
-        }
+          if (!(await decision(req.actor, 'urmin.surat_masuk.update', doc))) {
+            return { status: 404, code: 'not_found' }
+          }
+          if (doc.version !== p.version || doc.status !== 'draft') {
+            return { status: 409, code: 'version_or_status_conflict' }
+          }
 
-        if (register) {
-          const flexible = await client.query(
-            'SELECT EXISTS(SELECT 1 FROM sdl_urmin_incoming_intake WHERE incoming_id=$1) AS ok',
-            [doc.id],
-          )
-          if (flexible.rows[0].ok === true) return { status: 409, code: 'use_intake_submission' }
-        }
+          if (register) {
+            const flexible = await client.query(
+              'SELECT EXISTS(SELECT 1 FROM sdl_urmin_incoming_intake WHERE incoming_id=$1) AS ok',
+              [doc.id],
+            )
+            if (flexible.rows[0].ok === true) return { status: 409, code: 'use_intake_submission' }
+          }
 
-        const previous = 'draft'
-        const action = register ? 'registered' : 'edited'
-        const status = register ? 'registered' : 'draft'
-        const reason = p.reason
+          const previous = 'draft'
+          const action = register ? 'registered' : 'edited'
+          const status = register ? 'registered' : 'draft'
+          const reason = p.reason
 
-        const { rows } = register
-          ? await client.query(
-            `UPDATE sdl_urmin_incoming SET status='registered',updated_by=$1,updated_at=NOW(),version=version+1
+          const { rows } = register
+            ? await client.query(
+                `UPDATE sdl_urmin_incoming SET status='registered',updated_by=$1,updated_at=NOW(),version=version+1
               WHERE id::text=$2 ${INCOMING_RETURNING}`,
-            [req.actor, doc.id],
-          )
-          : await client.query(
-            `UPDATE sdl_urmin_incoming SET letter_number=$1,sender=$2,letter_date=$3::date,received_date=$4::date,
+                [req.actor, doc.id],
+              )
+            : await client.query(
+                `UPDATE sdl_urmin_incoming SET letter_number=$1,sender=$2,letter_date=$3::date,received_date=$4::date,
                subject=$5,classification=$6,derajat=$7,updated_by=$8,updated_at=NOW(),version=version+1
               WHERE id::text=$9 ${INCOMING_RETURNING}`,
-            [p.letterNumber.trim(), p.sender.trim(), p.letterDate, p.receivedDate,
-              p.subject.trim(), p.classification, normalizeDerajat(p.derajat), req.actor, doc.id],
-          )
+                [
+                  p.letterNumber.trim(),
+                  p.sender.trim(),
+                  p.letterDate,
+                  p.receivedDate,
+                  p.subject.trim(),
+                  p.classification,
+                  normalizeDerajat(p.derajat),
+                  req.actor,
+                  doc.id,
+                ],
+              )
 
-        const updated = mapIncoming(rows[0])
-        await addHistory(client, updated.id, req.actor, action, previous, status, reason.trim(), updated.version)
-        await audit(client, req.actor, `urmin.surat_masuk.${action}`, updated.id)
-        return { status: 200, item: updated }
-      })
-    } catch (error) {
-      if (error instanceof AuthzUnavailable) throw error
-      fail(res, 503, 'unavailable')
-      return
-    }
+          const updated = mapIncoming(rows[0])
+          await addHistory(client, updated.id, req.actor, action, previous, status, reason.trim(), updated.version)
+          await audit(client, req.actor, `urmin.surat_masuk.${action}`, updated.id)
+          return { status: 200, item: updated }
+        })
+      } catch (error) {
+        if (error instanceof AuthzUnavailable) throw error
+        fail(res, 503, 'unavailable')
+        return
+      }
 
-    if (outcome.status !== 200) {
-      fail(res, outcome.status, outcome.code)
-      return
-    }
-    respond(res, 200, { item: outcome.item })
-  })
+      if (outcome.status !== 200) {
+        fail(res, outcome.status, outcome.code)
+        return
+      }
+      respond(res, 200, { item: outcome.item })
+    })
 
   router.patch('/:id', json, mutating(false))
   router.post('/:id/register', json, mutating(true))
 
-  router.get('/:id/attachments', handle(async (req, res) => {
-    const doc = await loadOr404(req, res)
-    if (!doc) return
-    if (!(await canAttachment(req.actor, doc, 'urmin.surat_masuk.read'))) {
-      fail(res, 404, 'not_found')
-      return
-    }
-
-    let items
-    try {
-      const { rows } = await pool.query(
-        `SELECT id::text AS id,filename,mime_type,size_bytes,sha256,uploaded_by::text AS uploaded_by,created_at,doc_kind
-           FROM sdl_urmin_incoming_attachments WHERE incoming_id=$1 ORDER BY (doc_kind<>'surat'),created_at,id LIMIT 50`,
-        [doc.id],
-      )
-      items = rows.map((row) => ({
-        id: row.id,
-        filename: row.filename,
-        mime: row.mime_type,
-        size: Number(row.size_bytes),
-        sha256: row.sha256,
-        uploadedBy: row.uploaded_by,
-        createdAt: row.created_at,
-        docKind: row.doc_kind,
-      }))
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-
-    let canUpload = false
-    let canDownload = false
-    let canDistribute = false
-    if (doc.status === 'registered') {
-      canUpload = await canAttachment(req.actor, doc, 'urmin.surat_masuk.attach')
-      canDownload = await canAttachment(req.actor, doc, 'urmin.surat_masuk.download')
-      if (await decision(req.actor, 'urmin.surat_masuk.read', doc)) {
-        canDistribute = await decision(req.actor, 'urmin.surat_masuk.distribute', doc)
-        if (canDistribute) {
-          try {
-            canDistribute = await distributionAllowed(pool, doc.id, req.actor, doc.classification)
-          } catch {
-            fail(res, 503, 'authorization_unavailable')
-            return
-          }
-        }
+  router.get(
+    '/:id/attachments',
+    handle(async (req, res) => {
+      const doc = await loadOr404(req, res)
+      if (!doc) return
+      if (!(await canAttachment(req.actor, doc, 'urmin.surat_masuk.read'))) {
+        fail(res, 404, 'not_found')
+        return
       }
-    }
 
-    respond(res, 200, { items, canUpload, canDownload, canDistribute })
-  }))
-
-  router.post('/:id/attachments', handle(async (req, res) => {
-    const doc = await loadOr404(req, res)
-    if (!doc) return
-    if (!(await canAttachment(req.actor, doc, 'urmin.surat_masuk.attach'))) {
-      fail(res, 403, 'access_denied')
-      return
-    }
-    if (doc.status !== 'registered') {
-      fail(res, 409, 'not_registered')
-      return
-    }
-
-    const form = await readSingleFile(req, {
-      fieldName: 'file',
-      maxBodyBytes: MAX_ATTACHMENT_SIZE + 65536,
-      maxFileBytes: MAX_ATTACHMENT_SIZE,
-    })
-    if (form.unparsable || form.bodyExceeded) {
-      fail(res, 413, 'invalid_attachment')
-      return
-    }
-    if (form.error === 'missing') {
-      fail(res, 400, 'file_required')
-      return
-    }
-    if (form.error === 'too_large') {
-      fail(res, 413, 'file_too_large')
-      return
-    }
-
-    const media = await validateFile(form.file.filename, form.file.buffer)
-    if (!media) {
-      fail(res, 400, 'invalid_file_type')
-      return
-    }
-    const reason = (form.fields.reason ?? '').trim()
-    if (!validReason(reason)) {
-      fail(res, 400, 'invalid_reason')
-      return
-    }
-    const docKind = (form.fields.docKind ?? '').trim() || 'lampiran'
-    if (docKind !== 'surat' && docKind !== 'lampiran') {
-      fail(res, 400, 'invalid_doc_kind')
-      return
-    }
-
-    let stored
-    try {
-      stored = await store.simpan(ATTACHMENT_TABLE, form.file.buffer)
-    } catch (error) {
-      const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
-      if (!mapped) throw error
-      fail(res, mapped.status, mapped.code)
-      return
-    }
-
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const locked = await loadIncoming(client, doc.id, true)
-        if (!locked) return { status: 503, code: 'unavailable' }
-        if (locked.status !== 'registered' || locked.classification !== doc.classification) {
-          return { status: 409, code: 'document_changed' }
-        }
-        if (!(await canAttachment(req.actor, locked, 'urmin.surat_masuk.attach'))) {
-          return { status: 403, code: 'access_denied' }
-        }
-
-        const counted = await client.query(
-          'SELECT count(*)::int AS n FROM sdl_urmin_incoming_attachments WHERE incoming_id=$1',
+      let items
+      try {
+        const { rows } = await pool.query(
+          `SELECT id::text AS id,filename,mime_type,size_bytes,sha256,uploaded_by::text AS uploaded_by,created_at,doc_kind
+           FROM sdl_urmin_incoming_attachments WHERE incoming_id=$1 ORDER BY (doc_kind<>'surat'),created_at,id LIMIT 50`,
           [doc.id],
         )
-        if (counted.rows[0].n >= 10) return { status: 409, code: 'attachment_limit' }
-
-        const digest = createHash('sha256').update(form.file.buffer).digest('hex')
-        const { rows } = await client.query(
-          `INSERT INTO sdl_urmin_incoming_attachments(incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,doc_kind,storage_key)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text AS id`,
-          [doc.id, req.actor, form.file.filename, media, form.file.buffer.length, digest, stored.body, docKind, stored.storageKey],
-        )
-        const id = rows[0].id
-        await client.query(
-          `INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata)
-           VALUES($1,'urmin.attachment.uploaded','urmin.attachment',$2,
-                  jsonb_build_object('incoming_id',$3::text,'reason',$4::text))`,
-          [req.actor, id, doc.id, reason],
-        )
-        return { status: 201, id }
-      })
-    } catch (error) {
-      await stored.batalkan(error)
-      if (error instanceof AuthzUnavailable) throw error
-      fail(res, 503, 'unavailable')
-      return
-    }
-
-    if (outcome.status !== 201) {
-      await stored.batalkan()
-      fail(res, outcome.status, outcome.code)
-      return
-    }
-    respond(res, 201, { id: outcome.id })
-  }))
-
-  router.get('/:id/attachments/:attachmentId/download', handle(async (req, res) => {
-    const { id, attachmentId } = req.params
-    if (!UUID_RE.test(id) || !UUID_RE.test(attachmentId)) {
-      fail(res, 404, 'not_found')
-      return
-    }
-    const doc = await loadOr404(req, res)
-    if (!doc) return
-    if (!(await canAttachment(req.actor, doc, 'urmin.surat_masuk.download'))) {
-      fail(res, 404, 'not_found')
-      return
-    }
-
-    let row
-    try {
-      const { rows } = await pool.query(
-        'SELECT filename,mime_type,body,sha256,storage_key FROM sdl_urmin_incoming_attachments WHERE id=$1 AND incoming_id=$2',
-        [attachmentId, id],
-      )
-      row = rows[0]
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    if (!row) {
-      fail(res, 404, 'not_found')
-      return
-    }
-
-    // R6C: isi diambil SETELAH baris lolos penyaringan di atas (K15).
-    let body
-    try {
-      body = await store.ambil(ATTACHMENT_TABLE, row.storage_key, row.body)
-    } catch (error) {
-      const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
-      if (!mapped) throw error
-      fail(res, mapped.status, mapped.code)
-      return
-    }
-
-    // Integritas diperiksa sebelum satu byte pun dikirim.
-    const digest = createHash('sha256').update(body).digest('hex')
-    if (digest !== row.sha256) {
-      fail(res, 503, 'attachment_integrity_failure')
-      return
-    }
-
-    try {
-      await pool.query(
-        `INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata)
-         VALUES($1,'urmin.attachment.downloaded','urmin.attachment',$2,jsonb_build_object('incoming_id',$3::text))`,
-        [req.actor, attachmentId, id],
-      )
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-
-    res.set('Content-Type', 'application/octet-stream')
-    res.set('Content-Disposition', contentDisposition('attachment', row.filename))
-    res.set('Content-Security-Policy', 'sandbox')
-    res.set('X-Content-Type-Options', 'nosniff')
-    res.set('Cache-Control', 'no-store')
-    res.set('Content-Length', String(body.length))
-    res.status(200).end(body)
-  }))
-
-  router.get('/:id/recipient-candidates', handle(async (req, res) => {
-    const doc = await loadOr404(req, res)
-    if (!doc) return
-
-    const read = await decision(req.actor, 'urmin.surat_masuk.read', doc)
-    const send = await decision(req.actor, 'urmin.surat_masuk.distribute', doc)
-    if (!read || !send || doc.status !== 'registered') {
-      fail(res, 403, 'access_denied')
-      return
-    }
-
-    const unit = (req.query.unit ?? '').toString()
-    if (!UNITS.includes(unit)) {
-      fail(res, 400, 'invalid_unit')
-      return
-    }
-
-    let rows
-    try {
-      ;({ rows } = await pool.query(
-        `SELECT DISTINCT u.id::text AS id,u.display_name AS name FROM sdl_users u
-         JOIN sdl_user_units uu ON uu.user_id=u.id AND uu.unit_key=$1
-         WHERE u.is_active AND NOT u.must_change_password
-           AND NOT EXISTS(SELECT 1 FROM sdl_user_roles ur WHERE ur.user_id=u.id AND ur.role_key='superadmin')
-         ORDER BY u.display_name LIMIT 100`,
-        [unit],
-      ))
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-
-    const items = []
-    for (const row of rows) {
-      try {
-        if (await recipientEligible(pool, row.id, unit, doc.classification)) {
-          items.push(mapRecipient(row, unit))
-        }
+        items = rows.map((row) => ({
+          id: row.id,
+          filename: row.filename,
+          mime: row.mime_type,
+          size: Number(row.size_bytes),
+          sha256: row.sha256,
+          uploadedBy: row.uploaded_by,
+          createdAt: row.created_at,
+          docKind: row.doc_kind,
+        }))
       } catch {
         fail(res, 503, 'unavailable')
         return
       }
-    }
-    respond(res, 200, { items })
-  }))
 
-  router.get('/:id/distributions', handle(async (req, res) => {
-    const doc = await loadOr404(req, res)
-    if (!doc) return
-    if (!(await decision(req.actor, 'urmin.surat_masuk.read', doc))) {
-      fail(res, 404, 'not_found')
-      return
-    }
-
-    let items
-    try {
-      const { rows } = await pool.query(
-        `${DELIVERY_SELECT} WHERE d.incoming_id=$1 ORDER BY d.sent_at DESC,d.id DESC LIMIT 100`,
-        [doc.id],
-      )
-      items = rows.map(mapDelivery)
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    respond(res, 200, { items })
-  }))
-
-  router.get('/:id/disposition-tracking', handle(async (req, res) => {
-    const doc = await loadOr404(req, res)
-    if (!doc) return
-
-    const read = await decision(req.actor, 'urmin.surat_masuk.read', doc)
-    const track = await decision(req.actor, 'urmin.disposisi.read', doc)
-    if (!read || !track) {
-      fail(res, 404, 'not_found')
-      return
-    }
-
-    let items
-    try {
-      const { rows } = await pool.query(
-        `${TASK_SELECT} WHERE t.incoming_id=$1 ORDER BY t.created_at DESC,t.id DESC LIMIT 200`,
-        [doc.id],
-      )
-      const now = new Date()
-      items = rows.map((row) => mapTask(row, now))
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    respond(res, 200, { items, limited: items.length === 200 })
-  }))
-
-  router.post('/:id/distributions', json, handle(async (req, res) => {
-    const decoded = decodeTyped(req, DISTRIBUTION_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const p = decoded.value
-    if (!UUID_RE.test(p.recipientId) || !validReason(p.reason) || !UNITS.includes(p.unit)) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
-
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const doc = await loadIncoming(client, req.params.id, true)
-        if (!doc) return { status: 404, code: 'not_found' }
-        if (doc.status !== 'registered') return { status: 409, code: 'not_registered' }
-
-        const read = await decision(req.actor, 'urmin.surat_masuk.read', doc)
-        const send = await decision(req.actor, 'urmin.surat_masuk.distribute', doc)
-        if (!read || !send) return { status: 403, code: 'access_denied' }
-
-        if (!(await distributionAllowed(pool, doc.id, req.actor, doc.classification))) {
-          return { status: 403, code: 'intake_route_restricted' }
+      let canUpload = false
+      let canDownload = false
+      let canDistribute = false
+      if (doc.status === 'registered') {
+        canUpload = await canAttachment(req.actor, doc, 'urmin.surat_masuk.attach')
+        canDownload = await canAttachment(req.actor, doc, 'urmin.surat_masuk.download')
+        if (await decision(req.actor, 'urmin.surat_masuk.read', doc)) {
+          canDistribute = await decision(req.actor, 'urmin.surat_masuk.distribute', doc)
+          if (canDistribute) {
+            try {
+              canDistribute = await distributionAllowed(pool, doc.id, req.actor, doc.classification)
+            } catch {
+              fail(res, 503, 'authorization_unavailable')
+              return
+            }
+          }
         }
-        if (!(await recipientEligible(pool, p.recipientId, p.unit, doc.classification))) {
-          return { status: 403, code: 'invalid_recipient_permission' }
-        }
+      }
 
-        const pending = await client.query(
-          `SELECT EXISTS(SELECT 1 FROM sdl_urmin_distributions
-             WHERE incoming_id=$1 AND recipient_user=$2 AND status='sent') AS ok`,
-          [doc.id, p.recipientId],
-        )
-        if (pending.rows[0].ok === true) return { status: 409, code: 'pending_delivery_exists' }
+      respond(res, 200, { items, canUpload, canDownload, canDistribute })
+    }),
+  )
 
-        const { rows } = await client.query(
-          `INSERT INTO sdl_urmin_distributions(incoming_id,sent_by,recipient_unit,recipient_user,reason)
-           VALUES($1,$2,$3,$4,$5) RETURNING id::text AS id`,
-          [doc.id, req.actor, p.unit, p.recipientId, p.reason.trim()],
-        )
-        const distId = rows[0].id
-        await client.query(
-          `INSERT INTO sdl_urmin_distribution_events(distribution_id,actor_id,event_key,reason)
-           VALUES($1,$2,'sent',$3)`,
-          [distId, req.actor, p.reason.trim()],
-        )
-        await audit(client, req.actor, 'urmin.distribution.sent', distId)
-        return { status: 201, id: distId }
+  router.post(
+    '/:id/attachments',
+    handle(async (req, res) => {
+      const doc = await loadOr404(req, res)
+      if (!doc) return
+      if (!(await canAttachment(req.actor, doc, 'urmin.surat_masuk.attach'))) {
+        fail(res, 403, 'access_denied')
+        return
+      }
+      if (doc.status !== 'registered') {
+        fail(res, 409, 'not_registered')
+        return
+      }
+
+      const form = await readSingleFile(req, {
+        fieldName: 'file',
+        maxBodyBytes: MAX_ATTACHMENT_SIZE + 65536,
+        maxFileBytes: MAX_ATTACHMENT_SIZE,
       })
-    } catch (error) {
-      if (error instanceof AuthzUnavailable) throw error
-      fail(res, 503, 'unavailable')
-      return
-    }
+      if (form.unparsable || form.bodyExceeded) {
+        fail(res, 413, 'invalid_attachment')
+        return
+      }
+      if (form.error === 'missing') {
+        fail(res, 400, 'file_required')
+        return
+      }
+      if (form.error === 'too_large') {
+        fail(res, 413, 'file_too_large')
+        return
+      }
 
-    if (outcome.status !== 201) {
-      fail(res, outcome.status, outcome.code)
-      return
-    }
-    respond(res, 201, { id: outcome.id, status: 'sent' })
-  }))
+      const media = await validateFile(form.file.filename, form.file.buffer)
+      if (!media) {
+        fail(res, 400, 'invalid_file_type')
+        return
+      }
+      const reason = (form.fields.reason ?? '').trim()
+      if (!validReason(reason)) {
+        fail(res, 400, 'invalid_reason')
+        return
+      }
+      const docKind = (form.fields.docKind ?? '').trim() || 'lampiran'
+      if (docKind !== 'surat' && docKind !== 'lampiran') {
+        fail(res, 400, 'invalid_doc_kind')
+        return
+      }
+
+      let stored
+      try {
+        stored = await store.simpan(ATTACHMENT_TABLE, form.file.buffer)
+      } catch (error) {
+        const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
+        if (!mapped) throw error
+        fail(res, mapped.status, mapped.code)
+        return
+      }
+
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          const locked = await loadIncoming(client, doc.id, true)
+          if (!locked) return { status: 503, code: 'unavailable' }
+          if (locked.status !== 'registered' || locked.classification !== doc.classification) {
+            return { status: 409, code: 'document_changed' }
+          }
+          if (!(await canAttachment(req.actor, locked, 'urmin.surat_masuk.attach'))) {
+            return { status: 403, code: 'access_denied' }
+          }
+
+          const counted = await client.query(
+            'SELECT count(*)::int AS n FROM sdl_urmin_incoming_attachments WHERE incoming_id=$1',
+            [doc.id],
+          )
+          if (counted.rows[0].n >= 10) return { status: 409, code: 'attachment_limit' }
+
+          const digest = createHash('sha256').update(form.file.buffer).digest('hex')
+          const { rows } = await client.query(
+            `INSERT INTO sdl_urmin_incoming_attachments(incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,doc_kind,storage_key)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id::text AS id`,
+            [
+              doc.id,
+              req.actor,
+              form.file.filename,
+              media,
+              form.file.buffer.length,
+              digest,
+              stored.body,
+              docKind,
+              stored.storageKey,
+            ],
+          )
+          const id = rows[0].id
+          await client.query(
+            `INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata)
+           VALUES($1,'urmin.attachment.uploaded','urmin.attachment',$2,
+                  jsonb_build_object('incoming_id',$3::text,'reason',$4::text))`,
+            [req.actor, id, doc.id, reason],
+          )
+          return { status: 201, id }
+        })
+      } catch (error) {
+        await stored.batalkan(error)
+        if (error instanceof AuthzUnavailable) throw error
+        fail(res, 503, 'unavailable')
+        return
+      }
+
+      if (outcome.status !== 201) {
+        await stored.batalkan()
+        fail(res, outcome.status, outcome.code)
+        return
+      }
+      respond(res, 201, { id: outcome.id })
+    }),
+  )
+
+  router.get(
+    '/:id/attachments/:attachmentId/download',
+    handle(async (req, res) => {
+      const { id, attachmentId } = req.params
+      if (!UUID_RE.test(id) || !UUID_RE.test(attachmentId)) {
+        fail(res, 404, 'not_found')
+        return
+      }
+      const doc = await loadOr404(req, res)
+      if (!doc) return
+      if (!(await canAttachment(req.actor, doc, 'urmin.surat_masuk.download'))) {
+        fail(res, 404, 'not_found')
+        return
+      }
+
+      let row
+      try {
+        const { rows } = await pool.query(
+          'SELECT filename,mime_type,body,sha256,storage_key FROM sdl_urmin_incoming_attachments WHERE id=$1 AND incoming_id=$2',
+          [attachmentId, id],
+        )
+        row = rows[0]
+      } catch {
+        fail(res, 503, 'unavailable')
+        return
+      }
+      if (!row) {
+        fail(res, 404, 'not_found')
+        return
+      }
+
+      // R6C: isi diambil SETELAH baris lolos penyaringan di atas (K15).
+      let body
+      try {
+        body = await store.ambil(ATTACHMENT_TABLE, row.storage_key, row.body)
+      } catch (error) {
+        const mapped = fileErrorResponse(error, 'attachment_integrity_failure')
+        if (!mapped) throw error
+        fail(res, mapped.status, mapped.code)
+        return
+      }
+
+      // Integritas diperiksa sebelum satu byte pun dikirim.
+      const digest = createHash('sha256').update(body).digest('hex')
+      if (digest !== row.sha256) {
+        fail(res, 503, 'attachment_integrity_failure')
+        return
+      }
+
+      try {
+        await pool.query(
+          `INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata)
+         VALUES($1,'urmin.attachment.downloaded','urmin.attachment',$2,jsonb_build_object('incoming_id',$3::text))`,
+          [req.actor, attachmentId, id],
+        )
+      } catch {
+        fail(res, 503, 'unavailable')
+        return
+      }
+
+      res.set('Content-Type', 'application/octet-stream')
+      res.set('Content-Disposition', contentDisposition('attachment', row.filename))
+      res.set('Content-Security-Policy', 'sandbox')
+      res.set('X-Content-Type-Options', 'nosniff')
+      res.set('Cache-Control', 'no-store')
+      res.set('Content-Length', String(body.length))
+      res.status(200).end(body)
+    }),
+  )
+
+  router.get(
+    '/:id/recipient-candidates',
+    handle(async (req, res) => {
+      const doc = await loadOr404(req, res)
+      if (!doc) return
+
+      const read = await decision(req.actor, 'urmin.surat_masuk.read', doc)
+      const send = await decision(req.actor, 'urmin.surat_masuk.distribute', doc)
+      if (!read || !send || doc.status !== 'registered') {
+        fail(res, 403, 'access_denied')
+        return
+      }
+
+      const unit = (req.query.unit ?? '').toString()
+      if (!UNITS.includes(unit)) {
+        fail(res, 400, 'invalid_unit')
+        return
+      }
+
+      let rows
+      try {
+        ;({ rows } = await pool.query(
+          `SELECT DISTINCT u.id::text AS id,u.display_name AS name FROM sdl_users u
+         JOIN sdl_user_units uu ON uu.user_id=u.id AND uu.unit_key=$1
+         WHERE u.is_active AND NOT u.must_change_password
+           AND NOT EXISTS(SELECT 1 FROM sdl_user_roles ur WHERE ur.user_id=u.id AND ur.role_key='superadmin')
+         ORDER BY u.display_name LIMIT 100`,
+          [unit],
+        ))
+      } catch {
+        fail(res, 503, 'unavailable')
+        return
+      }
+
+      const items = []
+      for (const row of rows) {
+        try {
+          if (await recipientEligible(pool, row.id, unit, doc.classification)) {
+            items.push(mapRecipient(row, unit))
+          }
+        } catch {
+          fail(res, 503, 'unavailable')
+          return
+        }
+      }
+      respond(res, 200, { items })
+    }),
+  )
+
+  router.get(
+    '/:id/distributions',
+    handle(async (req, res) => {
+      const doc = await loadOr404(req, res)
+      if (!doc) return
+      if (!(await decision(req.actor, 'urmin.surat_masuk.read', doc))) {
+        fail(res, 404, 'not_found')
+        return
+      }
+
+      let items
+      try {
+        const { rows } = await pool.query(
+          `${DELIVERY_SELECT} WHERE d.incoming_id=$1 ORDER BY d.sent_at DESC,d.id DESC LIMIT 100`,
+          [doc.id],
+        )
+        items = rows.map(mapDelivery)
+      } catch {
+        fail(res, 503, 'unavailable')
+        return
+      }
+      respond(res, 200, { items })
+    }),
+  )
+
+  router.get(
+    '/:id/disposition-tracking',
+    handle(async (req, res) => {
+      const doc = await loadOr404(req, res)
+      if (!doc) return
+
+      const read = await decision(req.actor, 'urmin.surat_masuk.read', doc)
+      const track = await decision(req.actor, 'urmin.disposisi.read', doc)
+      if (!read || !track) {
+        fail(res, 404, 'not_found')
+        return
+      }
+
+      let items
+      try {
+        const { rows } = await pool.query(
+          `${TASK_SELECT} WHERE t.incoming_id=$1 ORDER BY t.created_at DESC,t.id DESC LIMIT 200`,
+          [doc.id],
+        )
+        const now = new Date()
+        items = rows.map((row) => mapTask(row, now))
+      } catch {
+        fail(res, 503, 'unavailable')
+        return
+      }
+      respond(res, 200, { items, limited: items.length === 200 })
+    }),
+  )
+
+  router.post(
+    '/:id/distributions',
+    json,
+    handle(async (req, res) => {
+      const decoded = decodeTyped(req, DISTRIBUTION_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
+      }
+      const p = decoded.value
+      if (!UUID_RE.test(p.recipientId) || !validReason(p.reason) || !UNITS.includes(p.unit)) {
+        fail(res, 400, 'invalid_input')
+        return
+      }
+
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          const doc = await loadIncoming(client, req.params.id, true)
+          if (!doc) return { status: 404, code: 'not_found' }
+          if (doc.status !== 'registered') return { status: 409, code: 'not_registered' }
+
+          const read = await decision(req.actor, 'urmin.surat_masuk.read', doc)
+          const send = await decision(req.actor, 'urmin.surat_masuk.distribute', doc)
+          if (!read || !send) return { status: 403, code: 'access_denied' }
+
+          if (!(await distributionAllowed(pool, doc.id, req.actor, doc.classification))) {
+            return { status: 403, code: 'intake_route_restricted' }
+          }
+          if (!(await recipientEligible(pool, p.recipientId, p.unit, doc.classification))) {
+            return { status: 403, code: 'invalid_recipient_permission' }
+          }
+
+          const pending = await client.query(
+            `SELECT EXISTS(SELECT 1 FROM sdl_urmin_distributions
+             WHERE incoming_id=$1 AND recipient_user=$2 AND status='sent') AS ok`,
+            [doc.id, p.recipientId],
+          )
+          if (pending.rows[0].ok === true) return { status: 409, code: 'pending_delivery_exists' }
+
+          const { rows } = await client.query(
+            `INSERT INTO sdl_urmin_distributions(incoming_id,sent_by,recipient_unit,recipient_user,reason)
+           VALUES($1,$2,$3,$4,$5) RETURNING id::text AS id`,
+            [doc.id, req.actor, p.unit, p.recipientId, p.reason.trim()],
+          )
+          const distId = rows[0].id
+          await client.query(
+            `INSERT INTO sdl_urmin_distribution_events(distribution_id,actor_id,event_key,reason)
+           VALUES($1,$2,'sent',$3)`,
+            [distId, req.actor, p.reason.trim()],
+          )
+          await audit(client, req.actor, 'urmin.distribution.sent', distId)
+          return { status: 201, id: distId }
+        })
+      } catch (error) {
+        if (error instanceof AuthzUnavailable) throw error
+        fail(res, 503, 'unavailable')
+        return
+      }
+
+      if (outcome.status !== 201) {
+        fail(res, outcome.status, outcome.code)
+        return
+      }
+      respond(res, 201, { id: outcome.id, status: 'sent' })
+    }),
+  )
 
   const intakeWrite = handle(async (req, res) => {
     const form = await readMultipartForm(req, {
@@ -776,7 +839,10 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
 
     const files = []
     // Naskah lebih dulu supaya urutan baris mengikuti urutan tampil.
-    for (const group of [{ list: suratUploads, kind: 'surat' }, { list: uploads, kind: 'lampiran' }]) {
+    for (const group of [
+      { list: suratUploads, kind: 'surat' },
+      { list: uploads, kind: 'lampiran' },
+    ]) {
       for (const upload of group.list) {
         if (upload.truncated || upload.buffer.length < 1 || upload.buffer.length > MAX_ATTACHMENT_SIZE) {
           fail(res, 413, 'file_too_large')
@@ -820,7 +886,9 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
 
     // R6C K8: semua isi disimpan SEBELUM transaksi. Gagal di tengah -> yang sudah tersimpan dibatalkan.
     const stored = []
-    const batalkanSemua = async (error) => { for (const s of stored) await s.batalkan(error) }
+    const batalkanSemua = async (error) => {
+      for (const s of stored) await s.batalkan(error)
+    }
     try {
       for (const f of files) stored.push(await store.simpan(ATTACHMENT_TABLE, f.body))
     } catch (error) {
@@ -839,8 +907,16 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
           const { rows } = await client.query(
             `INSERT INTO sdl_urmin_incoming(letter_number,sender,letter_date,received_date,subject,classification,derajat,created_by,updated_by)
              VALUES($1,$2,$3::date,$4::date,$5,$6,$7,$8,$8) ${INCOMING_RETURNING}`,
-            [p.letterNumber.trim(), p.sender.trim(), p.letterDate, p.receivedDate,
-              p.subject.trim(), p.classification, normalizeDerajat(p.derajat), req.actor],
+            [
+              p.letterNumber.trim(),
+              p.sender.trim(),
+              p.letterDate,
+              p.receivedDate,
+              p.subject.trim(),
+              p.classification,
+              normalizeDerajat(p.derajat),
+              req.actor,
+            ],
           )
           doc = mapIncoming(rows[0])
           await addHistory(client, doc.id, req.actor, 'created', null, 'draft', p.reason.trim(), doc.version)
@@ -871,8 +947,16 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
             `UPDATE sdl_urmin_incoming SET letter_number=$1,sender=$2,letter_date=$3::date,received_date=$4::date,
                subject=$5,classification=$6,updated_by=$7,updated_at=now(),version=version+1
               WHERE id=$8 ${INCOMING_RETURNING}`,
-            [p.letterNumber.trim(), p.sender.trim(), p.letterDate, p.receivedDate,
-              p.subject.trim(), p.classification, req.actor, p.id],
+            [
+              p.letterNumber.trim(),
+              p.sender.trim(),
+              p.letterDate,
+              p.receivedDate,
+              p.subject.trim(),
+              p.classification,
+              req.actor,
+              p.id,
+            ],
           )
           doc = mapIncoming(rows[0])
           await addHistory(client, doc.id, req.actor, 'edited', 'draft', 'draft', p.reason.trim(), doc.version)
@@ -908,9 +992,20 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
              event_agenda=EXCLUDED.event_agenda,details=EXCLUDED.details,needs_disposition=EXCLUDED.needs_disposition,
              route_status=EXCLUDED.route_status,kabag_recipient=EXCLUDED.kabag_recipient,
              submitted_at=EXCLUDED.submitted_at,updated_at=now()`,
-          [doc.id, p.letterKind, dateArg(p.responseDue), dateArg(p.eventStart), dateArg(p.eventEnd),
-            p.eventLocation.trim(), p.eventAgenda.trim(), p.details.trim(), p.needsDisposition,
-            route, recipient, submitted],
+          [
+            doc.id,
+            p.letterKind,
+            dateArg(p.responseDue),
+            dateArg(p.eventStart),
+            dateArg(p.eventEnd),
+            p.eventLocation.trim(),
+            p.eventAgenda.trim(),
+            p.details.trim(),
+            p.needsDisposition,
+            route,
+            recipient,
+            submitted,
+          ],
         )
 
         for (const [i, f] of files.entries()) {
@@ -918,7 +1013,17 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
           await client.query(
             `INSERT INTO sdl_urmin_incoming_attachments(incoming_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,doc_kind,storage_key)
              VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-            [doc.id, req.actor, f.filename, f.mime, f.body.length, digest, stored[i].body, f.docKind, stored[i].storageKey],
+            [
+              doc.id,
+              req.actor,
+              f.filename,
+              f.mime,
+              f.body.length,
+              digest,
+              stored[i].body,
+              f.docKind,
+              stored[i].storageKey,
+            ],
           )
         }
         if (files.length > 0) {
@@ -1052,12 +1157,25 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
 }
 
 const INTAKE_FIELDS = {
-  id: 'string', version: 'int', letterNumber: 'string', sender: 'string',
-  letterDate: 'string', receivedDate: 'string', subject: 'string',
-  classification: 'string', derajat: 'string', reason: 'string', letterKind: 'string',
-  responseDue: 'string', eventStart: 'string', eventEnd: 'string',
-  eventLocation: 'string', eventAgenda: 'string', details: 'string',
-  needsDisposition: 'bool', mode: 'string',
+  id: 'string',
+  version: 'int',
+  letterNumber: 'string',
+  sender: 'string',
+  letterDate: 'string',
+  receivedDate: 'string',
+  subject: 'string',
+  classification: 'string',
+  derajat: 'string',
+  reason: 'string',
+  letterKind: 'string',
+  responseDue: 'string',
+  eventStart: 'string',
+  eventEnd: 'string',
+  eventLocation: 'string',
+  eventAgenda: 'string',
+  details: 'string',
+  needsDisposition: 'bool',
+  mode: 'string',
 }
 
 function decodeIntake(raw) {

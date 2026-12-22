@@ -9,18 +9,25 @@ const AKTOR = '11111111-1111-4111-8111-111111111111'
 const PETA = '22222222-2222-4222-8222-222222222222'
 
 function poolTiruan(tolak = [], baris = () => null) {
-  const tercatat = []; const hakDicek = []
+  const tercatat = []
+  const hakDicek = []
   const pool = {
     async query(sql, params = []) {
-      const cekHak = sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
-      if (cekHak) { hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] } }
+      const cekHak =
+        sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
+      if (cekHak) {
+        hakDicek.push(params[1])
+        return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] }
+      }
       tercatat.push({ sql, params })
       const x = baris(sql)
       if (x) return { rowCount: 1, rows: [x] }
       if (sql.includes('count(*)::int AS n')) return { rowCount: 1, rows: [{ n: 0 }] }
       return { rowCount: 0, rows: [] }
     },
-    async connect() { throw new Error('transaksi tidak boleh dimulai') },
+    async connect() {
+      throw new Error('transaksi tidak boleh dimulai')
+    },
   }
   return { pool, tercatat, hakDicek }
 }
@@ -28,14 +35,29 @@ function poolTiruan(tolak = [], baris = () => null) {
 async function jalankan(path, { method = 'GET', tolak = [], body, baris, mentah } = {}) {
   const { pool, tercatat, hakDicek } = poolTiruan(tolak, baris)
   const app = express()
-  app.use((req, _res, next) => { req.actor = AKTOR; next() })
+  app.use((req, _res, next) => {
+    req.actor = AKTOR
+    next()
+  })
   app.use('/pp', createPetaProsesRouter({ pool, config: {}, files: {} }))
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
   try {
-    const headers = mentah ? { 'content-type': 'multipart/form-data; boundary=x' } : body ? { 'content-type': 'application/json' } : {}
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/pp${path}`, { method, headers, body: mentah ?? (body ? JSON.stringify(body) : undefined) })
+    const headers = mentah
+      ? { 'content-type': 'multipart/form-data; boundary=x' }
+      : body
+        ? { 'content-type': 'application/json' }
+        : {}
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/pp${path}`, {
+      method,
+      headers,
+      body: mentah ?? (body ? JSON.stringify(body) : undefined),
+    })
     return { status: res.status, tercatat, hakDicek }
-  } finally { await new Promise((resolve) => server.close(resolve)) }
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
 }
 
 function periksa({ tercatat, hakDicek }, penanda, a, b) {
@@ -68,7 +90,9 @@ test('detail, daftar versi, unduh (versi & terbaru): hakBaca($2,$3), 404 sebelum
 })
 
 test('riwayat: detail lalu KEDUA query riwayat membawa hakBaca($2,$3)', async () => {
-  const r = await jalankan(`/${PETA}/riwayat`, { baris: (sql) => (sql.includes('JOIN LATERAL') ? { id: PETA, dihapus_at: null } : null) })
+  const r = await jalankan(`/${PETA}/riwayat`, {
+    baris: (sql) => (sql.includes('JOIN LATERAL') ? { id: PETA, dihapus_at: null } : null),
+  })
   assert.equal(r.status, 200)
   periksa(r, 'sdl_binfung_peta_proses_riwayat h', 2, 3)
   assert.equal(r.tercatat.filter((t) => t.sql.includes('sdl_binfung_peta_proses_riwayat h')).length, 2)
@@ -76,8 +100,12 @@ test('riwayat: detail lalu KEDUA query riwayat membawa hakBaca($2,$3)', async ()
 
 test('mutasi tanpa manage -> 403, hanya manage yang dicek, tanpa query data dan tanpa membaca body', async () => {
   const besar = Buffer.alloc(11 << 20, 0x41)
-  for (const [method, path, opsi] of [['POST', '/', { mentah: besar }], ['POST', `/${PETA}/versi`, { mentah: besar }],
-    ['PATCH', `/${PETA}`, { body: { judul: 'Peta baru', version: 1 } }], ['POST', `/${PETA}/hapus`, { body: { version: 1 } }]]) {
+  for (const [method, path, opsi] of [
+    ['POST', '/', { mentah: besar }],
+    ['POST', `/${PETA}/versi`, { mentah: besar }],
+    ['PATCH', `/${PETA}`, { body: { judul: 'Peta baru', version: 1 } }],
+    ['POST', `/${PETA}/hapus`, { body: { version: 1 } }],
+  ]) {
     const r = await jalankan(path, { method, tolak: [P.manage], ...opsi })
     assert.equal(r.status, 403, `${method} ${path}`)
     assert.deepEqual(r.hakDicek, [P.manage])

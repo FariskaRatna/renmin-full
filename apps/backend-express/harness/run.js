@@ -130,7 +130,13 @@ function casesForEndpoint(endpoint, fixtures, actors, config, cases, skipped) {
       }
 
       cases.push({
-        caseId, endpoint, actorKey, safety, path: resolved, synthetic, body,
+        caseId,
+        endpoint,
+        actorKey,
+        safety,
+        path: resolved,
+        synthetic,
+        body,
         ...(endpoint.multipart ? { multipart: resolveMultipart(endpoint.multipart) } : {}),
       })
     }
@@ -142,8 +148,7 @@ export function buildCases(fixtures, actors, config) {
   const writeCases = []
   const skipped = []
 
-  const inScope = (endpoint) =>
-    config.onlyMounts.length === 0 || config.onlyMounts.includes(endpoint.mount)
+  const inScope = (endpoint) => config.onlyMounts.length === 0 || config.onlyMounts.includes(endpoint.mount)
 
   for (const endpoint of REGISTRY) {
     if (!inScope(endpoint)) continue
@@ -259,8 +264,12 @@ export async function runCapture(config, cases, skipped, actors) {
 function diff(expected, actual, path, out, caseId) {
   if (JSON.stringify(expected) === JSON.stringify(actual)) return
   const bothObjects =
-    expected && actual && typeof expected === 'object' && typeof actual === 'object' &&
-    !Array.isArray(expected) && !Array.isArray(actual)
+    expected &&
+    actual &&
+    typeof expected === 'object' &&
+    typeof actual === 'object' &&
+    !Array.isArray(expected) &&
+    !Array.isArray(actual)
   if (bothObjects) {
     const keys = new Set([...Object.keys(expected), ...Object.keys(actual)])
     for (const key of [...keys].sort()) {

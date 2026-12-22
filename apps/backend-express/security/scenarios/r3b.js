@@ -44,11 +44,7 @@ export async function verifyR3BSecureDistribution({ env, op, outsider, sa }) {
 
   // Superadmin 403, orang unit lain 404 — selisih yang disengaja.
   status(await sa.call('GET', `/api/v1/urmin/surat-masuk/${id}/attachments`), 403, 'SA lihat lampiran')
-  status(
-    await outsider.call('GET', `/api/v1/urmin/surat-masuk/${id}/attachments`),
-    404,
-    'lintas unit lihat lampiran',
-  )
+  status(await outsider.call('GET', `/api/v1/urmin/surat-masuk/${id}/attachments`), 404, 'lintas unit lihat lampiran')
 
   const sent = await op.call(
     'POST',

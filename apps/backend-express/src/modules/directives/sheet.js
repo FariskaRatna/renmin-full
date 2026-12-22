@@ -28,21 +28,33 @@ export function decodeSheetInput(raw) {
     const v = raw[key]
     const absent = v === undefined || v === null
     if (kind === 'string') {
-      if (absent) { out[key] = ''; continue }
+      if (absent) {
+        out[key] = ''
+        continue
+      }
       if (typeof v !== 'string') return { ok: false }
       out[key] = v.toWellFormed()
     } else if (kind === 'string[]') {
-      if (absent) { out[key] = undefined; continue }
+      if (absent) {
+        out[key] = undefined
+        continue
+      }
       if (!Array.isArray(v)) return { ok: false }
       const items = []
       for (const item of v) {
-        if (item === null) { items.push(''); continue }
+        if (item === null) {
+          items.push('')
+          continue
+        }
         if (typeof item !== 'string') return { ok: false }
         items.push(item.toWellFormed())
       }
       out[key] = items
     } else {
-      if (absent) { out[key] = null; continue }
+      if (absent) {
+        out[key] = null
+        continue
+      }
       if (typeof v !== 'number') return { ok: false }
       out[key] = v
     }
@@ -72,8 +84,13 @@ function shortText(s, max) {
 export function validSheet(s) {
   if (s === undefined || s === null) return true
   if (s.agendaNo !== null && s.agendaNo !== undefined) return false
-  if (!shortText(s.letterFrom, 200) || !shortText(s.letterNumber, 100) ||
-      !shortText(s.subject, 250) || !shortText(s.dispositionNote, 1000)) return false
+  if (
+    !shortText(s.letterFrom, 200) ||
+    !shortText(s.letterNumber, 100) ||
+    !shortText(s.subject, 250) ||
+    !shortText(s.dispositionNote, 1000)
+  )
+    return false
   if (!validDate(s.directiveDate) || !validDate(s.letterDate)) return false
   if (s.classification !== 'biasa' && s.classification !== 'penting') return false
   if (s.derajat !== 'biasa' && s.derajat !== 'kilat') return false
@@ -125,11 +142,17 @@ export function decodeSheet(raw) {
     const v = raw[key]
     const absent = v === undefined || v === null
     if (kind === 'string') {
-      if (absent) { out[key] = ''; continue }
+      if (absent) {
+        out[key] = ''
+        continue
+      }
       if (typeof v !== 'string') throw new SheetCorrupt()
       out[key] = v
     } else if (kind === 'string[]') {
-      if (absent) { out[key] = []; continue }
+      if (absent) {
+        out[key] = []
+        continue
+      }
       if (!Array.isArray(v)) throw new SheetCorrupt()
       out[key] = v.map((item) => {
         if (item === null) return ''
@@ -137,7 +160,10 @@ export function decodeSheet(raw) {
         return item
       })
     } else {
-      if (absent) { out[key] = null; continue }
+      if (absent) {
+        out[key] = null
+        continue
+      }
       if (!Number.isInteger(v)) throw new SheetCorrupt()
       out[key] = v
     }
@@ -154,17 +180,13 @@ export function appendSheet(item, row) {
 export async function sheetAllowed(client, s, incoming, _targets) {
   if (s === undefined || s === null) return true
   if (s.dispositions.length > 0) {
-    const known = await client.query(
-      'SELECT count(*)::int AS n FROM sdl_disposisi_opsi WHERE code=ANY($1::text[])',
-      [s.dispositions],
-    )
+    const known = await client.query('SELECT count(*)::int AS n FROM sdl_disposisi_opsi WHERE code=ANY($1::text[])', [
+      s.dispositions,
+    ])
     if (known.rows[0].n !== s.dispositions.length) return false
   }
   if (incoming !== undefined && s.classification !== 'penting') {
-    const letter = await client.query(
-      'SELECT classification FROM sdl_urmin_incoming WHERE id=$1::uuid',
-      [incoming],
-    )
+    const letter = await client.query('SELECT classification FROM sdl_urmin_incoming WHERE id=$1::uuid', [incoming])
     // Go: Scan atas nol baris = pgx.ErrNoRows = galat -> 503, bukan 400.
     if (letter.rows.length === 0 || typeof letter.rows[0].classification !== 'string') {
       throw new Error('incoming letter classification unreadable')

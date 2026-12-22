@@ -19,7 +19,11 @@ import { createUnitWorkRouter } from './modules/unitwork/work.js'
 import { createPortalRouter } from './modules/portal/index.js'
 import { createBudgetRouter } from './modules/subbagren/budget.js'
 import { createProgarRouter } from './modules/subbagren/progar.js'
-import { createSumdaDashboardRouter, createSumdaPensiunRouter, createSumdaPersonelRouter } from './modules/subbagsumda/personel.js'
+import {
+  createSumdaDashboardRouter,
+  createSumdaPensiunRouter,
+  createSumdaPersonelRouter,
+} from './modules/subbagsumda/personel.js'
 import { createSumdaKarierRouter } from './modules/subbagsumda/karier.js'
 import { createSumdaDiklatRouter } from './modules/subbagsumda/diklat.js'
 import { createSumdaKompetensiRouter } from './modules/subbagsumda/kompetensi.js'

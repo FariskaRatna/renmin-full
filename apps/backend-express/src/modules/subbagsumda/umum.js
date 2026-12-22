@@ -14,8 +14,11 @@ const KENDALI = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/
 const KENDALI_SEBARIS = /[\u0000-\u001F\u007F]/
 const FORMAT_TAK_TERLIHAT = /\p{Cf}/u
 
-export const GOLONGAN_PNS = Object.freeze(['I', 'II', 'III', 'IV'].flatMap((g) =>
-  (g === 'IV' ? ['a', 'b', 'c', 'd', 'e'] : ['a', 'b', 'c', 'd']).map((r) => `${g}/${r}`)))
+export const GOLONGAN_PNS = Object.freeze(
+  ['I', 'II', 'III', 'IV'].flatMap((g) =>
+    (g === 'IV' ? ['a', 'b', 'c', 'd', 'e'] : ['a', 'b', 'c', 'd']).map((r) => `${g}/${r}`),
+  ),
+)
 
 const PERMIT_SQL = `SELECT EXISTS(
   SELECT 1 FROM sdl_users u
@@ -30,14 +33,28 @@ const PERMIT_SQL = `SELECT EXISTS(
 
 const EXTRA_GALAT = ['id', 'sheets', 'kurang'] // R5H33: sheet_tidak_ditemukan membawa daftar sheet; R5H51: butir Persiapan yang kurang
 
-export const pernahMengubahSql = (type, subject, actor, { tambahan = [], sejak = null } = {}) => `EXISTS(SELECT 1 FROM sdl_audit_events a
+export const pernahMengubahSql = (
+  type,
+  subject,
+  actor,
+  { tambahan = [], sejak = null } = {},
+) => `EXISTS(SELECT 1 FROM sdl_audit_events a
   WHERE a.actor_id=${actor}::uuid AND a.subject_type='${type}' AND lower(a.subject_id)=${subject}::text
-    AND a.event_key IN ('${type}.update','${type}.lampiran.add','${type}.lampiran.delete'${tambahan.map((t) => `,'${type}.${t}'`).join('')})${sejak ? `
-    AND a.created_at >= ${sejak}::timestamptz` : ''})`
+    AND a.event_key IN ('${type}.update','${type}.lampiran.add','${type}.lampiran.delete'${tambahan.map((t) => `,'${type}.${t}'`).join('')})${
+      sejak
+        ? `
+    AND a.created_at >= ${sejak}::timestamptz`
+        : ''
+    })`
 
 export class HttpError extends Error {
   /** `extra` (R5H30 K35) ikut ke badan galat di samping `error`, mis. `{id}` pada 409 pengajuan_ganda. */
-  constructor(status, code, extra = null) { super(code); this.status = status; this.code = code; this.extra = extra }
+  constructor(status, code, extra = null) {
+    super(code)
+    this.status = status
+    this.code = code
+    this.extra = extra
+  }
 }
 
 export function makeHandle(unik = {}) {
@@ -48,13 +65,21 @@ export function makeHandle(unik = {}) {
       } catch (error) {
         if (error instanceof HttpError) {
           // Review R5H30 C7: hanya kunci daftar putih yang boleh ikut ke badan galat.
-          const extra = error.extra ? Object.fromEntries(Object.entries(error.extra).filter(([k]) => EXTRA_GALAT.includes(k))) : null
+          const extra = error.extra
+            ? Object.fromEntries(Object.entries(error.extra).filter(([k]) => EXTRA_GALAT.includes(k)))
+            : null
           if (extra && Object.keys(extra).length) respond(res, error.status, { ...extra, error: error.code })
           else fail(res, error.status, error.code)
           return
         }
-        if (error?.code === '23505') { fail(res, 409, unik[error.constraint] ?? 'duplicate'); return }
-        if (error?.code === '23514' || error?.code === '23503') { fail(res, 400, 'invalid_input'); return }
+        if (error?.code === '23505') {
+          fail(res, 409, unik[error.constraint] ?? 'duplicate')
+          return
+        }
+        if (error?.code === '23514' || error?.code === '23503') {
+          fail(res, 400, 'invalid_input')
+          return
+        }
         fail(res, 503, 'database_unavailable')
       }
     }
@@ -80,7 +105,8 @@ export function teks(v, min, max, { multiline = false } = {}) {
   if (v === undefined || v === null) v = ''
   if (typeof v !== 'string') throw new HttpError(400, 'invalid_input')
   const t = v.trim()
-  if ((multiline ? KENDALI : KENDALI_SEBARIS).test(t) || FORMAT_TAK_TERLIHAT.test(t) || !t.isWellFormed()) throw new HttpError(400, 'invalid_input')
+  if ((multiline ? KENDALI : KENDALI_SEBARIS).test(t) || FORMAT_TAK_TERLIHAT.test(t) || !t.isWellFormed())
+    throw new HttpError(400, 'invalid_input')
   const n = [...t].length
   if (n < min || n > max) throw new HttpError(400, 'invalid_input')
   return t
@@ -124,7 +150,9 @@ export async function cekPangkat(c, jenis, pangkat) {
     if (!GOLONGAN_PNS.includes(pangkat)) throw new HttpError(400, 'invalid_rank')
     return
   }
-  const r = await c.query('SELECT EXISTS(SELECT 1 FROM sdl_polri_rank_master WHERE code=$1 AND is_active) AS ok', [pangkat])
+  const r = await c.query('SELECT EXISTS(SELECT 1 FROM sdl_polri_rank_master WHERE code=$1 AND is_active) AS ok', [
+    pangkat,
+  ])
   if (!r.rows[0].ok) throw new HttpError(400, 'invalid_rank')
 }
 
@@ -134,7 +162,9 @@ export const NIP_RE = /^[0-9]{18}$/
 export const cariNomorSql = (a, n) => `(${a}.nrp ILIKE ${n} OR ${a}.nip ILIKE ${n})`
 
 export function kelompokDokumen(rows, urut, peta) {
-  return rows.filter((b) => b.induk_id === null).sort((x, y) => urut.get(x.id) - urut.get(y.id))
+  return rows
+    .filter((b) => b.induk_id === null)
+    .sort((x, y) => urut.get(x.id) - urut.get(y.id))
     .map((b) => {
       const v = rows.filter((x) => x.id === b.id || x.induk_id === b.id)
       return { id: b.id, versi: v.map((x, j) => ({ ...peta(x), versi: v.length - j })) }

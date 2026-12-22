@@ -3,10 +3,26 @@ import { GalatBaris, nomorSel, pangkatPns, pangkatPolri, tanggalSel, teksSel } f
 
 /** Judul kolom (dinormalkan `normJudul`) -> isian. */
 export const KOLOM_KGB = Object.freeze({
-  NAMA: 'nama', NRP: 'nomor', 'NRP/NIP': 'nomor', NIP: 'nip', PANGKAT: 'pangkat', 'GAJI POKOK': 'gajiLama', 'GAJI TERBARU': 'gajiBaru',
-  KGB: 'mkg', TMT: 'tmt', 'KEP DARI': 'kepDari', 'NOMOR KEP': 'kepNomor', 'TANGGAL KEP': 'kepTanggal', 'TMT KEP': 'kepTmt',
-  'MASA KERJA GOLONGAN': 'kepMkg', 'KGB BERIKUTNYA': 'berikutnya', BAGIAN: 'bagian', 'NO KEP GAJI': 'skGajiNomor',
-  'TGL KEP GAJI': 'skGajiTanggal', KET: 'keterangan', KETERANGAN: 'keterangan',
+  NAMA: 'nama',
+  NRP: 'nomor',
+  'NRP/NIP': 'nomor',
+  NIP: 'nip',
+  PANGKAT: 'pangkat',
+  'GAJI POKOK': 'gajiLama',
+  'GAJI TERBARU': 'gajiBaru',
+  KGB: 'mkg',
+  TMT: 'tmt',
+  'KEP DARI': 'kepDari',
+  'NOMOR KEP': 'kepNomor',
+  'TANGGAL KEP': 'kepTanggal',
+  'TMT KEP': 'kepTmt',
+  'MASA KERJA GOLONGAN': 'kepMkg',
+  'KGB BERIKUTNYA': 'berikutnya',
+  BAGIAN: 'bagian',
+  'NO KEP GAJI': 'skGajiNomor',
+  'TGL KEP GAJI': 'skGajiTanggal',
+  KET: 'keterangan',
+  KETERANGAN: 'keterangan',
 })
 /** Ada di berkas, tidak diimpor: dihitung sistem (NO, WAKTU PENGAJUAN) atau sudah di Master (TANGGAL LAHIR). */
 export const JUDUL_DIABAIKAN_KGB = new Set(['NO', 'TANGGAL LAHIR', 'TGL LAHIR', 'WAKTU PENGAJUAN'])
@@ -19,7 +35,11 @@ export function gajiSel(sel, kolom) {
   let n
   if (sel.num) n = Number(sel.v)
   else {
-    const t = sel.v.toUpperCase().replace(/^RP\.?\s*/, '').replace(/\s+/g, '').replace(/,0{1,2}$/, '')
+    const t = sel.v
+      .toUpperCase()
+      .replace(/^RP\.?\s*/, '')
+      .replace(/\s+/g, '')
+      .replace(/,0{1,2}$/, '')
     n = /^\d{1,3}(\.\d{3})+$/.test(t) ? Number(t.replace(/\./g, '')) : /^\d{1,10}$/.test(t) ? Number(t) : NaN
   }
   if (!Number.isSafeInteger(n) || n < 1 || n > 1_000_000_000) throw new GalatBaris('gaji_tidak_sah', kolom)
@@ -55,17 +75,22 @@ export function normalisasiBarisKgb(sel, ctx) {
     const nomorKol = ada.has('nomor') ? nomorSel(ambil('nomor'), 'nrp_tidak_sah', judulDari('nomor')) : null
     const nipKol = ada.has('nip') ? nomorSel(ambil('nip'), 'nip_tidak_sah', judulDari('nip')) : null
     if (nomorKol !== null && nipKol !== null) throw new GalatBaris('nomor_ganda', judulDari('nip'))
-    if (nomorKol === null && nipKol === null) throw new GalatBaris('nomor_kosong', judulDari(ada.has('nomor') ? 'nomor' : 'nip'))
+    if (nomorKol === null && nipKol === null)
+      throw new GalatBaris('nomor_kosong', judulDari(ada.has('nomor') ? 'nomor' : 'nip'))
     nilai.nomor = nipKol ?? nomorKol
     nilai.nomorJenis = nipKol !== null || /^\d{18}$/.test(nomorKol) ? 'NIP' : 'NRP'
 
     const pangkatRaw = teksSel(ambil('pangkat'), 40, 'PANGKAT').replace(/\s+/g, ' ')
     if (pangkatRaw === '') throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
     const polri = pangkatPolri(pangkatRaw, ctx.kodePolri)
-    if (polri) { nilai.jenis = 'Polri'; nilai.pangkatKode = polri } else {
+    if (polri) {
+      nilai.jenis = 'Polri'
+      nilai.pangkatKode = polri
+    } else {
       const gol = pangkatPns(pangkatRaw, 'PANGKAT')
       if (!gol) throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
-      nilai.jenis = 'PNS'; nilai.pangkatKode = gol
+      nilai.jenis = 'PNS'
+      nilai.pangkatKode = gol
     }
     nilai.pangkatGolongan = pangkatRaw
 
@@ -78,17 +103,22 @@ export function normalisasiBarisKgb(sel, ctx) {
     if (!nilai.tmt.endsWith('-01')) throw new GalatBaris('tmt_bukan_tanggal_1', judulDari('tmt'))
     const b = ambil('berikutnya')
     if (b && !b.num && b.v.trim().replace(/\s+/g, ' ').toUpperCase() === KGB_MAKS) {
-      nilai.sudahMaksimal = true; nilai.berikutnya = null
+      nilai.sudahMaksimal = true
+      nilai.berikutnya = null
     } else {
       nilai.sudahMaksimal = false
       nilai.berikutnya = tanggalSel(b, ctx.date1904, judulDari('berikutnya'))
       if (!nilai.berikutnya) throw new GalatBaris('tanggal_tidak_sah', judulDari('berikutnya'))
     }
-    for (const f of ['kepTanggal', 'kepTmt', 'skGajiTanggal']) nilai[f] = ada.has(f) ? tanggalSel(ambil(f), ctx.date1904, judulDari(f)) : null
-    for (const [f, maks] of Object.entries(TEKS)) nilai[f] = ada.has(f) ? teksSel(ambil(f), maks, judulDari(f)).split(/\s+/).filter(Boolean).join(' ') : ''
+    for (const f of ['kepTanggal', 'kepTmt', 'skGajiTanggal'])
+      nilai[f] = ada.has(f) ? tanggalSel(ambil(f), ctx.date1904, judulDari(f)) : null
+    for (const [f, maks] of Object.entries(TEKS))
+      nilai[f] = ada.has(f) ? teksSel(ambil(f), maks, judulDari(f)).split(/\s+/).filter(Boolean).join(' ') : ''
     // T3: selisih TMT -> KGB berikutnya bukan 24 bulan disimpan apa adanya, hanya diberi peringatan.
-    const peringatan = !nilai.sudahMaksimal && selisihBulan(nilai.tmt, nilai.berikutnya) !== SIKLUS_TAHUN * 12
-      ? { kode: 'selisih_bukan_24_bulan', bulan: selisihBulan(nilai.tmt, nilai.berikutnya) } : null
+    const peringatan =
+      !nilai.sudahMaksimal && selisihBulan(nilai.tmt, nilai.berikutnya) !== SIKLUS_TAHUN * 12
+        ? { kode: 'selisih_bukan_24_bulan', bulan: selisihBulan(nilai.tmt, nilai.berikutnya) }
+        : null
     return { nilai, ada, peringatan }
   } catch (e) {
     if (e instanceof GalatBaris) return { galat: { kode: e.kode, kolom: e.kolom } }

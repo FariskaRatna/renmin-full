@@ -1,14 +1,66 @@
 import { buildXlsx } from '../../http/xlsx.js'
 
 const KELOMPOK = [
-  ['BAG DAN DIT', ['SI PROVOS', 'URKEU', 'TAUD', 'BAGOPS', 'BAGBANOPS', 'BAG RENMIN', 'BAGWASIDIK', 'DITINTEL', 'DITCEGAH', 'DITTINDAK', 'DITSIDIK', 'DITIDENSOS']],
-  ['SATGASWIL TIPE A', ['SATGASWIL DKI JKT', 'SATGASWIL JATENG', 'SATGASWIL JABAR', 'SATGASWIL JATIM', 'SATGASWIL SULTENG']],
-  ['SATGASWIL TIPE B', ['SATGASWIL SULSEL', 'SATGASWIL SUMUT', 'SATGASWIL LAMPUNG', 'SATGASWIL KALTIM', 'SATGASWIL ACEH', 'SATGASWIL RIAU',
-    'SATGASWIL SUMBAR', 'SATGASWIL JAMBI', 'SATGASWIL BANTEN', 'SATGASWIL DIY', 'SATGASWIL MALUKU', 'SATGASWIL PAPUA', 'SATGASWIL BALI',
-    'SATGASWIL NTB', 'SATGASWIL SUMSEL']],
-  ['SATGASWIL TIPE C', ['SATGASWIL KALBAR', 'SATGASWIL KALTENG', 'SATGASWIL KALSEL', 'SATGASWIL KALTARA', 'SATGASWIL SULUT', 'SATGASWIL SULBAR',
-    'SATGASWIL KEPRI', 'SATGASWIL KEP. BABEL', 'SATGASWIL SULTRA', 'SATGASWIL MALUT', 'SATGASWIL GORONTALO', 'SATGASWIL BENGKULU',
-    'SATGASWIL NTT', 'SATGASWIL PAPUA BARAT']],
+  [
+    'BAG DAN DIT',
+    [
+      'SI PROVOS',
+      'URKEU',
+      'TAUD',
+      'BAGOPS',
+      'BAGBANOPS',
+      'BAG RENMIN',
+      'BAGWASIDIK',
+      'DITINTEL',
+      'DITCEGAH',
+      'DITTINDAK',
+      'DITSIDIK',
+      'DITIDENSOS',
+    ],
+  ],
+  [
+    'SATGASWIL TIPE A',
+    ['SATGASWIL DKI JKT', 'SATGASWIL JATENG', 'SATGASWIL JABAR', 'SATGASWIL JATIM', 'SATGASWIL SULTENG'],
+  ],
+  [
+    'SATGASWIL TIPE B',
+    [
+      'SATGASWIL SULSEL',
+      'SATGASWIL SUMUT',
+      'SATGASWIL LAMPUNG',
+      'SATGASWIL KALTIM',
+      'SATGASWIL ACEH',
+      'SATGASWIL RIAU',
+      'SATGASWIL SUMBAR',
+      'SATGASWIL JAMBI',
+      'SATGASWIL BANTEN',
+      'SATGASWIL DIY',
+      'SATGASWIL MALUKU',
+      'SATGASWIL PAPUA',
+      'SATGASWIL BALI',
+      'SATGASWIL NTB',
+      'SATGASWIL SUMSEL',
+    ],
+  ],
+  [
+    'SATGASWIL TIPE C',
+    [
+      'SATGASWIL KALBAR',
+      'SATGASWIL KALTENG',
+      'SATGASWIL KALSEL',
+      'SATGASWIL KALTARA',
+      'SATGASWIL SULUT',
+      'SATGASWIL SULBAR',
+      'SATGASWIL KEPRI',
+      'SATGASWIL KEP. BABEL',
+      'SATGASWIL SULTRA',
+      'SATGASWIL MALUT',
+      'SATGASWIL GORONTALO',
+      'SATGASWIL BENGKULU',
+      'SATGASWIL NTT',
+      'SATGASWIL PAPUA BARAT',
+    ],
+  ],
 ]
 
 export function dataAbk({ awalan = '' } = {}) {
@@ -24,14 +76,37 @@ export function dataAbk({ awalan = '' } = {}) {
   }))
 }
 
-export function bukuAbk({ judul = 'SI ABK Presisi - Laporan | Rekap ABK 2026', periode = '2026/1 - 2026/11', kelompok = dataAbk(), total = null,
-  ubahBaris = null, sheetLain = [], namaSheet = 'Table 1' } = {}) {
+export function bukuAbk({
+  judul = 'SI ABK Presisi - Laporan | Rekap ABK 2026',
+  periode = '2026/1 - 2026/11',
+  kelompok = dataAbk(),
+  total = null,
+  ubahBaris = null,
+  sheetLain = [],
+  namaSheet = 'Table 1',
+} = {}) {
   const semua = kelompok.flatMap((k) => k.baris)
   const jumlah = (j) => semua.reduce((s, b) => s + Number(b[j]), 0)
-  const t = total ?? [jumlah(1), Number(jumlah(2).toFixed(2)), jumlah(3), jumlah(4), jumlah(4) ? jumlah(3) / jumlah(4) : 0]
+  const t = total ?? [
+    jumlah(1),
+    Number(jumlah(2).toFixed(2)),
+    jumlah(3),
+    jumlah(4),
+    jumlah(4) ? jumlah(3) / jumlah(4) : 0,
+  ]
   const rows = [
     [judul],
-    ['NO', null, 'TANGGAL', 'KESATUAN', 'JUMLAH BEBAN KERJA', 'JUMLAH WAKTU', 'Jumlah\r\npenginputan Personil', 'DSP', 'PERSENTASE'],
+    [
+      'NO',
+      null,
+      'TANGGAL',
+      'KESATUAN',
+      'JUMLAH BEBAN KERJA',
+      'JUMLAH WAKTU',
+      'Jumlah\r\npenginputan Personil',
+      'DSP',
+      'PERSENTASE',
+    ],
     [null, null, periode, 'DENSUS 88 AT POLRI', ...t],
   ]
   let no = 0

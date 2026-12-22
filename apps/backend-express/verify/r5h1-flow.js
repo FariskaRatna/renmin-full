@@ -21,9 +21,7 @@ async function json(actor, method, path, options = {}) {
 
 async function main() {
   await db.ping()
-  const actors = await buildActors(config, db, [
-    'stafUrmin', 'kabagrenmin', 'kasubbagren', 'kasubbagsumda', 'kaUrmin',
-  ])
+  const actors = await buildActors(config, db, ['stafUrmin', 'kabagrenmin', 'kasubbagren', 'kasubbagsumda', 'kaUrmin'])
   for (const [key, actor] of actors) {
     if (!actor.available) throw new Error(`aktor ${key} tidak tersedia: ${actor.reason}`)
   }
@@ -36,14 +34,31 @@ async function main() {
   const sections = await json(kabag, 'GET', '/api/v1/leadership/directives/sections')
   check('Kabagrenmin boleh membaca daftar bagian', sections.status === 200, `status ${sections.status}`)
   const keys = (sections.body.items ?? []).map((s) => s.key)
-  check('sebelas pilihan, empat jabatan R5H1 di depan, urutannya tetap',
-    JSON.stringify(keys) === JSON.stringify(['kasubbagren', 'kasubbagsumda', 'kasubbagbinfung', 'kasubbagurmin',
-      'subbagren', 'subbagsumda', 'subbagbinfung', 'urmin', 'paur_sumda', 'paur_log', 'paur_ada']),
-    keys.join(','))
+  check(
+    'sebelas pilihan, empat jabatan R5H1 di depan, urutannya tetap',
+    JSON.stringify(keys) ===
+      JSON.stringify([
+        'kasubbagren',
+        'kasubbagsumda',
+        'kasubbagbinfung',
+        'kasubbagurmin',
+        'subbagren',
+        'subbagsumda',
+        'subbagbinfung',
+        'urmin',
+        'paur_sumda',
+        'paur_log',
+        'paur_ada',
+      ]),
+    keys.join(','),
+  )
   // Hanya jabatan yang wajib berpejabat; Paur boleh belum diisi.
   for (const item of (sections.body.items ?? []).filter((s) => s.kind === 'jabatan')) {
-    check(`bagian ${item.key} punya pejabat`, item.holders.length > 0,
-      item.holders.map((h) => h.name).join(' · ') || 'kosong')
+    check(
+      `bagian ${item.key} punya pejabat`,
+      item.holders.length > 0,
+      item.holders.map((h) => h.name).join(' · ') || 'kosong',
+    )
   }
 
   // Bagian BUKAN endpoint publik: hanya Kabagrenmin yang boleh melihatnya.
@@ -55,27 +70,32 @@ async function main() {
   const subject = `Uji alur R5H1 ${Date.now()}`
   const intake = await staf.client.request('POST', '/api/v1/urmin/surat-masuk/intake', {
     withCsrf: true,
-    multipart: [{
-      name: 'payload',
-      value: JSON.stringify({
-        letterNumber: `R5H1/${Date.now()}`,
-        sender: 'Biro SDM Polda',
-        letterDate: stamp,
-        receivedDate: stamp,
-        subject,
-        classification: 'biasa',
-        derajat: 'biasa',
-        reason: 'Pengujian alur arahan ke bagian',
-        letterKind: 'undangan',
-        eventStart: `${stamp}T09:00`,
-        needsDisposition: true,
-        mode: 'submit',
-      }),
-    }],
+    multipart: [
+      {
+        name: 'payload',
+        value: JSON.stringify({
+          letterNumber: `R5H1/${Date.now()}`,
+          sender: 'Biro SDM Polda',
+          letterDate: stamp,
+          receivedDate: stamp,
+          subject,
+          classification: 'biasa',
+          derajat: 'biasa',
+          reason: 'Pengujian alur arahan ke bagian',
+          letterKind: 'undangan',
+          eventStart: `${stamp}T09:00`,
+          needsDisposition: true,
+          mode: 'submit',
+        }),
+      },
+    ],
   })
   const intakeBody = JSON.parse(Buffer.from(intake.bytes).toString('utf8'))
-  check('surat tercatat dan dirutekan ke Kabagrenmin', intake.status === 201,
-    `status ${intake.status} ${JSON.stringify(intakeBody).slice(0, 180)}`)
+  check(
+    'surat tercatat dan dirutekan ke Kabagrenmin',
+    intake.status === 201,
+    `status ${intake.status} ${JSON.stringify(intakeBody).slice(0, 180)}`,
+  )
   const incomingId = intakeBody?.item?.id
   if (!incomingId) throw new Error(`id surat tidak ada di respons: ${JSON.stringify(intakeBody).slice(0, 300)}`)
 
@@ -84,15 +104,18 @@ async function main() {
   const delivery = (inbox.body.items ?? []).find((d) => d.incomingId === incomingId)
   check('surat muncul di inbox distribusi Kabagrenmin', Boolean(delivery), delivery?.status ?? 'tidak ada')
   const receive = await json(kabag, 'POST', `/api/v1/urmin/distribution-inbox/${delivery.id}/receive`, {
-    withCsrf: true, body: { reason: 'Diterima untuk ditindaklanjuti lewat arahan' },
+    withCsrf: true,
+    body: { reason: 'Diterima untuk ditindaklanjuti lewat arahan' },
   })
   check('penerimaan tercatat', receive.status === 200, `status ${receive.status}`)
 
   // Sebelum diterima surat tidak boleh bisa ditautkan; sesudahnya harus bisa.
   const letters = await json(kabag, 'GET', '/api/v1/leadership/directives/letters')
-  check('surat masuk daftar yang boleh ditautkan', letters.status === 200 &&
-    (letters.body.items ?? []).some((l) => l.id === incomingId),
-    `${(letters.body.items ?? []).length} surat terdaftar`)
+  check(
+    'surat masuk daftar yang boleh ditautkan',
+    letters.status === 200 && (letters.body.items ?? []).some((l) => l.id === incomingId),
+    `${(letters.body.items ?? []).length} surat terdaftar`,
+  )
 
   log('\n4. Kabagrenmin mengirim arahan ke BAGIAN (POST /leadership/directives)')
 
@@ -100,8 +123,11 @@ async function main() {
   const both = await json(kabag, 'POST', '/api/v1/leadership/directives', {
     withCsrf: true,
     body: {
-      title: 'Penugasan undangan rapat', body: 'Mohon disiapkan sesuai undangan terlampir.',
-      kind: 'persuratan', priority: 'biasa', dueAt: null,
+      title: 'Penugasan undangan rapat',
+      body: 'Mohon disiapkan sesuai undangan terlampir.',
+      kind: 'persuratan',
+      priority: 'biasa',
+      dueAt: null,
       sections: ['kasubbagren'],
       recipients: [await db.userIdByUsername('staf-subbagren')],
       incomingId,
@@ -114,58 +140,87 @@ async function main() {
     body: {
       title: 'Penugasan undangan rapat',
       body: 'Mohon disiapkan sesuai undangan terlampir dan laporkan kesiapannya.',
-      kind: 'persuratan', priority: 'penting', dueAt: null,
+      kind: 'persuratan',
+      priority: 'penting',
+      dueAt: null,
       sections: ['kasubbagren', 'kasubbagsumda'],
       incomingId,
     },
   })
-  check('arahan terkirim', created.status === 201,
-    `status ${created.status} ${JSON.stringify(created.body).slice(0, 180)}`)
+  check(
+    'arahan terkirim',
+    created.status === 201,
+    `status ${created.status} ${JSON.stringify(created.body).slice(0, 180)}`,
+  )
   const directiveId = created.body.id
 
   log('\n5. GET /leadership/directives/{id}')
   const detail = await json(kabag, 'GET', `/api/v1/leadership/directives/${directiveId}`)
   const recipients = detail.body.recipients ?? []
-  check('dua penerima, hasil terjemahan dua bagian', recipients.length === 2,
-    recipients.map((r) => `${r.name} [${r.section}]`).join(' · '))
-  check('setiap penerima membawa bagian asalnya',
+  check(
+    'dua penerima, hasil terjemahan dua bagian',
+    recipients.length === 2,
+    recipients.map((r) => `${r.name} [${r.section}]`).join(' · '),
+  )
+  check(
+    'setiap penerima membawa bagian asalnya',
     recipients.every((r) => ['kasubbagren', 'kasubbagsumda'].includes(r.section)),
-    recipients.map((r) => r.section).join(','))
-  check('arahan menyebut surat asalnya', detail.body.incomingId === incomingId,
-    String(detail.body.incomingId))
+    recipients.map((r) => r.section).join(','),
+  )
+  check('arahan menyebut surat asalnya', detail.body.incomingId === incomingId, String(detail.body.incomingId))
 
   log('\n6. Inbox bagian yang ditunjuk')
-  for (const [label, actor] of [['Kasubbagren', kasubbagren], ['Kasubbagsumda', kasubbagsumda]]) {
+  for (const [label, actor] of [
+    ['Kasubbagren', kasubbagren],
+    ['Kasubbagsumda', kasubbagsumda],
+  ]) {
     const theirs = await json(actor, 'GET', '/api/v1/leadership/directives/inbox')
-    check(`${label}: arahan ada di inbox arahan`,
-      (theirs.body.items ?? []).some((d) => d.id === directiveId))
+    check(
+      `${label}: arahan ada di inbox arahan`,
+      (theirs.body.items ?? []).some((d) => d.id === directiveId),
+    )
 
     // Inti R5H1: bukan sekadar pesan. Suratnya ikut.
     const dist = await json(actor, 'GET', '/api/v1/urmin/distribution-inbox/')
     const row = (dist.body.items ?? []).find((d) => d.incomingId === incomingId)
-    check(`${label}: SURATNYA ikut masuk inbox distribusi`, Boolean(row),
-      row ? `status ${row.status}, unit ${row.unit}` : 'tidak ada')
-    check(`${label}: distribusi tercatat atas unitnya sendiri`,
-      row?.unit === (label === 'Kasubbagren' ? 'subbagren' : 'subbagsumda'), row?.unit ?? '-')
+    check(
+      `${label}: SURATNYA ikut masuk inbox distribusi`,
+      Boolean(row),
+      row ? `status ${row.status}, unit ${row.unit}` : 'tidak ada',
+    )
+    check(
+      `${label}: distribusi tercatat atas unitnya sendiri`,
+      row?.unit === (label === 'Kasubbagren' ? 'subbagren' : 'subbagsumda'),
+      row?.unit ?? '-',
+    )
 
     const files = await json(actor, 'GET', `/api/v1/urmin/surat-masuk/${incomingId}/attachments`)
-    check(`${label}: boleh membuka naskah & lampiran surat`,
+    check(
+      `${label}: boleh membuka naskah & lampiran surat`,
       files.status === 200 && files.body.canDownload === true,
-      `status ${files.status}, canDownload ${files.body?.canDownload}`)
+      `status ${files.status}, canDownload ${files.body?.canDownload}`,
+    )
 
     const register = await json(actor, 'GET', `/api/v1/urmin/surat-masuk/${incomingId}`)
-    check(`${label}: register surat masuk tetap tertutup (404, disengaja)`,
-      register.status === 404, `status ${register.status}`)
+    check(
+      `${label}: register surat masuk tetap tertutup (404, disengaja)`,
+      register.status === 404,
+      `status ${register.status}`,
+    )
   }
 
   // Bagian yang TIDAK ditunjuk tidak boleh kebagian apa pun.
   const outsider = actors.get('kaUrmin')
   const outsiderInbox = await json(outsider, 'GET', '/api/v1/leadership/directives/inbox')
-  check('bagian yang tidak ditunjuk tidak menerima arahan',
-    !(outsiderInbox.body.items ?? []).some((d) => d.id === directiveId))
+  check(
+    'bagian yang tidak ditunjuk tidak menerima arahan',
+    !(outsiderInbox.body.items ?? []).some((d) => d.id === directiveId),
+  )
   const outsiderDist = await json(outsider, 'GET', '/api/v1/urmin/distribution-inbox/')
-  check('bagian yang tidak ditunjuk tidak menerima suratnya',
-    !(outsiderDist.body.items ?? []).some((d) => d.incomingId === incomingId))
+  check(
+    'bagian yang tidak ditunjuk tidak menerima suratnya',
+    !(outsiderDist.body.items ?? []).some((d) => d.incomingId === incomingId),
+  )
 
   const peerBase = process.env.SDL_HARNESS_PEER_BASE?.trim()
   if (peerBase) {
@@ -176,10 +231,15 @@ async function main() {
     const saved = await json(kabag, 'PUT', '/api/v1/leadership/directives/draft', {
       withCsrf: true,
       body: {
-        title: 'Draf uji paritas', body: 'Isi draf untuk membandingkan bentuk respons.',
-        kind: 'persuratan', priority: 'kilat', dueAt: '',
-        recipients: [], sections: ['kasubbagbinfung', 'kasubbagurmin'],
-        incomingId, revision: 0,
+        title: 'Draf uji paritas',
+        body: 'Isi draf untuk membandingkan bentuk respons.',
+        kind: 'persuratan',
+        priority: 'kilat',
+        dueAt: '',
+        recipients: [],
+        sections: ['kasubbagbinfung', 'kasubbagurmin'],
+        incomingId,
+        revision: 0,
       },
     })
     check('draf tersimpan untuk uji paritas', saved.status === 200, `status ${saved.status}`)
@@ -194,14 +254,20 @@ async function main() {
       const there = await peer.client.request('GET', path)
       const a = Buffer.from(here.bytes).toString('utf8')
       const b = Buffer.from(there.bytes).toString('utf8')
-      check(`${path} byte-identik`, here.status === there.status && a === b,
-        here.status !== there.status ? `status ${here.status} vs ${there.status}`
-          : `${a.slice(0, 120)}\n          vs ${b.slice(0, 120)}`)
+      check(
+        `${path} byte-identik`,
+        here.status === there.status && a === b,
+        here.status !== there.status
+          ? `status ${here.status} vs ${there.status}`
+          : `${a.slice(0, 120)}\n          vs ${b.slice(0, 120)}`,
+      )
     }
     const draft = await json(kabag, 'GET', '/api/v1/leadership/directives/draft')
     if (draft.body.revision) {
-      await json(kabag, 'DELETE', '/api/v1/leadership/directives/draft',
-        { withCsrf: true, body: { revision: draft.body.revision } })
+      await json(kabag, 'DELETE', '/api/v1/leadership/directives/draft', {
+        withCsrf: true,
+        body: { revision: draft.body.revision },
+      })
     }
   } else {
     log('\n7. Paritas dilewati (SDL_HARNESS_PEER_BASE tidak diisi)')

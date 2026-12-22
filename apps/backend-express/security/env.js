@@ -104,20 +104,18 @@ export class SecurityEnv {
     )
     const account = { id: rows[0].id, username, otp, active, superadmin }
     if (superadmin) {
-      await this.pool.query(
-        `INSERT INTO sdl_user_roles(user_id,role_key) VALUES($1,'superadmin')`,
-        [account.id],
-      )
+      await this.pool.query(`INSERT INTO sdl_user_roles(user_id,role_key) VALUES($1,'superadmin')`, [account.id])
     }
     this.users.set(username, account)
     return account
   }
 
   attachUnit(userId, unit, primary = true) {
-    return this.pool.query(
-      'INSERT INTO sdl_user_units(user_id,unit_key,is_primary) VALUES($1,$2,$3)',
-      [userId, unit, primary],
-    )
+    return this.pool.query('INSERT INTO sdl_user_units(user_id,unit_key,is_primary) VALUES($1,$2,$3)', [
+      userId,
+      unit,
+      primary,
+    ])
   }
 
   async grantPermissions(roleKey, permissions) {
@@ -131,10 +129,7 @@ export class SecurityEnv {
   }
 
   createRole(roleKey, displayName) {
-    return this.pool.query('INSERT INTO sdl_roles(role_key,display_name) VALUES($1,$2)', [
-      roleKey,
-      displayName,
-    ])
+    return this.pool.query('INSERT INTO sdl_roles(role_key,display_name) VALUES($1,$2)', [roleKey, displayName])
   }
 
   grant(userId, roleKey, unit, scope, { limit = 'biasa', reason = 'isolated security test only' } = {}) {
@@ -147,10 +142,10 @@ export class SecurityEnv {
 
   revokeGrants(userId, roleKey) {
     if (roleKey) {
-      return this.pool.query(
-        'UPDATE sdl_access_grants SET revoked_at=now() WHERE user_id=$1 AND role_key=$2',
-        [userId, roleKey],
-      )
+      return this.pool.query('UPDATE sdl_access_grants SET revoked_at=now() WHERE user_id=$1 AND role_key=$2', [
+        userId,
+        roleKey,
+      ])
     }
     return this.pool.query('UPDATE sdl_access_grants SET revoked_at=now() WHERE user_id=$1', [userId])
   }
@@ -177,11 +172,7 @@ export class SecurityEnv {
        ON CONFLICT(challenge_hash) DO UPDATE SET user_id=EXCLUDED.user_id,
          otp_code_hash=EXCLUDED.otp_code_hash,created_at=EXCLUDED.created_at,
          expires_at=EXCLUDED.expires_at,attempts=0,consumed_at=NULL`,
-      [
-        signature(this.secret, 'challenge', challenge),
-        user.id,
-        signature(this.secret, 'otp', `${challenge}:${code}`),
-      ],
+      [signature(this.secret, 'challenge', challenge), user.id, signature(this.secret, 'otp', `${challenge}:${code}`)],
     )
     return { challenge, code }
   }

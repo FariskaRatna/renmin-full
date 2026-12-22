@@ -20,7 +20,8 @@ export async function verifyR5H25MasterTahap({ env }) {
   const saId = env.users.get('sa_r2d5').id
   const body = (version, aktif = { unduh_myinterest: true }, reason = REASON) => ({ aktif, reason, version })
   const ver = async () => JSON.parse((await sa.call('GET', ADMIN)).text).version
-  const put = (jenis, payload, mutation = true, options = {}) => sa.call('PUT', `${ADMIN}/${jenis}`, payload, mutation, options)
+  const put = (jenis, payload, mutation = true, options = {}) =>
+    sa.call('PUT', `${ADMIN}/${jenis}`, payload, mutation, options)
 
   status(await anon.call('GET', ADMIN), 401, 'anonim baca saklar')
   status(await anon.call('PUT', `${ADMIN}/lap_lra`, body(0), true), 401, 'anonim ubah saklar')
@@ -33,7 +34,11 @@ export async function verifyR5H25MasterTahap({ env }) {
   status(list, 200, 'Superadmin baca saklar')
   let version = JSON.parse(list.text).version
   status(await put('lap_lra', body(version), false), 403, 'Superadmin ubah tanpa CSRF')
-  status(await put('lap_lra', body(version), true, { origin: 'https://evil.example' }), 403, 'Superadmin ubah dengan Origin asing')
+  status(
+    await put('lap_lra', body(version), true, { origin: 'https://evil.example' }),
+    403,
+    'Superadmin ubah dengan Origin asing',
+  )
   const noop = await put('lap_lra', body(version))
   status(noop, 200, 'Superadmin ubah dengan CSRF')
   equal(JSON.parse(noop.text).changed, 0, 'PUT tanpa perubahan nyata')
@@ -54,12 +59,16 @@ export async function verifyR5H25MasterTahap({ env }) {
   } finally {
     await env.pool.query("UPDATE sdl_roles SET is_active=TRUE WHERE role_key='superadmin'")
   }
-  await env.pool.query("DELETE FROM sdl_role_permissions WHERE role_key='superadmin' AND permission_key='identity.roles.manage'")
+  await env.pool.query(
+    "DELETE FROM sdl_role_permissions WHERE role_key='superadmin' AND permission_key='identity.roles.manage'",
+  )
   try {
     status(await sa.call('GET', ADMIN), 403, 'tanpa identity.roles.manage baca saklar')
     status(await put('lap_lra', body(version)), 403, 'tanpa identity.roles.manage ubah saklar')
   } finally {
-    await env.pool.query("INSERT INTO sdl_role_permissions(role_key,permission_key) VALUES('superadmin','identity.roles.manage') ON CONFLICT DO NOTHING")
+    await env.pool.query(
+      "INSERT INTO sdl_role_permissions(role_key,permission_key) VALUES('superadmin','identity.roles.manage') ON CONFLICT DO NOTHING",
+    )
   }
   status(await sa.call('GET', ADMIN), 200, 'Superadmin pulih setelah uji guard')
 
@@ -85,48 +94,138 @@ export async function verifyR5H25MasterTahap({ env }) {
   ]
   for (const [label, jenis, payload] of bad400) status(await put(jenis, payload), 400, label)
   for (const k of ['__proto__', 'constructor']) {
-    status(await put('lap_lra', raw(`{"aktif":{"${k}":false},"reason":"${REASON}","version":${version}}`)), 400, `kunci aktif ${k}`)
+    status(
+      await put('lap_lra', raw(`{"aktif":{"${k}":false},"reason":"${REASON}","version":${version}}`)),
+      400,
+      `kunci aktif ${k}`,
+    )
   }
-  status(await put('lap_lra', raw(`{"aktif":{"unduh_myinterest":false},"reason":"alasan \\ud800 tunggal","version":${version}}`)), 400, 'alasan surrogate tunggal')
+  status(
+    await put(
+      'lap_lra',
+      raw(`{"aktif":{"unduh_myinterest":false},"reason":"alasan \\ud800 tunggal","version":${version}}`),
+    ),
+    400,
+    'alasan surrogate tunggal',
+  )
   // Server berjalan di proses yang sama dengan suite ini: prototipe Object harus tetap bersih.
-  equal(Object.getOwnPropertyNames(Object.prototype).filter((k) => !PROTO_ASLI.has(k)).join(','), '', 'prototipe Object tidak tercemar')
+  equal(
+    Object.getOwnPropertyNames(Object.prototype)
+      .filter((k) => !PROTO_ASLI.has(k))
+      .join(','),
+    '',
+    'prototipe Object tidak tercemar',
+  )
   status(await put('lap_lra', { ...body(version, off), x: 1 }), 400, 'field asing')
   status(await put('lap_lra', raw('bukan json')), 400, 'body bukan JSON')
   const kunci = await put('revisi_rpd', body(version, { dipa_baru: false }))
-  status(kunci, 409, 'tahap terkunci'); contains(kunci, 'tahap_terkunci', 'kode tahap terkunci')
-  const semua = Object.fromEntries(['terima_undangan_rapat', 'susun_laporan', 'rapat_pemeriksaan'].map((p) => [p, false]))
+  status(kunci, 409, 'tahap terkunci')
+  contains(kunci, 'tahap_terkunci', 'kode tahap terkunci')
+  const semua = Object.fromEntries(
+    ['terima_undangan_rapat', 'susun_laporan', 'rapat_pemeriksaan'].map((p) => [p, false]),
+  )
   const min = await put('lap_eka_pn', body(version, semua))
-  status(min, 409, 'matikan semua tahap satu jenis'); contains(min, 'minimal_satu_tahap', 'kode minimal satu')
+  status(min, 409, 'matikan semua tahap satu jenis')
+  contains(min, 'minimal_satu_tahap', 'kode minimal satu')
   const stale = await put('lap_lra', body(version + 5, off))
-  status(stale, 409, 'versi basi'); contains(stale, 'version_conflict', 'kode versi basi')
+  status(stale, 409, 'versi basi')
+  contains(stale, 'version_conflict', 'kode versi basi')
   equal(await ver(), version, 'penolakan tidak menaikkan versi')
 
-  const doc = await op.call('POST', `${R}/dokumen`, { tahun: 2027, jenis: 'lap_lra', periode: 'B01', judul: 'Uji R5H25', nomor: '', tanggal: '', programId: '', kegiatanId: '', keterangan: '', penggantiDari: '' }, true)
+  const doc = await op.call(
+    'POST',
+    `${R}/dokumen`,
+    {
+      tahun: 2027,
+      jenis: 'lap_lra',
+      periode: 'B01',
+      judul: 'Uji R5H25',
+      nomor: '',
+      tanggal: '',
+      programId: '',
+      kegiatanId: '',
+      keterangan: '',
+      penggantiDari: '',
+    },
+    true,
+  )
   status(doc, 201, 'operator buat dokumen LRA')
   const did = JSON.parse(doc.text).id
-  const lama = await op.call('POST', `${R}/dokumen/${did}/tahap`, { pekerjaan: 'unduh_myinterest', isian: { tanggal: '2027-02-01' } }, true)
+  const lama = await op.call(
+    'POST',
+    `${R}/dokumen/${did}/tahap`,
+    { pekerjaan: 'unduh_myinterest', isian: { tanggal: '2027-02-01' } },
+    true,
+  )
   status(lama, 201, 'tahap dicatat sebelum dinonaktifkan')
   const tid = JSON.parse(lama.text).id
 
-  const auditSebelum = Number((await env.pool.query("SELECT count(*) FROM sdl_audit_events WHERE event_key='master.tahap.update'")).rows[0].count)
+  const auditSebelum = Number(
+    (await env.pool.query("SELECT count(*) FROM sdl_audit_events WHERE event_key='master.tahap.update'")).rows[0].count,
+  )
   const mati = await put('lap_lra', body(version, off))
   status(mati, 200, 'Superadmin nonaktifkan tahap')
   equal(JSON.parse(mati.text).changed, 1, 'satu perubahan')
   version = JSON.parse(mati.text).version
-  const aud = (await env.pool.query("SELECT actor_id::text, metadata FROM sdl_audit_events WHERE event_key='master.tahap.update' ORDER BY id DESC LIMIT 1")).rows[0]
-  equal(Number((await env.pool.query("SELECT count(*) FROM sdl_audit_events WHERE event_key='master.tahap.update'")).rows[0].count), auditSebelum + 1, 'satu baris audit')
+  const aud = (
+    await env.pool.query(
+      "SELECT actor_id::text, metadata FROM sdl_audit_events WHERE event_key='master.tahap.update' ORDER BY id DESC LIMIT 1",
+    )
+  ).rows[0]
+  equal(
+    Number(
+      (await env.pool.query("SELECT count(*) FROM sdl_audit_events WHERE event_key='master.tahap.update'")).rows[0]
+        .count,
+    ),
+    auditSebelum + 1,
+    'satu baris audit',
+  )
   equal(aud.actor_id, saId, 'audit dicatat atas nama Superadmin')
-  equal(Object.keys(aud.metadata).sort().join(','), 'dimatikan,dinyalakan,nonaktifAfter,nonaktifBefore,reason,versionBefore', 'metadata audit hanya alasan & daftar tahap')
+  equal(
+    Object.keys(aud.metadata).sort().join(','),
+    'dimatikan,dinyalakan,nonaktifAfter,nonaktifBefore,reason,versionBefore',
+    'metadata audit hanya alasan & daftar tahap',
+  )
   status(await put('lap_lra', body(version, off)), 200, 'PUT ulang nilai sama')
-  equal(Number((await env.pool.query("SELECT count(*) FROM sdl_audit_events WHERE event_key='master.tahap.update'")).rows[0].count), auditSebelum + 1, 'PUT tanpa perubahan tidak menambah audit')
+  equal(
+    Number(
+      (await env.pool.query("SELECT count(*) FROM sdl_audit_events WHERE event_key='master.tahap.update'")).rows[0]
+        .count,
+    ),
+    auditSebelum + 1,
+    'PUT tanpa perubahan tidak menambah audit',
+  )
 
-  contains(await op.call('GET', KATALOG), '"nonaktif":{"lap_lra":["unduh_myinterest"]}', 'katalog menu kerja memuat nonaktif')
+  contains(
+    await op.call('GET', KATALOG),
+    '"nonaktif":{"lap_lra":["unduh_myinterest"]}',
+    'katalog menu kerja memuat nonaktif',
+  )
   const tolak = await op.call('POST', `${R}/dokumen/${did}/tahap`, { pekerjaan: 'unduh_myinterest', isian: {} }, true)
-  status(tolak, 409, 'tambah tahap nonaktif'); contains(tolak, 'tahap_nonaktif', 'kode tahap nonaktif')
-  const tahapLama = () => op.call('GET', `${R}/dokumen?tahun=2027`).then((r) => JSON.parse(r.text).items.find((d) => d.id === did).tahap.find((t) => t.id === tid))
-  status(await op.call('PUT', `${R}/dokumen/${did}/tahap/${tid}`, { isian: { tanggal: '2027-02-02' }, version: (await tahapLama()).version }, true), 200, 'ubah tahap lama yang nonaktif')
+  status(tolak, 409, 'tambah tahap nonaktif')
+  contains(tolak, 'tahap_nonaktif', 'kode tahap nonaktif')
+  const tahapLama = () =>
+    op.call('GET', `${R}/dokumen?tahun=2027`).then((r) =>
+      JSON.parse(r.text)
+        .items.find((d) => d.id === did)
+        .tahap.find((t) => t.id === tid),
+    )
+  status(
+    await op.call(
+      'PUT',
+      `${R}/dokumen/${did}/tahap/${tid}`,
+      { isian: { tanggal: '2027-02-02' }, version: (await tahapLama()).version },
+      true,
+    ),
+    200,
+    'ubah tahap lama yang nonaktif',
+  )
   status(await op.call('DELETE', `${R}/dokumen/${did}/tahap/${tid}`, null, true), 200, 'hapus tahap lama yang nonaktif')
 
   status(await put('lap_lra', body(version)), 200, 'nyalakan kembali')
-  status(await op.call('POST', `${R}/dokumen/${did}/tahap`, { pekerjaan: 'unduh_myinterest', isian: {} }, true), 201, 'tahap bisa ditambah lagi')
+  status(
+    await op.call('POST', `${R}/dokumen/${did}/tahap`, { pekerjaan: 'unduh_myinterest', isian: {} }, true),
+    201,
+    'tahap bisa ditambah lagi',
+  )
 }

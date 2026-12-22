@@ -3,7 +3,13 @@ import { readFileSync } from 'node:fs'
 import { bacaXlsx } from '../src/http/xlsx-baca.js'
 import { bacaAnimo } from '../src/modules/subbagsumda/animo-impor.js'
 import { rekapAnimo } from '../src/modules/subbagsumda/animo-aturan.js'
-import { TRANSISI, fiturPendidikan, normSyarat, prediksiUkp, tambahTahunExcel } from '../src/modules/subbagsumda/ukp-aturan.js'
+import {
+  TRANSISI,
+  fiturPendidikan,
+  normSyarat,
+  prediksiUkp,
+  tambahTahunExcel,
+} from '../src/modules/subbagsumda/ukp-aturan.js'
 
 const L_SESPIM_AKBP = ['SESPIMMEN', 'PKN TK II', 'DIKLATPIM TK.II', 'SESKO AD']
 const L_SESPIM_KOMPOL = ['SESPIMMEN', 'PKN TK II', 'DIKLATPIM TK.II', 'SESKO TNI']
@@ -26,16 +32,27 @@ const L_ATURAN = [
 ]
 const hariDari = (iso) => Number(iso.slice(8, 10))
 function excelLama({ pangkat, dikbangAkhir, dikum, tmtMds, tmtPangkatPerwira, tmtPangkatTerakhir }) {
-  const kb = normSyarat(dikbangAkhir); const km = normSyarat(dikum)
-  const a = L_ATURAN.find((x) => x.pangkat === pangkat && ((!x.dikbang && !x.dikum) || x.dikbang?.includes(kb) || x.dikum?.includes(km)))
+  const kb = normSyarat(dikbangAkhir)
+  const km = normSyarat(dikum)
+  const a = L_ATURAN.find(
+    (x) => x.pangkat === pangkat && ((!x.dikbang && !x.dikum) || x.dikbang?.includes(kb) || x.dikum?.includes(km)),
+  )
   if (!a || a.tidakBisa) return { cabang: a?.cabang ?? null, keterangan: 'tidak_bisa' }
   const mdp = tambahTahunExcel(tmtMds || tmtPangkatPerwira, a.mdp)
-  const mddp = a.mddpIpda && tmtMds
-    ? (() => { const d = new Date(Date.UTC(Number(tmtMds.slice(0, 4)) + a.mddp, Number(tmtMds.slice(5, 7)) - 1, hariDari(tmtPangkatTerakhir))); return d.toISOString().slice(0, 10) })()
-    : tambahTahunExcel(tmtPangkatTerakhir, a.mddp)
-  const [ya, ma] = [Number(mdp.slice(0, 4)), Number(mdp.slice(5, 7))]; const [yb, mb] = [Number(mddp.slice(0, 4)), Number(mddp.slice(5, 7))]
-  const pilih = ya !== yb ? (ya > yb ? mdp : mddp) : (ma > mb ? mdp : mddp)
-  const y = Number(pilih.slice(0, 4)); const m = Number(pilih.slice(5, 7))
+  const mddp =
+    a.mddpIpda && tmtMds
+      ? (() => {
+          const d = new Date(
+            Date.UTC(Number(tmtMds.slice(0, 4)) + a.mddp, Number(tmtMds.slice(5, 7)) - 1, hariDari(tmtPangkatTerakhir)),
+          )
+          return d.toISOString().slice(0, 10)
+        })()
+      : tambahTahunExcel(tmtPangkatTerakhir, a.mddp)
+  const [ya, ma] = [Number(mdp.slice(0, 4)), Number(mdp.slice(5, 7))]
+  const [yb, mb] = [Number(mddp.slice(0, 4)), Number(mddp.slice(5, 7))]
+  const pilih = ya !== yb ? (ya > yb ? mdp : mddp) : ma > mb ? mdp : mddp
+  const y = Number(pilih.slice(0, 4))
+  const m = Number(pilih.slice(5, 7))
   const tmt = m < 3 ? `${y}-01-01` : m < 9 ? `${y}-07-01` : `${y + 1}-01-01`
   return { cabang: a.cabang, keterangan: 'ok', mdp, mddp, tmtBerikutnya: tmt }
 }
@@ -63,10 +80,16 @@ function sebabBeda(masuk, lama, baru) {
 }
 
 const path = process.argv[2]
-if (!path) { console.error('pakai: node verify/r5h34-pembanding-excel.js <berkas.xlsx>'); process.exit(2) }
+if (!path) {
+  console.error('pakai: node verify/r5h34-pembanding-excel.js <berkas.xlsx>')
+  process.exit(2)
+}
 const buf = readFileSync(path)
 let gagal = 0
-const cek = (ok, label, detail = '') => { if (!ok) gagal++; console.log(`  ${ok ? 'OK   ' : 'BEDA '} ${label}${detail ? ` — ${detail}` : ''}`) }
+const cek = (ok, label, detail = '') => {
+  if (!ok) gagal++
+  console.log(`  ${ok ? 'OK   ' : 'BEDA '} ${label}${detail ? ` — ${detail}` : ''}`)
+}
 
 const serialKeIso = (n) => new Date(Math.round((Number(n) - 25569) * 86400000)).toISOString().slice(0, 10)
 function tanggal(c) {
@@ -87,31 +110,65 @@ for (const [n, row] of ukp.rows) {
   const g = (k) => row.get(k)
   const pangkat = g(3)?.v ?? ''
   if (!pangkat) continue
-  const masuk = { pangkat, tmtPangkatTerakhir: tanggal(g(8)), tmtPangkatPerwira: tanggal(g(9)), dikbangAkhir: g(11)?.v ?? '',
-    tmtMds: tanggal(g(12)), dikum: g(13)?.v ?? '' }
+  const masuk = {
+    pangkat,
+    tmtPangkatTerakhir: tanggal(g(8)),
+    tmtPangkatPerwira: tanggal(g(9)),
+    dikbangAkhir: g(11)?.v ?? '',
+    tmtMds: tanggal(g(12)),
+    dikum: g(13)?.v ?? '',
+  }
   const p = prediksiUkp(masuk)
   prediksi.push({ pangkat, ...p })
   const [xN, xO, xP] = [nilai(g(14)), nilai(g(15)), nilai(g(16))]
-  if (p.keterangan === 'data_kurang') { kat.dataKurang++; continue }
-  const samaDgn = (h) => (h.keterangan === 'tidak_bisa' ? xN === 'TIDAK BISA' : h.mdp === xN && h.mddp === xO && h.tmtBerikutnya === xP)
+  if (p.keterangan === 'data_kurang') {
+    kat.dataKurang++
+    continue
+  }
+  const samaDgn = (h) =>
+    h.keterangan === 'tidak_bisa' ? xN === 'TIDAK BISA' : h.mdp === xN && h.mddp === xO && h.tmtBerikutnya === xP
   const lama = excelLama(masuk)
-  if (!samaDgn(lama)) kat.lamaBeda.push(`baris ${n}: rujukan ${lama.keterangan} ${lama.mdp}/${lama.mddp}/${lama.tmtBerikutnya} · Excel ${xN}/${xO}/${xP}`)
-  if (samaDgn(p)) { kat.sama++; continue }
+  if (!samaDgn(lama))
+    kat.lamaBeda.push(
+      `baris ${n}: rujukan ${lama.keterangan} ${lama.mdp}/${lama.mddp}/${lama.tmtBerikutnya} · Excel ${xN}/${xO}/${xP}`,
+    )
+  if (samaDgn(p)) {
+    kat.sama++
+    continue
+  }
   const sebab = sebabBeda(masuk, lama, p)
   kat.sebab[sebab ?? 'TANPA_SEBAB'] = (kat.sebab[sebab ?? 'TANPA_SEBAB'] ?? 0) + 1
-  if (!sebab) kat.beda.push(`baris ${n}: sistem ${p.keterangan} ${p.cabang} ${p.mdp}/${p.mddp}/${p.tmtBerikutnya} · Excel ${xN}/${xO}/${xP}`)
+  if (!sebab)
+    kat.beda.push(
+      `baris ${n}: sistem ${p.keterangan} ${p.cabang} ${p.mdp}/${p.mddp}/${p.tmtBerikutnya} · Excel ${xN}/${xO}/${xP}`,
+    )
 }
-console.log(`  ${prediksi.length} baris · sama ${kat.sama} · data_kurang (T16) ${kat.dataKurang} · selisih per sebab ${JSON.stringify(kat.sebab)}`)
+console.log(
+  `  ${prediksi.length} baris · sama ${kat.sama} · data_kurang (T16) ${kat.dataKurang} · selisih per sebab ${JSON.stringify(kat.sebab)}`,
+)
 for (const b of kat.lamaBeda.slice(0, 10)) console.log(`    ${b}`)
-cek(kat.lamaBeda.length === 0, 'DATA UKP: rujukan excelLama sama persis dengan cache Excel', `${kat.lamaBeda.length} beda`)
+cek(
+  kat.lamaBeda.length === 0,
+  'DATA UKP: rujukan excelLama sama persis dengan cache Excel',
+  `${kat.lamaBeda.length} beda`,
+)
 for (const b of kat.beda.slice(0, 20)) console.log(`    ${b}`)
-cek(kat.beda.length === 0, 'DATA UKP: setiap selisih sistem (pedoman) ↔ Excel punya sebab yang dikenal (C22)', `${kat.beda.length} tanpa sebab`)
+cek(
+  kat.beda.length === 0,
+  'DATA UKP: setiap selisih sistem (pedoman) ↔ Excel punya sebab yang dikenal (C22)',
+  `${kat.beda.length} tanpa sebab`,
+)
 
 console.log('REKAP JUMLAH UKP (kiri, kolom UKP) — hanya dilaporkan sejak R5H42 (K1d)')
 const rekap = bacaXlsx(buf, { sheet: 'REKAP JUMLAH UKP' })
 for (const [i, [asal]] of TRANSISI.entries()) {
   const row = rekap.rows.get(4 + i)
-  for (const [kol, y] of [[5, 2027], [7, 2028], [10, 2029], [12, 2030]]) {
+  for (const [kol, y] of [
+    [5, 2027],
+    [7, 2028],
+    [10, 2029],
+    [12, 2030],
+  ]) {
     const sistem = prediksi.filter((p) => p.pangkat === asal && p.keterangan === 'ok' && p.tahunBerikutnya === y).length
     const excel = angka(row?.get(kol))
     console.log(`  ${sistem === excel ? 'sama ' : 'geser'} UKP ${asal} ${y} — sistem ${sistem} · Excel ${excel}`)
@@ -127,11 +184,27 @@ const sheetAnimo = bacaXlsx(buf, { sheet: 'ANIMO SIP' })
 for (const [i, b] of ra.baris.entries()) {
   const excelAnimo = Array.from({ length: 8 }, (_, k) => angka(sheetAnimo.rows.get(3 + i)?.get(28 + k)))
   const excelRekap = Array.from({ length: 8 }, (_, k) => angka(rekap.rows.get(3 + i)?.get(19 + k)))
-  cek(JSON.stringify(b.perTahun) === JSON.stringify(excelAnimo), `animo ${b.pangkat} vs ANIMO SIP!AB:AI`, `sistem ${b.perTahun} · Excel ${excelAnimo}`)
-  cek(JSON.stringify(b.perTahun) === JSON.stringify(excelRekap), `animo ${b.pangkat} vs REKAP!S:Z`, `Excel ${excelRekap}`)
+  cek(
+    JSON.stringify(b.perTahun) === JSON.stringify(excelAnimo),
+    `animo ${b.pangkat} vs ANIMO SIP!AB:AI`,
+    `sistem ${b.perTahun} · Excel ${excelAnimo}`,
+  )
+  cek(
+    JSON.stringify(b.perTahun) === JSON.stringify(excelRekap),
+    `animo ${b.pangkat} vs REKAP!S:Z`,
+    `Excel ${excelRekap}`,
+  )
 }
-cek(ra.baris[0].perTahun.join('/') === '63/62/92/127/66/29/59/3', 'BRIGPOL 63/62/92/127/66/29/59/3', ra.baris[0].perTahun.join('/'))
+cek(
+  ra.baris[0].perTahun.join('/') === '63/62/92/127/66/29/59/3',
+  'BRIGPOL 63/62/92/127/66/29/59/3',
+  ra.baris[0].perTahun.join('/'),
+)
 console.log(`  di luar rekap: ${JSON.stringify(ra.diLuar)}`)
 
-console.log(gagal ? `\nPEMBANDING GAGAL — ${gagal} beda.` : '\nPEMBANDING LULUS — Animo sama dengan Excel; selisih UKP seluruhnya ber-sebab (C22).')
+console.log(
+  gagal
+    ? `\nPEMBANDING GAGAL — ${gagal} beda.`
+    : '\nPEMBANDING LULUS — Animo sama dengan Excel; selisih UKP seluruhnya ber-sebab (C22).',
+)
 process.exit(gagal ? 1 : 0)

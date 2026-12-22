@@ -16,9 +16,18 @@ const SUMBER = '33333333-3333-4333-8333-333333333333'
 const AKTIF_PERATURAN = 'd.dihapus_at IS NULL'
 const MENU = {
   perpol: { T: 'sdl_binfung_perpol', P: perpol.P, aktif: AKTIF_PERATURAN, kolom: 'perpol_id', cocok: 'TRUE' },
-  dokumen_hukum: { T: 'sdl_binfung_dokumen_hukum', P: dokumenHukum.P, aktif: AKTIF_PERATURAN, kolom: 'dokumen_hukum_id', cocok: 'TRUE' },
+  dokumen_hukum: {
+    T: 'sdl_binfung_dokumen_hukum',
+    P: dokumenHukum.P,
+    aktif: AKTIF_PERATURAN,
+    kolom: 'dokumen_hukum_id',
+    cocok: 'TRUE',
+  },
   perkap: {
-    T: 'sdl_binfung_perkasatfung', P: MENU_DOK.perkap.P, aktif: "d.hierarki='perkap' AND d.status='sah'", kolom: 'perkap_id',
+    T: 'sdl_binfung_perkasatfung',
+    P: MENU_DOK.perkap.P,
+    aktif: "d.hierarki='perkap' AND d.status='sah'",
+    kolom: 'perkap_id',
     cocok: "s2.hierarki='perkap' AND s2.status='sah'",
   },
 }
@@ -30,7 +39,10 @@ function poolTiruan() {
   const hakDicek = []
   const jawab = async (sql, params = []) => {
     const cekHak = sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
-    if (cekHak) { hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: true }] } }
+    if (cekHak) {
+      hakDicek.push(params[1])
+      return { rowCount: 1, rows: [{ ok: true }] }
+    }
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql.trim())) return { rowCount: 0, rows: [] }
     tercatat.push({ sql, params })
     if (sql.includes('FROM sdl_binfung_perkasatfung WHERE id=$1::uuid AND hierarki=$2 FOR UPDATE')) {
@@ -38,19 +50,31 @@ function poolTiruan() {
     }
     return { rowCount: 0, rows: [] }
   }
-  const pool = { query: jawab, async connect() { return { query: jawab, release() {} } } }
+  const pool = {
+    query: jawab,
+    async connect() {
+      return { query: jawab, release() {} }
+    },
+  }
   return { pool, tercatat, hakDicek }
 }
 
 async function jalankan(method, path, body) {
   const { pool, tercatat, hakDicek } = poolTiruan()
   const app = express()
-  app.use((req, _res, next) => { req.actor = AKTOR; next() })
+  app.use((req, _res, next) => {
+    req.actor = AKTOR
+    next()
+  })
   app.use('/p', createPerkasatfungRouter({ pool, config: {}, files: {} }))
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/p${path}`, {
-      method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
+      method,
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
     })
     return { status: res.status, json: await res.json().catch(() => null), tercatat, hakDicek }
   } finally {
@@ -82,7 +106,10 @@ test('R5H44 cari: tiap sumber memakai hak baca menu itu sendiri di WHERE', async
 
 for (const [kode, m] of Object.entries(MENU)) {
   test(`R5H44 simpan (PUT) dari ${kode}: salinan hanya dari sumber yang boleh dibaca (di SQL)`, async () => {
-    const { status, json, tercatat } = await jalankan('PUT', `/${DOK}/rujukan`, { rujukan: [{ sumber: kode, id: SUMBER }], version: 1 })
+    const { status, json, tercatat } = await jalankan('PUT', `/${DOK}/rujukan`, {
+      rujukan: [{ sumber: kode, id: SUMBER }],
+      version: 1,
+    })
     assert.equal(status, 400)
     assert.equal(json.error, 'rujukan_tidak_ditemukan')
     const q = tercatat.find((t) => t.sql.includes(`FROM ${m.T} d`))
@@ -99,7 +126,10 @@ for (const [kode, m] of Object.entries(MENU)) {
   })
 
   test(`R5H44 buat (POST) dengan sumber ${kode}: hak baca sumber di SQL sebelum dokumen dibuat`, async () => {
-    const { status, json, tercatat } = await jalankan('POST', '/', { tentang: 'Uji hak', rujukan: [{ sumber: kode, id: SUMBER }] })
+    const { status, json, tercatat } = await jalankan('POST', '/', {
+      tentang: 'Uji hak',
+      rujukan: [{ sumber: kode, id: SUMBER }],
+    })
     assert.equal(status, 400)
     assert.equal(json.error, 'rujukan_tidak_ditemukan')
     const q = tercatat.find((t) => t.sql.includes(`FROM ${m.T} d`))
@@ -114,7 +144,11 @@ test('R5H44 detail: JOIN ke sumber hanya lewat hak baca menu sumber (CTE hak)', 
   const { muatRujukan } = await import('../src/modules/subbagbinfung/perkasatfung-rujukan.js')
   await muatRujukan(pool, DOK, AKTOR)
   const { sql, params } = tercatat[0]
-  assert.ok(sql.includes(`WITH hak AS (SELECT ${hakBaca('$2', '$3')} AS h0, ${hakBaca('$2', '$4')} AS h1, ${hakBaca('$2', '$5')} AS h2)`))
+  assert.ok(
+    sql.includes(
+      `WITH hak AS (SELECT ${hakBaca('$2', '$3')} AS h0, ${hakBaca('$2', '$4')} AS h1, ${hakBaca('$2', '$5')} AS h2)`,
+    ),
+  )
   for (const [i, m] of Object.values(MENU).entries()) {
     const cocok = i === 2 ? m.cocok : 'TRUE'
     assert.ok(sql.includes(`LEFT JOIN ${m.T} s${i} ON hak.h${i} AND s${i}.id=b.${m.kolom} AND ${cocok}`), m.kolom)

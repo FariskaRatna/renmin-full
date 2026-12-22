@@ -17,7 +17,10 @@ export function message(event) {
     case 'review_approved':
       return ['Hasil Disetujui - SIERA DELTA LIMA', 'Hasil pekerjaan Anda telah disetujui.']
     case 'review_revision':
-      return ['Perlu Perbaikan - SIERA DELTA LIMA', 'Hasil pekerjaan Anda memerlukan tindak lanjut. Periksa catatan pemeriksaan di aplikasi.']
+      return [
+        'Perlu Perbaikan - SIERA DELTA LIMA',
+        'Hasil pekerjaan Anda memerlukan tindak lanjut. Periksa catatan pemeriksaan di aplikasi.',
+      ]
     default:
       return undefined
   }
@@ -58,10 +61,10 @@ async function claim(pool) {
 
 export async function retry(pool, table, job, code, permanent) {
   if (permanent || job.attempts >= MAX_ATTEMPTS) {
-    await pool.query(
-      `UPDATE ${table} SET status='failed',lease_until=NULL,error_code=$2 WHERE id=$1::uuid`,
-      [job.id, code],
-    )
+    await pool.query(`UPDATE ${table} SET status='failed',lease_until=NULL,error_code=$2 WHERE id=$1::uuid`, [
+      job.id,
+      code,
+    ])
     return
   }
   await pool.query(

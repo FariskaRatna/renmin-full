@@ -77,7 +77,12 @@ export async function verifyR4A3Budget({ env, sa }) {
   // Diajukan belum berarti ditelaah: pagu menolak sampai telaah internal lulus.
   status(await m.call('POST', `${budget}pagu`, paguReq, true), 409, 'pagu sebelum telaah internal')
   status(
-    await v.call('POST', `${root}${id}/review`, { version: 2, decision: 'approved', reason: 'Usulan disetujui untuk diproses secara internal' }, true),
+    await v.call(
+      'POST',
+      `${root}${id}/review`,
+      { version: 2, decision: 'approved', reason: 'Usulan disetujui untuk diproses secara internal' },
+      true,
+    ),
     200,
     'setujui telaah internal',
   )
@@ -95,7 +100,11 @@ export async function verifyR4A3Budget({ env, sa }) {
   status(await m.call('POST', `${budget}pagu/${paguID}/review`, review, true), 404, 'verifikasi pagu tanpa permission')
   await env.grantPermissions('br_r4a3_maker', ['subbagren.anggaran.pagu.verify'])
   // Permission ADA, tetapi pencatat tetap tidak boleh memverifikasi catatannya.
-  status(await m.call('POST', `${budget}pagu/${paguID}/review`, review, true), 403, 'pencatat memverifikasi pagunya sendiri')
+  status(
+    await m.call('POST', `${budget}pagu/${paguID}/review`, review, true),
+    403,
+    'pencatat memverifikasi pagunya sendiri',
+  )
   status(await v.call('POST', `${budget}pagu/${paguID}/review`, review, true), 200, 'verifikasi pagu')
   status(await v.call('POST', `${budget}pagu/${paguID}/review`, review, true), 409, 'verifikasi pagu kedua')
 
@@ -117,9 +126,17 @@ export async function verifyR4A3Budget({ env, sa }) {
   contains(beforeVerify, '"realizationVerified":"0"', 'realisasi belum terverifikasi ikut dihitung')
   contains(beforeVerify, '"paguVerified":"90000000"', 'pagu terverifikasi')
 
-  status(await v.call('POST', `${budget}realisasi/${firstID}/review`, review, true), 409, 'verifikasi tanpa bukti disetujui')
+  status(
+    await v.call('POST', `${budget}realisasi/${firstID}/review`, review, true),
+    409,
+    'verifikasi tanpa bukti disetujui',
+  )
   await approvedProof(m, v, firstID)
-  status(await v.call('POST', `${budget}realisasi/${firstID}/review`, review, true), 200, 'verifikasi realisasi pertama')
+  status(
+    await v.call('POST', `${budget}realisasi/${firstID}/review`, review, true),
+    200,
+    'verifikasi realisasi pertama',
+  )
   status(await v.call('POST', `${budget}realisasi/${firstID}/review`, review, true), 409, 'verifikasi kedua')
 
   const secondTx = await m.call(
@@ -146,7 +163,12 @@ export async function verifyR4A3Budget({ env, sa }) {
   await env.revokeGrants(checker.id, 'br_r4a3_checker')
   status(await v.call('GET', `${budget}?year=2026`), 403, 'ringkasan sesudah grant dicabut')
   status(
-    await v.call('POST', `${budget}realisasi/${secondID}/review`, { version: 1, decision: 'rejected', reason: 'Ditolak setelah grant dicabut' }, true),
+    await v.call(
+      'POST',
+      `${budget}realisasi/${secondID}/review`,
+      { version: 1, decision: 'rejected', reason: 'Ditolak setelah grant dicabut' },
+      true,
+    ),
     404,
     'verifikasi sesudah grant dicabut',
   )

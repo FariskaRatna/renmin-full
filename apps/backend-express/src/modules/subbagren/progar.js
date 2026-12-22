@@ -30,7 +30,11 @@ const PERMIT_SQL = `SELECT EXISTS(
 ) AS ok`
 
 class HttpError extends Error {
-  constructor(status, code) { super(code); this.status = status; this.code = code }
+  constructor(status, code) {
+    super(code)
+    this.status = status
+    this.code = code
+  }
 }
 
 /** Satu pembungkus: HttpError -> status-nya, pelanggaran unik -> 409, lainnya -> 503. */
@@ -39,9 +43,18 @@ function handle(fn) {
     try {
       await fn(req, res)
     } catch (error) {
-      if (error instanceof HttpError) { fail(res, error.status, error.code); return }
-      if (error?.code === '23505') { fail(res, 409, 'duplicate'); return }
-      if (error?.code === '23514') { fail(res, 400, 'invalid_input'); return }
+      if (error instanceof HttpError) {
+        fail(res, error.status, error.code)
+        return
+      }
+      if (error?.code === '23505') {
+        fail(res, 409, 'duplicate')
+        return
+      }
+      if (error?.code === '23514') {
+        fail(res, 400, 'invalid_input')
+        return
+      }
       fail(res, 503, 'database_unavailable')
     }
   }
@@ -82,10 +95,12 @@ function id(raw) {
 }
 
 async function audit(client, actor, event, type, subject) {
-  await client.query(
-    'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id) VALUES($1,$2,$3,$4)',
-    [actor, `subbagren.progar.${event}`, `subbagren.${type}`, subject],
-  )
+  await client.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id) VALUES($1,$2,$3,$4)', [
+    actor,
+    `subbagren.progar.${event}`,
+    `subbagren.${type}`,
+    subject,
+  ])
 }
 
 const PAGU_COLUMNS = `p.id::text,p.kegiatan_id::text,p.jumlah::text,p.dasar,p.keterangan,p.status,p.version,
@@ -98,12 +113,27 @@ const DIPA_JENIS = { dipa: 'DIPA', revisi_dipa: 'Revisi DIPA' }
 
 function mapPagu(r) {
   return {
-    id: r.id, jumlah: r.jumlah, dasar: r.dasar, keterangan: r.keterangan, status: r.status,
-    version: r.version, createdBy: r.created_by, createdByName: r.created_name, createdAt: r.created_at,
-    reviewedByName: r.reviewed_name ?? null, reviewedAt: r.reviewed_at ?? null, reviewNote: r.review_note,
-    dokumen: r.dokumen_id ? {
-      id: r.dokumen_id, jenis: r.dokumen_jenis, judul: r.dokumen_judul, nomor: r.dokumen_nomor, digantikan: r.dokumen_digantikan,
-    } : null,
+    id: r.id,
+    jumlah: r.jumlah,
+    dasar: r.dasar,
+    keterangan: r.keterangan,
+    status: r.status,
+    version: r.version,
+    createdBy: r.created_by,
+    createdByName: r.created_name,
+    createdAt: r.created_at,
+    reviewedByName: r.reviewed_name ?? null,
+    reviewedAt: r.reviewed_at ?? null,
+    reviewNote: r.review_note,
+    dokumen: r.dokumen_id
+      ? {
+          id: r.dokumen_id,
+          jenis: r.dokumen_jenis,
+          judul: r.dokumen_judul,
+          nomor: r.dokumen_nomor,
+          digantikan: r.dokumen_digantikan,
+        }
+      : null,
   }
 }
 
@@ -116,10 +146,13 @@ async function dasarDipa(c, dokumenId, kegiatanId) {
        FROM sdl_ren_dokumen d
        JOIN sdl_ren_kegiatan k ON k.id=$2::uuid
        JOIN sdl_ren_program pr ON pr.id=k.program_id
-      WHERE d.id=$1::uuid FOR SHARE OF d`, [dokumenId, kegiatanId])
+      WHERE d.id=$1::uuid FOR SHARE OF d`,
+    [dokumenId, kegiatanId],
+  )
   if (r.rowCount !== 1) throw new HttpError(400, 'dasar_dipa_tidak_sah')
   const d = r.rows[0]
-  if (!DIPA_JENIS[d.jenis] || d.status !== 'disahkan' || d.tahun !== d.program_tahun) throw new HttpError(400, 'dasar_dipa_tidak_sah')
+  if (!DIPA_JENIS[d.jenis] || d.status !== 'disahkan' || d.tahun !== d.program_tahun)
+    throw new HttpError(400, 'dasar_dipa_tidak_sah')
   if (d.digantikan) throw new HttpError(409, 'dasar_dipa_digantikan')
   return `${DIPA_JENIS[d.jenis]} ${d.nomor || d.judul}`.slice(0, 240)
 }
@@ -133,7 +166,11 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
   }
   /** Isi tersegel (kolom body atau objek); dipanggil SETELAH baris lolos penyaringan SQL (K15). */
   const isiTersegel = async (table, row) => {
-    try { return await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
+    try {
+      return await store.ambil(table, row.storage_key, row.body)
+    } catch (error) {
+      throw petakan(error)
+    }
   }
   const praAmbil = async (table, sql, params) => {
     const key = (await pool.query(sql, params)).rows[0]?.storage_key
@@ -148,7 +185,11 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
   /** Simpan amplop SDL1 SEBELUM transaksi; objek dibatalkan bila transaksi melempar (semua non-sukses = HttpError). */
   async function denganBatal(table, sealed, fn) {
     let s
-    try { s = await store.simpan(table, sealed) } catch (error) { throw petakan(error) }
+    try {
+      s = await store.simpan(table, sealed)
+    } catch (error) {
+      throw petakan(error)
+    }
     try {
       return await fn(s)
     } catch (error) {
@@ -164,277 +205,423 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     if (!(await can(req.actor, permission))) throw new HttpError(403, 'access_denied')
   }
 
-  router.get('/capabilities', handle(async (req, res) => {
-    const [read, manage, approve, realisasi, verify] = await Promise.all([
-      can(req.actor, 'subbagren.progar.read'),
-      can(req.actor, 'subbagren.progar.manage'),
-      can(req.actor, 'subbagren.pagu.approve'),
-      can(req.actor, 'subbagren.realisasi.manage'),
-      can(req.actor, 'subbagren.realisasi.verify'),
-    ])
-    respond(res, 200, { canRead: read, canManage: manage, canApprove: approve, canRecordRealisasi: realisasi, canVerifyRealisasi: verify })
-  }))
+  router.get(
+    '/capabilities',
+    handle(async (req, res) => {
+      const [read, manage, approve, realisasi, verify] = await Promise.all([
+        can(req.actor, 'subbagren.progar.read'),
+        can(req.actor, 'subbagren.progar.manage'),
+        can(req.actor, 'subbagren.pagu.approve'),
+        can(req.actor, 'subbagren.realisasi.manage'),
+        can(req.actor, 'subbagren.realisasi.verify'),
+      ])
+      respond(res, 200, {
+        canRead: read,
+        canManage: manage,
+        canApprove: approve,
+        canRecordRealisasi: realisasi,
+        canVerifyRealisasi: verify,
+      })
+    }),
+  )
 
-  router.get('/', handle(async (req, res) => {
-    await need(req, 'subbagren.progar.read')
-    const raw = String(req.query.tahun ?? '')
-    const tahun = raw === '' ? new Date().getFullYear() : parseGoInt(raw)
-    if (tahun === undefined || tahun < 2000 || tahun > 2100) throw new HttpError(400, 'invalid_year')
+  router.get(
+    '/',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.read')
+      const raw = String(req.query.tahun ?? '')
+      const tahun = raw === '' ? new Date().getFullYear() : parseGoInt(raw)
+      if (tahun === undefined || tahun < 2000 || tahun > 2100) throw new HttpError(400, 'invalid_year')
 
-    const programs = (await pool.query(
-      `SELECT id::text,tahun,kode,nama,keterangan,version,created_at FROM sdl_ren_program
-        WHERE tahun=$1 AND deleted_at IS NULL ORDER BY lower(kode),id`, [tahun])).rows
-    const kegiatan = (await pool.query(
-      `SELECT k.id::text,k.program_id::text,k.kode,k.nama,k.keterangan,k.version FROM sdl_ren_kegiatan k
+      const programs = (
+        await pool.query(
+          `SELECT id::text,tahun,kode,nama,keterangan,version,created_at FROM sdl_ren_program
+        WHERE tahun=$1 AND deleted_at IS NULL ORDER BY lower(kode),id`,
+          [tahun],
+        )
+      ).rows
+      const kegiatan = (
+        await pool.query(
+          `SELECT k.id::text,k.program_id::text,k.kode,k.nama,k.keterangan,k.version FROM sdl_ren_kegiatan k
          JOIN sdl_ren_program pr ON pr.id=k.program_id AND pr.deleted_at IS NULL AND pr.tahun=$1
-        WHERE k.deleted_at IS NULL ORDER BY lower(k.kode),k.id`, [tahun])).rows
-    const pagu = (await pool.query(
-      `SELECT ${PAGU_COLUMNS} FROM sdl_ren_pagu p
+        WHERE k.deleted_at IS NULL ORDER BY lower(k.kode),k.id`,
+          [tahun],
+        )
+      ).rows
+      const pagu = (
+        await pool.query(
+          `SELECT ${PAGU_COLUMNS} FROM sdl_ren_pagu p
          JOIN sdl_ren_kegiatan k ON k.id=p.kegiatan_id AND k.deleted_at IS NULL
          JOIN sdl_ren_program pr ON pr.id=k.program_id AND pr.deleted_at IS NULL AND pr.tahun=$1
          JOIN sdl_users cu ON cu.id=p.created_by
          LEFT JOIN sdl_users ru ON ru.id=p.reviewed_by
          LEFT JOIN sdl_ren_dokumen dk ON dk.id=p.dokumen_id
-        ORDER BY p.created_at DESC,p.id DESC`, [tahun])).rows
+        ORDER BY p.created_at DESC,p.id DESC`,
+          [tahun],
+        )
+      ).rows
 
-    const live = new Map(); const rejected = new Map()
-    for (const p of pagu) {
-      if (p.status === 'ditolak') { if (!rejected.has(p.kegiatan_id)) rejected.set(p.kegiatan_id, mapPagu(p)) }
-      else live.set(p.kegiatan_id, mapPagu(p))
-    }
-    let disetujui = 0n; let draft = 0n
-    const byProgram = new Map(programs.map((p) => [p.id, []]))
-    for (const k of kegiatan) {
-      const lp = live.get(k.id) ?? null
-      if (lp?.status === 'disetujui') disetujui += BigInt(lp.jumlah)
-      if (lp?.status === 'draft') draft += BigInt(lp.jumlah)
-      byProgram.get(k.program_id)?.push({
-        id: k.id, kode: k.kode, nama: k.nama, keterangan: k.keterangan, version: k.version,
-        pagu: lp, ditolak: lp ? null : (rejected.get(k.id) ?? null),
-      })
-    }
-    respond(res, 200, {
-      tahun,
-      programs: programs.map((p) => ({
-        id: p.id, tahun: p.tahun, kode: p.kode, nama: p.nama, keterangan: p.keterangan,
-        version: p.version, createdAt: p.created_at, kegiatan: byProgram.get(p.id),
-      })),
-      totals: { disetujui: disetujui.toString(), draft: draft.toString() },
-    })
-  }))
-
-  router.post('/program', json, handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const v = body(req, ['tahun', 'kode', 'nama', 'keterangan'])
-    if (!Number.isSafeInteger(v.tahun) || v.tahun < 2000 || v.tahun > 2100) throw new HttpError(400, 'invalid_input')
-    const row = await withTransaction(pool, async (c) => {
-      const r = (await c.query(
-        `INSERT INTO sdl_ren_program(tahun,kode,nama,keterangan,created_by) VALUES($1,$2,$3,$4,$5)
-         RETURNING id::text`, [v.tahun, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), req.actor])).rows[0]
-      await audit(c, req.actor, 'program.create', 'program', r.id)
-      return r
-    })
-    respond(res, 201, { id: row.id })
-  }))
-
-  router.put('/program/:id', json, handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const pid = id(req.params.id)
-    const v = body(req, ['kode', 'nama', 'keterangan', 'version'])
-    const args = [pid, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), version(v.version)]
-    await withTransaction(pool, async (c) => {
-      const r = await c.query(
-        `UPDATE sdl_ren_program SET kode=$2,nama=$3,keterangan=$4,version=version+1,updated_at=now()
-          WHERE id=$1::uuid AND deleted_at IS NULL AND version=$5`, args)
-      if (r.rowCount !== 1) throw await conflictOrMissing(c, 'sdl_ren_program', pid)
-      await audit(c, req.actor, 'program.update', 'program', pid)
-    })
-    respond(res, 200, { ok: true })
-  }))
-
-  router.delete('/program/:id', handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const pid = id(req.params.id)
-    await withTransaction(pool, async (c) => {
-      const found = await c.query('SELECT 1 FROM sdl_ren_program WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE', [pid])
-      if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
-      const used = await c.query('SELECT 1 FROM sdl_ren_kegiatan WHERE program_id=$1::uuid AND deleted_at IS NULL LIMIT 1', [pid])
-      if (used.rowCount) throw new HttpError(409, 'program_has_kegiatan')
-      await c.query('UPDATE sdl_ren_program SET deleted_at=now(),updated_at=now() WHERE id=$1::uuid', [pid])
-      await audit(c, req.actor, 'program.delete', 'program', pid)
-    })
-    respond(res, 200, { ok: true })
-  }))
-
-  router.post('/program/:id/kegiatan', json, handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const pid = id(req.params.id)
-    const v = body(req, ['kode', 'nama', 'keterangan'])
-    const args = [pid, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), req.actor]
-    const row = await withTransaction(pool, async (c) => {
-      const found = await c.query('SELECT 1 FROM sdl_ren_program WHERE id=$1::uuid AND deleted_at IS NULL FOR SHARE', [pid])
-      if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
-      const r = (await c.query(
-        `INSERT INTO sdl_ren_kegiatan(program_id,kode,nama,keterangan,created_by) VALUES($1::uuid,$2,$3,$4,$5)
-         RETURNING id::text`, args)).rows[0]
-      await audit(c, req.actor, 'kegiatan.create', 'kegiatan', r.id)
-      return r
-    })
-    respond(res, 201, { id: row.id })
-  }))
-
-  router.put('/kegiatan/:id', json, handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const kid = id(req.params.id)
-    const v = body(req, ['kode', 'nama', 'keterangan', 'version'])
-    const args = [kid, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), version(v.version)]
-    await withTransaction(pool, async (c) => {
-      const r = await c.query(
-        `UPDATE sdl_ren_kegiatan SET kode=$2,nama=$3,keterangan=$4,version=version+1,updated_at=now()
-          WHERE id=$1::uuid AND deleted_at IS NULL AND version=$5`, args)
-      if (r.rowCount !== 1) throw await conflictOrMissing(c, 'sdl_ren_kegiatan', kid)
-      await audit(c, req.actor, 'kegiatan.update', 'kegiatan', kid)
-    })
-    respond(res, 200, { ok: true })
-  }))
-
-  router.delete('/kegiatan/:id', handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const kid = id(req.params.id)
-    await withTransaction(pool, async (c) => {
-      const found = await c.query('SELECT 1 FROM sdl_ren_kegiatan WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE', [kid])
-      if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
-      const used = await c.query(`SELECT 1 FROM sdl_ren_pagu WHERE kegiatan_id=$1::uuid AND status IN ('draft','disetujui') LIMIT 1`, [kid])
-      if (used.rowCount) throw new HttpError(409, 'kegiatan_has_pagu')
-      await c.query('UPDATE sdl_ren_kegiatan SET deleted_at=now(),updated_at=now() WHERE id=$1::uuid', [kid])
-      await audit(c, req.actor, 'kegiatan.delete', 'kegiatan', kid)
-    })
-    respond(res, 200, { ok: true })
-  }))
-
-  router.post('/pagu', json, handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const v = body(req, ['kegiatanId', 'jumlah', 'dokumenId', 'keterangan'])
-    if (typeof v.kegiatanId !== 'string' || !UUID_RE.test(v.kegiatanId)) throw new HttpError(400, 'invalid_input')
-    const nilai = jumlah(v.jumlah); const ket = text(v.keterangan, 0, 1000)
-    const row = await withTransaction(pool, async (c) => {
-      const found = await c.query(
-        `SELECT 1 FROM sdl_ren_kegiatan k JOIN sdl_ren_program p ON p.id=k.program_id AND p.deleted_at IS NULL
-          WHERE k.id=$1::uuid AND k.deleted_at IS NULL FOR SHARE OF k`, [v.kegiatanId])
-      if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
-      const dasar = await dasarDipa(c, v.dokumenId, v.kegiatanId)
-      let r
-      try {
-        r = (await c.query(
-          `INSERT INTO sdl_ren_pagu(kegiatan_id,jumlah,dasar,dokumen_id,keterangan,created_by)
-           VALUES($1::uuid,$2::numeric,$3,$4::uuid,$5,$6) RETURNING id::text`,
-          [v.kegiatanId, nilai, dasar, v.dokumenId, ket, req.actor])).rows[0]
-      } catch (error) {
-        if (error?.code === '23505') throw new HttpError(409, 'pagu_exists')
-        throw error
+      const live = new Map()
+      const rejected = new Map()
+      for (const p of pagu) {
+        if (p.status === 'ditolak') {
+          if (!rejected.has(p.kegiatan_id)) rejected.set(p.kegiatan_id, mapPagu(p))
+        } else live.set(p.kegiatan_id, mapPagu(p))
       }
-      await audit(c, req.actor, 'pagu.create', 'pagu', r.id)
-      return r
-    })
-    respond(res, 201, { id: row.id })
-  }))
+      let disetujui = 0n
+      let draft = 0n
+      const byProgram = new Map(programs.map((p) => [p.id, []]))
+      for (const k of kegiatan) {
+        const lp = live.get(k.id) ?? null
+        if (lp?.status === 'disetujui') disetujui += BigInt(lp.jumlah)
+        if (lp?.status === 'draft') draft += BigInt(lp.jumlah)
+        byProgram.get(k.program_id)?.push({
+          id: k.id,
+          kode: k.kode,
+          nama: k.nama,
+          keterangan: k.keterangan,
+          version: k.version,
+          pagu: lp,
+          ditolak: lp ? null : (rejected.get(k.id) ?? null),
+        })
+      }
+      respond(res, 200, {
+        tahun,
+        programs: programs.map((p) => ({
+          id: p.id,
+          tahun: p.tahun,
+          kode: p.kode,
+          nama: p.nama,
+          keterangan: p.keterangan,
+          version: p.version,
+          createdAt: p.created_at,
+          kegiatan: byProgram.get(p.id),
+        })),
+        totals: { disetujui: disetujui.toString(), draft: draft.toString() },
+      })
+    }),
+  )
 
-  router.put('/pagu/:id', json, handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const gid = id(req.params.id)
-    const v = body(req, ['jumlah', 'dokumenId', 'keterangan', 'version'])
-    const nilai = jumlah(v.jumlah); const ket = text(v.keterangan, 0, 1000); const ver = version(v.version)
-    await withTransaction(pool, async (c) => {
-      const cur = await c.query('SELECT status,version,kegiatan_id::text FROM sdl_ren_pagu WHERE id=$1::uuid FOR UPDATE', [gid])
-      if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
-      if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'pagu_not_draft')
-      if (cur.rows[0].version !== ver) throw new HttpError(409, 'version_conflict')
-      const dasar = await dasarDipa(c, v.dokumenId, cur.rows[0].kegiatan_id)
-      await c.query(
-        `UPDATE sdl_ren_pagu SET jumlah=$2::numeric,dasar=$3,dokumen_id=$4::uuid,keterangan=$5,version=version+1,updated_at=now()
-          WHERE id=$1::uuid`, [gid, nilai, dasar, v.dokumenId, ket])
-      await audit(c, req.actor, 'pagu.update', 'pagu', gid)
-    })
-    respond(res, 200, { ok: true })
-  }))
+  router.post(
+    '/program',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const v = body(req, ['tahun', 'kode', 'nama', 'keterangan'])
+      if (!Number.isSafeInteger(v.tahun) || v.tahun < 2000 || v.tahun > 2100) throw new HttpError(400, 'invalid_input')
+      const row = await withTransaction(pool, async (c) => {
+        const r = (
+          await c.query(
+            `INSERT INTO sdl_ren_program(tahun,kode,nama,keterangan,created_by) VALUES($1,$2,$3,$4,$5)
+         RETURNING id::text`,
+            [v.tahun, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), req.actor],
+          )
+        ).rows[0]
+        await audit(c, req.actor, 'program.create', 'program', r.id)
+        return r
+      })
+      respond(res, 201, { id: row.id })
+    }),
+  )
 
-  router.post('/pagu/:id/review', json, handle(async (req, res) => {
-    await need(req, 'subbagren.pagu.approve')
-    const gid = id(req.params.id)
-    const v = body(req, ['keputusan', 'catatan', 'version'])
-    if (v.keputusan !== 'disetujui' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
-    // Menolak wajib beralasan supaya pencatat tahu apa yang harus diperbaiki.
-    const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
-    const ver = version(v.version)
-    await withTransaction(pool, async (c) => {
-      const cur = await c.query('SELECT status,version,created_by::text,dokumen_id::text,kegiatan_id::text FROM sdl_ren_pagu WHERE id=$1::uuid FOR UPDATE', [gid])
-      if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
-      const p = cur.rows[0]
-      if (p.status !== 'draft') throw new HttpError(409, 'pagu_not_draft')
-      if (p.version !== ver) throw new HttpError(409, 'version_conflict')
-      if (p.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
-      // R5H14: yang disetujui harus tetap berdasar DIPA sah yang berlaku saat ini.
-      if (v.keputusan === 'disetujui') await dasarDipa(c, p.dokumen_id, p.kegiatan_id)
-      await c.query(
-        `UPDATE sdl_ren_pagu SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),
-                version=version+1,updated_at=now() WHERE id=$1::uuid`, [gid, v.keputusan, catatan, req.actor])
-      await audit(c, req.actor, v.keputusan === 'disetujui' ? 'pagu.approve' : 'pagu.reject', 'pagu', gid)
-    })
-    respond(res, 200, { ok: true, status: v.keputusan })
-  }))
+  router.put(
+    '/program/:id',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const pid = id(req.params.id)
+      const v = body(req, ['kode', 'nama', 'keterangan', 'version'])
+      const args = [pid, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), version(v.version)]
+      await withTransaction(pool, async (c) => {
+        const r = await c.query(
+          `UPDATE sdl_ren_program SET kode=$2,nama=$3,keterangan=$4,version=version+1,updated_at=now()
+          WHERE id=$1::uuid AND deleted_at IS NULL AND version=$5`,
+          args,
+        )
+        if (r.rowCount !== 1) throw await conflictOrMissing(c, 'sdl_ren_program', pid)
+        await audit(c, req.actor, 'program.update', 'program', pid)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
 
-  router.get('/realisasi', handle(async (req, res) => {
-    await need(req, 'subbagren.progar.read')
-    const raw = String(req.query.tahun ?? '')
-    const tahun = raw === '' ? new Date().getFullYear() : parseGoInt(raw)
-    if (tahun === undefined || tahun < 2000 || tahun > 2100) throw new HttpError(400, 'invalid_year')
-    const pagu = (await pool.query(
-      `SELECT g.id::text,g.jumlah::text,pr.kode AS program_kode,pr.nama AS program_nama,
+  router.delete(
+    '/program/:id',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const pid = id(req.params.id)
+      await withTransaction(pool, async (c) => {
+        const found = await c.query(
+          'SELECT 1 FROM sdl_ren_program WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE',
+          [pid],
+        )
+        if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
+        const used = await c.query(
+          'SELECT 1 FROM sdl_ren_kegiatan WHERE program_id=$1::uuid AND deleted_at IS NULL LIMIT 1',
+          [pid],
+        )
+        if (used.rowCount) throw new HttpError(409, 'program_has_kegiatan')
+        await c.query('UPDATE sdl_ren_program SET deleted_at=now(),updated_at=now() WHERE id=$1::uuid', [pid])
+        await audit(c, req.actor, 'program.delete', 'program', pid)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
+
+  router.post(
+    '/program/:id/kegiatan',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const pid = id(req.params.id)
+      const v = body(req, ['kode', 'nama', 'keterangan'])
+      const args = [pid, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), req.actor]
+      const row = await withTransaction(pool, async (c) => {
+        const found = await c.query(
+          'SELECT 1 FROM sdl_ren_program WHERE id=$1::uuid AND deleted_at IS NULL FOR SHARE',
+          [pid],
+        )
+        if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
+        const r = (
+          await c.query(
+            `INSERT INTO sdl_ren_kegiatan(program_id,kode,nama,keterangan,created_by) VALUES($1::uuid,$2,$3,$4,$5)
+         RETURNING id::text`,
+            args,
+          )
+        ).rows[0]
+        await audit(c, req.actor, 'kegiatan.create', 'kegiatan', r.id)
+        return r
+      })
+      respond(res, 201, { id: row.id })
+    }),
+  )
+
+  router.put(
+    '/kegiatan/:id',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const kid = id(req.params.id)
+      const v = body(req, ['kode', 'nama', 'keterangan', 'version'])
+      const args = [kid, kode(v.kode), text(v.nama, 3, 240), text(v.keterangan, 0, 1000), version(v.version)]
+      await withTransaction(pool, async (c) => {
+        const r = await c.query(
+          `UPDATE sdl_ren_kegiatan SET kode=$2,nama=$3,keterangan=$4,version=version+1,updated_at=now()
+          WHERE id=$1::uuid AND deleted_at IS NULL AND version=$5`,
+          args,
+        )
+        if (r.rowCount !== 1) throw await conflictOrMissing(c, 'sdl_ren_kegiatan', kid)
+        await audit(c, req.actor, 'kegiatan.update', 'kegiatan', kid)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
+
+  router.delete(
+    '/kegiatan/:id',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const kid = id(req.params.id)
+      await withTransaction(pool, async (c) => {
+        const found = await c.query(
+          'SELECT 1 FROM sdl_ren_kegiatan WHERE id=$1::uuid AND deleted_at IS NULL FOR UPDATE',
+          [kid],
+        )
+        if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
+        const used = await c.query(
+          `SELECT 1 FROM sdl_ren_pagu WHERE kegiatan_id=$1::uuid AND status IN ('draft','disetujui') LIMIT 1`,
+          [kid],
+        )
+        if (used.rowCount) throw new HttpError(409, 'kegiatan_has_pagu')
+        await c.query('UPDATE sdl_ren_kegiatan SET deleted_at=now(),updated_at=now() WHERE id=$1::uuid', [kid])
+        await audit(c, req.actor, 'kegiatan.delete', 'kegiatan', kid)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
+
+  router.post(
+    '/pagu',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const v = body(req, ['kegiatanId', 'jumlah', 'dokumenId', 'keterangan'])
+      if (typeof v.kegiatanId !== 'string' || !UUID_RE.test(v.kegiatanId)) throw new HttpError(400, 'invalid_input')
+      const nilai = jumlah(v.jumlah)
+      const ket = text(v.keterangan, 0, 1000)
+      const row = await withTransaction(pool, async (c) => {
+        const found = await c.query(
+          `SELECT 1 FROM sdl_ren_kegiatan k JOIN sdl_ren_program p ON p.id=k.program_id AND p.deleted_at IS NULL
+          WHERE k.id=$1::uuid AND k.deleted_at IS NULL FOR SHARE OF k`,
+          [v.kegiatanId],
+        )
+        if (found.rowCount !== 1) throw new HttpError(404, 'not_found')
+        const dasar = await dasarDipa(c, v.dokumenId, v.kegiatanId)
+        let r
+        try {
+          r = (
+            await c.query(
+              `INSERT INTO sdl_ren_pagu(kegiatan_id,jumlah,dasar,dokumen_id,keterangan,created_by)
+           VALUES($1::uuid,$2::numeric,$3,$4::uuid,$5,$6) RETURNING id::text`,
+              [v.kegiatanId, nilai, dasar, v.dokumenId, ket, req.actor],
+            )
+          ).rows[0]
+        } catch (error) {
+          if (error?.code === '23505') throw new HttpError(409, 'pagu_exists')
+          throw error
+        }
+        await audit(c, req.actor, 'pagu.create', 'pagu', r.id)
+        return r
+      })
+      respond(res, 201, { id: row.id })
+    }),
+  )
+
+  router.put(
+    '/pagu/:id',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const gid = id(req.params.id)
+      const v = body(req, ['jumlah', 'dokumenId', 'keterangan', 'version'])
+      const nilai = jumlah(v.jumlah)
+      const ket = text(v.keterangan, 0, 1000)
+      const ver = version(v.version)
+      await withTransaction(pool, async (c) => {
+        const cur = await c.query(
+          'SELECT status,version,kegiatan_id::text FROM sdl_ren_pagu WHERE id=$1::uuid FOR UPDATE',
+          [gid],
+        )
+        if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
+        if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'pagu_not_draft')
+        if (cur.rows[0].version !== ver) throw new HttpError(409, 'version_conflict')
+        const dasar = await dasarDipa(c, v.dokumenId, cur.rows[0].kegiatan_id)
+        await c.query(
+          `UPDATE sdl_ren_pagu SET jumlah=$2::numeric,dasar=$3,dokumen_id=$4::uuid,keterangan=$5,version=version+1,updated_at=now()
+          WHERE id=$1::uuid`,
+          [gid, nilai, dasar, v.dokumenId, ket],
+        )
+        await audit(c, req.actor, 'pagu.update', 'pagu', gid)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
+
+  router.post(
+    '/pagu/:id/review',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.pagu.approve')
+      const gid = id(req.params.id)
+      const v = body(req, ['keputusan', 'catatan', 'version'])
+      if (v.keputusan !== 'disetujui' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
+      // Menolak wajib beralasan supaya pencatat tahu apa yang harus diperbaiki.
+      const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
+      const ver = version(v.version)
+      await withTransaction(pool, async (c) => {
+        const cur = await c.query(
+          'SELECT status,version,created_by::text,dokumen_id::text,kegiatan_id::text FROM sdl_ren_pagu WHERE id=$1::uuid FOR UPDATE',
+          [gid],
+        )
+        if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
+        const p = cur.rows[0]
+        if (p.status !== 'draft') throw new HttpError(409, 'pagu_not_draft')
+        if (p.version !== ver) throw new HttpError(409, 'version_conflict')
+        if (p.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
+        // R5H14: yang disetujui harus tetap berdasar DIPA sah yang berlaku saat ini.
+        if (v.keputusan === 'disetujui') await dasarDipa(c, p.dokumen_id, p.kegiatan_id)
+        await c.query(
+          `UPDATE sdl_ren_pagu SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),
+                version=version+1,updated_at=now() WHERE id=$1::uuid`,
+          [gid, v.keputusan, catatan, req.actor],
+        )
+        await audit(c, req.actor, v.keputusan === 'disetujui' ? 'pagu.approve' : 'pagu.reject', 'pagu', gid)
+      })
+      respond(res, 200, { ok: true, status: v.keputusan })
+    }),
+  )
+
+  router.get(
+    '/realisasi',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.read')
+      const raw = String(req.query.tahun ?? '')
+      const tahun = raw === '' ? new Date().getFullYear() : parseGoInt(raw)
+      if (tahun === undefined || tahun < 2000 || tahun > 2100) throw new HttpError(400, 'invalid_year')
+      const pagu = (
+        await pool.query(
+          `SELECT g.id::text,g.jumlah::text,pr.kode AS program_kode,pr.nama AS program_nama,
               k.id::text AS kegiatan_id,k.kode AS kegiatan_kode,k.nama AS kegiatan_nama
          FROM sdl_ren_pagu g
          JOIN sdl_ren_kegiatan k ON k.id=g.kegiatan_id AND k.deleted_at IS NULL
          JOIN sdl_ren_program pr ON pr.id=k.program_id AND pr.deleted_at IS NULL AND pr.tahun=$1
-        WHERE g.status='disetujui' ORDER BY lower(pr.kode),lower(k.kode)`, [tahun])).rows
-    const real = (await pool.query(
-      `SELECT r.id::text,r.pagu_id::text,r.tanggal::text,r.uraian,r.nomor_bukti,r.jumlah::text,r.status,r.version,
+        WHERE g.status='disetujui' ORDER BY lower(pr.kode),lower(k.kode)`,
+          [tahun],
+        )
+      ).rows
+      const real = (
+        await pool.query(
+          `SELECT r.id::text,r.pagu_id::text,r.tanggal::text,r.uraian,r.nomor_bukti,r.jumlah::text,r.status,r.version,
               r.created_by::text,cu.display_name AS created_name,r.created_at,r.reviewed_at,r.review_note,
               ru.display_name AS reviewed_name,b.filename,b.mime_type,b.size_bytes
          FROM sdl_ren_realisasi r
          JOIN sdl_users cu ON cu.id=r.created_by
          LEFT JOIN sdl_users ru ON ru.id=r.reviewed_by
          LEFT JOIN sdl_ren_realisasi_bukti b ON b.realisasi_id=r.id
-        WHERE r.pagu_id=ANY($1::uuid[]) ORDER BY r.tanggal DESC,r.created_at DESC`, [pagu.map((g) => g.id)])).rows
-    const byPagu = new Map(pagu.map((g) => [g.id, []]))
-    for (const r of real) byPagu.get(r.pagu_id)?.push(r)
-    const tot = { pagu: 0n, terverifikasi: 0n, menunggu: 0n }
-    const items = pagu.map((g) => {
-      const rows = byPagu.get(g.id)
-      const sum = (st) => rows.filter((r) => r.status === st).reduce((n, r) => n + BigInt(r.jumlah), 0n)
-      const ver = sum('terverifikasi')
-      const wait = sum('draft')
-      const pg = BigInt(g.jumlah)
-      tot.pagu += pg; tot.terverifikasi += ver; tot.menunggu += wait
-      return {
-        paguId: g.id, pagu: g.jumlah, terverifikasi: ver.toString(), menunggu: wait.toString(), sisa: (pg - ver).toString(),
-        program: { kode: g.program_kode, nama: g.program_nama },
-        kegiatan: { id: g.kegiatan_id, kode: g.kegiatan_kode, nama: g.kegiatan_nama },
-        realisasi: rows.map((r) => ({
-          id: r.id, tanggal: r.tanggal, uraian: r.uraian, nomorBukti: r.nomor_bukti, jumlah: r.jumlah, status: r.status,
-          version: r.version, createdBy: r.created_by, createdByName: r.created_name, createdAt: r.created_at,
-          reviewedByName: r.reviewed_name ?? null, reviewedAt: r.reviewed_at ?? null, reviewNote: r.review_note,
-          bukti: r.filename ? { filename: r.filename, mimeType: r.mime_type, size: r.size_bytes } : null,
-        })),
-      }
-    })
-    respond(res, 200, {
-      tahun,
-      items,
-      totals: {
-        pagu: tot.pagu.toString(), terverifikasi: tot.terverifikasi.toString(),
-        menunggu: tot.menunggu.toString(), sisa: (tot.pagu - tot.terverifikasi).toString(),
-      },
-    })
-  }))
+        WHERE r.pagu_id=ANY($1::uuid[]) ORDER BY r.tanggal DESC,r.created_at DESC`,
+          [pagu.map((g) => g.id)],
+        )
+      ).rows
+      const byPagu = new Map(pagu.map((g) => [g.id, []]))
+      for (const r of real) byPagu.get(r.pagu_id)?.push(r)
+      const tot = { pagu: 0n, terverifikasi: 0n, menunggu: 0n }
+      const items = pagu.map((g) => {
+        const rows = byPagu.get(g.id)
+        const sum = (st) => rows.filter((r) => r.status === st).reduce((n, r) => n + BigInt(r.jumlah), 0n)
+        const ver = sum('terverifikasi')
+        const wait = sum('draft')
+        const pg = BigInt(g.jumlah)
+        tot.pagu += pg
+        tot.terverifikasi += ver
+        tot.menunggu += wait
+        return {
+          paguId: g.id,
+          pagu: g.jumlah,
+          terverifikasi: ver.toString(),
+          menunggu: wait.toString(),
+          sisa: (pg - ver).toString(),
+          program: { kode: g.program_kode, nama: g.program_nama },
+          kegiatan: { id: g.kegiatan_id, kode: g.kegiatan_kode, nama: g.kegiatan_nama },
+          realisasi: rows.map((r) => ({
+            id: r.id,
+            tanggal: r.tanggal,
+            uraian: r.uraian,
+            nomorBukti: r.nomor_bukti,
+            jumlah: r.jumlah,
+            status: r.status,
+            version: r.version,
+            createdBy: r.created_by,
+            createdByName: r.created_name,
+            createdAt: r.created_at,
+            reviewedByName: r.reviewed_name ?? null,
+            reviewedAt: r.reviewed_at ?? null,
+            reviewNote: r.review_note,
+            bukti: r.filename ? { filename: r.filename, mimeType: r.mime_type, size: r.size_bytes } : null,
+          })),
+        }
+      })
+      respond(res, 200, {
+        tahun,
+        items,
+        totals: {
+          pagu: tot.pagu.toString(),
+          terverifikasi: tot.terverifikasi.toString(),
+          menunggu: tot.menunggu.toString(),
+          sisa: (tot.pagu - tot.terverifikasi).toString(),
+        },
+      })
+    }),
+  )
 
   /** Pagu yang disetujui beserta tahun programnya; dikunci sesuai mode. */
   async function lockPagu(c, paguId, mode) {
@@ -442,7 +629,9 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
       `SELECT g.jumlah::text,g.status,pr.tahun FROM sdl_ren_pagu g
          JOIN sdl_ren_kegiatan k ON k.id=g.kegiatan_id AND k.deleted_at IS NULL
          JOIN sdl_ren_program pr ON pr.id=k.program_id AND pr.deleted_at IS NULL
-        WHERE g.id=$1::uuid FOR ${mode === 'UPDATE' ? 'UPDATE' : 'SHARE'} OF g`, [paguId])
+        WHERE g.id=$1::uuid FOR ${mode === 'UPDATE' ? 'UPDATE' : 'SHARE'} OF g`,
+      [paguId],
+    )
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     if (r.rows[0].status !== 'disetujui') throw new HttpError(409, 'pagu_not_approved')
     return r.rows[0]
@@ -451,358 +640,554 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
   async function verifiedSum(c, paguId) {
     const r = await c.query(
       `SELECT COALESCE(sum(jumlah),0)::text AS s FROM sdl_ren_realisasi
-        WHERE pagu_id=$1::uuid AND status='terverifikasi'`, [paguId])
+        WHERE pagu_id=$1::uuid AND status='terverifikasi'`,
+      [paguId],
+    )
     return BigInt(r.rows[0].s)
   }
 
   function realisasiInput(v) {
     if (typeof v.tanggal !== 'string' || !parseDateOnly(v.tanggal)) throw new HttpError(400, 'invalid_input')
-    return { tanggal: v.tanggal, uraian: text(v.uraian, 3, 240), nomorBukti: text(v.nomorBukti, 3, 120), jumlah: jumlah(v.jumlah) }
+    return {
+      tanggal: v.tanggal,
+      uraian: text(v.uraian, 3, 240),
+      nomorBukti: text(v.nomorBukti, 3, 120),
+      jumlah: jumlah(v.jumlah),
+    }
   }
 
   async function checkFits(c, paguId, input) {
     const p = await lockPagu(c, paguId, 'SHARE')
     if (Number(input.tanggal.slice(0, 4)) !== p.tahun) throw new HttpError(400, 'tahun_tidak_cocok')
-    if (BigInt(input.jumlah) + await verifiedSum(c, paguId) > BigInt(p.jumlah)) throw new HttpError(409, 'melebihi_sisa_pagu')
+    if (BigInt(input.jumlah) + (await verifiedSum(c, paguId)) > BigInt(p.jumlah))
+      throw new HttpError(409, 'melebihi_sisa_pagu')
   }
 
-  router.post('/realisasi', json, handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.manage')
-    const v = body(req, ['paguId', 'tanggal', 'uraian', 'nomorBukti', 'jumlah'])
-    if (typeof v.paguId !== 'string' || !UUID_RE.test(v.paguId)) throw new HttpError(400, 'invalid_input')
-    const input = realisasiInput(v)
-    const row = await withTransaction(pool, async (c) => {
-      await checkFits(c, v.paguId, input)
-      const r = (await c.query(
-        `INSERT INTO sdl_ren_realisasi(pagu_id,tanggal,uraian,nomor_bukti,jumlah,created_by)
+  router.post(
+    '/realisasi',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.manage')
+      const v = body(req, ['paguId', 'tanggal', 'uraian', 'nomorBukti', 'jumlah'])
+      if (typeof v.paguId !== 'string' || !UUID_RE.test(v.paguId)) throw new HttpError(400, 'invalid_input')
+      const input = realisasiInput(v)
+      const row = await withTransaction(pool, async (c) => {
+        await checkFits(c, v.paguId, input)
+        const r = (
+          await c.query(
+            `INSERT INTO sdl_ren_realisasi(pagu_id,tanggal,uraian,nomor_bukti,jumlah,created_by)
          VALUES($1::uuid,$2::date,$3,$4,$5::numeric,$6) RETURNING id::text`,
-        [v.paguId, input.tanggal, input.uraian, input.nomorBukti, input.jumlah, req.actor])).rows[0]
-      await audit(c, req.actor, 'realisasi.create', 'realisasi', r.id)
-      return r
-    })
-    respond(res, 201, { id: row.id })
-  }))
+            [v.paguId, input.tanggal, input.uraian, input.nomorBukti, input.jumlah, req.actor],
+          )
+        ).rows[0]
+        await audit(c, req.actor, 'realisasi.create', 'realisasi', r.id)
+        return r
+      })
+      respond(res, 201, { id: row.id })
+    }),
+  )
 
-  router.put('/realisasi/:id', json, handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.manage')
-    const rid = id(req.params.id)
-    const v = body(req, ['tanggal', 'uraian', 'nomorBukti', 'jumlah', 'version'])
-    const input = realisasiInput(v)
-    const ver = version(v.version)
-    await withTransaction(pool, async (c) => {
-      const cur = await c.query('SELECT status,version,pagu_id::text FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE', [rid])
+  router.put(
+    '/realisasi/:id',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.manage')
+      const rid = id(req.params.id)
+      const v = body(req, ['tanggal', 'uraian', 'nomorBukti', 'jumlah', 'version'])
+      const input = realisasiInput(v)
+      const ver = version(v.version)
+      await withTransaction(pool, async (c) => {
+        const cur = await c.query(
+          'SELECT status,version,pagu_id::text FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE',
+          [rid],
+        )
+        if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
+        if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
+        if (cur.rows[0].version !== ver) throw new HttpError(409, 'version_conflict')
+        await checkFits(c, cur.rows[0].pagu_id, input)
+        await c.query(
+          `UPDATE sdl_ren_realisasi SET tanggal=$2::date,uraian=$3,nomor_bukti=$4,jumlah=$5::numeric,
+                version=version+1,updated_at=now() WHERE id=$1::uuid`,
+          [rid, input.tanggal, input.uraian, input.nomorBukti, input.jumlah],
+        )
+        await audit(c, req.actor, 'realisasi.update', 'realisasi', rid)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
+
+  router.post(
+    '/realisasi/:id/bukti',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.manage')
+      const rid = id(req.params.id)
+      const cur = await pool.query('SELECT status FROM sdl_ren_realisasi WHERE id=$1::uuid', [rid])
       if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
       if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-      if (cur.rows[0].version !== ver) throw new HttpError(409, 'version_conflict')
-      await checkFits(c, cur.rows[0].pagu_id, input)
-      await c.query(
-        `UPDATE sdl_ren_realisasi SET tanggal=$2::date,uraian=$3,nomor_bukti=$4,jumlah=$5::numeric,
-                version=version+1,updated_at=now() WHERE id=$1::uuid`,
-        [rid, input.tanggal, input.uraian, input.nomorBukti, input.jumlah])
-      await audit(c, req.actor, 'realisasi.update', 'realisasi', rid)
-    })
-    respond(res, 200, { ok: true })
-  }))
-
-  router.post('/realisasi/:id/bukti', handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.manage')
-    const rid = id(req.params.id)
-    const cur = await pool.query('SELECT status FROM sdl_ren_realisasi WHERE id=$1::uuid', [rid])
-    if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
-    if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-    // Body baru dibaca setelah otorisasi dan status lolos.
-    const upload = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: MAX_BUKTI + 65536, maxFileBytes: MAX_BUKTI, maxFiles: 2 })
-    if (upload.bodyExceeded || upload.error === 'too_large') throw new HttpError(413, 'file_too_large')
-    if (upload.fileCount !== 1 || !upload.file) throw new HttpError(400, 'one_file_required')
-    const blob = upload.file.buffer
-    const filename = upload.file.filename.trim()
-    const media = await validateEvidence(filename, blob)
-    if (!media) throw new HttpError(400, 'invalid_file_type')
-    let sealed
-    try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
-    const digest = createHash('sha256').update(blob).digest('hex')
-    await denganBatal('sdl_ren_realisasi_bukti', sealed, (s) => withTransaction(pool, async (c) => {
-      const lock = await c.query('SELECT status FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE', [rid])
-      if (lock.rows[0]?.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-      await c.query(
-        `INSERT INTO sdl_ren_realisasi_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by,storage_key)
+      // Body baru dibaca setelah otorisasi dan status lolos.
+      const upload = await readSingleFile(req, {
+        fieldName: 'file',
+        maxBodyBytes: MAX_BUKTI + 65536,
+        maxFileBytes: MAX_BUKTI,
+        maxFiles: 2,
+      })
+      if (upload.bodyExceeded || upload.error === 'too_large') throw new HttpError(413, 'file_too_large')
+      if (upload.fileCount !== 1 || !upload.file) throw new HttpError(400, 'one_file_required')
+      const blob = upload.file.buffer
+      const filename = upload.file.filename.trim()
+      const media = await validateEvidence(filename, blob)
+      if (!media) throw new HttpError(400, 'invalid_file_type')
+      let sealed
+      try {
+        sealed = sealEvidence(evidenceKey, blob)
+      } catch {
+        throw new HttpError(503, 'evidence_encryption_unavailable')
+      }
+      const digest = createHash('sha256').update(blob).digest('hex')
+      await denganBatal('sdl_ren_realisasi_bukti', sealed, (s) =>
+        withTransaction(pool, async (c) => {
+          const lock = await c.query('SELECT status FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE', [rid])
+          if (lock.rows[0]?.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
+          await c.query(
+            `INSERT INTO sdl_ren_realisasi_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by,storage_key)
          VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (realisasi_id) DO UPDATE SET filename=EXCLUDED.filename,mime_type=EXCLUDED.mime_type,
            size_bytes=EXCLUDED.size_bytes,sha256=EXCLUDED.sha256,body=EXCLUDED.body,storage_key=EXCLUDED.storage_key,
            uploaded_by=EXCLUDED.uploaded_by,uploaded_at=now()`,
-        [rid, filename, media, blob.length, digest, s.body, req.actor, s.storageKey])
-      await c.query('UPDATE sdl_ren_realisasi SET version=version+1,updated_at=now() WHERE id=$1::uuid', [rid])
-      await audit(c, req.actor, 'realisasi.bukti.upload', 'realisasi', rid)
-    }))
-    respond(res, 201, { ok: true, sha256: digest })
-  }))
+            [rid, filename, media, blob.length, digest, s.body, req.actor, s.storageKey],
+          )
+          await c.query('UPDATE sdl_ren_realisasi SET version=version+1,updated_at=now() WHERE id=$1::uuid', [rid])
+          await audit(c, req.actor, 'realisasi.bukti.upload', 'realisasi', rid)
+        }),
+      )
+      respond(res, 201, { ok: true, sha256: digest })
+    }),
+  )
 
-  router.get('/realisasi/:id/bukti', handle(async (req, res) => {
-    await need(req, 'subbagren.progar.read')
-    const rid = id(req.params.id)
-    const r = await pool.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
-    if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
-    let plain
-    const tersegel = await isiTersegel('sdl_ren_realisasi_bukti', r.rows[0])
-    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
-    if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
-    await withTransaction(pool, (c) => audit(c, req.actor, 'realisasi.bukti.download', 'realisasi', rid))
-    res.set('Content-Type', 'application/octet-stream')
-    res.set('Content-Disposition', contentDisposition('attachment', r.rows[0].filename))
-    res.set('X-Content-Type-Options', 'nosniff')
-    res.set('Content-Security-Policy', 'sandbox')
-    res.set('Cache-Control', 'no-store')
-    res.status(200).end(plain)
-  }))
-
-  router.post('/realisasi/:id/review', json, handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.verify')
-    const rid = id(req.params.id)
-    const v = body(req, ['keputusan', 'catatan', 'version'])
-    if (v.keputusan !== 'terverifikasi' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
-    const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
-    const ver = version(v.version)
-    const pra = v.keputusan === 'terverifikasi'
-      ? await praAmbil('sdl_ren_realisasi_bukti', 'SELECT storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
-      : null
-    await withTransaction(pool, async (c) => {
-      const cur = await c.query(
-        'SELECT status,version,created_by::text,pagu_id::text,jumlah::text FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE', [rid])
-      if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
-      const r = cur.rows[0]
-      if (r.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-      if (r.version !== ver) throw new HttpError(409, 'version_conflict')
-      if (r.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
-      if (v.keputusan === 'terverifikasi') {
-        const b = await c.query('SELECT sha256,body,storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid', [rid])
-        if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
-        let plain
-        const tersegel = isiDariPra(pra, b.rows[0])
-        try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
-        if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
-        const p = await lockPagu(c, r.pagu_id, 'UPDATE')
-        if (BigInt(r.jumlah) + await verifiedSum(c, r.pagu_id) > BigInt(p.jumlah)) throw new HttpError(409, 'melebihi_sisa_pagu')
+  router.get(
+    '/realisasi/:id/bukti',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.read')
+      const rid = id(req.params.id)
+      const r = await pool.query(
+        'SELECT filename,sha256,body,storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid',
+        [rid],
+      )
+      if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
+      let plain
+      const tersegel = await isiTersegel('sdl_ren_realisasi_bukti', r.rows[0])
+      try {
+        plain = openEvidence(evidenceKey, tersegel)
+      } catch {
+        throw new HttpError(503, 'evidence_integrity_failure')
       }
-      await c.query(
-        `UPDATE sdl_ren_realisasi SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),
-                version=version+1,updated_at=now() WHERE id=$1::uuid`, [rid, v.keputusan, catatan, req.actor])
-      await audit(c, req.actor, v.keputusan === 'terverifikasi' ? 'realisasi.verify' : 'realisasi.reject', 'realisasi', rid)
-    })
-    respond(res, 200, { ok: true, status: v.keputusan })
-  }))
+      if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256)
+        throw new HttpError(503, 'evidence_integrity_failure')
+      await withTransaction(pool, (c) => audit(c, req.actor, 'realisasi.bukti.download', 'realisasi', rid))
+      res.set('Content-Type', 'application/octet-stream')
+      res.set('Content-Disposition', contentDisposition('attachment', r.rows[0].filename))
+      res.set('X-Content-Type-Options', 'nosniff')
+      res.set('Content-Security-Policy', 'sandbox')
+      res.set('Cache-Control', 'no-store')
+      res.status(200).end(plain)
+    }),
+  )
+
+  router.post(
+    '/realisasi/:id/review',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.verify')
+      const rid = id(req.params.id)
+      const v = body(req, ['keputusan', 'catatan', 'version'])
+      if (v.keputusan !== 'terverifikasi' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
+      const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
+      const ver = version(v.version)
+      const pra =
+        v.keputusan === 'terverifikasi'
+          ? await praAmbil(
+              'sdl_ren_realisasi_bukti',
+              'SELECT storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid',
+              [rid],
+            )
+          : null
+      await withTransaction(pool, async (c) => {
+        const cur = await c.query(
+          'SELECT status,version,created_by::text,pagu_id::text,jumlah::text FROM sdl_ren_realisasi WHERE id=$1::uuid FOR UPDATE',
+          [rid],
+        )
+        if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
+        const r = cur.rows[0]
+        if (r.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
+        if (r.version !== ver) throw new HttpError(409, 'version_conflict')
+        if (r.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
+        if (v.keputusan === 'terverifikasi') {
+          const b = await c.query(
+            'SELECT sha256,body,storage_key FROM sdl_ren_realisasi_bukti WHERE realisasi_id=$1::uuid',
+            [rid],
+          )
+          if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
+          let plain
+          const tersegel = isiDariPra(pra, b.rows[0])
+          try {
+            plain = openEvidence(evidenceKey, tersegel)
+          } catch {
+            throw new HttpError(503, 'evidence_integrity_failure')
+          }
+          if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256)
+            throw new HttpError(503, 'evidence_integrity_failure')
+          const p = await lockPagu(c, r.pagu_id, 'UPDATE')
+          if (BigInt(r.jumlah) + (await verifiedSum(c, r.pagu_id)) > BigInt(p.jumlah))
+            throw new HttpError(409, 'melebihi_sisa_pagu')
+        }
+        await c.query(
+          `UPDATE sdl_ren_realisasi SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),
+                version=version+1,updated_at=now() WHERE id=$1::uuid`,
+          [rid, v.keputusan, catatan, req.actor],
+        )
+        await audit(
+          c,
+          req.actor,
+          v.keputusan === 'terverifikasi' ? 'realisasi.verify' : 'realisasi.reject',
+          'realisasi',
+          rid,
+        )
+      })
+      respond(res, 200, { ok: true, status: v.keputusan })
+    }),
+  )
 
   const POS_SQL = `SELECT d.id::text,d.tahun,d.jenis,d.judul,d.nomor,d.anggaran::text AS anggaran,d.final_at,d.hibah,
        EXISTS(SELECT 1 FROM sdl_ren_dokumen x WHERE x.pengganti_dari=d.id AND x.status='disahkan') AS digantikan
      FROM sdl_ren_dokumen d`
   const posAktif = (d) => d.anggaran !== null && d.final_at !== null && !d.digantikan
 
-  router.get('/realisasi-dokumen', handle(async (req, res) => {
-    await need(req, 'subbagren.progar.read')
-    const raw = String(req.query.tahun ?? '')
-    const tahun = raw === '' ? new Date().getFullYear() : parseGoInt(raw)
-    if (tahun === undefined || tahun < 2000 || tahun > 2100) throw new HttpError(400, 'invalid_year')
-    const pos = (await pool.query(
-      `${POS_SQL}
+  router.get(
+    '/realisasi-dokumen',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.read')
+      const raw = String(req.query.tahun ?? '')
+      const tahun = raw === '' ? new Date().getFullYear() : parseGoInt(raw)
+      if (tahun === undefined || tahun < 2000 || tahun > 2100) throw new HttpError(400, 'invalid_year')
+      const pos = (
+        await pool.query(
+          `${POS_SQL}
         WHERE d.tahun=$1 AND d.jenis NOT IN ('lap_lra','lap_penggunaan_anggaran','lap_eka_pn','lap_capaian_kinerja','lap_lkip','lap_hibah','revisi_pok','revisi_rpd')
           AND ((d.anggaran IS NOT NULL AND d.final_at IS NOT NULL)
               OR EXISTS(SELECT 1 FROM sdl_ren_realisasi_dok r WHERE r.dokumen_id=d.id))
-        ORDER BY d.jenis,lower(d.judul)`, [tahun])).rows
-    const rpd = await rpdMap(pool, pos.map((d) => d.id))
-    const real = (await pool.query(
-      `SELECT r.id::text,r.dokumen_id::text,r.tanggal::text,r.uraian,r.nomor_bukti,r.jumlah::text,r.status,r.version,
+        ORDER BY d.jenis,lower(d.judul)`,
+          [tahun],
+        )
+      ).rows
+      const rpd = await rpdMap(
+        pool,
+        pos.map((d) => d.id),
+      )
+      const real = (
+        await pool.query(
+          `SELECT r.id::text,r.dokumen_id::text,r.tanggal::text,r.uraian,r.nomor_bukti,r.jumlah::text,r.status,r.version,
               r.created_by::text,cu.display_name AS created_name,r.created_at,r.reviewed_at,r.review_note,
               ru.display_name AS reviewed_name,b.filename,b.mime_type,b.size_bytes
          FROM sdl_ren_realisasi_dok r
          JOIN sdl_users cu ON cu.id=r.created_by
          LEFT JOIN sdl_users ru ON ru.id=r.reviewed_by
          LEFT JOIN sdl_ren_realisasi_dok_bukti b ON b.realisasi_id=r.id
-        WHERE r.dokumen_id=ANY($1::uuid[]) ORDER BY r.tanggal DESC,r.created_at DESC`, [pos.map((d) => d.id)])).rows
-    const byDok = new Map(pos.map((d) => [d.id, []]))
-    for (const r of real) byDok.get(r.dokumen_id)?.push(r)
-    const tot = { anggaran: 0n, terverifikasi: 0n, menunggu: 0n }
-    const items = pos.map((d) => {
-      const rows = byDok.get(d.id)
-      const sum = (st) => rows.filter((r) => r.status === st).reduce((n, r) => n + BigInt(r.jumlah), 0n)
-      const ver = sum('terverifikasi'); const wait = sum('draft')
-      const ag = BigInt(d.anggaran ?? '0')
-      tot.anggaran += ag; tot.terverifikasi += ver; tot.menunggu += wait
-      return {
-        dokumenId: d.id, anggaran: ag.toString(), terverifikasi: ver.toString(), menunggu: wait.toString(), sisa: (ag - ver).toString(),
-        aktif: posAktif(d), digantikan: d.digantikan, hibah: d.hibah, rpd: rpd.get(d.id) ?? null,
-        dokumen: { jenis: d.jenis, judul: d.judul, nomor: d.nomor },
-        realisasi: rows.map((r) => ({
-          id: r.id, tanggal: r.tanggal, uraian: r.uraian, nomorBukti: r.nomor_bukti, jumlah: r.jumlah, status: r.status,
-          version: r.version, createdBy: r.created_by, createdByName: r.created_name, createdAt: r.created_at,
-          reviewedByName: r.reviewed_name ?? null, reviewedAt: r.reviewed_at ?? null, reviewNote: r.review_note,
-          bukti: r.filename ? { filename: r.filename, mimeType: r.mime_type, size: r.size_bytes } : null,
-        })),
-      }
-    })
-    respond(res, 200, {
-      tahun, items,
-      totals: { anggaran: tot.anggaran.toString(), terverifikasi: tot.terverifikasi.toString(), menunggu: tot.menunggu.toString(), sisa: (tot.anggaran - tot.terverifikasi).toString() },
-    })
-  }))
+        WHERE r.dokumen_id=ANY($1::uuid[]) ORDER BY r.tanggal DESC,r.created_at DESC`,
+          [pos.map((d) => d.id)],
+        )
+      ).rows
+      const byDok = new Map(pos.map((d) => [d.id, []]))
+      for (const r of real) byDok.get(r.dokumen_id)?.push(r)
+      const tot = { anggaran: 0n, terverifikasi: 0n, menunggu: 0n }
+      const items = pos.map((d) => {
+        const rows = byDok.get(d.id)
+        const sum = (st) => rows.filter((r) => r.status === st).reduce((n, r) => n + BigInt(r.jumlah), 0n)
+        const ver = sum('terverifikasi')
+        const wait = sum('draft')
+        const ag = BigInt(d.anggaran ?? '0')
+        tot.anggaran += ag
+        tot.terverifikasi += ver
+        tot.menunggu += wait
+        return {
+          dokumenId: d.id,
+          anggaran: ag.toString(),
+          terverifikasi: ver.toString(),
+          menunggu: wait.toString(),
+          sisa: (ag - ver).toString(),
+          aktif: posAktif(d),
+          digantikan: d.digantikan,
+          hibah: d.hibah,
+          rpd: rpd.get(d.id) ?? null,
+          dokumen: { jenis: d.jenis, judul: d.judul, nomor: d.nomor },
+          realisasi: rows.map((r) => ({
+            id: r.id,
+            tanggal: r.tanggal,
+            uraian: r.uraian,
+            nomorBukti: r.nomor_bukti,
+            jumlah: r.jumlah,
+            status: r.status,
+            version: r.version,
+            createdBy: r.created_by,
+            createdByName: r.created_name,
+            createdAt: r.created_at,
+            reviewedByName: r.reviewed_name ?? null,
+            reviewedAt: r.reviewed_at ?? null,
+            reviewNote: r.review_note,
+            bukti: r.filename ? { filename: r.filename, mimeType: r.mime_type, size: r.size_bytes } : null,
+          })),
+        }
+      })
+      respond(res, 200, {
+        tahun,
+        items,
+        totals: {
+          anggaran: tot.anggaran.toString(),
+          terverifikasi: tot.terverifikasi.toString(),
+          menunggu: tot.menunggu.toString(),
+          sisa: (tot.anggaran - tot.terverifikasi).toString(),
+        },
+      })
+    }),
+  )
 
   /** Pos aktif (dokumen final, beranggaran, belum digantikan), dikunci sesuai mode. */
   async function lockPos(c, dokumenId, mode) {
-    const r = await c.query(`${POS_SQL} WHERE d.id=$1::uuid FOR ${mode === 'UPDATE' ? 'UPDATE' : 'SHARE'} OF d`, [dokumenId])
+    const r = await c.query(`${POS_SQL} WHERE d.id=$1::uuid FOR ${mode === 'UPDATE' ? 'UPDATE' : 'SHARE'} OF d`, [
+      dokumenId,
+    ])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     if (!posAktif(r.rows[0])) throw new HttpError(409, 'pos_tidak_aktif')
     return r.rows[0]
   }
   async function verifiedSumDok(c, dokumenId) {
-    const r = await c.query(`SELECT COALESCE(sum(jumlah),0)::text AS s FROM sdl_ren_realisasi_dok WHERE dokumen_id=$1::uuid AND status='terverifikasi'`, [dokumenId])
+    const r = await c.query(
+      `SELECT COALESCE(sum(jumlah),0)::text AS s FROM sdl_ren_realisasi_dok WHERE dokumen_id=$1::uuid AND status='terverifikasi'`,
+      [dokumenId],
+    )
     return BigInt(r.rows[0].s)
   }
   async function checkFitsDok(c, dokumenId, input) {
     const p = await lockPos(c, dokumenId, 'SHARE')
     if (Number(input.tanggal.slice(0, 4)) !== p.tahun) throw new HttpError(400, 'tahun_tidak_cocok')
-    if (BigInt(input.jumlah) + await verifiedSumDok(c, dokumenId) > BigInt(p.anggaran)) throw new HttpError(409, 'melebihi_sisa_anggaran')
+    if (BigInt(input.jumlah) + (await verifiedSumDok(c, dokumenId)) > BigInt(p.anggaran))
+      throw new HttpError(409, 'melebihi_sisa_anggaran')
   }
 
-  router.post('/realisasi-dokumen', json, handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.manage')
-    const v = body(req, ['dokumenId', 'tanggal', 'uraian', 'nomorBukti', 'jumlah'])
-    if (typeof v.dokumenId !== 'string' || !UUID_RE.test(v.dokumenId)) throw new HttpError(400, 'invalid_input')
-    const input = realisasiInput(v)
-    const row = await withTransaction(pool, async (c) => {
-      await checkFitsDok(c, v.dokumenId, input)
-      const r = (await c.query(
-        `INSERT INTO sdl_ren_realisasi_dok(dokumen_id,tanggal,uraian,nomor_bukti,jumlah,created_by)
+  router.post(
+    '/realisasi-dokumen',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.manage')
+      const v = body(req, ['dokumenId', 'tanggal', 'uraian', 'nomorBukti', 'jumlah'])
+      if (typeof v.dokumenId !== 'string' || !UUID_RE.test(v.dokumenId)) throw new HttpError(400, 'invalid_input')
+      const input = realisasiInput(v)
+      const row = await withTransaction(pool, async (c) => {
+        await checkFitsDok(c, v.dokumenId, input)
+        const r = (
+          await c.query(
+            `INSERT INTO sdl_ren_realisasi_dok(dokumen_id,tanggal,uraian,nomor_bukti,jumlah,created_by)
          VALUES($1::uuid,$2::date,$3,$4,$5::numeric,$6) RETURNING id::text`,
-        [v.dokumenId, input.tanggal, input.uraian, input.nomorBukti, input.jumlah, req.actor])).rows[0]
-      await audit(c, req.actor, 'realisasi_dok.create', 'realisasi', r.id)
-      return r
-    })
-    respond(res, 201, { id: row.id })
-  }))
+            [v.dokumenId, input.tanggal, input.uraian, input.nomorBukti, input.jumlah, req.actor],
+          )
+        ).rows[0]
+        await audit(c, req.actor, 'realisasi_dok.create', 'realisasi', r.id)
+        return r
+      })
+      respond(res, 201, { id: row.id })
+    }),
+  )
 
-  router.put('/realisasi-dokumen/:id', json, handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.manage')
-    const rid = id(req.params.id)
-    const v = body(req, ['tanggal', 'uraian', 'nomorBukti', 'jumlah', 'version'])
-    const input = realisasiInput(v)
-    const ver = version(v.version)
-    await withTransaction(pool, async (c) => {
-      const cur = await c.query('SELECT status,version,dokumen_id::text FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE', [rid])
+  router.put(
+    '/realisasi-dokumen/:id',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.manage')
+      const rid = id(req.params.id)
+      const v = body(req, ['tanggal', 'uraian', 'nomorBukti', 'jumlah', 'version'])
+      const input = realisasiInput(v)
+      const ver = version(v.version)
+      await withTransaction(pool, async (c) => {
+        const cur = await c.query(
+          'SELECT status,version,dokumen_id::text FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE',
+          [rid],
+        )
+        if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
+        if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
+        if (cur.rows[0].version !== ver) throw new HttpError(409, 'version_conflict')
+        await checkFitsDok(c, cur.rows[0].dokumen_id, input)
+        await c.query(
+          `UPDATE sdl_ren_realisasi_dok SET tanggal=$2::date,uraian=$3,nomor_bukti=$4,jumlah=$5::numeric,
+                version=version+1,updated_at=now() WHERE id=$1::uuid`,
+          [rid, input.tanggal, input.uraian, input.nomorBukti, input.jumlah],
+        )
+        await audit(c, req.actor, 'realisasi_dok.update', 'realisasi', rid)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
+
+  router.post(
+    '/realisasi-dokumen/:id/bukti',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.manage')
+      const rid = id(req.params.id)
+      const cur = await pool.query('SELECT status FROM sdl_ren_realisasi_dok WHERE id=$1::uuid', [rid])
       if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
       if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-      if (cur.rows[0].version !== ver) throw new HttpError(409, 'version_conflict')
-      await checkFitsDok(c, cur.rows[0].dokumen_id, input)
-      await c.query(
-        `UPDATE sdl_ren_realisasi_dok SET tanggal=$2::date,uraian=$3,nomor_bukti=$4,jumlah=$5::numeric,
-                version=version+1,updated_at=now() WHERE id=$1::uuid`,
-        [rid, input.tanggal, input.uraian, input.nomorBukti, input.jumlah])
-      await audit(c, req.actor, 'realisasi_dok.update', 'realisasi', rid)
-    })
-    respond(res, 200, { ok: true })
-  }))
-
-  router.post('/realisasi-dokumen/:id/bukti', handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.manage')
-    const rid = id(req.params.id)
-    const cur = await pool.query('SELECT status FROM sdl_ren_realisasi_dok WHERE id=$1::uuid', [rid])
-    if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
-    if (cur.rows[0].status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-    // Body baru dibaca setelah otorisasi dan status lolos.
-    const upload = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: MAX_BUKTI + 65536, maxFileBytes: MAX_BUKTI, maxFiles: 2 })
-    if (upload.bodyExceeded || upload.error === 'too_large') throw new HttpError(413, 'file_too_large')
-    if (upload.fileCount !== 1 || !upload.file) throw new HttpError(400, 'one_file_required')
-    const blob = upload.file.buffer
-    const filename = upload.file.filename.trim()
-    const media = await validateEvidence(filename, blob)
-    if (!media) throw new HttpError(400, 'invalid_file_type')
-    let sealed
-    try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
-    const digest = createHash('sha256').update(blob).digest('hex')
-    await denganBatal('sdl_ren_realisasi_dok_bukti', sealed, (s) => withTransaction(pool, async (c) => {
-      const lock = await c.query('SELECT status FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE', [rid])
-      if (lock.rows[0]?.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-      await c.query(
-        `INSERT INTO sdl_ren_realisasi_dok_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by,storage_key)
+      // Body baru dibaca setelah otorisasi dan status lolos.
+      const upload = await readSingleFile(req, {
+        fieldName: 'file',
+        maxBodyBytes: MAX_BUKTI + 65536,
+        maxFileBytes: MAX_BUKTI,
+        maxFiles: 2,
+      })
+      if (upload.bodyExceeded || upload.error === 'too_large') throw new HttpError(413, 'file_too_large')
+      if (upload.fileCount !== 1 || !upload.file) throw new HttpError(400, 'one_file_required')
+      const blob = upload.file.buffer
+      const filename = upload.file.filename.trim()
+      const media = await validateEvidence(filename, blob)
+      if (!media) throw new HttpError(400, 'invalid_file_type')
+      let sealed
+      try {
+        sealed = sealEvidence(evidenceKey, blob)
+      } catch {
+        throw new HttpError(503, 'evidence_encryption_unavailable')
+      }
+      const digest = createHash('sha256').update(blob).digest('hex')
+      await denganBatal('sdl_ren_realisasi_dok_bukti', sealed, (s) =>
+        withTransaction(pool, async (c) => {
+          const lock = await c.query('SELECT status FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE', [rid])
+          if (lock.rows[0]?.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
+          await c.query(
+            `INSERT INTO sdl_ren_realisasi_dok_bukti(realisasi_id,filename,mime_type,size_bytes,sha256,body,uploaded_by,storage_key)
          VALUES($1::uuid,$2,$3,$4,$5,$6,$7,$8)
          ON CONFLICT (realisasi_id) DO UPDATE SET filename=EXCLUDED.filename,mime_type=EXCLUDED.mime_type,
            size_bytes=EXCLUDED.size_bytes,sha256=EXCLUDED.sha256,body=EXCLUDED.body,storage_key=EXCLUDED.storage_key,
            uploaded_by=EXCLUDED.uploaded_by,uploaded_at=now()`,
-        [rid, filename, media, blob.length, digest, s.body, req.actor, s.storageKey])
-      await c.query('UPDATE sdl_ren_realisasi_dok SET version=version+1,updated_at=now() WHERE id=$1::uuid', [rid])
-      await audit(c, req.actor, 'realisasi_dok.bukti.upload', 'realisasi', rid)
-    }))
-    respond(res, 201, { ok: true, sha256: digest })
-  }))
+            [rid, filename, media, blob.length, digest, s.body, req.actor, s.storageKey],
+          )
+          await c.query('UPDATE sdl_ren_realisasi_dok SET version=version+1,updated_at=now() WHERE id=$1::uuid', [rid])
+          await audit(c, req.actor, 'realisasi_dok.bukti.upload', 'realisasi', rid)
+        }),
+      )
+      respond(res, 201, { ok: true, sha256: digest })
+    }),
+  )
 
-  router.get('/realisasi-dokumen/:id/bukti', handle(async (req, res) => {
-    await need(req, 'subbagren.progar.read')
-    const rid = id(req.params.id)
-    const r = await pool.query('SELECT filename,sha256,body,storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
-    if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
-    let plain
-    const tersegel = await isiTersegel('sdl_ren_realisasi_dok_bukti', r.rows[0])
-    try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
-    if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
-    await withTransaction(pool, (c) => audit(c, req.actor, 'realisasi_dok.bukti.download', 'realisasi', rid))
-    res.set('Content-Type', 'application/octet-stream')
-    res.set('Content-Disposition', contentDisposition('attachment', r.rows[0].filename))
-    res.set('X-Content-Type-Options', 'nosniff')
-    res.set('Content-Security-Policy', 'sandbox')
-    res.set('Cache-Control', 'no-store')
-    res.status(200).end(plain)
-  }))
-
-  router.post('/realisasi-dokumen/:id/review', json, handle(async (req, res) => {
-    await need(req, 'subbagren.realisasi.verify')
-    const rid = id(req.params.id)
-    const v = body(req, ['keputusan', 'catatan', 'version'])
-    if (v.keputusan !== 'terverifikasi' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
-    const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
-    const ver = version(v.version)
-    const pra = v.keputusan === 'terverifikasi'
-      ? await praAmbil('sdl_ren_realisasi_dok_bukti', 'SELECT storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
-      : null
-    await withTransaction(pool, async (c) => {
-      const cur = await c.query(
-        'SELECT status,version,created_by::text,dokumen_id::text,jumlah::text FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE', [rid])
-      if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
-      const r = cur.rows[0]
-      if (r.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
-      if (r.version !== ver) throw new HttpError(409, 'version_conflict')
-      if (r.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
-      if (v.keputusan === 'terverifikasi') {
-        const b = await c.query('SELECT sha256,body,storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid', [rid])
-        if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
-        let plain
-        const tersegel = isiDariPra(pra, b.rows[0])
-        try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
-        if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
-        // Kunci baris dokumen: verifikasi bersamaan (dan ubah anggaran) diserialkan.
-        const p = await lockPos(c, r.dokumen_id, 'UPDATE')
-        if (BigInt(r.jumlah) + await verifiedSumDok(c, r.dokumen_id) > BigInt(p.anggaran)) throw new HttpError(409, 'melebihi_sisa_anggaran')
+  router.get(
+    '/realisasi-dokumen/:id/bukti',
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.read')
+      const rid = id(req.params.id)
+      const r = await pool.query(
+        'SELECT filename,sha256,body,storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid',
+        [rid],
+      )
+      if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
+      let plain
+      const tersegel = await isiTersegel('sdl_ren_realisasi_dok_bukti', r.rows[0])
+      try {
+        plain = openEvidence(evidenceKey, tersegel)
+      } catch {
+        throw new HttpError(503, 'evidence_integrity_failure')
       }
-      await c.query(
-        `UPDATE sdl_ren_realisasi_dok SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),
-                version=version+1,updated_at=now() WHERE id=$1::uuid`, [rid, v.keputusan, catatan, req.actor])
-      await audit(c, req.actor, v.keputusan === 'terverifikasi' ? 'realisasi_dok.verify' : 'realisasi_dok.reject', 'realisasi', rid)
-    })
-    respond(res, 200, { ok: true, status: v.keputusan })
-  }))
+      if (createHash('sha256').update(plain).digest('hex') !== r.rows[0].sha256)
+        throw new HttpError(503, 'evidence_integrity_failure')
+      await withTransaction(pool, (c) => audit(c, req.actor, 'realisasi_dok.bukti.download', 'realisasi', rid))
+      res.set('Content-Type', 'application/octet-stream')
+      res.set('Content-Disposition', contentDisposition('attachment', r.rows[0].filename))
+      res.set('X-Content-Type-Options', 'nosniff')
+      res.set('Content-Security-Policy', 'sandbox')
+      res.set('Cache-Control', 'no-store')
+      res.status(200).end(plain)
+    }),
+  )
+
+  router.post(
+    '/realisasi-dokumen/:id/review',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.realisasi.verify')
+      const rid = id(req.params.id)
+      const v = body(req, ['keputusan', 'catatan', 'version'])
+      if (v.keputusan !== 'terverifikasi' && v.keputusan !== 'ditolak') throw new HttpError(400, 'invalid_input')
+      const catatan = text(v.catatan, v.keputusan === 'ditolak' ? 8 : 0, 500)
+      const ver = version(v.version)
+      const pra =
+        v.keputusan === 'terverifikasi'
+          ? await praAmbil(
+              'sdl_ren_realisasi_dok_bukti',
+              'SELECT storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid',
+              [rid],
+            )
+          : null
+      await withTransaction(pool, async (c) => {
+        const cur = await c.query(
+          'SELECT status,version,created_by::text,dokumen_id::text,jumlah::text FROM sdl_ren_realisasi_dok WHERE id=$1::uuid FOR UPDATE',
+          [rid],
+        )
+        if (cur.rowCount !== 1) throw new HttpError(404, 'not_found')
+        const r = cur.rows[0]
+        if (r.status !== 'draft') throw new HttpError(409, 'realisasi_not_draft')
+        if (r.version !== ver) throw new HttpError(409, 'version_conflict')
+        if (r.created_by === req.actor) throw new HttpError(403, 'self_review_forbidden')
+        if (v.keputusan === 'terverifikasi') {
+          const b = await c.query(
+            'SELECT sha256,body,storage_key FROM sdl_ren_realisasi_dok_bukti WHERE realisasi_id=$1::uuid',
+            [rid],
+          )
+          if (b.rowCount !== 1) throw new HttpError(409, 'bukti_required')
+          let plain
+          const tersegel = isiDariPra(pra, b.rows[0])
+          try {
+            plain = openEvidence(evidenceKey, tersegel)
+          } catch {
+            throw new HttpError(503, 'evidence_integrity_failure')
+          }
+          if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256)
+            throw new HttpError(503, 'evidence_integrity_failure')
+          // Kunci baris dokumen: verifikasi bersamaan (dan ubah anggaran) diserialkan.
+          const p = await lockPos(c, r.dokumen_id, 'UPDATE')
+          if (BigInt(r.jumlah) + (await verifiedSumDok(c, r.dokumen_id)) > BigInt(p.anggaran))
+            throw new HttpError(409, 'melebihi_sisa_anggaran')
+        }
+        await c.query(
+          `UPDATE sdl_ren_realisasi_dok SET status=$2,review_note=$3,reviewed_by=$4,reviewed_at=now(),
+                version=version+1,updated_at=now() WHERE id=$1::uuid`,
+          [rid, v.keputusan, catatan, req.actor],
+        )
+        await audit(
+          c,
+          req.actor,
+          v.keputusan === 'terverifikasi' ? 'realisasi_dok.verify' : 'realisasi_dok.reject',
+          'realisasi',
+          rid,
+        )
+      })
+      respond(res, 200, { ok: true, status: v.keputusan })
+    }),
+  )
 
   // R5H19: RPD awal per pos. Sekali saja; perubahan berikutnya lewat Revisi RPD.
-  router.put('/realisasi-dokumen/pos/:dokumenId/rpd', json, handle(async (req, res) => {
-    await need(req, 'subbagren.progar.manage')
-    const did = id(req.params.dokumenId)
-    const v = body(req, ['rpd'])
-    const rpd = cleanRpd(v.rpd)
-    await withTransaction(pool, async (c) => {
-      const pos = await lockPosAktif(c, did)
-      if ((await rpdMap(c, [did])).has(did)) throw new HttpError(409, 'rpd_sudah_ada')
-      cekTotalRpd(rpd, pos.anggaran)
-      await tulisRpd(c, did, rpd, req.actor)
-      await c.query('UPDATE sdl_ren_dokumen SET version=version+1,updated_at=now() WHERE id=$1::uuid', [did])
-      await audit(c, req.actor, 'dokumen.rpd.create', 'dokumen', did)
-    })
-    respond(res, 200, { ok: true })
-  }))
+  router.put(
+    '/realisasi-dokumen/pos/:dokumenId/rpd',
+    json,
+    handle(async (req, res) => {
+      await need(req, 'subbagren.progar.manage')
+      const did = id(req.params.dokumenId)
+      const v = body(req, ['rpd'])
+      const rpd = cleanRpd(v.rpd)
+      await withTransaction(pool, async (c) => {
+        const pos = await lockPosAktif(c, did)
+        if ((await rpdMap(c, [did])).has(did)) throw new HttpError(409, 'rpd_sudah_ada')
+        cekTotalRpd(rpd, pos.anggaran)
+        await tulisRpd(c, did, rpd, req.actor)
+        await c.query('UPDATE sdl_ren_dokumen SET version=version+1,updated_at=now() WHERE id=$1::uuid', [did])
+        await audit(c, req.actor, 'dokumen.rpd.create', 'dokumen', did)
+      })
+      respond(res, 200, { ok: true })
+    }),
+  )
 
   // R5H20: data resmi myinterest (migrasi 062).
   registerMyinterest(router, { pool, need, HttpError, audit, handle, id })

@@ -125,7 +125,12 @@ export async function verifyR3CDisposition({ env, op, sa }) {
 
   const acceptURL = `/api/v1/urmin/dispositions/${taskID}/accept`
   status(
-    await manager.browser.call('POST', acceptURL, { reason: 'Issuer cannot acknowledge subordinate task', version: 1 }, true),
+    await manager.browser.call(
+      'POST',
+      acceptURL,
+      { reason: 'Issuer cannot acknowledge subordinate task', version: 1 },
+      true,
+    ),
     404,
     'penerbit menerima tugasnya sendiri',
   )
@@ -135,7 +140,12 @@ export async function verifyR3CDisposition({ env, op, sa }) {
     'terima tanpa CSRF',
   )
   status(
-    await worker.browser.call('POST', acceptURL, { reason: 'Assignment accepted by the responsible worker', version: 1 }, true),
+    await worker.browser.call(
+      'POST',
+      acceptURL,
+      { reason: 'Assignment accepted by the responsible worker', version: 1 },
+      true,
+    ),
     200,
     'terima tugas',
   )
@@ -147,12 +157,22 @@ export async function verifyR3CDisposition({ env, op, sa }) {
 
   const completeURL = `/api/v1/urmin/dispositions/${taskID}/complete`
   status(
-    await worker.browser.call('POST', completeURL, { reason: 'Written findings submitted and recorded', version: 2 }, true),
+    await worker.browser.call(
+      'POST',
+      completeURL,
+      { reason: 'Written findings submitted and recorded', version: 2 },
+      true,
+    ),
     200,
     'selesaikan tugas',
   )
   status(
-    await worker.browser.call('POST', completeURL, { reason: 'Duplicated completion must not succeed', version: 3 }, true),
+    await worker.browser.call(
+      'POST',
+      completeURL,
+      { reason: 'Duplicated completion must not succeed', version: 3 },
+      true,
+    ),
     409,
     'penyelesaian ganda',
   )

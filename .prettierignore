@@ -3,10 +3,20 @@ dist/
 package-lock.json
 *.md
 
-# Backend dirapikan terpisah; migrasi SQL tidak boleh berubah (checksum)
+# Go pensiun; migrasi SQL tidak boleh berubah (checksum)
 apps/backend/
-apps/backend-express/
 db/
+
+# Zona berisiko: login, kripto, otorisasi, runner migrasi
+apps/backend-express/src/auth/
+apps/backend-express/src/crypto/
+apps/backend-express/src/access/
+apps/backend-express/src/migrations/
+apps/backend-express/src/modules/unitwork/
+
+# Golden harness hanya direkam ulang manual; usulan.js berisi byte NUL
+apps/backend-express/harness/golden/
+apps/backend-express/src/modules/subbagren/usulan.js
 
 # Memengaruhi produksi/deploy
 apps/frontend/vite.config.ts

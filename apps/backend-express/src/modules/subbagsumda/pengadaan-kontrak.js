@@ -37,51 +37,99 @@ export function hitungTermin(rows, berlaku) {
         if (total === 10000 && i === rows.length - 1) jumlah = n - pakai
         pakai += jumlah
       }
-      return { ke: r.ke, persen: persenTeks(bp(r.persen)), tanggal: r.tanggal, jumlah: jumlah === null ? null : String(jumlah) }
+      return {
+        ke: r.ke,
+        persen: persenTeks(bp(r.persen)),
+        tanggal: r.tanggal,
+        jumlah: jumlah === null ? null : String(jumlah),
+      }
     }),
   }
 }
 
 const petaBerkas = (b) => ({
-  id: b.id, versi: b.versi, filename: b.filename, size: b.size_bytes, uploadedAt: b.created_at, uploadedByName: b.display_name ?? '',
+  id: b.id,
+  versi: b.versi,
+  filename: b.filename,
+  size: b.size_bytes,
+  uploadedAt: b.created_at,
+  uploadedByName: b.display_name ?? '',
 })
 
 export async function muatKontrak(q, id, item) {
-  const k = (await q.query(
-    'SELECT nomor,tanggal::text AS tanggal,nilai::text AS nilai FROM sdl_sumda_pengadaan_kontrak WHERE paket_id=$1::uuid', [id])).rows[0]
-  const termin = (await q.query(
-    'SELECT ke,persen::text AS persen,tanggal::text AS tanggal FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid ORDER BY ke', [id])).rows
-  const adendum = (await q.query(
-    `SELECT id::text,nomor,tanggal::text AS tanggal,uraian,nilai::text AS nilai FROM sdl_sumda_pengadaan_adendum
-      WHERE paket_id=$1::uuid AND dihapus_at IS NULL ORDER BY tanggal,created_at,id`, [id])).rows
-  const berkas = (await q.query(
-    `SELECT b.id::text,b.butir,b.adendum_id::text AS adendum_id,b.induk_id::text AS induk_id,b.versi,b.filename,b.size_bytes,b.created_at,u.display_name
+  const k = (
+    await q.query(
+      'SELECT nomor,tanggal::text AS tanggal,nilai::text AS nilai FROM sdl_sumda_pengadaan_kontrak WHERE paket_id=$1::uuid',
+      [id],
+    )
+  ).rows[0]
+  const termin = (
+    await q.query(
+      'SELECT ke,persen::text AS persen,tanggal::text AS tanggal FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid ORDER BY ke',
+      [id],
+    )
+  ).rows
+  const adendum = (
+    await q.query(
+      `SELECT id::text,nomor,tanggal::text AS tanggal,uraian,nilai::text AS nilai FROM sdl_sumda_pengadaan_adendum
+      WHERE paket_id=$1::uuid AND dihapus_at IS NULL ORDER BY tanggal,created_at,id`,
+      [id],
+    )
+  ).rows
+  const berkas = (
+    await q.query(
+      `SELECT b.id::text,b.butir,b.adendum_id::text AS adendum_id,b.induk_id::text AS induk_id,b.versi,b.filename,b.size_bytes,b.created_at,u.display_name
        FROM sdl_sumda_pengadaan_berkas b LEFT JOIN sdl_users u ON u.id=b.created_by
-      WHERE b.paket_id=$1::uuid AND b.butir IN ('kontrak','adendum') AND b.dihapus_at IS NULL ORDER BY b.versi DESC,b.created_at DESC`, [id])).rows
+      WHERE b.paket_id=$1::uuid AND b.butir IN ('kontrak','adendum') AND b.dihapus_at IS NULL ORDER BY b.versi DESC,b.created_at DESC`,
+      [id],
+    )
+  ).rows
   // Versi PDF kontrak dinomori ulang dari yang aktif (setelah dihapus lalu diunggah lagi, mulai dari v1 lagi).
-  const dokumen = berkas.filter((b) => b.butir === 'kontrak').map((b, j, all) => ({ ...petaBerkas(b), versi: all.length - j }))
-  const urut = new Map((await q.query(
-    "SELECT id::text FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='kontrak' AND dihapus_at IS NULL ORDER BY created_at,id", [id])).rows.map((r, i) => [r.id, i]))
-  const daftarDokumen = kelompokDokumen(berkas.filter((b) => b.butir === 'kontrak'), urut, petaBerkas)
+  const dokumen = berkas
+    .filter((b) => b.butir === 'kontrak')
+    .map((b, j, all) => ({ ...petaBerkas(b), versi: all.length - j }))
+  const urut = new Map(
+    (
+      await q.query(
+        "SELECT id::text FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='kontrak' AND dihapus_at IS NULL ORDER BY created_at,id",
+        [id],
+      )
+    ).rows.map((r, i) => [r.id, i]),
+  )
+  const daftarDokumen = kelompokDokumen(
+    berkas.filter((b) => b.butir === 'kontrak'),
+    urut,
+    petaBerkas,
+  )
   // K-D5: nilai berlaku = nilai addendum terakhir yang mengubah nilai; selain itu nilai kontrak.
   const ubahNilai = adendum.filter((a) => a.nilai !== null)
   const berlaku = ubahNilai.length ? ubahNilai[ubahNilai.length - 1].nilai : (k?.nilai ?? null)
   const t = hitungTermin(termin, berlaku)
   const lengkap = {
-    dokumen: dokumen.length > 0, tanggal: k?.tanggal != null, nilai: k?.nilai != null,
+    dokumen: dokumen.length > 0,
+    tanggal: k?.tanggal != null,
+    nilai: k?.nilai != null,
     termin: termin.length > 0 && t.total === 10000 && termin.every((r) => r.tanggal !== null),
   }
   const jumlahLengkap = Object.values(lengkap).filter(Boolean).length
   return {
     kontrak: {
-      nomor: k?.nomor ?? '', tanggal: k?.tanggal ?? null, nilai: k?.nilai ?? null, dokumen, daftarDokumen,
-      nilaiBerlaku: berlaku, sisaPagu: berlaku === null ? null : String(BigInt(item.nilai) - BigInt(berlaku)),
-      termin: t.termin, totalPersen: persenTeks(t.total),
+      nomor: k?.nomor ?? '',
+      tanggal: k?.tanggal ?? null,
+      nilai: k?.nilai ?? null,
+      dokumen,
+      daftarDokumen,
+      nilaiBerlaku: berlaku,
+      sisaPagu: berlaku === null ? null : String(BigInt(item.nilai) - BigInt(berlaku)),
+      termin: t.termin,
+      totalPersen: persenTeks(t.total),
       adendum: adendum.map((a, i) => {
         const v = berkas.filter((b) => b.adendum_id === a.id)
         return { ...a, ke: i + 1, versi: v.map((b, j) => ({ ...petaBerkas(b), versi: v.length - j })) }
       }),
-      lengkap, jumlahLengkap, jumlahButir: 4,
+      lengkap,
+      jumlahLengkap,
+      jumlahButir: 4,
       bisaSelesai: item.tahap === 2 && jumlahLengkap === 4 && !['Selesai', 'Dibatalkan'].includes(item.status),
     },
   }
@@ -106,7 +154,11 @@ export function pasangKontrak(router, d) {
   }
   async function terkunciBila(c, id, k, kolom) {
     if (k.tahap <= 2 && k.status !== 'Selesai') return
-    const r = (await c.query(`SELECT ${lengkapKontrakSql('p')[kolom]} AS ok FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [id])).rows[0]
+    const r = (
+      await c.query(`SELECT ${lengkapKontrakSql('p')[kolom]} AS ok FROM sdl_sumda_pengadaan p WHERE p.id=$1::uuid`, [
+        id,
+      ])
+    ).rows[0]
     if (!r.ok) throw new HttpError(409, 'kontrak_terkunci')
   }
   async function selesai(c, id, actor, ringkas, event, meta = {}) {
@@ -117,155 +169,252 @@ export function pasangKontrak(router, d) {
     return ambil(c, id)
   }
 
-  router.put('/:id/kontrak', json, handle(async (req, res) => {
-    await need(req, d.P.manage)
-    const id = idParam(req.params.id)
-    const b = body(req, ['nomor', 'tanggal', 'nilai', 'version'])
-    const version = versi(b.version)
-    const nomor = teks(b.nomor, 0, 100)
-    const tgl = tanggal(b.tanggal, 2000, 2100)
-    const nilai = nilaiOpsional(b.nilai)
-    const item = await withTransaction(pool, async (c) => {
-      const k = await kunciKontrak(c, id, version)
-      await c.query(
-        `INSERT INTO sdl_sumda_pengadaan_kontrak(paket_id,nomor,tanggal,nilai,updated_by) VALUES($1::uuid,$2,$3,$4::numeric,$5)
+  router.put(
+    '/:id/kontrak',
+    json,
+    handle(async (req, res) => {
+      await need(req, d.P.manage)
+      const id = idParam(req.params.id)
+      const b = body(req, ['nomor', 'tanggal', 'nilai', 'version'])
+      const version = versi(b.version)
+      const nomor = teks(b.nomor, 0, 100)
+      const tgl = tanggal(b.tanggal, 2000, 2100)
+      const nilai = nilaiOpsional(b.nilai)
+      const item = await withTransaction(pool, async (c) => {
+        const k = await kunciKontrak(c, id, version)
+        await c.query(
+          `INSERT INTO sdl_sumda_pengadaan_kontrak(paket_id,nomor,tanggal,nilai,updated_by) VALUES($1::uuid,$2,$3,$4::numeric,$5)
          ON CONFLICT(paket_id) DO UPDATE SET nomor=EXCLUDED.nomor,tanggal=EXCLUDED.tanggal,nilai=EXCLUDED.nilai,
-           updated_by=EXCLUDED.updated_by,updated_at=now()`, [id, nomor, tgl, nilai, req.actor])
-      await terkunciBila(c, id, k, 'tanggal'); await terkunciBila(c, id, k, 'nilai')
-      return selesai(c, id, req.actor, 'Data kontrak diperbarui', 'subbagsumda.pengadaan.kontrak.update', { version: version + 1 })
-    })
-    respond(res, 200, { item })
-  }))
+           updated_by=EXCLUDED.updated_by,updated_at=now()`,
+          [id, nomor, tgl, nilai, req.actor],
+        )
+        await terkunciBila(c, id, k, 'tanggal')
+        await terkunciBila(c, id, k, 'nilai')
+        return selesai(c, id, req.actor, 'Data kontrak diperbarui', 'subbagsumda.pengadaan.kontrak.update', {
+          version: version + 1,
+        })
+      })
+      respond(res, 200, { item })
+    }),
+  )
 
   /** Pemilik 2026-12-12: hapus isian Kontrak (data, PDF, termin). Tanpa `version`, seperti hapus addendum. */
   function ruteHapus(path, jalankan) {
-    router.delete(path, handle(async (req, res) => {
-      await need(req, d.P.manage)
-      const id = idParam(req.params.id)
-      if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
-      const item = await withTransaction(pool, async (c) => {
-        const k = await kunciKontrak(c, id)
-        return jalankan(c, id, k, req.actor)
-      })
-      respond(res, 200, { item })
-    }))
+    router.delete(
+      path,
+      handle(async (req, res) => {
+        await need(req, d.P.manage)
+        const id = idParam(req.params.id)
+        if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
+        const item = await withTransaction(pool, async (c) => {
+          const k = await kunciKontrak(c, id)
+          return jalankan(c, id, k, req.actor)
+        })
+        respond(res, 200, { item })
+      }),
+    )
   }
 
   ruteHapus('/:id/kontrak', async (c, id, k, actor) => {
     const r = await c.query('DELETE FROM sdl_sumda_pengadaan_kontrak WHERE paket_id=$1::uuid', [id])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
-    await terkunciBila(c, id, k, 'tanggal'); await terkunciBila(c, id, k, 'nilai')
+    await terkunciBila(c, id, k, 'tanggal')
+    await terkunciBila(c, id, k, 'nilai')
     return selesai(c, id, actor, 'Data kontrak dihapus', 'subbagsumda.pengadaan.kontrak.delete')
   })
 
   ruteHapus('/:id/kontrak/dokumen', async (c, id, k, actor) => {
     const r = await c.query(
       `UPDATE sdl_sumda_pengadaan_berkas SET dihapus_at=now(),dihapus_by=$2
-        WHERE paket_id=$1::uuid AND butir='kontrak' AND dihapus_at IS NULL RETURNING filename,versi`, [id, actor])
+        WHERE paket_id=$1::uuid AND butir='kontrak' AND dihapus_at IS NULL RETURNING filename,versi`,
+      [id, actor],
+    )
     if (r.rowCount === 0) throw new HttpError(404, 'not_found')
     await terkunciBila(c, id, k, 'dokumen')
     const baru = r.rows.reduce((a, x) => (x.versi > a.versi ? x : a))
-    return selesai(c, id, actor, `Dokumen kontrak dihapus: ${baru.filename}`, 'subbagsumda.pengadaan.kontrak.dokumen.delete', { jumlah: r.rowCount })
+    return selesai(
+      c,
+      id,
+      actor,
+      `Dokumen kontrak dihapus: ${baru.filename}`,
+      'subbagsumda.pengadaan.kontrak.dokumen.delete',
+      { jumlah: r.rowCount },
+    )
   })
 
   ruteHapus('/:id/termin', async (c, id, k, actor) => {
     const r = await c.query('DELETE FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid', [id])
     if (r.rowCount === 0) throw new HttpError(404, 'not_found')
     await terkunciBila(c, id, k, 'termin')
-    return selesai(c, id, actor, 'Termin pembayaran dihapus', 'subbagsumda.pengadaan.kontrak.termin.delete', { jumlah: r.rowCount })
+    return selesai(c, id, actor, 'Termin pembayaran dihapus', 'subbagsumda.pengadaan.kontrak.termin.delete', {
+      jumlah: r.rowCount,
+    })
   })
 
-  router.put('/:id/termin', json, handle(async (req, res) => {
-    await need(req, d.P.manage)
-    const id = idParam(req.params.id)
-    const b = body(req, ['termin', 'version'])
-    const version = versi(b.version)
-    if (!Array.isArray(b.termin) || b.termin.length < 1 || b.termin.length > MAKS_TERMIN) throw new HttpError(400, 'invalid_input')
-    const rows = b.termin.map((t, i) => {
-      if (t === null || typeof t !== 'object' || Array.isArray(t)) throw new HttpError(400, 'invalid_input')
-      for (const key of Object.keys(t)) if (!['persen', 'tanggal'].includes(key)) throw new HttpError(400, 'invalid_body')
-      const s = typeof t.persen === 'number' && Number.isFinite(t.persen) ? String(t.persen) : t.persen
-      if (typeof s !== 'string' || !PERSEN_RE.test(s)) throw new HttpError(400, 'invalid_input')
-      const n = bp(s)
-      if (n < 1 || n > 10000) throw new HttpError(400, 'invalid_input')
-      return { ke: i + 1, persen: persenTeks(n), tanggal: tanggal(t.tanggal, 2000, 2100) }
-    })
-    if (rows.reduce((s, r) => s + bp(r.persen), 0) > 10000) throw new HttpError(400, 'termin_lebih_100')
-    const item = await withTransaction(pool, async (c) => {
-      const k = await kunciKontrak(c, id, version)
-      await c.query('DELETE FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid', [id])
-      for (const r of rows) {
-        await c.query('INSERT INTO sdl_sumda_pengadaan_termin(paket_id,ke,persen,tanggal) VALUES($1::uuid,$2,$3::numeric,$4)', [id, r.ke, r.persen, r.tanggal])
-      }
-      await terkunciBila(c, id, k, 'termin')
-      // Bagian E (K-E5): termin yang sudah ber-BAST tidak boleh hilang karena jumlah termin dikurangi.
-      if ((await c.query(
-        "SELECT 1 FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND dihapus_at IS NULL AND termin_ke > $2 LIMIT 1",
-        [id, rows.length])).rowCount) throw new HttpError(409, 'termin_ber_bast')
-      return selesai(c, id, req.actor, `Termin pembayaran diperbarui: ${rows.length} termin`, 'subbagsumda.pengadaan.kontrak.termin',
-        { jumlah: rows.length, version: version + 1 })
-    })
-    respond(res, 200, { item })
-  }))
+  router.put(
+    '/:id/termin',
+    json,
+    handle(async (req, res) => {
+      await need(req, d.P.manage)
+      const id = idParam(req.params.id)
+      const b = body(req, ['termin', 'version'])
+      const version = versi(b.version)
+      if (!Array.isArray(b.termin) || b.termin.length < 1 || b.termin.length > MAKS_TERMIN)
+        throw new HttpError(400, 'invalid_input')
+      const rows = b.termin.map((t, i) => {
+        if (t === null || typeof t !== 'object' || Array.isArray(t)) throw new HttpError(400, 'invalid_input')
+        for (const key of Object.keys(t))
+          if (!['persen', 'tanggal'].includes(key)) throw new HttpError(400, 'invalid_body')
+        const s = typeof t.persen === 'number' && Number.isFinite(t.persen) ? String(t.persen) : t.persen
+        if (typeof s !== 'string' || !PERSEN_RE.test(s)) throw new HttpError(400, 'invalid_input')
+        const n = bp(s)
+        if (n < 1 || n > 10000) throw new HttpError(400, 'invalid_input')
+        return { ke: i + 1, persen: persenTeks(n), tanggal: tanggal(t.tanggal, 2000, 2100) }
+      })
+      if (rows.reduce((s, r) => s + bp(r.persen), 0) > 10000) throw new HttpError(400, 'termin_lebih_100')
+      const item = await withTransaction(pool, async (c) => {
+        const k = await kunciKontrak(c, id, version)
+        await c.query('DELETE FROM sdl_sumda_pengadaan_termin WHERE paket_id=$1::uuid', [id])
+        for (const r of rows) {
+          await c.query(
+            'INSERT INTO sdl_sumda_pengadaan_termin(paket_id,ke,persen,tanggal) VALUES($1::uuid,$2,$3::numeric,$4)',
+            [id, r.ke, r.persen, r.tanggal],
+          )
+        }
+        await terkunciBila(c, id, k, 'termin')
+        // Bagian E (K-E5): termin yang sudah ber-BAST tidak boleh hilang karena jumlah termin dikurangi.
+        if (
+          (
+            await c.query(
+              "SELECT 1 FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='bast' AND dihapus_at IS NULL AND termin_ke > $2 LIMIT 1",
+              [id, rows.length],
+            )
+          ).rowCount
+        )
+          throw new HttpError(409, 'termin_ber_bast')
+        return selesai(
+          c,
+          id,
+          req.actor,
+          `Termin pembayaran diperbarui: ${rows.length} termin`,
+          'subbagsumda.pengadaan.kontrak.termin',
+          { jumlah: rows.length, version: version + 1 },
+        )
+      })
+      respond(res, 200, { item })
+    }),
+  )
 
   function isiAdendum(b) {
     const tgl = tanggal(b.tanggal, 2000, 2100)
     if (!tgl) throw new HttpError(400, 'invalid_input')
-    return { nomor: teks(b.nomor, 0, 100), tanggal: tgl, uraian: teks(b.uraian, 0, 500, { multiline: true }), nilai: nilaiOpsional(b.nilai) }
+    return {
+      nomor: teks(b.nomor, 0, 100),
+      tanggal: tgl,
+      uraian: teks(b.uraian, 0, 500, { multiline: true }),
+      nilai: nilaiOpsional(b.nilai),
+    }
   }
   async function adendumAktif(c, id, aid) {
     const r = await c.query(
-      'SELECT nomor FROM sdl_sumda_pengadaan_adendum WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL FOR UPDATE', [aid, id])
+      'SELECT nomor FROM sdl_sumda_pengadaan_adendum WHERE id=$1::uuid AND paket_id=$2::uuid AND dihapus_at IS NULL FOR UPDATE',
+      [aid, id],
+    )
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')
     return r.rows[0]
   }
 
-  router.post('/:id/adendum', json, handle(async (req, res) => {
-    await need(req, d.P.manage)
-    const id = idParam(req.params.id)
-    const v = isiAdendum(body(req, ['nomor', 'tanggal', 'uraian', 'nilai']))
-    const out = await withTransaction(pool, async (c) => {
-      await kunciKontrak(c, id)
-      const n = (await c.query('SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_adendum WHERE paket_id=$1::uuid AND dihapus_at IS NULL', [id])).rows[0].n
-      if (n >= MAKS_ADENDUM) throw new HttpError(409, 'batas_adendum')
-      const aid = (await c.query(
-        `INSERT INTO sdl_sumda_pengadaan_adendum(paket_id,nomor,tanggal,uraian,nilai,created_by,updated_by)
-         VALUES($1::uuid,$2,$3,$4,$5::numeric,$6,$6) RETURNING id::text`, [id, v.nomor, v.tanggal, v.uraian, v.nilai, req.actor])).rows[0].id
-      const item = await selesai(c, id, req.actor, `Addendum kontrak ditambahkan${v.nomor ? `: ${v.nomor}` : ''}`,
-        'subbagsumda.pengadaan.kontrak.adendum.add', { jumlah: n + 1 })
-      return { id: aid, item }
-    })
-    respond(res, 201, out)
-  }))
+  router.post(
+    '/:id/adendum',
+    json,
+    handle(async (req, res) => {
+      await need(req, d.P.manage)
+      const id = idParam(req.params.id)
+      const v = isiAdendum(body(req, ['nomor', 'tanggal', 'uraian', 'nilai']))
+      const out = await withTransaction(pool, async (c) => {
+        await kunciKontrak(c, id)
+        const n = (
+          await c.query(
+            'SELECT count(*)::int AS n FROM sdl_sumda_pengadaan_adendum WHERE paket_id=$1::uuid AND dihapus_at IS NULL',
+            [id],
+          )
+        ).rows[0].n
+        if (n >= MAKS_ADENDUM) throw new HttpError(409, 'batas_adendum')
+        const aid = (
+          await c.query(
+            `INSERT INTO sdl_sumda_pengadaan_adendum(paket_id,nomor,tanggal,uraian,nilai,created_by,updated_by)
+         VALUES($1::uuid,$2,$3,$4,$5::numeric,$6,$6) RETURNING id::text`,
+            [id, v.nomor, v.tanggal, v.uraian, v.nilai, req.actor],
+          )
+        ).rows[0].id
+        const item = await selesai(
+          c,
+          id,
+          req.actor,
+          `Addendum kontrak ditambahkan${v.nomor ? `: ${v.nomor}` : ''}`,
+          'subbagsumda.pengadaan.kontrak.adendum.add',
+          { jumlah: n + 1 },
+        )
+        return { id: aid, item }
+      })
+      respond(res, 201, out)
+    }),
+  )
 
-  router.patch('/:id/adendum/:adendumId', json, handle(async (req, res) => {
-    await need(req, d.P.manage)
-    const id = idParam(req.params.id); const aid = idParam(req.params.adendumId)
-    const b = body(req, ['nomor', 'tanggal', 'uraian', 'nilai', 'version'])
-    const version = versi(b.version)
-    const v = isiAdendum(b)
-    const item = await withTransaction(pool, async (c) => {
-      await kunciKontrak(c, id, version)
-      await adendumAktif(c, id, aid)
-      await c.query(
-        `UPDATE sdl_sumda_pengadaan_adendum SET nomor=$3,tanggal=$4,uraian=$5,nilai=$6::numeric,updated_by=$7,updated_at=now()
-          WHERE id=$1::uuid AND paket_id=$2::uuid`, [aid, id, v.nomor, v.tanggal, v.uraian, v.nilai, req.actor])
-      return selesai(c, id, req.actor, `Addendum kontrak diperbarui${v.nomor ? `: ${v.nomor}` : ''}`,
-        'subbagsumda.pengadaan.kontrak.adendum.update', { version: version + 1 })
-    })
-    respond(res, 200, { item })
-  }))
+  router.patch(
+    '/:id/adendum/:adendumId',
+    json,
+    handle(async (req, res) => {
+      await need(req, d.P.manage)
+      const id = idParam(req.params.id)
+      const aid = idParam(req.params.adendumId)
+      const b = body(req, ['nomor', 'tanggal', 'uraian', 'nilai', 'version'])
+      const version = versi(b.version)
+      const v = isiAdendum(b)
+      const item = await withTransaction(pool, async (c) => {
+        await kunciKontrak(c, id, version)
+        await adendumAktif(c, id, aid)
+        await c.query(
+          `UPDATE sdl_sumda_pengadaan_adendum SET nomor=$3,tanggal=$4,uraian=$5,nilai=$6::numeric,updated_by=$7,updated_at=now()
+          WHERE id=$1::uuid AND paket_id=$2::uuid`,
+          [aid, id, v.nomor, v.tanggal, v.uraian, v.nilai, req.actor],
+        )
+        return selesai(
+          c,
+          id,
+          req.actor,
+          `Addendum kontrak diperbarui${v.nomor ? `: ${v.nomor}` : ''}`,
+          'subbagsumda.pengadaan.kontrak.adendum.update',
+          { version: version + 1 },
+        )
+      })
+      respond(res, 200, { item })
+    }),
+  )
 
-  router.delete('/:id/adendum/:adendumId', handle(async (req, res) => {
-    await need(req, d.P.manage)
-    const id = idParam(req.params.id); const aid = idParam(req.params.adendumId)
-    if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
-    const item = await withTransaction(pool, async (c) => {
-      await kunciKontrak(c, id)
-      const a = await adendumAktif(c, id, aid)
-      await c.query('UPDATE sdl_sumda_pengadaan_adendum SET dihapus_at=now(),dihapus_by=$3 WHERE id=$1::uuid AND paket_id=$2::uuid', [aid, id, req.actor])
-      return selesai(c, id, req.actor, `Addendum kontrak dihapus${a.nomor ? `: ${a.nomor}` : ''}`, 'subbagsumda.pengadaan.kontrak.adendum.delete')
-    })
-    respond(res, 200, { item })
-  }))
+  router.delete(
+    '/:id/adendum/:adendumId',
+    handle(async (req, res) => {
+      await need(req, d.P.manage)
+      const id = idParam(req.params.id)
+      const aid = idParam(req.params.adendumId)
+      if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
+      const item = await withTransaction(pool, async (c) => {
+        await kunciKontrak(c, id)
+        const a = await adendumAktif(c, id, aid)
+        await c.query(
+          'UPDATE sdl_sumda_pengadaan_adendum SET dihapus_at=now(),dihapus_by=$3 WHERE id=$1::uuid AND paket_id=$2::uuid',
+          [aid, id, req.actor],
+        )
+        return selesai(
+          c,
+          id,
+          req.actor,
+          `Addendum kontrak dihapus${a.nomor ? `: ${a.nomor}` : ''}`,
+          'subbagsumda.pengadaan.kontrak.adendum.delete',
+        )
+      })
+      respond(res, 200, { item })
+    }),
+  )
 }

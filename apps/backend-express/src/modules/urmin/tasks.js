@@ -284,7 +284,12 @@ export async function taskProgress(pool, root, finalStatus) {
   )
   if (rows.length > 150) throw new Error('chain_exceeds_limit')
 
-  const progress = { totalTasks: rows.length, reviewedApproved: 0, progressPercent: 0, readyForSubmission: rows.length > 0 }
+  const progress = {
+    totalTasks: rows.length,
+    reviewedApproved: 0,
+    progressPercent: 0,
+    readyForSubmission: rows.length > 0,
+  }
   for (const node of rows) {
     if (node.status === 'completed' && node.review === 'approved') {
       progress.reviewedApproved += 1
@@ -302,9 +307,14 @@ export async function taskProgress(pool, root, finalStatus) {
 /** Padanan autoCloseSimpleCandidate (r3d3.go:141). */
 export function autoCloseSimpleCandidate(root, state, progress) {
   return (
-    root.unit === 'urmin' && root.classification === 'biasa' &&
-    root.parentTaskId === null && root.depth === 0 && state === 'not_submitted' &&
-    progress.totalTasks === 1 && progress.reviewedApproved === 1 && progress.readyForSubmission
+    root.unit === 'urmin' &&
+    root.classification === 'biasa' &&
+    root.parentTaskId === null &&
+    root.depth === 0 &&
+    state === 'not_submitted' &&
+    progress.totalTasks === 1 &&
+    progress.reviewedApproved === 1 &&
+    progress.readyForSubmission
   )
 }
 

@@ -13,7 +13,7 @@ const GO_IMAGE = 'golang:1.27.2-alpine3.24'
 const CASES = [
   { label: 'objek sederhana', value: { b: '2', a: '1' } },
   { label: 'urutan kunci terbalik', value: { zebra: 'z', alpha: 'a', mid: 'm' } },
-  { label: 'kunci angka dan huruf', value: { '10': 'x', '2': 'y', b: 'z', A: 'w' } },
+  { label: 'kunci angka dan huruf', value: { 10: 'x', 2: 'y', b: 'z', A: 'w' } },
   { label: 'escape HTML', value: { html: '<b>tebal</b> & "kutip"' } },
   { label: 'ampersand saja', value: { v: 'a&b' } },
   { label: 'kurung sudut saja', value: { v: '<<>>' } },
@@ -23,7 +23,15 @@ const CASES = [
   { label: 'pemisah baris Unicode', value: { v: 'a\u2028b\u2029c' } },
   { label: 'non-ASCII', value: { v: 'päßwörd — émoji ✓' } },
   { label: 'nilai kosong', value: { a: '', b: null } },
-  { label: 'array berurutan', value: { files: [{ id: 'b', sha256: '2' }, { id: 'a', sha256: '1' }] } },
+  {
+    label: 'array berurutan',
+    value: {
+      files: [
+        { id: 'b', sha256: '2' },
+        { id: 'a', sha256: '1' },
+      ],
+    },
+  },
   { label: 'bersarang', value: { outer: { z: { y: 'x' }, a: [1, 2, 3] } } },
   { label: 'boolean dan angka', value: { ok: true, no: false, n: 42, f: 1.5 } },
   { label: 'objek kosong', value: {} },
@@ -44,13 +52,20 @@ function runGo(commands) {
   const stdout = execFileSync(
     'docker',
     [
-      'run', '--rm', '-i',
-      '-v', `${GO_BACKEND}:/src:ro`,
-      '-v', `${HERE}:/work:ro`,
-      '-e', 'GOTOOLCHAIN=local',
-      '-e', 'GOFLAGS=-mod=mod',
+      'run',
+      '--rm',
+      '-i',
+      '-v',
+      `${GO_BACKEND}:/src:ro`,
+      '-v',
+      `${HERE}:/work:ro`,
+      '-e',
+      'GOTOOLCHAIN=local',
+      '-e',
+      'GOFLAGS=-mod=mod',
       GO_IMAGE,
-      'sh', '-ec',
+      'sh',
+      '-ec',
       'cp -r /src /build && mkdir -p /build/cmd/crosscheck && cp /work/crosscheck.go /build/cmd/crosscheck/ && cp /work/notification-shim.go /build/internal/auth/ && cd /build && go run ./cmd/crosscheck',
     ],
     {

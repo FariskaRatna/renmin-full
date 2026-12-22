@@ -42,7 +42,8 @@ export const FILE_TABLES = Object.freeze({
 })
 
 /** Pola kunci objek yang sah (dipakai sebelum GET/DELETE agar kunci asing tidak pernah diteruskan). */
-export const STORAGE_KEY_PATTERN = /^[a-z][a-z-]{1,5}\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+export const STORAGE_KEY_PATTERN =
+  /^[a-z][a-z-]{1,5}\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 
 export function tableSpec(table) {
   const spec = FILE_TABLES[table]
