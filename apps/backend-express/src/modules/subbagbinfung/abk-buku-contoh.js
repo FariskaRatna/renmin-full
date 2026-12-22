@@ -18,7 +18,6 @@ const KELOMPOK = [
     'SATGASWIL NTT', 'SATGASWIL PAPUA BARAT']],
 ]
 
-/** Baris data deterministik: [kesatuan, beban, waktu, input, dsp, persen]. Setiap ke-4 di bawah 90%. */
 export function dataAbk({ awalan = '' } = {}) {
   let i = 0
   return KELOMPOK.map(([nama, daftar]) => ({
@@ -32,10 +31,6 @@ export function dataAbk({ awalan = '' } = {}) {
   }))
 }
 
-/**
- * Workbook SI ABK. Opsi: `judul`, `periode`, `kelompok` (bentuk dataAbk), `total` (override baris total
- * [beban, waktu, input, dsp, persen]), `ubahBaris(row, ctx)` untuk menyuntik kerusakan, `sheetLain` (sheet tambahan di depan).
- */
 export function bukuAbk({ judul = 'SI ABK Presisi - Laporan | Rekap ABK 2026', periode = '2026/1 - 2026/11', kelompok = dataAbk(), total = null,
   ubahBaris = null, sheetLain = [], namaSheet = 'Table 1' } = {}) {
   const semua = kelompok.flatMap((k) => k.baris)

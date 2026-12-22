@@ -112,7 +112,6 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
   const kunciBerkas = new Set(bagian.map((b) => b.kunci))
   const bagianTidakAdaDiBerkas = dbBagian.filter((b) => !kunciBerkas.has(kunciNama(b.nama))).map((b) => b.nama)
 
-  // Kecocokan nama bagian dengan Master (risiko penamaan): jumlah personel Aktif yang unit_kerja-nya cocok.
   const cocok = new Map((await db.query(
     `SELECT k, count(*)::int AS n FROM (SELECT ${kunciNamaSql('unit_kerja')} AS k FROM sdl_sumda_personel
       WHERE deleted_at IS NULL AND status='Aktif') x WHERE k = ANY($1::text[]) GROUP BY k`, [bagian.map((b) => b.kunci)])).rows.map((r) => [r.k, r.n]))
@@ -161,7 +160,7 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
       }
     }
     if (sudah.has(p.id)) continue // nrp seseorang = nip orang lain sudah ditolak sebagai ambigu; ini nomor ganda nrp/nip orang yang sama
-    if (rows.some((o) => o.isian === null)) continue // isian_master_tidak_sah sudah diperingatkan
+    if (rows.some((o) => o.isian === null)) continue
     // R16: beberapa baris bernomor sama — nilai tidak kosong yang berbeda untuk isian yang sama → tidak diterapkan.
     const baru = { statusPenugasan: p.status_penugasan, jabatanLama: p.jabatan_lama }
     let beda = false
@@ -262,7 +261,7 @@ async function klasifikasiTahap3(db, h, peringatan, { lock }) {
     }
     const dilihat = new Set()
     for (const c of calon) {
-      if (dilihat.has(c.kunci)) continue // baris berulang di berkas (mis. dua sheet) = satu Sprin
+      if (dilihat.has(c.kunci)) continue
       dilihat.add(c.kunci)
       const x = ada.get(c.kunci)
       if (x && !x.aktif) { r.sprinDihapus++; continue }

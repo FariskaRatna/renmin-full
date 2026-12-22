@@ -74,7 +74,6 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   equal(await jumlah("SELECT count(*) AS n FROM sdl_opsi_dropdown WHERE code LIKE 'R56%'"), 0, 'tidak ada pilihan tertulis oleh permintaan yang ditolak')
   status(await sa.call('GET', `${PER}/opsi`), 403, 'Superadmin tetap ditolak di /personel/opsi')
 
-  // ---- 2. Operator tidak bisa menulis lima set lewat jalur Jabatan/Bagian ----
   for (const s of ['agama', 'dikbang', 'dikpol', 'dikum', 'pangkat-pertama', 'pangkatPertamaTambahan', 'sumda-agama', '__proto__']) {
     status(await op.call('POST', `${PER}/opsi/${s}`, { name: 'Pilihan Operator' }, true), 400, `operator POST /personel/opsi/${s}`)
   }
@@ -99,7 +98,6 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   const opsi = json(await op.call('GET', `${PER}/opsi`))
   equal(Array.isArray(opsi.agama) && opsi.agama.length >= 6 && opsi.pangkatPertamaTambahan.some((x) => x.name === 'CAPEG'), true, 'operator membaca daftar baru')
 
-  // ---- 3. Validasi nama/kode (K11, R5) ----
   const bad = [
     ['BEL', 'Agama\u0007Uji'], ['NUL', 'Agama\u0000Uji'], ['DEL', 'Agama\u007FUji'], ['C1 U+0085', 'Agama\u0085Uji'],
     ['bidi U+202E', 'Agama \u202EUji'], ['bidi U+2067', 'Agama \u2067Uji'], ['zero-width U+200B', 'Agama\u200BUji'],
@@ -122,7 +120,6 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   status(await sa.call('DELETE', `${M}/__proto__/R56X`, undefined, true), 404, 'DELETE set __proto__')
   equal(await jumlah("SELECT count(*) AS n FROM sdl_opsi_dropdown WHERE code LIKE 'R56%'"), 0, 'tidak ada baris dari masukan ditolak')
 
-  // ---- 4. Tambah, pakai, hapus (409), formulir menolak nilai di luar daftar ----
   status(await tulis(sa, 'sumda-dikbang', 'R56DIK', 'Dikbang Uji Aman'), 201, 'Superadmin tambah Dikbang')
   status(await tulis(sa, 'sumda-dikbang', 'R56DIK2', 'dikbang uji aman'), 409, 'nama sama beda huruf → 409')
   const dasar = { nama: 'Personel R5H56', jenis: 'Polri', pangkat: 'BRIPDA', status: 'Aktif', tanggalPensiun: '2060-01-01' }
@@ -140,7 +137,6 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   const hapus = await sa.call('DELETE', `${M}/sumda-dikbang/R56DIK`, undefined, true)
   status(hapus, 409, 'hapus pilihan yang dipakai'); contains(hapus, 'code_in_use', 'kode galat dipakai')
 
-  // ---- 5. Impor: hak sebelum body, peringatan tanpa nilai ----
   const judul = ['NAMA', 'PANGKAT', 'NRP', 'AGAMA', 'DIKUM']
   const data = buildXlsx([{ name: 'DATA KGB DAN SL', rows: [judul.map((v) => ({ v, bold: true })), ['Impor R5H56', 'BRIPDA', N('impor'), 'AGAMA RAHASIA', '-']] }])
   status(await baca.upload(`${PER}/impor?mode=pratinjau`, { filename: 'data.xlsx', data: Buffer.concat([data, Buffer.alloc(6 << 20)]) }), 403, 'impor akun baca saja + berkas > batas → 403 sebelum body')
@@ -157,7 +153,6 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   equal(json(pj).ringkasan.galat === 2 && json(pj).masterBaru.dikum.length === 0 && json(pj).masterBaru.dikbang.length === 0, true, 'Dik* jahat → galat, tidak ke masterBaru')
   equal(pj.text.includes('JAHAT'), false, 'galat tanpa nilai sel')
 
-  // ---- 6. Audit K12 ----
   const au = (await env.pool.query("SELECT event_key, metadata FROM sdl_audit_events WHERE subject_type='master_data'")).rows
   equal(au.some((a) => a.event_key === 'master_data.create'), true, 'audit master_data.create')
   equal(au.every((a) => Object.keys(a.metadata).sort().join() === 'code,set' && !JSON.stringify(a.metadata).includes('Dikbang Uji')), true, 'audit hanya {set, code}')

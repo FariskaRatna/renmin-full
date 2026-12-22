@@ -37,7 +37,6 @@ const MAKS_BERKAS = 200
 const BUTIR = Object.freeze(['sph', 'spektek', 'hps', 'kualif', 'tawar', 'kontrak', 'adendum'])
 /** Bagian D: butir berkas tahap Kontrak (tahap 2); `adendum` wajib adendumId. */
 const BUTIR_KONTRAK = Object.freeze(['kontrak', 'adendum'])
-/** Bagian C: butir berkas tahap Pemilihan (tahap 1). */
 const BUTIR_PEMILIHAN = Object.freeze(['kualif', 'tawar'])
 /**
  * Bagian G (pemilik 2026-12-12: "dokumen-dokumen lainnya itu bisa lebih dari satu"): butir yang berupa DAFTAR dokumen — unggah tanpa
@@ -60,7 +59,6 @@ export function lengkapSql(p = 'p') {
   }
 }
 
-/** Bagian C: kelengkapan tahap Pemilihan = satu PDF per dokumen. */
 export function lengkapPemilihanSql(p = 'p') {
   const ada = (b) => `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='${b}' AND b.dihapus_at IS NULL)`
   return { kualif: ada('kualif'), tawar: ada('tawar') }
@@ -73,11 +71,8 @@ export function lengkapPemilihanSql(p = 'p') {
 export function progresSql(p = 'p') {
   const l = lengkapSql(p)
   const m = lengkapPemilihanSql(p)
-  // Bagian C: tahap Pemilihan aktif = 20 + 10 per dokumen (kualifikasi, penawaran).
   const k = lengkapKontrakSql(p)
-  // Bagian D: tahap Kontrak aktif = 40 + 5 per butir (dokumen, tanggal, nilai, termin).
   const e = lengkapPelaksanaanSql(p)
-  // Bagian E: tahap Pelaksanaan aktif = 60 + 5 kick off + 5 rapat pengendalian + 0–10 sebanding termin yang sudah ber-BAST.
   return `(CASE WHEN ${p}.status='Selesai' THEN 100 WHEN ${p}.tahap=1 THEN 20+10*((${m.kualif})::int+(${m.tawar})::int)
     WHEN ${p}.tahap=2 THEN 40+5*((${k.dokumen})::int+(${k.tanggal})::int+(${k.nilai})::int+(${k.termin})::int)
     WHEN ${p}.tahap=3 THEN 60+5*((${e.kickoff})::int+(${e.pengendalian})::int)+(${e.bastPoin})
@@ -95,7 +90,6 @@ const petaBerkas = (b) => ({
   id: b.id, versi: b.versi, filename: b.filename, size: b.size_bytes, uploadedAt: b.created_at, uploadedByName: b.display_name ?? '',
 })
 
-/** Isian Persiapan + status tahap untuk detail paket. `item` = paket hasil mapPaket. */
 export async function muatPersiapan(q, id, item) {
   const sph = (await q.query(
     `SELECT id::text,penyedia,nomor,tanggal::text AS tanggal,nilai::text AS nilai FROM sdl_sumda_pengadaan_sph
@@ -154,7 +148,6 @@ export async function muatPersiapan(q, id, item) {
   }
 }
 
-/** Pasang rute Persiapan pada router paket. `d` = alat bersama milik pengadaan.js. */
 export function pasangPersiapan(router, d) {
   const { pool, store, evidenceKey, json, handle, need, needRead, kunci, naikVersi, riwayat, audit, versi, nilaiRupiah, ambil, TAHAP } = d
 
@@ -369,7 +362,6 @@ export function pasangPersiapan(router, d) {
     respond(res, 200, { item })
   }))
 
-  /** Upsert satu kolom isian Persiapan (HPS / durasi). */
   async function simpanIsian(req, res, kolom, nilai, ringkas, event) {
     const item = await withTransaction(pool, async (c) => {
       await kunciAktif(c, req.params.id, nilai.version)

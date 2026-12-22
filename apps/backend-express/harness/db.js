@@ -177,7 +177,6 @@ export class HarnessDb {
       ['directiveRecipientId',
         "SELECT id::text AS v FROM sdl_users WHERE lower(username)='ka-urmin'"],
 
-      // Surat masuk: ditandai nomor surat, unik saat seed.
       ...[
         ['incomingEditId', '011/UJI/2026'],
         ['incomingRegisterId', '012/UJI/2026'],

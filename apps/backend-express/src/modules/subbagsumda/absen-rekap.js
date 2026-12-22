@@ -29,7 +29,6 @@ export function kelompokBawaan(nama) {
 }
 export const kelompokEfektif = (b) => b.kelompok ?? kelompokBawaan(b.nama)
 
-/** Pangkat Polri urut Excel REKAP PERPANGKAT (tertinggi dulu): [kode rank master, label Excel, subtotal]. */
 export const PANGKAT_POLRI = Object.freeze([
   ['IRJEN', 'IRJEN POL', 'PATI'], ['BRIGJEN', 'BRIGJEN POL', 'PATI'],
   ['KOMBES', 'KOMBES POL', 'PAMEN'], ['AKBP', 'AKBP', 'PAMEN'], ['KOMPOL', 'KOMPOL', 'PAMEN'],
@@ -72,7 +71,6 @@ export const GRUP_NIVELERING = Object.freeze([
   { label: 'AKBP MANTAP', nivelering: ['IIIA1'] }, { label: 'AKBP PROMOSI', nivelering: ['IIIA2'] },
   { label: 'KOMPOL', nivelering: ['IIIB1', 'IIIB2'] }, { label: 'AKP', nivelering: ['IVA'] }, { label: 'IPDA/IPTU', nivelering: ['IVB'] },
 ])
-/** Kolom PINJAM JABATAN ditampilkan mulai IIIA1 (seperti Excel); dihitung untuk semua. */
 export const PINJAM_MULAI = 'IIIA1'
 export const normNivelering = (s) => String(s ?? '').toUpperCase().replace(/[\s.\-]/g, '')
 
@@ -136,7 +134,6 @@ export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
   const tujuan = petaTujuan(bagian)
   const kolomBaris = (r) => (r.grup === 2 || !perId.has(r.b_id) ? 'tanpaFormasi' : KOLOM_KELOMPOK[perId.get(r.b_id).kel])
 
-  // ---------- Per bagian ----------
   const pb = new Map(bag.map((b) => [b.id, { jumlah: 0, pinjamDalam: 0, pinjamLuar: 0, slotFormasi: 0, lowong: 0 }]))
   let tanpaFormasiJumlah = 0
   const tanpaTujuan = new Map(); const tujuanGanda = new Map()
@@ -174,7 +171,6 @@ export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
     penugasan: { tanpaTujuan: daftar(tanpaTujuan), tujuanGanda: daftar(tujuanGanda) },
   }
 
-  // ---------- Per pangkat ----------
   const polri = PANGKAT_POLRI.map(() => kolomKosong()); const pns = PNS_KOLOM.map(() => kolomKosong())
   const lain = { polri: kolomKosong(), pns: kolomKosong(), tanpaPangkat: kolomKosong() }
   for (const r of orang) {
@@ -205,7 +201,6 @@ export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
       selisih: dspGolTotal === null ? null : totalKol.ril - dspGolTotal, persen: dspGolTotal === null ? null : persen(totalKol.ril, dspGolTotal) },
   }
 
-  // ---------- Detail ----------
   const kolomDetail = [...PANGKAT_POLRI].reverse().map(([kode, label, g]) => ({ kode, label, kelompok: g }))
     .concat([...PNS_KOLOM].reverse().map(([kode, label, g]) => ({ kode, label, kelompok: g })))
   const kosongDetail = () => ({ n: Object.fromEntries(kolomDetail.map((k) => [k.kode, 0])), lainPolri: 0, lainPns: 0, tanpaPangkat: 0 })
@@ -228,7 +223,6 @@ export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
   }
   const detail = { kolom: kolomDetail, items: detItems, tanpaFormasi: selesaiDetail(detTanpa), total: selesaiDetail(detAll) }
 
-  // ---------- Jabatan (nivelering) ----------
   const kosongJab = () => ({ n: Object.fromEntries(NIVELERING_REKAP.map((k) => [k, { tersedia: 0, sisa: 0, pinjam: 0 }])), lain: { tersedia: 0, sisa: 0 } })
   const jab = new Map(bag.map((b) => [b.id, kosongJab()]))
   for (const r of baris) {
@@ -253,7 +247,6 @@ export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
   const jabatan = { nivelering: [...NIVELERING_REKAP], grup: GRUP_NIVELERING.map((g) => ({ ...g, nivelering: [...g.nivelering] })), pinjamMulai: PINJAM_MULAI,
     items: jabItems, total: { ...jabAll, total: totalJab(jabAll) } }
 
-  // ---------- Polwan ----------
   const wanita = orang.filter((r) => r.tanda === 'Polwan' || r.tanda === 'PNS Wanita')
   const kolPangkat = () => ({ bagDit: 0, satgaswil: 0, luarStruktur: 0, tanpaFormasi: 0, jumlah: 0 })
   const pwPangkat = new Map([...PANGKAT_POLRI, ...PNS_KOLOM].map((p) => [p[0], kolPangkat()]))
@@ -277,7 +270,6 @@ export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
   return { perbagian, perpangkat, detail, jabatan, polwan }
 }
 
-// ---------- Unduhan (lima sheet) ----------
 const sel = (v) => (v === null || v === undefined ? '-' : v)
 const tebal = (v) => ({ v: v === null || v === undefined ? '-' : v, bold: true })
 const judul = (xs) => xs.map(tebal)
@@ -359,9 +351,7 @@ export function lembarRekap(rekap, { periodeLabel = '' } = {}) {
 }
 export const NAMA_SHEET_REKAP = Object.freeze(['REKAP PERBAGIAN', 'REKAP PERPANGKAT', 'REKAP DETAIL', 'REKAP JABATAN', 'REKAP POLWAN'])
 
-// ---------- Periode tutup buku ----------
 const RE_PERIODE = /^(\d{4})-(0[1-9]|1[0-2])$/
-/** 'YYYY-MM' sah (2020–2100). */
 export function periodeSah(s) {
   if (typeof s !== 'string') return false
   const m = RE_PERIODE.exec(s)

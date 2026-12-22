@@ -39,7 +39,6 @@ export function deny(res, status) {
   respond(res, status, { error: DENY_CODES[status] ?? '' })
 }
 
-/** draft_conflict punya bentuk sendiri, di luar peta deny(). */
 export function draftConflict(res) {
   respond(res, 409, { error: 'draft_conflict' })
 }

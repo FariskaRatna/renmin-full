@@ -77,7 +77,7 @@ function readZip(buf, wanted, budget) {
     const name = buf.toString('utf8', p + 46, p + 46 + nlen)
     p += 46 + nlen + xlen + clen
     if (!wanted.has(name)) continue
-    if (flags & 0x1) fail('bukan_xlsx') // terenkripsi
+    if (flags & 0x1) fail('bukan_xlsx')
     if (usize > MAX_ENTRY || off + 30 > buf.length || buf.readUInt32LE(off) !== 0x04034b50) fail('bukan_xlsx')
     const start = off + 30 + buf.readUInt16LE(off + 26) + buf.readUInt16LE(off + 28)
     if (start + csize > buf.length) fail('bukan_xlsx')
@@ -99,7 +99,7 @@ function unxml(s) {
   try {
     return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) =>
       e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e.toLowerCase()])
-  } catch { return fail('bukan_xlsx') } // titik kode di luar Unicode (&#x110000;)
+  } catch { return fail('bukan_xlsx') }
 }
 const textOf = (xml) => unxml([...elemen(tanpa(xml, 'rPh'), 't')].map((e) => e.inner ?? '').join(''))
 
@@ -162,7 +162,7 @@ function barisSheet(xml, shared, maxBaris, hitung = { n: 0 }) {
     if (type === 's') v = shared[Number(raw)] ?? ''
     else if (type === 'inlineStr') v = textOf(c.inner)
     else if (raw === undefined) continue
-    else if (type === 'e') { v = ''; galat = true } // #N/A, #VALUE!, dst.
+    else if (type === 'e') { v = ''; galat = true }
     else v = unxml(raw) // n, b, str (cache hasil rumus)
     const r = Number(ref[2])
     if (!rows.has(r)) {

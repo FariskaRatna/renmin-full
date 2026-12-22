@@ -5,10 +5,8 @@ import { crc32, deflateRawSync } from 'node:zlib'
  * terpotong, terenkripsi, atau zip bom yang header-nya jujur maupun berbohong — hal yang tidak bisa dibuat buildXlsx.
  */
 
-/** Zip mentah; entri ber-`deflate: true` dimampatkan (zip bom). */
 export function zip(files) {
   const lokal = []; const pusat = []; let off = 0
-  // `usize` = ukuran asli yang DIAKUI header (bom yang berbohong); `flags` 0x1 = terenkripsi.
   for (const { name, text, deflate = false, raw, usize, flags = 0 } of files) {
     const plain = raw ?? Buffer.from(text, 'utf8')
     const data = deflate ? deflateRawSync(plain) : plain

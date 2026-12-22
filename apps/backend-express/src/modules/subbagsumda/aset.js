@@ -395,8 +395,6 @@ export function createSumdaAsetRouter({ pool, config, files: store = createFileS
     respond(res, 201, { item })
   }))
 
-  /* ------------------------------------------------------------ Lampiran */
-
   const BOLEH_UNGGAH = ['Aktif', 'Pemeliharaan', 'Usulan Penghapusan'] // K22/K40/K41
 
   async function cekUnggah(c, id, lock) {

@@ -12,8 +12,6 @@
  * Aritmetika tanggal tetap MELIMPAH seperti Excel DATE (29 Feb + 1 tahun → 1 Mar), R11; hasil periodenya tidak berubah.
  */
 
-// --- Perwira ------------------------------------------------------------------------------------------------------
-
 export const PANGKAT_UKP = Object.freeze(['IPDA', 'IPTU', 'AKP', 'KOMPOL', 'AKBP'])
 /** [asal, tujuan]; kode rank master (021): KOMBES, bukan "KOMBES POL" (T7). */
 export const TRANSISI = Object.freeze([['IPDA', 'IPTU'], ['IPTU', 'AKP'], ['AKP', 'KOMPOL'], ['KOMPOL', 'AKBP'], ['AKBP', 'KOMBES']])
@@ -38,7 +36,6 @@ export const ESELON_MINIMAL = Object.freeze({ KOMBES: 'II.B.3', AKBP: 'III.A.2',
 /** K1a + R5: satu daftar setara Sespimmen untuk AKBP dan KOMPOL, termasuk yang lebih tinggi. */
 const SESPIM = new Set(['SESPIMMEN', 'SESKO TNI', 'SESKO AD', 'SESKO AL', 'SESKO AU', 'PKN TK II', 'DIKLATPIM TK.II',
   'SESPIMTI', 'LEMHANNAS', 'SUB SPESIALIS'])
-/** Pedoman "STIK / Sespimma / Spesialis / Pim Tk. III". */
 const STIK = new Set(['PTIK', 'S1 STIK PTIK', 'SESPIMMA', 'PKN TK III', 'DIKLATPIM TK.III', 'SPESIALIS'])
 
 /** Huruf besar + spasi tunggal. R6: alias penulisan menunggu hasil kueri produksi R15. */
@@ -52,7 +49,6 @@ export function jenjangDikum(dikum) {
   return m ? Number(m[1]) : null
 }
 
-/** Fitur pendidikan yang dipakai predikat cabang (§ 1.1). */
 export function fiturPendidikan({ dikbangAkhir, dikum, dikumStatus, dikumAkreditasi }) {
   const kb = normSyarat(dikbangAkhir)
   const jenjang = jenjangDikum(dikum)
@@ -89,7 +85,6 @@ export const ATURAN_UKP = Object.freeze([
   { pangkat: 'IPDA', cabang: 'semua', cocok: SEMUA, mdp: 4, mddp: 4 }, // K1c: tanpa keanehan hari
 ])
 
-/** Catatan aturan yang ditampilkan di halaman UKP (`aturan[]` pada /ukp/rekap). */
 export const CATATAN_ATURAN = Object.freeze([
   { kode: 'p1', teks: 'Aturan mengikuti Pedoman Cek UKP (Perkap 3/2016; Perpol 11/2018 Pasal 16). Tanggal UKP = periode 1 Januari atau 1 Juli pada atau setelah MDP dan MDDP terpenuhi.' },
   { kode: 'p2', teks: 'Setara Sespimmen: SESPIMMEN, SESKO TNI/AD/AL/AU, PKN TK II, DIKLATPIM TK.II, SESPIMTI, LEMHANNAS, SUB SPESIALIS, dan S3 Dinas.' },
@@ -101,8 +96,6 @@ export const CATATAN_ATURAN = Object.freeze([
   { kode: 'e', teks: 'PENSIUN dihitung setiap tahun dari tanggal lahir + 60 tahun (Excel hanya mengisi tahun genap secara manual).' },
   { kode: 'g', teks: 'Baris rekap memakai RILL dan DSP pangkat tujuan; ± = ± tahun sebelumnya + UKP − PENSIUN (K17, menunggu konfirmasi pengguna).' },
 ])
-
-// --- Tanggal ------------------------------------------------------------------------------------------------------
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/
 function urai(iso) {
@@ -122,7 +115,6 @@ export function tambahTahunExcel(iso, n) {
   return t ? tanggalExcel(t.y + n, t.m, t.d) : null
 }
 
-/** DATE(YEAR(iso), MONTH(iso)+n, DAY(iso)) — limpahan yang sama (bintara: MDDP×12 − bulan percepatan). */
 export function tambahBulanExcel(iso, n) {
   const t = urai(iso)
   return t ? tanggalExcel(t.y, t.m + n, t.d) : null
@@ -137,15 +129,12 @@ export function periodeBerikut(iso) {
   return `${t.y + 1}-01-01`
 }
 
-/** Periode sah: tanggal 1 Januari atau 1 Juli, tahun 2000–2100. */
 export function periodeSah(iso) {
   const t = urai(iso)
   return !!t && t.d === 1 && (t.m === 1 || t.m === 7) && t.y >= 2000 && t.y <= 2100 && tanggalExcel(t.y, t.m, t.d) === iso
 }
 
-const maks = (a, b) => (a >= b ? a : b) // ISO 'YYYY-MM-DD' terurut secara leksikal
-
-// --- Eselon -------------------------------------------------------------------------------------------------------
+const maks = (a, b) => (a >= b ? a : b)
 
 /** Peringkat (0 = tertinggi). Minimal tanpa sub-angka ("III.B") = sub-angka TERENDAH-nya. null bila tidak dikenal. */
 export function peringkatEselon(e) {
@@ -180,8 +169,6 @@ export function syaratEselon(nivelering, minimal) {
   const a = peringkatEselon(e); const b = peringkatEselon(minimal)
   return a <= b ? 'memenuhi' : 'belum'
 }
-
-// --- Prediksi perwira ---------------------------------------------------------------------------------------------
 
 export function aturanUntuk(pangkat, pendidikan) {
   const f = fiturPendidikan(pendidikan)
@@ -256,8 +243,6 @@ export function rekapUkp({ prediksi, rill, dsp, pensiun, tahun }) {
   })
 }
 
-// --- Bintara (K4, K6) ---------------------------------------------------------------------------------------------
-
 /** [asal, tujuan, MDDP tahun]; AIPTU → IPDA lewat SIP/Animo (R5H34), bukan UKP reguler. */
 export const TRANSISI_BINTARA = Object.freeze([
   ['BRIPDA', 'BRIPTU', 5], ['BRIPTU', 'BRIGPOL', 5], ['BRIGPOL', 'BRIPKA', 6], ['BRIPKA', 'AIPDA', 6], ['AIPDA', 'AIPTU', 5],
@@ -299,8 +284,6 @@ export function prediksiBintara({ pangkat, tmtPangkatTerakhir, dikum, dikumAkred
     keterangan: 'ok', kurang: [],
   }
 }
-
-// --- Daftar periksa berkas (K5, R24: label disalin verbatim dari panduan/) ----------------------------------------
 
 export const BERKAS_PERWIRA = Object.freeze([
   { kode: 'p01', label: 'Riwayat hidup singkat' },

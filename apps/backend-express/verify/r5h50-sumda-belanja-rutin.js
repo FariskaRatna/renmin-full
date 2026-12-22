@@ -48,8 +48,6 @@ const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 200)}`
 const hdr = (r, k) => r.headers.get?.(k) ?? r.headers[k] ?? ''
 const err = (r) => r.body?.error
 
-/* ------------------------------------------------------------------ berkas tiruan RPD (meniru susunan acuan, R1) */
-
 const JUDUL_KOLOM = ['NO', 'URAIAN PENGADAAN / BELANJA RUTIN', 'NO KONTRAK', 'VOLUME / SATUAN', 'PAGU RKAKL 2027', 'NILAI KONTRAK',
   'JAN', 'FEB', 'MAR', 'APR', 'MEI', 'JUN', 'JUL', 'AGS', 'SEP', 'OKT', 'NOV', 'DES', 'TOTAL RPD', 'SISA PAGU']
 const ACUAN = [

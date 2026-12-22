@@ -21,10 +21,6 @@ const REPO_ROOT = resolve(HERE, '../../..')
 const GO_BACKEND = resolve(REPO_ROOT, 'apps/backend')
 const GO_IMAGE = 'golang:1.27.2-alpine3.24'
 
-/**
- * Kasus uji dipilih untuk menyentuh setiap perbedaan yang diketahui antara
- * JSON.stringify dan encoding/json.
- */
 const CASES = [
   { label: 'objek sederhana', value: { b: '2', a: '1' } },
   { label: 'urutan kunci terbalik', value: { zebra: 'z', alpha: 'a', mid: 'm' } },

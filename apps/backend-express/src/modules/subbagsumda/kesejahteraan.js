@@ -329,8 +329,6 @@ export function createSumdaKesejahteraanRouter({ pool, config, files: store = cr
     if (fields.length) await audit(c, req.actor, 'subbagsumda.personel.update', 'subbagsumda.personel', p.id, { fields, version: p.version + 1 })
   }
 
-  /* ------------------------------------------------------------ Lampiran */
-
   const BOLEH_UNGGAH = ['Diajukan', 'Diproses', 'Disetujui', 'Selesai'] // K36
 
   async function cekUnggah(c, id, lock) {

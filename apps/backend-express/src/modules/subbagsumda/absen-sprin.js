@@ -30,7 +30,6 @@ import { HARI_INI, HttpError, UUID_RE, body, cariNomorSql, idParam, makeHandle, 
 
 const handle = makeHandle({ sdl_sumda_absen_sprin_kunci_uq: 'sprin_ganda' })
 
-/** Status Sprin alias `s` (kolom tmt_mulai, tmt_berakhir, id). Padanan JS: statusSprin (absen-tahap3.js). */
 export const STATUS_SPRIN_SQL = (s) => `CASE WHEN ${s}.id IS NULL THEN 'tanpa_sprin'
   WHEN ${s}.tmt_mulai IS NOT NULL AND ${s}.tmt_berakhir IS NOT NULL AND ${s}.tmt_berakhir < ${s}.tmt_mulai THEN 'periksa'
   WHEN ${s}.tmt_mulai IS NOT NULL AND ${s}.tmt_mulai > ${HARI_INI} THEN 'belum_mulai'

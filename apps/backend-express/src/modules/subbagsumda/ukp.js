@@ -35,7 +35,7 @@ import { HARI_INI, HttpError, USIA_PENSIUN, body, cariNomorSql, makeHandle, perm
 const P = Object.freeze({ read: 'subbagsumda.personel.read', create: 'subbagsumda.personel.create', update: 'subbagsumda.personel.update' })
 export const KETERANGAN_UKP = Object.freeze(['ok', 'tidak_bisa', 'data_kurang'])
 export const KETERANGAN_BINTARA = Object.freeze(['ok', 'data_kurang'])
-const UKURAN = new Set([5, 10, 50, 100]) // sama dengan Pager bersama (PaginationR5H5)
+const UKURAN = new Set([5, 10, 50, 100])
 const KUERI_DAFTAR = new Set(['tahun', 'pangkat', 'bagian', 'keterangan', 'page', 'size'])
 const LEBAR_REKAP_UKP = 4
 const PERWIRA_AKTIF = `p.deleted_at IS NULL AND p.status='Aktif' AND ${POLRI_SQL('p')}`
@@ -159,7 +159,6 @@ export async function rekapBintaraData(c, dari) {
   return { dari, tahun, baris, catatan: { dataKurang: daftar.filter((p) => p.keterangan === 'data_kurang').length }, aturan: CATATAN_BINTARA }
 }
 
-/** Kueri daftar bersama /ukp dan /ukp/bintara. */
 function kueriDaftar(req, pangkatSah, keteranganSah) {
   for (const k of Object.keys(req.query)) if (!KUERI_DAFTAR.has(k) || typeof req.query[k] !== 'string') throw new HttpError(400, 'invalid_input')
   const f = {}
@@ -213,7 +212,6 @@ export function createSumdaUkpRouter({ pool }) {
       dataKurang: semua.filter((p) => p.keterangan === 'data_kurang').length,
       pendidikanKurang: semua.filter((p) => p.kurangPendidikan.length > 0).length, // R5H42 R9 (aditif)
     }
-    // Filter tampilan atas baris yang memang boleh dilihat (lihat komentar berkas).
     let items = semua
     if (keterangan) items = items.filter((p) => p.keterangan === keterangan)
     if (tahun !== null) items = items.filter((p) => p.tahunBerikutnya === tahun)

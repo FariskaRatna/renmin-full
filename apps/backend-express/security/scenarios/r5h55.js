@@ -92,7 +92,6 @@ export async function verifyR5H55SumdaAbsenKeluarMasuk({ env }) {
   const ekspor = async () => (await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE event_key='subbagsumda.absen.keluar_masuk.export'")).rows[0].n
   const awal = await jejak()
 
-  // ---- 1. Guard tanpa jejak di 14 rute ----
   const rute = [['GET', `${V}/keluar-masuk`], ['GET', `${V}/keluar-masuk/tindak-lanjut`], ['GET', `${V}/keluar-masuk/unduh?bulan=${bulanIni}`],
     ['GET', `${V}/luar-struktur`], ['GET', `${V}/luar-struktur/${pAktif}/sprin`], ['GET', `${V}/tutup-buku/${bulanIni}/keluar-masuk`],
     ['POST', `${V}/keluar-masuk`, isiKm({ noTr: 'ST/LAIN' })], ['PATCH', `${V}/keluar-masuk/${km0.id}`, { ...isiKm({ jabatan: 'X' }), version: km0.version }],
@@ -116,7 +115,6 @@ export async function verifyR5H55SumdaAbsenKeluarMasuk({ env }) {
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan guard tidak meninggalkan jejak')
 
-  // ---- 2. Matriks R / M ----
   for (const [m, path, b] of rute.slice(MUT)) status(await baca.call(m, path, b ?? null, true), 403, `R saja ${m} ${path.replace(V, '')}`)
   for (const [m, path] of rute.slice(0, MUT)) status(await mSaja.call(m, path, null, false), 403, `M saja ${m} ${path.replace(V, '')}`)
   for (const [m, path] of [['POST', `${V}/keluar-masuk`], ['PATCH', `${V}/keluar-masuk/${km0.id}`], ['POST', `${V}/luar-struktur/sprin`],
@@ -125,14 +123,12 @@ export async function verifyR5H55SumdaAbsenKeluarMasuk({ env }) {
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan matriks tidak meninggalkan jejak')
 
-  // ---- 3. CSRF / Origin ----
   for (const [m, path, b] of rute.slice(MUT)) {
     status(await kelola.call(m, path, b ?? null, false), 403, `${m} ${path.replace(V, '')} tanpa CSRF`)
     status(await kelola.call(m, path, b ?? null, true, { origin: 'https://evil.example' }), 403, `${m} ${path.replace(V, '')} Origin asing`)
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan CSRF tidak meninggalkan jejak')
 
-  // ---- 4. Masukan jahat ----
   const postKm = (b) => kelola.call('POST', `${V}/keluar-masuk`, b, true)
   const postSp = (b) => kelola.call('POST', `${V}/luar-struktur/sprin`, b, true)
   status(await postKm(isiKm({ x: 1 })), 400, 'KM field asing')
@@ -171,7 +167,6 @@ export async function verifyR5H55SumdaAbsenKeluarMasuk({ env }) {
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'masukan jahat tidak meninggalkan jejak')
 
-  // ---- 5. IDOR ----
   const respon404 = []
   for (const [m, path, b] of [['PATCH', `${V}/keluar-masuk/${ACAK}`, { ...isiKm(), version: 1 }], ['DELETE', `${V}/keluar-masuk/${ACAK}?version=1`],
     ['PATCH', `${V}/luar-struktur/sprin/${ACAK}`, { nomor: 'X', version: 1 }], ['DELETE', `${V}/luar-struktur/sprin/${ACAK}?version=1`],
@@ -188,7 +183,6 @@ export async function verifyR5H55SumdaAbsenKeluarMasuk({ env }) {
   equal(new Set(respon404.map((t) => JSON.parse(t).error)).size, 1, 'semua 404 IDOR berkode sama')
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'IDOR tidak meninggalkan jejak')
 
-  // ---- 6. Kerahasiaan + kekalnya arsip kejadian ----
   const km1 = item(await kelola.call('PATCH', `${V}/keluar-masuk/${km0.id}`, { ...isiKm({ jabatan: 'PAMEN 2' }), version: km0.version }, true))
   item(await kelola.call('PATCH', `${V}/luar-struktur/sprin/${sp0.id}`, { nomor: `SPRIN/${PENANDA}`, instansi: `BNPT ${PENANDA}`, tmtMulai: hariIni, version: sp0.version }, true))
   const tb = JSON.parse((await kelola.call('GET', `${V}/tutup-buku`)).text)
@@ -211,7 +205,6 @@ export async function verifyR5H55SumdaAbsenKeluarMasuk({ env }) {
   equal(auditTeks.includes(PENANDA) || /Sec Lima|99275500|BNPT|PAMEN/.test(auditTeks), false, 'audit tanpa keterangan/no. TR/no. Sprin/instansi/nama/NRP/jabatan')
   contains(await baca.call('GET', `${V}/luar-struktur/${pAktif}/sprin`), PENANDA, 'nomor Sprin tampil bagi R')
 
-  // ---- 7. Unduhan ----
   item(await kelola.call('POST', `${V}/keluar-masuk`, isiKm({ nama: '=HYPERLINK("http://evil.example","x") SEC55', nomor: '', noTr: 'ST/RUMUS' }), true))
   const eAwal = await ekspor()
   const hd = await baca.call('HEAD', `${V}/keluar-masuk/unduh?bulan=${bulanIni}`, null, true)
@@ -226,7 +219,6 @@ export async function verifyR5H55SumdaAbsenKeluarMasuk({ env }) {
   equal(ls[0].includes('t="inlineStr"') && ls[0].includes('=HYPERLINK('), true, 'nama berawalan = tetap teks')
   equal(await ekspor(), eAwal + 1, 'audit export tercatat')
 
-  // ---- 8. Pencabutan seketika ----
   const coba = () => postKm(isiKm({ noTr: 'ST/CABUT' }))
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try {

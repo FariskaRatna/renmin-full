@@ -97,7 +97,6 @@ async function bersihkan() {
   await sql.query(`DELETE FROM ${T}_lampiran WHERE dokumen_id = ANY($1::uuid[])`, [ids])
   await sql.query(`DELETE FROM ${T} WHERE id = ANY($1::uuid[])`, [ids])
   await sql.query(`DELETE FROM sdl_audit_events WHERE subject_type='${SUBJ}' AND subject_id = ANY($1::text[])`, [ids])
-  // Regresi Perkasatfung (bagian 10).
   const ps = (await sql.query(`SELECT id::text FROM sdl_binfung_perkasatfung WHERE tentang LIKE '${PREFIX}%'`)).rows.map((r) => r.id)
   const tahap = 'SELECT id FROM sdl_binfung_perkasatfung_tahap WHERE perkasatfung_id = ANY($1::uuid[])'
   const plamp = `SELECT id FROM sdl_binfung_perkasatfung_lampiran WHERE tahap_id IN (${tahap})`
@@ -149,7 +148,7 @@ async function main() {
   check('materi pokok multi-baris tersimpan apa adanya', d1.materiPokok === MATERI, JSON.stringify(d1.materiPokok))
   const tanpaMateri = await buat(staf, { judul: `${PREFIX}Perpol 7 2023` })
   check('staf buat tanpa materi pokok → 201, materi kosong', tanpaMateri.status === 201 && tanpaMateri.body.item.materiPokok === '')
-  const panjang = 'ꦲ'.repeat(19999) + 'a' // 20.000 karakter, sebagian 3-byte UTF-8 (±60 KB)
+  const panjang = 'ꦲ'.repeat(19999) + 'a'
   const rP = await buat(op, { judul: `${PREFIX}Materi panjang`, materiPokok: panjang })
   check('materi 20.000 karakter (3-byte) diterima', rP.status === 201 && rP.body.item.materiPokok === panjang, short(rP))
   for (const [lbl, o] of [

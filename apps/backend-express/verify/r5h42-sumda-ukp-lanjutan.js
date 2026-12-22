@@ -29,8 +29,6 @@ let fail = 0
 const log = (...p) => console.log(...p)
 const check = (label, ok, detail = '') => { if (!ok) fail++; log(`${ok ? '  OK    ' : '  GAGAL '} ${label}${detail ? ` — ${detail}` : ''}`) }
 
-// --- 0. Aturan murni ----------------------------------------------------------------------------------------------
-
 function bagian0() {
   log('\n0a. Perwira: setiap sel tabel pedoman')
   const PERW = '2000-03-10'; const AKHIR = '2020-03-10'
@@ -171,8 +169,6 @@ function bagian0() {
   check('golongan', golonganUkp('IPDA') === 'perwira' && golonganUkp('AIPDA') === 'bintara' && golonganUkp('AIPTU') === null)
 }
 
-// --- Bagian DB/API ------------------------------------------------------------------------------------------------
-
 const PER = '/api/v1/subbagsumda/personel'
 const UKP = '/api/v1/subbagsumda/ukp'
 const AWALAN = awalanUji('42')
@@ -230,7 +226,6 @@ async function bersihkan() {
   await sql.query('DELETE FROM sdl_sumda_personel WHERE id = ANY($1::uuid[])', [pids])
 }
 
-/** Berkas impor mini: judul + baris (nilai per judul). */
 const berkasImpor = (judul, rows) => buildXlsx([{ name: 'DATA KGB DAN SL', rows: [judul.map((j) => ({ v: j, bold: true })), ...rows.map((r) => judul.map((j) => r[j] ?? ''))] }])
 const kirimImpor = (a, qs, bytes) => call(a, 'POST', `${PER}/impor?${qs}`, undefined,
   { multipart: [{ name: 'file', filename: 'uji-r5h42.xlsx', contentType: XLSX_TYPE, bytes }] })
@@ -589,7 +584,6 @@ async function bagian5(staf, op, ka, C, P) {
   check('CSV ukp: 11 kolom lama + 5 di akhir; SESPIM KOMPOL IIIA2 → Syarat eselon Memenuhi', up.status === 200 && up.header === hdr('ukp') && hu.length === 16 &&
     hu.slice(0, 11).join() === 'NRP,NIP,Nama,Pangkat,Bagian,Dikbang akhir,Dikum,MDP,MDDP,TMT pangkat berikutnya,Keterangan' &&
     hu.slice(11).join() === 'Status dikum,Akreditasi,Nivelering,Syarat eselon,Kurang data pendidikan' && sp?.[13] === 'IIIA2' && sp[14] === 'Memenuhi', `${sp}`)
-  // Personel: 3 kolom di akhir.
   const hp = MODUL_EKSPOR.personel.header
   const pe = await csv(ka, `${LAP}/ekspor/personel?status=Aktif`)
   check('CSV personel: 15 kolom lama + Status dikum, Akreditasi, Dikjur', pe.status === 200 && pe.header === hdr('personel') && hp.length === 18 &&
@@ -599,7 +593,6 @@ async function bagian5(staf, op, ka, C, P) {
   const lc = (await call(ka, 'GET', `${LAP}/capabilities`)).body
   check('capabilities: 21 modul (R5H46 +kendaraan), ukp-bintara & ukp-berkas true', Object.keys(lc?.modul ?? {}).length === 21 && lc.modul['ukp-bintara'] === true &&
     lc.modul['ukp-berkas'] === true, JSON.stringify(lc?.modul))
-  // Dashboard: angka kartu = tab Berkas; ukpTahunDepan = tab UKP.
   const dk = (await call(staf, 'GET', '/api/v1/subbagsumda/dashboard')).body?.totals
   const tab = (await call(staf, 'GET', `${UKP}/berkas?size=5`)).body?.ringkasan
   const ukp = (await call(staf, 'GET', `${UKP}?size=5`)).body

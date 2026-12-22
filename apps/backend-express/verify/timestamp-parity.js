@@ -84,7 +84,6 @@ const CLOCK_PROBES = [
 /** Aturan format RFC3339Nano Go: tanpa pecahan, atau pecahan tanpa nol di ekor. */
 const GO_RFC3339NANO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{0,8}[1-9])?Z$/
 
-/** Semua string berbentuk waktu, beserta jalur JSON-nya. */
 const TIMESTAMPISH = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/
 
 function collectTimestamps(value, path, out) {

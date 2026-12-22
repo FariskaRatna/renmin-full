@@ -44,7 +44,6 @@ export async function audit(c, actor, event, subject, metadata = {}) {
     [actor, `${SUBJEK}.${event}`, SUBJEK, subject, metadata])
 }
 
-/** Bawaan: bagian ada di tabel hidup. Arsip memakai varian sendiri (bagian bisa saja sudah dihapus). */
 const cekBagianHidup = async (db, id) => (await db.query('SELECT 1 FROM sdl_sumda_absen_bagian WHERE id=$1::uuid', [id])).rowCount > 0
 
 /**

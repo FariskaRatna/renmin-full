@@ -97,7 +97,6 @@ async function main() {
   await db.ping()
   log(`\nBackend: ${config.apiBase}`)
   const [op, staf, ka, kabag] = await Promise.all(['op-subbagsumda', 'staf-subbagsumda', 'kasubbagsumda', 'kabagrenmin'].map(actorFor))
-  // Salinan data asli (ganti utuh!) — dikembalikan di finally.
   const asliAnimo = (await sql.query('SELECT to_jsonb(a) AS j FROM sdl_sumda_animo a')).rows.map((r) => r.j)
   const asliDsp = (await sql.query('SELECT to_jsonb(d) AS j FROM sdl_sumda_dsp d')).rows.map((r) => r.j)
   log(`  (disalin: ${asliAnimo.length} baris animo, ${asliDsp.length} baris DSP)`)

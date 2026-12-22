@@ -185,7 +185,6 @@ async function filterDaftar(db, query, tambahan = []) {
   if (status !== '') { args.push(status); where.push(`p.status=$${args.length}`) }
   if (jenis !== '') { args.push(jenis); where.push(`p.jenis=$${args.length}`) }
   if (tahap !== '') { args.push(Number(tahap)); where.push(`p.tahap=$${args.length}`) }
-  // Mockup: filter bulan memakai tanggal MULAI (grafik tren paket per bulan mulai).
   if (bulan !== '') { args.push(`${bulan}-01`); where.push(`date_trunc('month',p.tanggal_mulai)=$${args.length}::date`) }
   if (perhatian === '1') where.push(perhatianSql())
   return { where: where.length ? where.join(' AND ') : 'TRUE', args, filter: { q: q !== '', status, jenis, tahap, bulan, perhatian } }
@@ -196,9 +195,6 @@ const URUT = 'ORDER BY p.tahun DESC, p.urut DESC, p.id'
 const HEADER_CSV = ['Nomor Paket', 'Nama Paket', 'Referensi REN', 'Jenis', 'Nilai', 'Penanggung Jawab', 'Penyedia', 'Mulai',
   'Target', 'Tahap', 'Progres Fisik', 'Status', 'Serah Terima']
 
-/* --------------------------------------------------------------------------------- ringkasan */
-
-/** Ringkasan dashboard (mockup dashboard/highLevelCharts), dihitung dari satu potret baca. */
 function hitungRingkasan(rows, hari) {
   const aktif = rows.filter((p) => !['Selesai', 'Dibatalkan'].includes(p.status))
   const selesai = rows.filter((p) => p.status === 'Selesai')
@@ -241,8 +237,6 @@ function hitungRingkasan(rows, hari) {
     })),
   }
 }
-
-/* ------------------------------------------------------------------------------------ router */
 
 export function createSumdaPengadaanRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
@@ -492,8 +486,6 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     })
     respond(res, 200, { item })
   }))
-
-  /* ------------------------------------------------------------------------------- dokumen */
 
   router.post('/:id/dokumen', json, handle(async (req, res) => {
     await need(req, P.manage)

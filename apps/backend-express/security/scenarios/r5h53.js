@@ -85,7 +85,6 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   let dsp0 = JSON.parse((await kelola.call('GET', `${V}/dsp-golongan`)).text).items
   const awal = await jejak()
 
-  // ---- 1. Guard tanpa jejak di 8 rute baru (+ PATCH bagian berkunci baru) ----
   const rute = [['GET', `${V}/rekap?jenis=perbagian`], ['GET', `${V}/rekap/unduh`], ['GET', `${V}/dsp-golongan`], ['GET', `${V}/tutup-buku`],
     ['GET', `${V}/tutup-buku/${bulanIni}`],
     ['PUT', `${V}/dsp-golongan`, { items: [{ golongan: 'AKP', dsp: 1, version: 1 }] }], ['POST', `${V}/tutup-buku`, { periode: bulanIni, versi: 0 }],
@@ -105,7 +104,6 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan guard tidak meninggalkan jejak')
 
-  // ---- 2. Matriks R / M ----
   for (const [m, path, b] of rute.slice(5)) status(await baca.call(m, path, b ?? null, true), 403, `R saja ${m} ${path.replace(V, '')}`)
   for (const [m, path] of rute.slice(0, 5)) status(await mSaja.call(m, path, null, false), 403, `M saja ${m} ${path.replace(V, '')}`)
   // Hak M diputus SEBELUM body dibaca: body di atas batas tetap 403, bukan 413.
@@ -113,14 +111,12 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   status(await baca.call('PUT', `${V}/dsp-golongan`, Buffer.alloc(1 << 20, 0x41), true), 403, 'R saja: PUT dsp-golongan 1 MB → 403 dahulu')
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan matriks tidak meninggalkan jejak')
 
-  // ---- 3. CSRF / Origin ----
   for (const [m, path, b] of rute.slice(5)) {
     status(await kelola.call(m, path, b, false), 403, `${m} ${path.replace(V, '')} tanpa CSRF`)
     status(await kelola.call(m, path, b, true, { origin: 'https://evil.example' }), 403, `${m} ${path.replace(V, '')} Origin asing`)
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan CSRF tidak meninggalkan jejak')
 
-  // ---- 4. Bentuk dan masukan jahat ----
   const tutup = (b) => kelola.call('POST', `${V}/tutup-buku`, b, true)
   const putDsp = (b) => kelola.call('PUT', `${V}/dsp-golongan`, b, true)
   const patchBg = (x) => kelola.call('PATCH', `${V}/formasi/bagian/${bg.id}`, { nama: bg.nama, namaSingkat: '', urutan: 1, version: bg.version, ...x }, true)
@@ -160,7 +156,6 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   for (const path of [`${V}/rekap?jenis=detail`, `${V}/dsp-golongan`, `${V}/tutup-buku`]) equal((await baca.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path.replace(V, '')}`)
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'masukan jahat tidak meninggalkan jejak')
 
-  // ---- 4b. R5H54 D5: alias_ganda, isi berawalan '=' di xlsx, DSP serentak ----
   const bg2 = item(await kelola.call('POST', `${V}/formasi/bagian`, { nama: 'SEC53 KEDUA', urutan: 2 }, true))
   const bgAl = item(await patchBg({ alias: ['SEC53 ALIASX'] }))
   const patchAl = (x) => kelola.call('PATCH', `${V}/formasi/bagian/${bg.id}`, { nama: bg.nama, namaSingkat: '', urutan: 1, version: bgAl.version, ...x }, true)
@@ -182,7 +177,6 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   dsp0 = JSON.parse((await kelola.call('GET', `${V}/dsp-golongan`)).text).items
   equal(dsp0.find((d) => d.golongan === 'AKP').version, dspV + 1, 'PUT DSP serentak: versi naik tepat 1')
 
-  // ---- 5. Tutup buku sah, kerahasiaan alasan ----
   status(await tutup({ periode: bulanIni, versi: 0 }), 201, 'tutup buku sah (R+M)')
   const r9 = await tutup({ periode: bulanIni, versi: 1, alasan: `${PENANDA}`.slice(0, 9) })
   status(r9, 400, 'tutup ulang alasan 9 → 400')
@@ -207,7 +201,6 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   }
   const sidik = await sidikArsip()
 
-  // ---- 6. Kekekalan arsip ----
   for (const path of [`${V}/tutup-buku`, `${V}/tutup-buku/${bulanIni}`, `${V}/tutup-buku/${bulanIni}?versi=1`]) {
     for (const m of ['PATCH', 'DELETE', 'PUT']) {
       const r = await kelola.call(m, path, {}, true)
@@ -217,7 +210,6 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   status(await kelola.call('POST', `${V}/tutup-buku/${bulanIni}`, {}, true), 404, 'POST /tutup-buku/:periode → 404')
   status(await tutup({ periode: bulanIni, versi: 3, alasan: 'x'.repeat(501) }), 400, 'alasan 501 → 400 (versi aktif 3 sesudah uji serentak)')
 
-  // ---- 7. Unduhan ----
   const eAwal = await ekspor()
   const hd = await baca.call('HEAD', `${V}/rekap/unduh`, null, true)
   status(hd, 405, 'HEAD /rekap/unduh → 405'); equal(hd.headers.get('allow'), 'GET', 'Allow: GET')
@@ -238,7 +230,6 @@ export async function verifyR5H53SumdaAbsenRekap({ env }) {
   }
   equal(await ekspor(), eAwal + 2, 'audit export tercatat per unduhan GET')
 
-  // ---- 8. Pencabutan seketika ----
   const opId = users.kelola_r5h53.id
   const versiKini = JSON.parse((await baca.call('GET', `${V}/tutup-buku`)).text).terakhir.versi
   const ulang = () => tutup({ periode: bulanIni, versi: versiKini, alasan: 'Alasan pencabutan uji' })

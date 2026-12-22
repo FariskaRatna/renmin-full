@@ -94,7 +94,6 @@ export function loadConfig(env = process.env) {
   // berada di RustFS tetap terbaca setelah rollback (K5).
   if (useS3 && !s3) throw new Error(`SDL_FILE_STORAGE=s3 requires valid SDL_S3_* settings (${s3Issue})`)
 
-  // Port SMTP dipaksa 465 atau 587; nilai lain apa pun jatuh ke 587.
   const smtpPort = env.SDL_SMTP_PORT === '465' ? 465 : 587
 
   return {

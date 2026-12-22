@@ -84,7 +84,6 @@ const versiKueri = (req) => {
 const rapat = (v, max) => namaRapat(teks(v, 0, max))
 const NOMOR_RE = /^[A-Za-z0-9 ._/()[\]-]{2,64}$/
 
-/** Isian kejadian dari body (POST/PATCH, penggantian penuh). */
 function isiKejadian(b) {
   const tmt = tanggal(b.tmt, 1940, 2100)
   if (!tmt) throw new HttpError(400, 'invalid_input')

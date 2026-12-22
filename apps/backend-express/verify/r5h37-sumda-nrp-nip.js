@@ -119,7 +119,7 @@ async function main() {
     // Review D1 (pemilik 2026-12-06): nomor yang sama di KOLOM LAIN milik personel aktif lain -> 409 nomor_beda_kolom.
     const silang = await call(op, 'POST', PER, dasar({ nrp: NIP('PNS') }, 'Uji Silang Formulir'))
     check('D1: POST NRP = NIP personel lain → 409 nomor_beda_kolom', silang.status === 409 && silang.body?.error === 'nomor_beda_kolom', short(silang))
-    const silangNip = await call(op, 'POST', PER, dasar({ nip: ` ${AWALAN}${'1'.repeat(12)} ` }, 'Uji Silang NIP', PNS)) // = NRP 18 digit "Uji NRP 18"
+    const silangNip = await call(op, 'POST', PER, dasar({ nip: ` ${AWALAN}${'1'.repeat(12)} ` }, 'Uji Silang NIP', PNS))
     check('D1: POST NIP = NRP personel lain (spasi tepi) → 409 nomor_beda_kolom', silangNip.status === 409 && silangNip.body?.error === 'nomor_beda_kolom', short(silangNip))
     const vPol = (await call(op, 'GET', `${PER}/${polNip.body.item.id}`)).body.item.version
     const silangPatch = await call(op, 'PATCH', `${PER}/${polNip.body.item.id}`, { ...dasar({ nrp: NIP('PNS') }, 'Uji Polri NIP'), version: vPol })
@@ -180,7 +180,6 @@ async function main() {
     // Kolom NRP/NIP campur bernama "NRP/NIP" juga diterima; bersama kolom NIP → kolom_ganda.
     check('NRP/NIP + NIP → 400 kolom_ganda', (await pratinjau(op, berkas(['NAMA', 'PANGKAT', 'NRP/NIP', 'NIP'], []))).body?.error === 'kolom_ganda')
     check('hanya kolom NIP (tanpa NRP) sah (T5)', (await pratinjau(op, berkas(['NAMA', 'PANGKAT', 'NIP'], [['Uji Hanya NIP', 'PENATA', NIP('I5')]]))).body?.ringkasan?.baru === 1)
-    // Kolom terpisah.
     const pisah = berkas(['NAMA', 'PANGKAT', 'NRP', 'NIP'], [
       ['Uji Pisah PNS', 'PENATA', '', NIP('PNS')], // personel lama ber-NIP → cocok lewat NIP (berubah/sama, bukan baru)
       ['Uji Pisah Dua', 'BRIPTU', N('J2'), NIP('J2')], ['Uji Pisah Kosong', 'BRIPTU', '', ''],

@@ -330,7 +330,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     }
   }))
 
-  // ---- 72. GET /reconciliation ----
   router.get('/reconciliation', handle(async (req, res) => {
     const year = readYear(req, res)
     if (year === undefined) return
@@ -437,7 +436,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     }
   }))
 
-  // ---- 62. GET / ----
   router.get('/', handle(async (req, res) => {
     const year = readYear(req, res)
     if (year === undefined) return
@@ -531,7 +529,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     }
   }))
 
-  // ---- 64. POST /pagu ----
   router.post('/pagu', json, handle(async (req, res) => {
     const decoded = typedDecode(req, PAGU_SCHEMA)
     if (!decoded.ok) {
@@ -610,7 +607,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     }
   }))
 
-  // ---- 65. POST /pagu/:id/review ----
   router.post('/pagu/:id/review', json, handle(async (req, res) => {
     const decoded = typedDecode(req, CHECK_SCHEMA)
     if (!decoded.ok) {
@@ -685,7 +681,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     respond(res, 200, { id, status: input.decision, version: outcome.version })
   }))
 
-  // ---- 66. POST /realisasi ----
   router.post('/realisasi', json, handle(async (req, res) => {
     const decoded = typedDecode(req, REALISASI_SCHEMA)
     if (!decoded.ok) {
@@ -755,7 +750,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     }
   }))
 
-  // ---- 67. POST /realisasi/:id/review ----
   router.post('/realisasi/:id/review', json, handle(async (req, res) => {
     const decoded = typedDecode(req, CHECK_SCHEMA)
     if (!decoded.ok) {
@@ -900,7 +894,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     respond(res, 200, { id, status: input.decision, version: outcome.version })
   }))
 
-  // ---- 68. GET /realisasi/:id/evidence ----
   router.get('/realisasi/:id/evidence', handle(async (req, res) => {
     const id = req.params.id
     try {
@@ -927,7 +920,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     }
   }))
 
-  // ---- 69. POST /realisasi/:id/evidence ----
   router.post('/realisasi/:id/evidence', handle(async (req, res) => {
     const id = req.params.id
     const user = req.actor
@@ -1064,7 +1056,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     })
   }))
 
-  // ---- 70. GET /realisasi/:id/evidence/:proofId/download ----
   router.get('/realisasi/:id/evidence/:proofId/download', handle(async (req, res) => {
     const { id, proofId } = req.params
     const user = req.actor
@@ -1140,7 +1131,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     res.status(200).end(plain)
   }))
 
-  // ---- 71. POST /realisasi/:id/evidence/:proofId/review ----
   router.post('/realisasi/:id/evidence/:proofId/review', json, handle(async (req, res) => {
     const decoded = typedDecode(req, EVIDENCE_REVIEW_SCHEMA)
     if (!decoded.ok) {

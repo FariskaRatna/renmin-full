@@ -86,7 +86,6 @@ export function createUsersRouter({ pool }) {
     }
   }
 
-  // ---- GET /users ----
   router.get('/users', handle(async (req, res) => {
     try {
       const { rows } = await pool.query(
@@ -137,7 +136,6 @@ export function createUsersRouter({ pool }) {
     }
   }))
 
-  // ---- GET /units ----
   router.get('/units', handle(async (req, res) => {
     try {
       const { rows } = await pool.query(
@@ -151,7 +149,6 @@ export function createUsersRouter({ pool }) {
     }
   }))
 
-  // ---- GET /audit ----
   router.get('/audit', handle(async (req, res) => {
     try {
       // Hanya router admin terlindungi ini yang mengekspos pratinjau audit.
@@ -180,7 +177,6 @@ export function createUsersRouter({ pool }) {
     }
   }))
 
-  // ---- POST /users ----
   router.post('/users', json, handle(async (req, res) => {
     const payload = parsePayload(req, ['username', 'email', 'displayName', 'reason'])
     if (!payload.ok) {
@@ -238,7 +234,6 @@ export function createUsersRouter({ pool }) {
     writeJson(res, 201, { id: outcome.userId, temporaryPassword: temporary })
   }))
 
-  // ---- PATCH /users/:userID ----
   router.patch('/users/:userID', json, handle(async (req, res) => {
     const id = req.params.userID
     const payload = parsePayload(req, ['email', 'displayName', 'active', 'version', 'reason'])
@@ -313,7 +308,6 @@ export function createUsersRouter({ pool }) {
     writeJson(res, 200, { version: outcome.version })
   }))
 
-  // ---- PUT /users/:userID/access ----
   router.put('/users/:userID/access', json, handle(async (req, res) => {
     const id = req.params.userID
     const payload = parsePayload(req, ['version', 'reason', 'primaryUnit', 'grants'])
@@ -427,7 +421,6 @@ export function createUsersRouter({ pool }) {
     writeJson(res, 200, { version: outcome.version })
   }))
 
-  // ---- PATCH /users/:userID/otp ----
   router.patch('/users/:userID/otp', json, handle(async (req, res) => {
     const payload = parsePayload(req, ['enabled', 'version', 'reason', 'confirmPassword'])
     const confirmPassword = payload.ok ? payload.value.confirmPassword : undefined

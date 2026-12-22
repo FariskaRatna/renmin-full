@@ -45,7 +45,6 @@ export async function verifyR5H57SumdaMasterDataTahap2({ env }) {
   const tulis = (s, set, code, name, mutation = true, options = {}) => s.call('POST', `${M}/${set}`, { code, name }, mutation, options)
   const jumlah = async (q, p = []) => Number((await env.pool.query(q, p)).rows[0].n)
 
-  // ---- 1. Guard enam set ----
   for (const set of ENAM) {
     status(await anon.call('GET', `${M}/${set}`), 401, `anonim baca ${set}`)
     status(await tulis(anon, set, 'R57A', 'Nama Uji'), 401, `anonim tulis ${set}`)
@@ -73,7 +72,6 @@ export async function verifyR5H57SumdaMasterDataTahap2({ env }) {
   }
   equal(await jumlah("SELECT count(*) AS n FROM sdl_opsi_dropdown WHERE code LIKE 'R57%'"), 0, 'tidak ada pilihan tertulis oleh permintaan yang ditolak')
 
-  // ---- 2. Operator tidak bisa menambah pilihan lewat jalur lain ----
   for (const s of ['jenis-diklat', 'sumda-jenis-diklat', 'kondisi-aset', 'jenisKendaraan', 'jenis-paket']) {
     status(await op.call('POST', `${PER}/opsi/${s}`, { name: 'Pilihan Operator' }, true), 400, `operator POST /personel/opsi/${s}`)
   }
@@ -87,7 +85,6 @@ export async function verifyR5H57SumdaMasterDataTahap2({ env }) {
     equal(od.status === 200 && ENAM.every((k) => !(k in json(od))), true, `${label}: opsi-dropdown tanpa enam daftar`)
   }
 
-  // ---- 3. Rute opsi per modul ----
   for (const [path] of OPSI) {
     status(await anon.call('GET', path), 401, `anonim ${path}`)
     status(await sempit.call('GET', path), 403, `tanpa hak baca ${path}`)
@@ -112,7 +109,6 @@ export async function verifyR5H57SumdaMasterDataTahap2({ env }) {
   const asetOpsi = json(await op.call('GET', '/api/v1/subbagsumda/aset/opsi'))
   equal(asetOpsi.kondisi.join() === 'Baik,Perlu Pemeriksaan,Rusak Ringan,Rusak Berat' && asetOpsi.perKondisi.length === 4, true, 'aset/opsi dari isi awal 106')
 
-  // ---- 4. Ganti nama berantai terisolasi ----
   status(await tulis(sa, 'sumda-jenis-diklat', 'R57JD', 'Jenis R57 Uji'), 201, 'Superadmin tambah Jenis Diklat')
   status(await tulis(sa, 'sumda-kategori-kompetensi', 'R57KK', 'Jenis R57 Uji'), 201, 'nama sama di set lain')
   status(await tulis(sa, 'sumda-jenis-diklat', 'R57JD2', 'jenis r57 uji'), 409, 'nama sama beda huruf → 409')
@@ -133,7 +129,6 @@ export async function verifyR5H57SumdaMasterDataTahap2({ env }) {
   const hapus = await sa.call('DELETE', `${M}/sumda-jenis-diklat/R57JD`, undefined, true)
   status(hapus, 409, 'hapus pilihan yang dipakai'); contains(hapus, 'code_in_use', 'kode galat dipakai')
 
-  // ---- 5. Kode/set aneh ----
   for (const code of ["X';--", '__proto__', 'constructor', 'hasOwnProperty', '../R57JD']) {
     status(await sa.call('PATCH', `${M}/sumda-jenis-diklat/${encodeURIComponent(code)}`, { code, name: 'Nama Uji' }, true), 404, `PATCH kode ${code}`)
     status(await sa.call('DELETE', `${M}/sumda-jenis-diklat/${encodeURIComponent(code)}`, undefined, true), 404, `DELETE kode ${code}`)

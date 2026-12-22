@@ -73,7 +73,6 @@ export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, max
     let fileCount = 0
 
     parser.on('field', (name, value) => {
-      // Field pertama yang menang, seperti r.FormValue().
       if (!(name in fields)) fields[name] = value
       jumlahField.set(name, (jumlahField.get(name) ?? 0) + 1)
     })

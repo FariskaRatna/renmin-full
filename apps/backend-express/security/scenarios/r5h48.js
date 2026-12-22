@@ -79,7 +79,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
     return json(r).item
   }
 
-  // Snapshot nyata dulu.
   const buf0 = bukuAbk()
   const s0 = await imporPenuh(penuh, buf0)
   equal(s0.jumlahBaris, 46, '46 kesatuan tersimpan')
@@ -94,7 +93,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   const jalankan = (s, [, m, path, b]) => (m === 'UPLOAD' ? s.upload(path, { filename: 'x.xlsx', data: buf0 }) : s.call(m, path, b ?? null, m !== 'GET'))
   const singkat = (p) => p.slice(B.length).replace(/[0-9a-f-]{36}/g, ':id').replace(/sidik=[^&]+&harap=.+$/, 'sidik&harap')
 
-  // ---- 1. Guard ----
   const g0 = await hitung(env)
   for (const e of semua().filter((x) => x[1] === 'GET')) status(await jalankan(anon, e), 401, `anonim ${singkat(e[2])}`)
   status(await anon.call('GET', `${B}/capabilities`), 401, 'anonim capabilities')
@@ -113,7 +111,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   }
   equal(await hitung(env), g0, 'penolakan guard tanpa jejak')
 
-  // ---- 2. Matriks read / impor ----
   contains(await baca.call('GET', `${B}/capabilities`), '"canRead":true,"canImpor":false', 'capabilities baca')
   contains(await imporSaja.call('GET', `${B}/capabilities`), '"canRead":false,"canImpor":false', 'impor tanpa read: tidak bisa apa-apa')
   contains(await penuh.call('GET', `${B}/capabilities`), '"canRead":true,"canImpor":true', 'capabilities penuh')
@@ -123,7 +120,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   for (const s of [baca, imporSaja]) status(await s.upload(`${B}/impor?mode=pratinjau`, { filename: 'besar.xlsx', data: Buffer.alloc(6 << 20, 0x41) }), 403, 'tanpa hak lengkap + 6 MB → 403 dahulu')
   equal(await hitung(env), m0, 'penolakan matriks tanpa jejak')
 
-  // ---- 3. Pratinjau tanpa jejak; sidik/harap; duplikat; bentuk strict ----
   const p1 = await hitung(env)
   const buf1 = bukuAbk({ periode: '2026/1 - 2026/12', judul: 'SI ABK Presisi - Laporan | Rekap ABK 2026 Des' })
   const pr = json(await pratinjau(penuh, buf1))
@@ -149,7 +145,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   status(await penuh.call('POST', `${I0}/hapus`, raw('{"__proto__":{"a":1},"version":1}'), true), 400, '__proto__')
   status(await penuh.call('POST', `${I0}/hapus`, { version: 1 }, false), 403, 'hapus tanpa CSRF')
 
-  // ---- 4. Berkas berbahaya / bentuk rusak ditolak tanpa jejak ----
   const b4 = await hitung(env)
   for (const [label, o, harapKode] of [
     ['bukan xlsx', { data: raw('bukan zip') }, 'invalid_file_type'],
@@ -211,7 +206,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   const rumus = bukuAbk({ periode: '2023/1 - 2023/12', ubahBaris: (r, c) => (c.no === 2 ? [r[0], r[1], r[2], '=HYPERLINK("http://x","URKEU")', ...r.slice(4)] : r) })
   contains(await pratinjau(penuh, rumus), 'teks_tidak_sah', 'teks berawalan = ditolak')
 
-  // ---- 5. Detail, IDOR, unduh ----
   const det = json(await baca.call('GET', I0))
   equal(det.kelompok.length, 4, 'detail: 4 kelompok')
   truthy(det.kurang90.every((x, i, a) => i === 0 || a[i - 1].persentase <= x.persentase) && det.kurang90.every((x) => x.persentase < 0.9), 'detail: < 90% terurut')
@@ -226,7 +220,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   equal(u.headers.get('content-security-policy'), 'sandbox', 'unduhan CSP sandbox')
   equal((await baca.call('GET', `${B}/impor`)).headers.get('cache-control'), 'no-store', 'daftar no-store')
 
-  // ---- 6. Hapus; balapan simpan ----
   const v = json(await baca.call('GET', I0)).item.version
   status(await penuh.call('POST', `${I0}/hapus`, { version: v + 5 }, true), 409, 'hapus versi salah')
   status(await penuh.call('POST', `${I0}/hapus`, { alasan: 'Salah periode', version: v }, true), 200, 'hapus snapshot')
@@ -237,7 +230,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   const rB = await Promise.all([1, 2].map(() => simpan(penuh, buf0, pb)))
   equal(rB.map((r) => r.status).sort().join(','), '201,409', 'balapan dua simpan berkas sama: satu 201, satu 409')
 
-  // ---- 7. CHECK DB dalam transaksi yang dibatalkan ----
   const c = await env.pool.connect()
   try {
     const imp = rB.find((r) => r.status === 201)
@@ -266,7 +258,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
     }
   } finally { c.release() }
 
-  // ---- 8. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -278,7 +269,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
     status(await b.call('GET', `${I0}/berkas`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 9. Mode s3 ----
   const s3 = s3Cfg({ bucket: 'sdl-sec-r5h48' })
   await buatBucket(s3)
   const appS = await appS3(env, s3, randomBytes(32))
@@ -303,7 +293,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
     status(await sLuarS.call('GET', `${B}/impor/${idS}/berkas`), 403, 's3: grant unit lain unduh')
   } finally { await appS.close() }
 
-  // ---- 10. Pencabutan ----
   const id = users.penuh_r5h48.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await penuh.call('GET', `${B}/impor`), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }

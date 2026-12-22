@@ -28,8 +28,8 @@ pg.types.setTypeParser(OID_TIMESTAMP, goTimestamp)
 export function createPool(databaseUrl) {
   return new pg.Pool({
     connectionString: databaseUrl,
-    max: 8, // cfg.MaxConns
-    idleTimeoutMillis: 5 * 60 * 1000, // cfg.MaxConnIdleTime
+    max: 8,
+    idleTimeoutMillis: 5 * 60 * 1000,
     connectionTimeoutMillis: 5000,
     // Zona sesi dipaksa UTC supaya keluaran teks timestamptz selalu berakhiran
     // `+00`, yang dibutuhkan jalur cepat goTimestamp(). pgx tidak terpengaruh

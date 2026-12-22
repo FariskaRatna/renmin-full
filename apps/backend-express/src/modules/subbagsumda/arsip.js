@@ -396,8 +396,6 @@ export function createSumdaArsipRouter({ pool, config, files: store = createFile
     respond(res, 200, { item })
   }))
 
-  /* ------------------------------------------------------------ Lampiran (K12/K33) */
-
   async function cekUnggah(c, id, actor, xa, lock) {
     const r = await c.query(
       `SELECT a.status FROM sdl_sumda_arsip a WHERE a.id=$1::uuid AND ${bolehArsip('$2', '$3')}${lock ? ' FOR UPDATE' : ''}`, [id, actor, xa])

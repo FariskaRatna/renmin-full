@@ -78,7 +78,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   equal(a.rujukan.length, 3, 'Perkasatfung A dengan 3 butir')
   let b = item(await kelola.call('POST', B, { tentang: `${PREFIX}Perkasatfung B` }, true))
 
-  // ---- 1. Guard ----
   status(await anon.call('GET', `${B}/rujukan/cari?q=uu`), 401, 'anonim cari')
   status(await anon.call('PUT', `${B}/${a.id}/rujukan`, { rujukan: [], version: a.version }, true), 401, 'anonim PUT')
   const sebelumGuard = await hitung(env)
@@ -88,18 +87,15 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
     status(await s.call('POST', B, { tentang: `${PREFIX}Menyusup`, rujukan: [{ teks: 'x' }] }, true), 403, `${label}: POST dengan rujukan`)
   }
 
-  // ---- 2. CSRF / Origin ----
   status(await penuh.call('PUT', `${B}/${a.id}/rujukan`, { rujukan: [], version: a.version }, false), 403, 'PUT tanpa CSRF')
   status(await penuh.call('PUT', `${B}/${a.id}/rujukan`, { rujukan: [], version: a.version }, true, { origin: 'https://evil.example' }), 403, 'PUT Origin asing')
   equal(await hitung(env), sebelumGuard, 'guard dan CSRF tanpa jejak')
 
-  // ---- 3. Pemisahan hak sumber: cari ----
   const asal = (r) => json(r).items.map((x) => x.sumber).sort()
   equal(asal(await cari(penuh, PREFIX)).join(), 'dokumen_hukum,dokumen_hukum,perpol', 'hak penuh: hasil dari dua sumber')
   equal(asal(await cari(kelola, PREFIX)).join(), '', 'tanpa hak sumber: hasil cari kosong')
   equal(asal(await cari(kelolaPp, PREFIX)).join(), 'perpol', 'hak Perpol saja: hanya Perpol')
 
-  // ---- 4. Pemisahan hak sumber: penyalinan judul ----
   const sebelumSalin = await hitung(env)
   for (const [s, label, sumber, id] of [
     [kelola, 'tanpa hak sumber → Perpol', 'perpol', pp.id], [kelola, 'tanpa hak sumber → Dokumen Hukum', 'dokumen_hukum', dh.id],
@@ -117,7 +113,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   status(okPp, 200, 'hak Perpol: menyalin Perpol boleh')
   b = item(okPp)
 
-  // ---- 5. Pembaca tanpa hak sumber: tanpa id/tautan, tetapi tetap bisa menyimpan ulang ----
   const idSumber = [pp.id, dh.id]
   for (const [s, label] of [[baca, 'baca saja'], [kelola, 'kelola tanpa hak sumber']]) {
     const r = await s.call('GET', `${B}/${a.id}`)
@@ -140,7 +135,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   a = item(ulang)
   equal(a.rujukan.filter((x) => x.sumber !== 'teks').map((x) => x.judul).join('|'), `${pp.judul}|${dh.judul}`, 'salinan butir arsip dipertahankan')
 
-  // ---- 6. Sumber tidak ada / terhapus / tabel lain: satu kode ----
   status(await penuh.call('POST', `${DH}/${dh2.id}/hapus`, { alasan: 'uji', version: dh2.version }, true), 200, 'hapus Dokumen Hukum kedua')
   const sebelumSumber = await hitung(env)
   for (const [label, sumber, id] of [['tidak ada', 'perpol', PALSU], ['terhapus', 'dokumen_hukum', dh2.id], ['id Perpol sebagai Dokumen Hukum', 'dokumen_hukum', pp.id],
@@ -150,7 +144,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   }
   truthy(!json(await cari(penuh, PREFIX)).items.some((x) => x.id === dh2.id), 'cari tanpa dokumen terhapus')
 
-  // ---- 7. IDOR butir lintas dokumen ----
   const idor = await simpan(penuh, b, [{ butir: a.rujukan[0].id }])
   status(idor, 400, 'butir milik dokumen lain'); contains(idor, 'rujukan_tidak_ditemukan', 'butir milik dokumen lain kode')
   status(await simpan(penuh, b, [{ butir: PALSU }]), 400, 'butir tidak ada')
@@ -158,7 +151,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   status(ganda, 400, 'butir + pilih ulang sumber yang sama'); contains(ganda, 'rujukan_ganda', 'ganda kode')
   equal(await hitung(env), sebelumSumber, 'penolakan sumber/IDOR/ganda tanpa jejak')
 
-  // ---- 8. Sah mengunci tanpa jejak ----
   a = item(await penuh.call('PATCH', `${B}/${a.id}`, { nomor: 'R5H44/01', tahun: 2026, version: a.version }, true))
   status(await penuh.call('POST', `${B}/${a.id}/tahapan`, { jenis: 'naskah', nama: 'Naskah uji', tanggal: '2026-03-01' }, true), 201, 'tahapan')
   a = await detail(penuh, a.id)
@@ -168,7 +160,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   status(sah, 409, 'PUT setelah Sah'); contains(sah, 'perkasatfung_sah', 'PUT setelah Sah kode')
   equal(await hitung(env), sebelumSah, 'PUT setelah Sah tanpa jejak')
 
-  // ---- 9. Pemecahan data lama 087 (R5, R17), di transaksi yang di-ROLLBACK ----
   const berkas = await readFile(join(process.env.SDL_MIGRATIONS_DIR ?? '/migrations', '087_binfung_perkasatfung_rujukan.sql'), 'utf8')
   const tanpaKomentar = berkas.split('\n').map((l) => (l.includes('--') ? l.slice(0, l.indexOf('--')) : l)).join('\n')
   const pindah = tanpaKomentar.split(';').map((s) => s.trim()).find((s) => s.startsWith('INSERT INTO sdl_binfung_perkasatfung_rujukan'))
@@ -200,7 +191,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   }
   equal(await hitung(env), sebelumSah, '087: uji pemecahan tidak meninggalkan jejak')
 
-  // ---- 10. Batas dan bentuk (review R5H44 D5), tanpa jejak; lalu batas body > 32 KB terbukti diterima ----
   b = await detail(penuh, b.id)
   const sebelumBatas = await hitung(env)
   for (const [label, rujukan, extra, kode] of [
@@ -222,7 +212,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   equal(await riwayatB(), rwSebelum + 1, 'satu simpan = satu baris riwayat (review D4)')
   b = item(penuh30)
 
-  // ---- 11. must_change_password pada rute baru ----
   const idPenuh = (await env.pool.query("SELECT id FROM sdl_users WHERE username='penuh_r5h44'")).rows[0].id
   await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [idPenuh])
   try {
@@ -230,7 +219,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
     status(await simpan(penuh, b, [{ teks: 'Tidak boleh' }]), 403, 'must_change_password: PUT')
   } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [idPenuh]) }
 
-  // ---- 12. Hak sumber hilang, hak Perkasatfung tetap (grant terpisah) ----
   await env.createRole('br_r5h44_pp', 'br_r5h44_pp'); await env.grantPermissions('br_r5h44_pp', [PPS[0]])
   await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
   const pisahU = await env.createUser('pisah_r5h44')
@@ -260,7 +248,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
     } finally { await env.pool.query(pulih, [pisahU.id, 'br_r5h44_pp']) }
   }
 
-  // ---- 13. Sumber di-soft-delete: pemegang hak melihat sumberDihapus, tanpa tautan/id ----
   const dh3 = item(await penuh.call('POST', DH, { judul: `${PREFIX}Peraturan Uji Dihapus`, tentang: 'Uji' }, true))
   const c3 = item(await penuh.call('POST', B, { tentang: `${PREFIX}Perkasatfung C`, rujukan: [{ sumber: 'dokumen_hukum', id: dh3.id }] }, true))
   status(await penuh.call('POST', `${DH}/${dh3.id}/hapus`, { alasan: 'uji', version: dh3.version }, true), 200, 'hapus sumber yang dirujuk')
@@ -269,13 +256,11 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   truthy(bC3.sumberDihapus === true && !('tautan' in bC3) && bC3.judul === dh3.judul, 'sumber terhapus: sumberDihapus, salinan judul, tanpa tautan')
   truthy(!rC3.text.includes(dh3.id), 'sumber terhapus: id tidak ada di respons')
 
-  // ---- 14. Escape ILIKE (review D3): tanpa escape, "50%_\" juga mencocokkan "50xyz" ----
   const e1 = item(await penuh.call('POST', DH, { judul: `${PREFIX}Pasal 50%_\\ uji`, tentang: 'Escape' }, true))
   item(await penuh.call('POST', DH, { judul: `${PREFIX}Pasal 50xyz uji`, tentang: 'Escape' }, true))
   const esc = json(await cari(penuh, `${PREFIX}50%_\\`)).items
   equal(esc.map((x) => x.id).join(), e1.id, 'karakter LIKE di-escape: tepat satu hasil')
 
-  // ---- 15. Balapan simpan rujukan vs hapus sumber: tanpa 500/deadlock ----
   const dh4 = item(await penuh.call('POST', DH, { judul: `${PREFIX}Peraturan Balapan`, tentang: 'Uji' }, true))
   const e = item(await penuh.call('POST', B, { tentang: `${PREFIX}Perkasatfung E` }, true))
   const [rPut, rHapus] = await Promise.all([
@@ -285,7 +270,6 @@ export async function verifyR5H44PerkasatfungRujukan({ env }) {
   status(rHapus, 200, 'balapan: hapus sumber 200')
   truthy(rPut.status === 200 || (rPut.status === 400 && rPut.text.includes('rujukan_tidak_ditemukan')), `balapan: PUT 200 atau 400 rujukan_tidak_ditemukan (HTTP ${rPut.status})`)
 
-  // ---- 16. Hapus Konsep membawa butirnya; dokumen bertahapan menolak dan butir tetap ----
   const nButir = async (id) => (await env.pool.query('SELECT count(*)::int AS n FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id=$1', [id])).rows[0].n
   const f = item(await penuh.call('POST', B, { tentang: `${PREFIX}Konsep dihapus`, rujukan: [{ teks: 'Hapus saya' }] }, true))
   status(await penuh.call('DELETE', `${B}/${f.id}?version=${f.version}`, null, true), 200, 'hapus Konsep berujukan')

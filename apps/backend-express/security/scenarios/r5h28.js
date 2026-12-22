@@ -97,7 +97,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   const aksi = (b, item, act, extra = {}) => b.call('POST', `${K}/${item.id}/aksi`, { aksi: act, catatan: '', version: item.version, ...extra }, true)
   const item = (r) => JSON.parse(r.text).item
 
-  // ---- 1. Guard ----
   for (const path of [K, `${K}/capabilities`, `${K}/${PALSU}`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   status(await anon.call('POST', K, isi(), true), 401, 'anonim POST')
   for (const [m, path, body] of [['GET', K], ['POST', K, isi()], ['PATCH', `${K}/${PALSU}`, { version: 1 }], ['POST', `${K}/${PALSU}/aksi`, { aksi: 'proses', version: 1 }], ['GET', `${K}/${PALSU}/lampiran/${PALSU}`], ['DELETE', `${K}/${PALSU}/lampiran/${PALSU}`]]) {
@@ -118,7 +117,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   status(await sLuar.call('GET', K), 403, 'grant unit lain GET')
   status(await sLuar.call('POST', K, isi(), true), 403, 'grant unit lain POST')
 
-  // ---- 2. Matriks ----
   status(await baca.call('POST', K, isi(), true), 403, 'baca saja POST')
   const r1 = await op.call('POST', K, isi(), true); status(r1, 201, 'operator buat PENYESUAIAN_JABATAN')
   let k1 = item(r1)
@@ -135,7 +133,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   status(await appr.call('POST', `${K}/${k2.id}/aksi`, { aksi: 'selesai', catatan: '', version: k2.version, tanggalEfektif: '2026-12-01', terapkan: { bagian: 'Unit Baru', personelVersion: 1 } }, true), 403, 'approver-saja selesai')
   status(await opx.call('POST', `${K}/${k2.id}/aksi`, { aksi: 'selesai', catatan: '', version: k2.version, tanggalEfektif: '2026-12-01', terapkan: { bagian: 'Unit Baru', personelVersion: 1 } }, true), 403, 'selesai tanpa personel.update')
 
-  // ---- 3. CSRF / Origin ----
   const r3 = await op.call('POST', K, isi('PENYESUAIAN_JABATAN', { personelId: pid2 }), true) // personel lain: k1 masih terbuka (K11)
   const k3 = item(r3)
   status(await op.call('POST', K, isi('UKP'), false), 403, 'POST tanpa CSRF')
@@ -149,7 +146,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   const lid = JSON.parse(up.text).id
   status(await op.call('DELETE', `${K}/${k3.id}/lampiran/${lid}`, null, false), 403, 'hapus lampiran tanpa CSRF')
 
-  // ---- 4. Lampiran ----
   status(await op.upload(`${K}/${k3.id}/lampiran`, { filename: 'a.pdf', data: raw('bukan pdf') }), 400, 'bukan PDF')
   for (const nama of ['<script>.pdf', 'a.exe', 'a.pdf.html']) status(await op.upload(`${K}/${k3.id}/lampiran`, { filename: nama, data: PDF }), 400, `nama ${nama}`)
   const trav = await op.upload(`${K}/${k3.id}/lampiran`, { filename: '../../x.pdf', data: PDF })
@@ -167,7 +163,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   for (const [h, want] of [['x-content-type-options', 'nosniff'], ['content-security-policy', 'sandbox'], ['cache-control', 'no-store']]) equal(dl.headers.get(h), want, `header ${h}`)
   equal(/^attachment/.test(dl.headers.get('content-disposition') ?? ''), true, 'Content-Disposition attachment')
 
-  // ---- 5. Bentuk ----
   status(await op.call('POST', K, { ...isi(), x: 1 }, true), 400, 'field asing')
   status(await op.call('POST', K, raw(`{"__proto__":{"polluted":1},"personelId":"${pid}"}`), true), 400, 'kunci __proto__')
   status(await op.call('POST', K, isi(undefined, { nomorReferensi: 'SK​1' }), true), 400, 'nomor referensi zero-width')
@@ -208,7 +203,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   const sB = await aksi(ka, await ambil(b0.id), 'setujui'); status(sB, 403, 'W1: pengubah lampiran menyetujui'); contains(sB, 'self_review_forbidden', 'kode W1')
   const bOk = item(await aksi(appr, await ambil(b0.id), 'setujui')); equal(bOk.status, 'Disetujui', 'approver lain tetap bisa menyetujui')
 
-  // terapkan strict pada selesai (bOk: MUTASI Disetujui).
   const pvB = JSON.parse((await op.call('GET', `${PER}/${pB.id}`)).text).item.version
   const selesai = (t) => op.call('POST', `${K}/${b0.id}/aksi`, raw(`{"aksi":"selesai","catatan":"","version":${bOk.version},"tanggalEfektif":"2026-12-01","terapkan":${t}}`), true)
   for (const [label, t] of [
@@ -255,7 +249,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
     else status(uE, 400, `unggah ${nama} ditolak rapi`)
   }
 
-  // ---- 6. Pencabutan ----
   const opId = users.op_r5h28.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try { status(await op.call('GET', K), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [opId]) }
@@ -265,7 +258,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   try { status(await op.call('POST', K, isi('UKP'), true), 403, 'must_change_password POST') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [opId]) }
   status(await op.call('GET', K), 200, 'operator pulih')
 
-  // ---- 7. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()

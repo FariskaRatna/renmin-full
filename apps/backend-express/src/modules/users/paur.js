@@ -32,7 +32,6 @@ export function createPaurRouter({ pool }) {
     }
   }
 
-  // ---- 156. GET /paur ----
   router.get('/paur', handle(async (req, res) => {
     let items
     let members
@@ -48,7 +47,6 @@ export function createPaurRouter({ pool }) {
     writeJson(res, 200, { items, members })
   }))
 
-  // ---- 157. PUT /users/:userID/paur ----
   router.put('/users/:userID/paur', json, handle(async (req, res) => {
     const id = req.params.userID
     const payload = parsePayload(req, ['paurKey', 'isHead', 'reason'])

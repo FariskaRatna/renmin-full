@@ -397,8 +397,6 @@ export function createSumdaKinerjaRouter({ pool, config, files: store = createFi
     respond(res, 200, { item })
   }))
 
-  /* ---------------------------------------------------------- Tindak lanjut */
-
   function nilaiTL(b) {
     const tenggat = tanggal(b.tenggat, 2000, 2100)
     if (!tenggat) throw new HttpError(400, 'invalid_input') // K38: tenggat wajib
@@ -457,8 +455,6 @@ export function createSumdaKinerjaRouter({ pool, config, files: store = createFi
     })
     respond(res, 200, { item })
   }))
-
-  /* ------------------------------------------------------------ Lampiran */
 
   const BOLEH_LAMPIRAN = ['Draft', 'Diajukan', 'Disetujui'] // K46
 

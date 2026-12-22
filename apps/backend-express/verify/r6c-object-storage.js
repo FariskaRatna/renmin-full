@@ -52,7 +52,6 @@ const ROOT = { accessKey: process.env.SDL_R6C_S3_ROOT_USER ?? '', secretKey: pro
 const BUCKET = 'sdl-r6c-uji'
 const root = createS3Client({ endpoint: S3_ENDPOINT, bucket: BUCKET, ...ROOT })
 
-/** PDF minimal yang lolos validasi, isinya unik per panggilan. */
 function pdf(label) {
   return Buffer.from(`%PDF-1.4\n% ${label} ${randomUUID()}\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n`, 'latin1')
 }
@@ -73,7 +72,6 @@ async function semuaObjek(prefix) {
   return out
 }
 
-/** Satu app Express in-process. `env` ditambahkan ke env dasar lalu lewat loadConfig() asli. */
 async function nyalakan(nama, env) {
   const config = loadConfig({
     DATABASE_URL: hc.databaseUrl,
@@ -162,7 +160,6 @@ async function ujiSuratMasuk(apps) {
   }
   check('sha256 kolom = sha256 isi asli (dihitung dari polos)', rows.every((x) => x.sha256 === sha(isi[x.filename])))
 
-  // Unggah tunggal di mode s3.
   const satu = pdf('tunggal')
   isi['lampiran-uji.pdf'] = satu
   const rUp = await unggahSM(s3, idA, satu)
@@ -171,7 +168,6 @@ async function ujiSuratMasuk(apps) {
   const barisS3 = rows.find((x) => x.id === rUp.body?.id)
   check('baris unggah tunggal ber-storage_key', Boolean(barisS3?.storage_key) && barisS3.body_null)
 
-  // Unduh di app s3: byte-identik.
   for (const x of rows) {
     const d = await unduhSM(s3, idA, x.id)
     check(`unduh s3 ${x.filename} → 200 byte-identik`, d.status === 200 && d.bytes.equals(isi[x.filename]), short(d))
@@ -193,7 +189,6 @@ async function ujiSuratMasuk(apps) {
   const dNoLama = await unduhSM(noS3, idA, rDb.body.id)
   check('app db TANPA konfigurasi S3: baris lama → 200', dNoLama.status === 200 && dNoLama.bytes.equals(isiDb), short(dNoLama))
 
-  // Butir 6: RustFS mati.
   const nBaris = (await barisSM(idA)).length
   const nAudit = (await sql.query(`SELECT count(*)::int AS n FROM sdl_audit_events WHERE event_key='urmin.attachment.uploaded' AND metadata->>'incoming_id'=$1`, [idA])).rows[0].n
   const rMati = await unggahSM(mati, idA, pdf('mati'))
@@ -254,7 +249,6 @@ async function ujiTabel(apps, t, kunci) {
   const idBaru = async (r) => (t.idDari?.(r)) ?? (await t.baris()).at(-1)?.id
   const cari = async (id) => (await t.baris()).find((x) => x.id === id)
 
-  // Butir 1+2.
   const isiS3 = pdf(`${t.prefix}-s3`)
   const rS3 = await t.unggah(s3, isiS3)
   check('unggah s3 berhasil', t.sukses(rS3), short(rS3))
@@ -270,7 +264,6 @@ async function ujiTabel(apps, t, kunci) {
   const dS3 = await t.unduh(s3, idS3)
   check('unduh s3 → 200 byte-identik', dS3.status === 200 && dS3.bytes.equals(isiS3), short(dS3))
 
-  // Butir 4.
   const isiDb = pdf(`${t.prefix}-db`)
   const rDb = await t.unggah(dbA, isiDb)
   const idDb = await idBaru(rDb)
@@ -284,7 +277,6 @@ async function ujiTabel(apps, t, kunci) {
   const x3 = await t.unduh(noS3, idS3)
   check('app db tanpa S3: baris s3 → 503 file_storage_unavailable', x3.status === 503 && x3.body?.error === 'file_storage_unavailable', short(x3))
 
-  // Butir 6.
   const n0 = (await t.baris()).length
   const rM = await t.unggah(mati, pdf(`${t.prefix}-mati`))
   check('RustFS mati: unggah → 503 file_storage_unavailable, tanpa baris baru',
@@ -292,7 +284,6 @@ async function ujiTabel(apps, t, kunci) {
   const xM = await t.unduh(mati, idDb)
   check('RustFS mati: unduh baris lama tetap 200', xM.status === 200 && xM.bytes.equals(isiDb), short(xM))
 
-  // Butir 5.
   const asliObj = await root.get(bS3.storage_key)
   const rusak = Buffer.from(asliObj); rusak[rusak.length - 1] ^= 1
   await root.put(bS3.storage_key, rusak)
@@ -314,15 +305,7 @@ async function ujiTabel(apps, t, kunci) {
   }
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// #4 sdl_urmin_disposition_files
-// ---------------------------------------------------------------------------------------------------------------
 const tugasUji = []
-/**
- * Rantai disposisi yang SAH (taskChainValid): distribusi ke unit subbagren yang SUDAH DITERIMA penerbit
- * (kasubbagren, pemegang urmin.disposisi.issue), tugas akar depth 0 ke op-subbagren (urmin.disposisi.execute).
- * Pola sama dengan seed harness.
- */
 async function fixtureDisposisi() {
   const sender = await db.userIdByUsername('ka-urmin')
   const issuer = await db.userIdByUsername('kasubbagren')
@@ -417,7 +400,6 @@ const barisTtd = async (rid) => (await sql.query(
 async function ujiUnitWorkTtdPersuratan(apps, kunci) {
   const image = await gambarTtd()
 
-  // ---- #2 berkas unit-work ----
   const skUW = await buatSuratKeluar(await aktor(apps.s3, 'staf-urmin'), 'Berkas unit-work')
   await ujiTabel(apps, {
     judul: '#2 Berkas unit-work', table: 'sdl_unit_work_files', prefix: 'uw', segel: 'file',
@@ -433,7 +415,6 @@ async function ujiUnitWorkTtdPersuratan(apps, kunci) {
     nonSukses: { status: 409, code: 'outgoing_locked' },
   }, kunci)
 
-  // ---- #5 hasil TTD (naskah unit-work dibaca lewat lapisan, hasil ditulis lewat lapisan) ----
   log('\n#5 Hasil TTD (sdl_outgoing_signed_files) — tabel polos, disegel SDL_FILE_KEY; sumber dibaca lewat lapisan (K11)')
   const staf = { s3: await aktor(apps.s3, 'staf-urmin'), db: await aktor(apps.db, 'staf-urmin') }
   const kabag = { s3: await aktor(apps.s3, 'kabagrenmin'), db: await aktor(apps.db, 'kabagrenmin'), mati: await aktor(apps.mati, 'kabagrenmin') }
@@ -478,7 +459,6 @@ async function ujiUnitWorkTtdPersuratan(apps, kunci) {
   check('objek hasil TTD diubah → 503 integrity_mismatch', dR.status === 503 && dR.body?.error === 'integrity_mismatch', short(dR))
   await root.put(tA[0].storage_key, asliTtd)
 
-  // ---- #12 berkas persuratan ----
   const P = '/api/v1/persuratan'
   const ren = await aktor(apps.s3, 'op-subbagren')
   const draf = { perihal: `${PREFIX}Persuratan ${TAG}`, sifat: 'Biasa', jenisSurat: 'ND', kodeArsip: 'BIN.1.', ringkasan: 'uji R6C', tujuanUnit: ['subbagsumda'], tujuanEksternal: '' }
@@ -533,9 +513,6 @@ async function ujiUnitWorkTtdPersuratan(apps, kunci) {
     du.length === 1 && du[0].body_null && /^sa\//.test(du[0].storage_key ?? '') && duPlain?.equals(dA.bytes) === true, JSON.stringify(du))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// #3 sdl_leadership_directive_files (body mentah, <= 100 MiB) · #13 sdl_leadership_directive_followup_files
-// ---------------------------------------------------------------------------------------------------------------
 const arahanUji = { berkas: [], drafDibuat: false, arahan: [] }
 
 /** Unggahan body mentah (bukan multipart) dengan cookie sesi + CSRF milik aktor. */
@@ -594,7 +571,6 @@ async function ujiArahan(apps, kunci) {
     check('unggah dan unduh 100 MiB masing-masing di bawah requestTimeout 15 s', tUnggah < 15_000 && tUnduh < 15_000, `${tUnggah} / ${tUnduh} ms`)
   }
 
-  // #13 tindak lanjut: arahan uji dengan penerima yang SUDAH menerima.
   const penerima = await db.userIdByUsername('kasubbagren')
   const did = (await sql.query(`INSERT INTO sdl_leadership_directives(issuer_id,title,body,kind) VALUES($1,$2,'Arahan uji R6C','umum') RETURNING id::text`,
     [kabagId, `${PREFIX}Arahan ${TAG}`])).rows[0].id
@@ -691,7 +667,6 @@ async function ujiSubbagren(apps, kunci) {
   const ka = { s3: await aktor(apps.s3, 'kasubbagren'), mati: await aktor(apps.mati, 'kasubbagren') }
   const mpdf = (bytes, name = 'dokumen-uji.pdf') => ({ multipart: [{ name: 'file', filename: name, contentType: 'application/pdf', bytes }] })
 
-  // ---- #9 dokumen berkas (UPSERT) ----
   const dk = await call(op, 'POST', `${PER}/dokumen`, { body: { tahun: TAHUN_REN, jenis: 'dipa', judul: `${PREFIX}DIPA ${TAHUN_REN}`, nomor: `SP-R6C-${TAG}`,
     tanggal: `${TAHUN_REN}-01-02`, programId: '', kegiatanId: '', keterangan: '', penggantiDari: '' } })
   if (dk.status !== 201) throw new Error(`buat dokumen: ${short(dk)}`)
@@ -703,7 +678,6 @@ async function ujiSubbagren(apps, kunci) {
     unduh: (a) => call(a, 'GET', `${PER}/dokumen/${did}/berkas`),
   }, kunci)
 
-  // ---- #11 dokumen lampiran (generik; batas 30) ----
   await ujiTabel(apps, {
     judul: '#11 Lampiran dokumen perencanaan', table: 'sdl_ren_dokumen_lampiran', prefix: 'dl', segel: 'evidence',
     integrity: 'evidence_integrity_failure', user: 'op-subbagren',
@@ -722,7 +696,6 @@ async function ujiSubbagren(apps, kunci) {
     nonSukses: { status: 409, code: 'batas_lampiran' },
   }, kunci)
 
-  // ---- Pengesahan dokumen membaca berkas DI DALAM transaksi ----
   log('\n#9 Pengesahan dokumen (baca berkas di dalam transaksi)')
   const verDk = async () => (await sql.query('SELECT version FROM sdl_ren_dokumen WHERE id=$1', [did])).rows[0].version
   const sMati = await call(ka.mati, 'POST', `${PER}/dokumen/${did}/review`, { body: { keputusan: 'disahkan', catatan: '', version: await verDk() } })
@@ -731,7 +704,6 @@ async function ujiSubbagren(apps, kunci) {
   const sOk = await call(ka.s3, 'POST', `${PER}/dokumen/${did}/review`, { body: { keputusan: 'disahkan', catatan: '', version: await verDk() } })
   check('pengesahan dengan berkas di RustFS → 200 disahkan', sOk.status === 200, short(sOk))
 
-  // ---- #7 bukti realisasi (UPSERT) + verifikasi di dalam transaksi ----
   const prog = (await call(op, 'POST', `${PRO}/program`, { body: { tahun: TAHUN_REN, kode: 'R6C', nama: 'Program uji R6C', keterangan: '' } })).body?.id
   const keg = (await call(op, 'POST', `${PRO}/program/${prog}/kegiatan`, { body: { kode: '1', nama: 'Kegiatan uji R6C', keterangan: '' } })).body?.id
   const pagu = (await call(op, 'POST', `${PRO}/pagu`, { body: { kegiatanId: keg, jumlah: '100000000', dokumenId: did, keterangan: '' } })).body?.id
@@ -774,7 +746,6 @@ async function ujiSubbagren(apps, kunci) {
   const dOk = await call(ka.s3, 'POST', `${PRO}/realisasi-dokumen/${rdid}/review`, { body: { keputusan: 'terverifikasi', catatan: '', version: await verRd() } })
   check('review dengan bukti di RustFS → 200', dOk.status === 200, short(dOk))
 
-  // ---- #10 lampiran tahap pekerjaan (generik; slot 'unduhan', batas 10) ----
   const lra = await call(op, 'POST', `${PER}/dokumen`, { body: { tahun: TAHUN_REN, jenis: 'lap_lra', periode: 'B01', judul: `${PREFIX}LRA ${TAHUN_REN}`, nomor: '',
     tanggal: '', programId: '', kegiatanId: '', keterangan: '', penggantiDari: '' } })
   if (lra.status !== 201) throw new Error(`buat dokumen LRA: ${short(lra)}`)

@@ -28,7 +28,6 @@ const PERMIT_SQL = `SELECT EXISTS(
      AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sr WHERE sr.user_id=u.id AND sr.role_key='superadmin')
 ) AS ok`
 
-/** Predikat yang sama sebagai potongan SQL, untuk diulang di WHERE (pertahanan berlapis). Parameter = nomor $. */
 export const permitPredikat = (actorParam, permissionParam) => `EXISTS(
   SELECT 1 FROM sdl_users u
     JOIN sdl_user_units uu ON uu.user_id=u.id AND uu.unit_key='${UNIT}'

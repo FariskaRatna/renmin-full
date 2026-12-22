@@ -54,7 +54,6 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   const pratinjau = (s, data, csrf = true) => s.upload(`${IMPOR}?mode=pratinjau`, { filename: 'data.xlsx', data, csrf })
   const sah = berkas([['Personel Impor Satu', 'BRIPDA', N('SEC-IMP-001'), '', '', 'ISLAM', 'MENIKAH']])
 
-  // ---- 1. Guard ----
   status(await anon.call('GET', `${IMPOR}/contoh`), 401, 'anonim GET contoh')
   status(await anon.call('GET', `${PER}/opsi`), 401, 'anonim GET opsi')
   status(await sa.call('GET', `${IMPOR}/contoh`), 403, 'Superadmin GET contoh')
@@ -65,7 +64,6 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   status(await pratinjau(sTanpaUnit, sah), 403, 'grant subbagsumda tanpa keanggotaan unit')
   status(await sTanpaUnit.call('GET', `${PER}/opsi`), 403, 'tanpa keanggotaan unit GET opsi')
 
-  // ---- 2. Matriks (K1: create DAN update) ----
   for (const [s, label] of [[buat, 'create saja'], [ubah, 'update saja'], [baca, 'baca saja']]) {
     status(await pratinjau(s, sah), 403, `${label}: pratinjau impor`)
     status(await s.call('GET', `${IMPOR}/contoh`), 403, `${label}: unduh contoh`)
@@ -82,14 +80,12 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   status(await ubah.call('POST', `${PER}/opsi/bagian`, { name: 'Bagian Ubah' }, true), 201, 'update tambah opsi')
   status(await ubah.call('POST', `${PER}/opsi/bagian`, { name: 'Bagian Ubah 2' }, false), 403, 'tambah opsi tanpa CSRF')
 
-  // ---- 3. CSRF multipart + alur sah ----
   status(await pratinjau(penuh, sah, false), 403, 'pratinjau tanpa CSRF')
   const p = await pratinjau(penuh, sah); status(p, 200, 'pratinjau sah')
   const pj = json(p)
   status(await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pj.sidik}&harap=${pj.harap}`, { filename: 'data.xlsx', data: sah, csrf: false }), 403, 'simpan tanpa CSRF')
   status(await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pj.sidik}&harap=${pj.harap}`, { filename: 'data.xlsx', data: sah }), 200, 'simpan sah')
 
-  // ---- 4. Masukan berbahaya ----
   contains(await pratinjau(penuh, Buffer.from('bukan zip sama sekali')), 'bukan_xlsx', 'bukan zip → 400')
   const lembar = sheetXml('Uji Zip')
   const utuh = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar }])
@@ -143,7 +139,6 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   const daftar = await baca.call('GET', `${PER}?size=100`)
   equal(/"agama"|"statusPernikahan"|"tanggalLahir"/.test(daftar.text), false, 'daftar tanpa data pribadi')
 
-  // ---- 5. Pencabutan ----
   const id = users.penuh_r5h33.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await pratinjau(penuh, sah), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }

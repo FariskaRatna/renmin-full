@@ -72,12 +72,11 @@ function cariJudulDuaBaris(rows) {
   const peta = new Map()
   const dikenali = []
   const diabaikan = []
-  let indukTerakhir // judul terdekat di kiri, dijaga sekali jalan (kolom terurut)
+  let indukTerakhir
   for (const c of kolom) {
     let induk = judul.get(c)?.v
     if (induk !== undefined) indukTerakhir = induk
     const anak = sub?.get(c)?.v
-    // Sel gabungan: induk = judul terdekat di kiri.
     if (induk === undefined && anak !== undefined) induk = indukTerakhir
     const kunci = normJudul(induk) + normJudul(anak)
     const f = KOLOM[kunci]
@@ -189,7 +188,6 @@ function urai(buf, namaSheet) {
   for (const r of [...x.rows.keys()].filter((n) => n >= judul.mulai).sort((a, b) => a - b)) {
     const sel = x.rows.get(r)
     if (!kolomDipakai.some((c) => sel.has(c) && !kosong(sel.get(c).v))) continue
-    // Baris penomoran kolom (1, 2, 3, …) tepat di bawah judul dilewati.
     if (pertama) {
       pertama = false
       const isi = [...sel.values()].map((s) => s.v)
@@ -404,8 +402,6 @@ async function simpan(c, k, golongan, actor) {
   }
 }
 
-/* ------------------------------------------------------------ Format DATA R4 (contoh, rekap) */
-
 const JUDUL_1 = ['NO', 'GOLONGAN KENDARAAN', '', 'NO. POL.', 'NOMOR MESIN', 'NOMOR RANGKA', 'THN', 'CC', 'KEADAAN', '', '', 'RANJEN', '',
   'PEMEGANG LAMA', 'PEMEGANG SEKARANG', 'SUBSATKER', 'KODE BARANG', 'NUP', 'PAJAK', 'STNK']
 const JUDUL_2 = ['', 'JENIS', 'MERK', 'DINAS', '', '', '', '', 'BB', 'RR', 'RB', 'PERTAMAX', 'SOLAR', '', '', '', '', '', '', '']
@@ -493,7 +489,7 @@ export function pasangImporKendaraan(router, { pool, need, handle }) {
 
     const out = await withTransaction(pool, async (c) => {
       await c.query("SET LOCAL statement_timeout = '10s'")
-      await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_kendaraan_impor'))") // satu impor pada satu waktu
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_kendaraan_impor'))")
       const k = await klasifikasi(c, hasil, golongan, { lock: true })
       const r = ringkasan(k, hasil.jumlahBaris)
       if (harapDari(r) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')

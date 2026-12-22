@@ -121,7 +121,6 @@ export function uraiRpd(buf, namaSheet) {
     return n
   }
   pasang(hr)
-  // Bulan di sub-judul (judul dua baris): baris tepat di bawah judul yang berisi nama bulan.
   if (!['b1', 'b12'].every((f) => [...peta.values()].includes(f)) && x.rows.has(hr + 1)) {
     const bawah = [...x.rows.get(hr + 1).values()].map((s) => petaJudul(normJudul(s.v)))
     if (bawah.filter((f) => f && f.startsWith('b')).length >= 6) { pasang(hr + 1, true); mulai = hr + 2 }

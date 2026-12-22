@@ -139,8 +139,6 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
     need(req, P.manage).then(() => next(), (e) => handle(async () => { throw e })(req, res))
   }
 
-  /* ------------------------------------------------------------ Rekap */
-
   router.get('/rekap', handle(async (req, res) => {
     await need(req, P.read)
     const s = kueriKetat(req, ['jenis', 'periode', 'versi'])
@@ -203,7 +201,6 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
     const lembar = (name, isi) => ({ name, widths: LEBAR_XLSX, rows: [JUDUL_XLSX.map((v) => ({ v, bold: true })), ...isi.map(barisXlsx)] })
     const sheets = lembarRekap(a.rekap, { periodeLabel: labelPeriode(a.periode) })
     sheets.push(lembar(GABUNGAN, rows))
-    // Sheet per bagian dari baris arsip (bagian bisa sudah dihapus dari formasi hidup); urut = urut pertama di arsip.
     const unik = penamaSheet([GABUNGAN, ...NAMA_SHEET_REKAP])
     const bagian = new Map()
     for (const r of rows) if (r.bid && !bagian.has(r.bid)) bagian.set(r.bid, { nama: r.b_nama, singkat: r.b_singkat, isi: [] })
@@ -214,8 +211,6 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
     await withTransaction(pool, (c) => audit(c, req.actor, 'arsip.export', a.id, { periode: a.periode, versi: a.versi, jumlah: rows.length }))
     return kirimXlsx(res, sheets, `absen-arsip-${a.periode}.xlsx`)
   }
-
-  /* ------------------------------------------------------------ DSP golongan */
 
   const isiDspGolongan = async (c) => (await c.query(
     'SELECT golongan, dsp, version, updated_at FROM sdl_sumda_absen_dsp_golongan ORDER BY urutan')).rows
@@ -259,8 +254,6 @@ export function pasangArsipAbsen(router, { pool, need, P }) {
     })
     respond(res, 200, { items: out })
   }))
-
-  /* ------------------------------------------------------------ Tutup buku */
 
   const bulanDari = async (c) => (await c.query(
     `SELECT to_char(${HARI_INI}, 'YYYY-MM') AS ini, to_char(${HARI_INI} - interval '1 month', 'YYYY-MM') AS lalu`)).rows[0]

@@ -75,7 +75,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
   const detail = async (B, docId, sesi = s.semua) => item(await sesi.call('GET', `${B}/${docId}`))
   const kosong = '"canRead":false,"canManage":false,"canSahkan":false'
 
-  /** Dokumen lengkap di satu menu: tahapan rapat, lampiran 2 versi, satu butir teks. */
   async function dokumenLengkap(B, label) {
     const d = item(await s.semua.call('POST', B, { tentang: `${PREFIX}${label}`, rujukan: [{ teks: 'UU No. 2 Tahun 2002' }] }, true))
     const t = item(await s.semua.call('POST', `${B}/${d.id}/tahapan`, { jenis: 'rapat', nama: `Rapat ${label}`, tanggal: '2026-03-01' }, true))
@@ -89,7 +88,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
   const sop = await dokumenLengkap(SP, 'SOP A')
   equal([pk.d.hierarki, ps.d.hierarki, sop.d.hierarki].join(), 'perkap,perkadensus,sop', 'hierarki diisi server dari menu')
 
-  // ---- 1. Guard per menu ----
   const sebelumGuard = await hitung(env)
   for (const [B, x] of [[PK, pk], [SP, sop]]) {
     for (const path of [`${B}/capabilities`, B, `${B}/${x.d.id}`, `${B}/${x.d.id}/riwayat`, `${B}/rujukan/cari?q=uu`]) {
@@ -123,7 +121,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
   } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [id.semua]) }
   equal(await hitung(env), sebelumGuard, 'guard, CSRF, dan Origin tanpa jejak')
 
-  // ---- 2. Lintas menu: setiap rute ber-id → 404 tanpa jejak, oleh pemegang SEMUA hak ----
   const ruteBerId = (x) => {
     const D = x.d.id; const T = x.t.id; const L = x.l.id
     return [
@@ -161,7 +158,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
       `daftar ${B.split('/').pop()} hanya hierarki ${h}`)
   }
 
-  // ---- 3. Hak per menu ----
   for (const [sesi, label, boleh] of [[s.perkap, 'hak Perkap', PK], [s.ps, 'hak Perkasatfung', PS], [s.sop, 'hak SOP', SP]]) {
     for (const [B, x] of [[PK, pk], [PS, ps], [SP, sop]]) {
       const r1 = await sesi.call('GET', B)
@@ -185,7 +181,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
   status(await s.sopLama.call('GET', `${SP}/rujukan/cari?q=uu`), 403, 'permission SOP lama: cari')
   equal(await hitung(env), sebelumLama, 'permission SOP lama tanpa jejak')
 
-  // ---- 4. Sahkan per menu ----
   let pkSah = item(await s.semua.call('PATCH', `${PK}/${pk.d.id}`, { nomor: 'R5H45/01', tahun: 2026, version: pk.d.version }, true))
   const sebelumSahkan = await hitung(env)
   status(await s.pkKelola.call('POST', `${PK}/${pkSah.id}/sahkan`, { version: pkSah.version }, true), 403, 'Perkap read+manage tanpa sahkan → 403')
@@ -203,7 +198,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
   const ganda = await s.semua.call('POST', PK, { tentang: `${PREFIX}Nomor ganda`, nomor: 'r5h45/01', tahun: 2026 }, true)
   status(ganda, 409, 'nomor ganda di jenis sama'); contains(ganda, 'nomor_sudah_dipakai', 'nomor ganda kode')
 
-  // ---- 5. Rujukan Perkap ----
   const pkKonsep = item(await s.semua.call('POST', PK, { tentang: `${PREFIX}Perkap Konsep` }, true))
   const cari = (sesi, B) => sesi.call('GET', `${B}/rujukan/cari?q=${encodeURIComponent(PREFIX.trim())}`)
   for (const B of [PK, PS, SP]) {
@@ -244,7 +238,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
   // Pembaca tanpa perkap.read tetap bisa menyimpan ulang lewat {butir} (R2 R5H44).
   status(await s.ps.call('PUT', `${PS}/${merujuk.id}/rujukan`, { rujukan: [{ butir: bPs.id }, { teks: 'Tambahan' }], version: merujuk.version }, true), 200, 'tanpa perkap.read: simpan ulang {butir}')
 
-  // ---- 6. L8 dan CHECK 088 di DB: setiap sisipan sah kecuali SATU pelanggaran, dan nama constraint-nya dicocokkan ----
   const c = await env.pool.connect()
   try {
     await c.query('BEGIN')
@@ -281,7 +274,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
     c.release()
   }
 
-  // ---- 7. Perkap Sah: DELETE dan PUT rujukan → 409 tanpa jejak ----
   pkSah = await detail(PK, pkSah.id)
   const sebelumSah = await hitung(env)
   status(await s.semua.call('DELETE', `${PK}/${pkSah.id}?version=${pkSah.version}`, null, true), 409, 'hapus Perkap Sah')
@@ -289,7 +281,6 @@ export async function verifyR5H45BinfungPerkapSop({ env }) {
   status(putSah, 409, 'PUT rujukan Perkap Sah'); contains(putSah, 'perkasatfung_sah', 'PUT rujukan Perkap Sah kode')
   status(await s.semua.call('PATCH', `${SP}/${sopSah.id}`, { tentang: `${PREFIX}Ubah Sah`, version: sopSah.version }, true), 409, 'ubah SOP Sah')
 
-  // ---- 8. Kunci body hierarki → 400 ----
   for (const B of [PK, PS, SP]) {
     for (const h of ['perkap', 'perkadensus', 'sop']) status(await s.semua.call('POST', B, { tentang: `${PREFIX}Hierarki klien`, hierarki: h }, true), 400, `POST ${B.split('/').pop()} hierarki ${h}`)
   }

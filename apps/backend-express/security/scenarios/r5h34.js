@@ -56,7 +56,6 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   const jumlahAnimo = async () => (await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_animo')).rows[0].n
   const GET = [ANIMO, `${ANIMO}/rekap`, UKP, `${UKP}/rekap`]
 
-  // ---- 1. Guard ----
   for (const p of [...GET, `${IMPOR}/contoh`]) {
     status(await anon.call('GET', p), 401, `anonim GET ${p}`)
     status(await sa.call('GET', p), 403, `Superadmin GET ${p}`)
@@ -68,7 +67,6 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   status(await pratinjau(sTanpaUnit, sah), 403, 'grant subbagsumda tanpa keanggotaan unit')
   status(await sTanpaUnit.call('GET', UKP), 403, 'tanpa keanggotaan unit GET ukp')
 
-  // ---- 2. Matriks ----
   for (const p of GET) status(await baca.call('GET', p), 200, `baca saja GET ${p}`)
   const n0 = await jumlahAnimo()
   for (const [s, label] of [[buat, 'create saja'], [ubah, 'update saja'], [baca, 'baca saja']]) {
@@ -93,14 +91,12 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   status(await pratinjau(baca, Buffer.concat([sah, Buffer.alloc(6 << 20)])), 403, 'tanpa hak + berkas > batas → 403 (hak sebelum body)')
   status(await pratinjau(penuh, Buffer.concat([sah, Buffer.alloc(6 << 20)])), 413, 'berhak + berkas > batas → 413')
   status(await baca.call('PUT', `${UKP}/dsp`, Buffer.from(`{"items":[${'1,'.repeat(200000)}1]}`), true), 403, 'PUT DSP tanpa hak + body besar → 403 (hak sebelum body)')
-  // Ekspor: E DAN R.
   for (const m of ['ukp', 'ukp-rekap', 'animo', 'animo-rekap']) {
     status(await ekspor.call('GET', `${EKSPOR}/${m}`), 200, `ekspor (R+E) ${m}`)
     status(await baca.call('GET', `${EKSPOR}/${m}`), 403, `baca saja (tanpa E) ekspor ${m}`)
     status(await eSaja.call('GET', `${EKSPOR}/${m}`), 403, `E tanpa R ekspor ${m}`)
   }
 
-  // ---- 3. CSRF / Origin + alur sah ----
   status(await pratinjau(penuh, sah, false), 403, 'pratinjau tanpa CSRF')
   status(await dsp(penuh, [{ pangkat: 'IPTU', jumlah: 1, version: 0 }], false), 403, 'PUT DSP tanpa CSRF')
   status(await dsp(penuh, [{ pangkat: 'IPTU', jumlah: 1, version: 0 }], true, { origin: 'https://evil.example' }), 403, 'PUT DSP Origin asing')
@@ -111,7 +107,6 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   status(await dsp(penuh, [{ pangkat: 'IPTU', jumlah: 2, version: 0 }]), 409, 'PUT DSP version usang → 409')
   status(await dsp(penuh, [{ pangkat: 'KOMBES POL', jumlah: 2, version: 0 }]), 400, 'PUT DSP pangkat tak dikenal → 400')
 
-  // ---- 4. Berkas berbahaya ----
   contains(await pratinjau(penuh, Buffer.from('bukan zip sama sekali')), 'bukan_xlsx', 'bukan zip → 400')
   const lembar = sheetXml('Uji Zip Animo')
   const utuh = zip([...wbAnimo(), { name: 'xl/worksheets/sheet1.xml', text: lembar }])
@@ -135,7 +130,6 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   const banyak = berkas(Array.from({ length: 5100 }, (_, i) => [i + 1, `Bintara Banyak ${i}`, 'BRIGPOL', `SEC-ANM-B${i}`, '', 44562, 'SMA']))
   status(await pratinjau(penuh, banyak), 413, 'sheet > 5.000 baris → 413')
 
-  // ---- 5. Formula + data pribadi ----
   const rumus = berkas([[1, 'Bintara Animo Satu', 'BRIGPOL', 'SEC-ANM-001', 'BANIT', 44562, 'SMA'],
     [2, '=HYPERLINK("http://contoh.invalid","klik")', 'BRIGPOL', 'SEC-ANM-002', 'BANIT', 44562, 'SMA']])
   const pr = json(await pratinjau(penuh, rumus))
@@ -146,7 +140,6 @@ export async function verifyR5H34SumdaAnimoUkp({ env }) {
   const audit = (await env.pool.query("SELECT metadata::text AS m FROM sdl_audit_events WHERE event_key IN ('subbagsumda.animo.impor','subbagsumda.ukp.dsp')")).rows
   equal(audit.length > 0 && audit.every((a) => !/SEC-ANM|Bintara|HYPERLINK/.test(a.m)), true, 'audit impor/DSP tanpa NRP dan nama')
 
-  // ---- 6. Pencabutan ----
   const id = users.penuh_r5h34.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await pratinjau(penuh, sah), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }

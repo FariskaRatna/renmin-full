@@ -12,10 +12,8 @@ import { kegiatanPotret, potretDalam } from './myinterest.js'
 
 /** Laporan yang otomatis memuat realisasi terverifikasi (keputusan 2026-11-18). */
 export const RINGKASAN_JENIS = new Set(['lap_lra', 'lap_penggunaan_anggaran', 'lap_eka_pn', 'lap_hibah'])
-/** Revisi anggaran yang mengubah angka pos saat ditandai Selesai. */
 export const REVISI_JENIS = { revisi_pok: 'anggaran', revisi_rpd: 'rpd' }
 const BUKAN_POS = ['lap_lra', 'lap_penggunaan_anggaran', 'lap_eka_pn', 'lap_capaian_kinerja', 'lap_lkip', 'lap_hibah', 'revisi_pok', 'revisi_rpd']
-/** Jenis dokumen yang dikelompokkan sebagai DALGAR di Master Tahap. */
 export const jenisDalgar = (jenis) => BUKAN_POS.includes(jenis)
 export const MAX_BUTIR_REVISI = 40
 

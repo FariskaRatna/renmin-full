@@ -60,7 +60,6 @@ async function impor(a, bytes, kueri = '') {
   if (p.status !== 200) return { pratinjau: p, simpan: null }
   return { pratinjau: p, simpan: await kirim(a, `mode=simpan${kueri}&sidik=${p.body.sidik}&harap=${p.body.harap}`, bytes) }
 }
-/** Baris berkas: [nama, pangkat, nrp, jabatan, nivelering, bagian, tanda, status, urutanPangkat, urutanBagian, jabatanLama, keadaan?] */
 const lembar = (name, rows, judul = J) => ({ name, rows: [judul, ...rows] })
 
 async function personel(label, actor, v = {}) {
@@ -101,7 +100,6 @@ async function main() {
   await bersihkan()
 
   try {
-    /* ------------------------------------------------------------------ A */
     log('\nA. Hak dan bentuk')
     const cap = async (a) => (await call(a, 'GET', `${V}/capabilities`)).body
     for (const a of [op, staf, ka]) check(`capabilities ${a.username} penuh`, JSON.stringify(await cap(a)) === '{"canRead":true,"canManage":true,"canImport":true}')
@@ -114,7 +112,6 @@ async function main() {
     check('GET /?bagian=<uuid tak ada> → 404', (await call(op, 'GET', `${V}?bagian=00000000-0000-4000-8000-000000000000`)).status === 404)
     check('POST bagian kunci asing → 400', (await call(op, 'POST', `${V}/formasi/bagian`, { nama: `${BG}X`, x: 1 })).status === 400)
 
-    /* ------------------------------------------------------------------ B */
     log('\nB. Penempatan K1')
     const pos = async (p, b) => { const r = await call(op, 'POST', `${V}/formasi/${p}`, b); if (r.status !== 201) throw new Error(`${p}: ${short(r)}`); return r.body.item }
     const A = await pos('bagian', { nama: `${BG}BAGIAN A`, urutan: 9990 })
@@ -153,7 +150,6 @@ async function main() {
     check('bagian Master tanpa formasi → kelompok tanpa-formasi', rT.body.total === 1 && rT.body.items[0].bagian.id === null &&
       rT.body.items[0].bagian.nama === `${BG}TANPA FORMASI` && rT.body.items[0].keadaan === 'luar', short(rT))
 
-    /* ------------------------------------------------------------------ C */
     log('\nC. Ringkasan')
     const bg = await call(op, 'GET', `${V}/bagian`)
     const iA = bg.body.items.find((x) => x.id === A.id)
@@ -166,7 +162,6 @@ async function main() {
     const g = await call(op, 'GET', `${V}?size=5`)
     check('ringkasan Gabungan = total /bagian', JSON.stringify(g.body.ringkasan) === JSON.stringify(bg.body.total), `${JSON.stringify(g.body.ringkasan)} ${JSON.stringify(bg.body.total)}`)
 
-    /* ------------------------------------------------------------------ D */
     log('\nD. Saringan dan paginasi')
     const n = async (q) => (await call(op, 'GET', `${V}?bagian=${A.id}&${q}`)).body
     const lw = await n('keadaan=lowong')
@@ -184,7 +179,6 @@ async function main() {
     const pos2 = (nm) => gl.body.items.findIndex((x) => x.personel?.nama === nm)
     check('Gabungan: urutan bagian (A sebelum B sebelum tanpa formasi)', pos2('Uji Absen LUAR') < pos2('=1+1 Uji Absen') && pos2('=1+1 Uji Absen') < pos2('Uji Absen TANPA'))
 
-    /* ------------------------------------------------------------------ E */
     log('\nE. Formasi')
     const dup = await call(op, 'POST', `${V}/formasi/bagian`, { nama: `${BG.toLowerCase()}  BAGIAN a` })
     check('bagian ganda beda huruf/spasi → 409 bagian_ganda', dup.status === 409 && dup.body?.error === 'bagian_ganda', short(dup))
@@ -219,7 +213,6 @@ async function main() {
     const pb = await call(op, 'PATCH', `${V}/formasi/bagian/${B.id}`, { nama: B.nama, namaSingkat: 'UJIB52', urutan: 9991, version: B.version })
     check('PATCH bagian tanpa perubahan → 200 version+1', pb.status === 200 && pb.body.item.version === B.version + 1)
 
-    /* ------------------------------------------------------------------ F */
     log('\nF. Unduh')
     const hd = await call(op, 'HEAD', `${V}/unduh`)
     check('HEAD /unduh → 405 tanpa audit', hd.status === 405 && !(await sql.query(
@@ -261,7 +254,6 @@ async function main() {
       sh.every((s) => [...s].length <= 31) && sh.some((s) => s.endsWith(' (2)')) && sh.includes('Tanpa formasi'), sh.filter((s) => s.startsWith('UJI')).join(' | '))
     for (const x of [p1, p2]) await call(op, 'DELETE', `${V}/formasi/bagian/${x.id}?version=1`)
 
-    /* ------------------------------------------------------------------ G */
     log('\nG. Impor')
     P.g20 = await personel('G20', op, { bagian: `${BG}BAGIAN C`, jabatan: 'BEDA', nivelering: 'II' })
     P.g21 = await personel('G21', op, { bagian: `${BG}BAGIAN C`, jabatan: 'BAMIN' })
@@ -364,7 +356,6 @@ async function main() {
       }
     }
 
-    /* ------------------------------------------------------------------ H */
     for (const [env, label] of [['SDL_R5H52_XLSX', 'DESEMBER'], ['SDL_R5H52_GABUNGAN', 'Gabungan']]) {
       if (!process.env[env]) continue
       log(`\nH. (opsional) Berkas ${label} asli — pratinjau saja`)
@@ -374,7 +365,6 @@ async function main() {
       if (label === 'DESEMBER') check('4.394 slot / 2.973 terisi / 1.421 lowong', p.body?.ringkasan.slot === 4394 && p.body.ringkasan.terisi === 2973 && p.body.ringkasan.lowong === 1421)
     }
 
-    /* ------------------------------------------------------------------ M */
     log('\nM. Master Personel (K3)')
     const dasar = { nrp: N('FORM'), nama: 'Uji Absen FORM', jenis: 'Polri', pangkat: 'BRIPTU', status: 'Aktif', tanggalPensiun: '2060-01-01' }
     const c1 = await call(op, 'POST', PER, { ...dasar, statusPenugasan: '  NKRI   12 ', jabatanLama: 'Jabatan  Lama' })
@@ -407,7 +397,6 @@ async function main() {
     check('/pensiun/alert dan /dashboard: objek personel TIDAK memuat dua kunci (T17)', alert.status === 200 && dash.status === 200 &&
       op2.every((x) => !Object.hasOwn(x, 'statusPenugasan') && !Object.hasOwn(x, 'jabatanLama')), `${alert.status} ${dash.status} objek ${op2.length}`)
 
-    /* ------------------------------------------------------------------ K */
     log('\nK. Audit tanpa data pribadi (K12)')
     const meta = (await sql.query(`SELECT metadata::text AS m FROM sdl_audit_events WHERE created_at >= $1
       AND subject_type IN ('subbagsumda.absen','subbagsumda.personel')`, [mulai])).rows.map((x) => x.m).join('\n')

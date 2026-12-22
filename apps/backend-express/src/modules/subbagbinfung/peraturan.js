@@ -60,8 +60,6 @@ const UKURAN_HALAMAN = new Set([10, 25, 50, 100])
 /** Hak baca diulang di WHERE: `$a` = id aktor (teks), `$b` = text[] [read, manage]. */
 export const hakBaca = (a, b) => permitPredikat(a, `ANY(${b}::text[])`)
 
-/* -------------------------------------------------------------------------------- bantuan */
-
 function mapDok(r) {
   const out = {
     id: r.id, judul: r.judul, tentang: r.tentang, jumlahLampiran: r.jumlah_lampiran,
@@ -104,8 +102,6 @@ function materiDari(v) {
 }
 
 const LABEL_FIELD = { judul: 'Judul', tentang: 'Tentang', materi_pokok: 'Materi pokok' }
-
-/* ------------------------------------------------------------------------------------ router */
 
 export function createPeraturanRouter(J, { pool, config, files: store = createFileStore(config) }) {
   const { T, P, handle, argHak } = J

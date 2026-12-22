@@ -68,14 +68,11 @@ export function classify(endpoint) {
 }
 
 export const REGISTRY = [
-  // ---- 5.1 Root (tidak di bawah /api, tidak lewat proxy Vite) ----
   { n: 1, mount: 'root', method: 'GET', path: '/healthz', actors: [] },
   { n: 2, mount: 'root', method: 'GET', path: '/readyz', actors: [] },
 
-  // ---- 5.2 /api/v1 ----
   { n: 3, mount: 'system', method: 'GET', path: '/api/v1/system/status', actors: [] },
 
-  // ---- 5.3 /api/v1/auth (15) ----
   { n: 4, mount: 'auth', method: 'GET', path: '/api/v1/auth/csrf', actors: [] },
   { n: 5, mount: 'auth', method: 'GET', path: '/api/v1/auth/bootstrap-status', actors: [] },
   {
@@ -101,7 +98,6 @@ export const REGISTRY = [
   { n: 17, mount: 'auth', method: 'POST', path: '/api/v1/auth/profile/email/start', actors: ['kaUrmin'], safety: 'probe' },
   { n: 18, mount: 'auth', method: 'POST', path: '/api/v1/auth/profile/email/verify', actors: ['kaUrmin'], safety: 'probe' },
 
-  // ---- 5.4 /api/v1/unit-work (13) · engine B ----
   {
     n: 19, mount: 'unit-work', method: 'GET', path: '/api/v1/unit-work/{unit}/people',
     expand: { unit: UNITS }, actors: ['kaUrmin', 'kasubbagren'],
@@ -156,7 +152,6 @@ export const REGISTRY = [
     expand: { unit: ['urmin'] }, params: { id: 'unitWorkRecordId', taskID: 'unitWorkTaskId' }, actors: ['kaUrmin'],
   },
 
-  // ---- 5.5 /api/v1/subbagsumda/registry (6) ----
   { n: 32, mount: 'sumda', method: 'GET', path: '/api/v1/subbagsumda/registry/ranks', actors: ['kasubbagsumda'] },
   // `?kind=` wajib: tanpanya handler berhenti di 400 invalid_kind dan seluruh
   // daftar — pemetaan kolom, decode JSONB `fields`, penyaringan Engine B per
@@ -168,14 +163,12 @@ export const REGISTRY = [
   { n: 36, mount: 'sumda', method: 'PATCH', path: '/api/v1/subbagsumda/registry/{id}', params: { id: 'sumdaId' }, actors: ['kasubbagsumda'] },
   { n: 37, mount: 'sumda', method: 'DELETE', path: '/api/v1/subbagsumda/registry/{id}', params: { id: 'sumdaId' }, actors: ['kasubbagsumda'] },
 
-  // ---- 5.6 /api/v1/subbagbinfung/registry (5) ----
   { n: 38, mount: 'binfung', method: 'GET', path: '/api/v1/subbagbinfung/registry/?kind=sop', actors: ['kasubbagbinfung'] },
   { n: 39, mount: 'binfung', method: 'POST', path: '/api/v1/subbagbinfung/registry/', actors: ['kasubbagbinfung'], safety: 'probe' },
   { n: 40, mount: 'binfung', method: 'GET', path: '/api/v1/subbagbinfung/registry/{id}', params: { id: 'binfungId' }, actors: ['kasubbagbinfung'] },
   { n: 41, mount: 'binfung', method: 'PATCH', path: '/api/v1/subbagbinfung/registry/{id}', params: { id: 'binfungId' }, actors: ['kasubbagbinfung'] },
   { n: 42, mount: 'binfung', method: 'DELETE', path: '/api/v1/subbagbinfung/registry/{id}', params: { id: 'binfungId' }, actors: ['kasubbagbinfung'] },
 
-  // ---- 5.7 /api/v1/urmin/registry (9) — surat keluar ----
   { n: 43, mount: 'urmin-registry', method: 'GET', path: '/api/v1/urmin/registry/?kind=surat_keluar', actors: ['kaUrmin'] },
   { n: 44, mount: 'urmin-registry', method: 'POST', path: '/api/v1/urmin/registry/', actors: ['kaUrmin'], safety: 'probe' },
   { n: 45, mount: 'urmin-registry', method: 'GET', path: '/api/v1/urmin/registry/{id}', params: { id: 'urminRegistryId' }, actors: ['kaUrmin'] },
@@ -186,7 +179,6 @@ export const REGISTRY = [
   { n: 50, mount: 'urmin-registry', method: 'POST', path: '/api/v1/urmin/registry/{id}/approve', params: { id: 'urminRegistryId' }, actors: ['kabagrenmin'] },
   { n: 51, mount: 'urmin-registry', method: 'POST', path: '/api/v1/urmin/registry/{id}/reject', params: { id: 'urminRegistryId' }, actors: ['kabagrenmin'] },
 
-  // ---- 5.8 /api/v1/subbagren/usulan (10) · engine A ----
   { n: 52, mount: 'usulan', method: 'GET', path: '/api/v1/subbagren/usulan/capabilities', actors: ['kasubbagren', 'opSubbagren'] },
   { n: 53, mount: 'usulan', method: 'GET', path: '/api/v1/subbagren/usulan/', actors: ['kasubbagren', 'opSubbagren'] },
   { n: 54, mount: 'usulan', method: 'POST', path: '/api/v1/subbagren/usulan/', actors: ['kasubbagren'], safety: 'probe' },
@@ -222,7 +214,6 @@ export const REGISTRY = [
   },
   { n: 72, mount: 'budget', method: 'GET', path: '/api/v1/subbagren/budget/reconciliation?year=2026', actors: ['kasubbagren'] },
 
-  // ---- 5.10 /api/v1/portal/posts (3) ----
   {
     n: 73, mount: 'portal', method: 'GET', path: '/api/v1/portal/posts/',
     actors: ['kabagrenmin', 'superadmin'],
@@ -231,7 +222,6 @@ export const REGISTRY = [
   { n: 74, mount: 'portal', method: 'POST', path: '/api/v1/portal/posts/', actors: ['kabagrenmin', 'superadmin'], safety: 'probe' },
   { n: 75, mount: 'portal', method: 'PUT', path: '/api/v1/portal/posts/{id}', params: { id: 'portalPostId' }, actors: ['kabagrenmin'] },
 
-  // ---- 5.11 /api/v1/executive/v2 (2) ----
   {
     n: 76, mount: 'executive', method: 'GET', path: '/api/v1/executive/v2/access',
     actors: ['kabagrenmin', 'superadmin', 'kaUrmin'],
@@ -239,7 +229,6 @@ export const REGISTRY = [
   },
   { n: 77, mount: 'executive', method: 'GET', path: '/api/v1/executive/v2/overview?period=90d', actors: ['kabagrenmin', 'superadmin'] },
 
-  // ---- 5.12 /api/v1/leadership/directives (18) ----
   { n: 78, mount: 'directives', method: 'GET', path: '/api/v1/leadership/directives/meta', actors: ['kabagrenmin', 'kaUrmin'] },
   { n: 79, mount: 'directives', method: 'GET', path: '/api/v1/leadership/directives/candidates', actors: ['kabagrenmin'] },
   { n: 80, mount: 'directives', method: 'GET', path: '/api/v1/leadership/directives/draft', actors: ['kabagrenmin'] },
@@ -265,7 +254,6 @@ export const REGISTRY = [
   { n: 94, mount: 'directives', method: 'POST', path: '/api/v1/leadership/directives/{id}/acknowledge', params: { id: 'directiveId' }, actors: ['kaUrmin'] },
   { n: 95, mount: 'directives', method: 'POST', path: '/api/v1/leadership/directives/{id}/ack-seen', params: { id: 'directiveId' }, actors: ['kabagrenmin'] },
 
-  // ---- 5.13 /api/v1/urmin/surat-masuk (15) · engine A ----
   { n: 96, mount: 'surat-masuk', method: 'GET', path: '/api/v1/urmin/surat-masuk/capabilities', actors: ['kaUrmin', 'opUrmin', 'stafUrmin'] },
   {
     n: 97, mount: 'surat-masuk', method: 'GET', path: '/api/v1/urmin/surat-masuk/',
@@ -294,14 +282,12 @@ export const REGISTRY = [
   },
   { n: 110, mount: 'surat-masuk', method: 'GET', path: '/api/v1/urmin/surat-masuk/{id}/intake', params: { id: 'incomingId' }, actors: ['kaUrmin'] },
 
-  // ---- 5.14 /api/v1/urmin/distribution-inbox (5) ----
   { n: 111, mount: 'distribution-inbox', method: 'GET', path: '/api/v1/urmin/distribution-inbox/', actors: ['kaUrmin', 'opSubbagren'] },
   { n: 112, mount: 'distribution-inbox', method: 'POST', path: '/api/v1/urmin/distribution-inbox/{distributionId}/receive', params: { distributionId: 'distributionId' }, actors: ['kaUrmin'] },
   { n: 113, mount: 'distribution-inbox', method: 'GET', path: '/api/v1/urmin/distribution-inbox/{distributionId}/events', params: { distributionId: 'distributionId' }, actors: ['kaUrmin'] },
   { n: 114, mount: 'distribution-inbox', method: 'GET', path: '/api/v1/urmin/distribution-inbox/{distributionId}/disposition-candidates', params: { distributionId: 'distributionId' }, actors: ['kaUrmin'] },
   { n: 115, mount: 'distribution-inbox', method: 'POST', path: '/api/v1/urmin/distribution-inbox/{distributionId}/dispositions', params: { distributionId: 'distributionId' }, actors: ['kaUrmin'] },
 
-  // ---- 5.15 /api/v1/urmin/dispositions (12) ----
   { n: 116, mount: 'dispositions', method: 'GET', path: '/api/v1/urmin/dispositions/', actors: ['kaUrmin', 'opSubbagren'] },
   // R5G3. Aktornya op-subbagren, BUKAN ka-urmin: op-subbagren adalah pihak
   // disposisinya tapi grant-nya di unit subbagren, jadi Engine A menolak baca
@@ -318,7 +304,6 @@ export const REGISTRY = [
   // R5G10: master kode arsip. Data referensi, jadi aktornya sengaja operator
   // biasa — endpoint ini memang tidak memakai Engine A maupun B.
   { n: 147, mount: 'kode-arsip', method: 'GET', path: '/api/v1/urmin/kode-arsip/', actors: ['opUrmin', 'kaUrmin'] },
-  // R5G12: daftar jenis surat, guard operasional seperti kode arsip.
   { n: 148, mount: 'jenis-surat', method: 'GET', path: '/api/v1/urmin/jenis-surat/', actors: ['opUrmin'] },
   // ---- 149-152. Master data, guard Superadmin ----
   //
@@ -350,7 +335,6 @@ export const REGISTRY = [
   { n: 125, mount: 'dispositions', method: 'POST', path: '/api/v1/urmin/dispositions/{taskId}/submit-final', params: { taskId: 'dispositionTaskId' }, actors: ['kaUrmin'] },
   { n: 126, mount: 'dispositions', method: 'POST', path: '/api/v1/urmin/dispositions/{taskId}/decide-final', params: { taskId: 'dispositionTaskId' }, actors: ['kabagrenmin'] },
 
-  // ---- 5.16 /api/v1/admin (16) · guard AuthorizeRoleEditor ----
   {
     n: 127, mount: 'admin', method: 'GET', path: '/api/v1/admin/permissions',
     actors: ['superadmin', 'kaUrmin'],

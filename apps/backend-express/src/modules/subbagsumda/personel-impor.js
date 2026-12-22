@@ -87,7 +87,7 @@ async function urai(db, buf, namaSheet) {
   const nomor = [...x.rows.keys()].filter((r) => r > judul.barisJudul).sort((a, b) => a - b)
   for (const r of nomor) {
     const sel = x.rows.get(r)
-    if (![...judul.peta.keys()].some((c) => sel.has(c))) continue // baris kosong pada kolom yang dipakai
+    if (![...judul.peta.keys()].some((c) => sel.has(c))) continue
     if (baris.length + galat.length >= MAKS_BARIS) throw new HttpError(413, 'terlalu_banyak')
     const h = normalisasiBaris(sel, ctx)
     if (h.galat) galat.push({ baris: r, nrp: kolomNomor.map((c) => sel.get(c)?.v).find(Boolean) || undefined, ...h.galat })
@@ -334,7 +334,7 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
 
     const out = await withTransaction(pool, async (c) => {
       await c.query("SET LOCAL statement_timeout = '10s'")
-      await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_personel_impor'))") // satu impor pada satu waktu
+      await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_personel_impor'))")
       const k = await klasifikasi(c, hasil, KOLOM_ISIAN, { lock: true })
       const r = ringkasan(k, hasil.jumlahBaris)
       if (harapDari(r) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa') // K38

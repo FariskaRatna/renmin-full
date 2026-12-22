@@ -137,10 +137,6 @@ function rupiah(cell) {
   return b
 }
 
-/**
- * Hasil: { tanggalAwal, tanggalAkhir, waktuUnduh, kegiatan:[{kode,nama,jenis:{key:{pagu,realisasi}}}],
- *          totalPagu, totalRealisasi } dengan angka BigInt.
- */
 export function parseMyinterest(buf) {
   if (!Buffer.isBuffer(buf) || buf.length === 0 || buf.length > MAX_FILE) fail('bukan_xlsx')
   const rows = readSheet(buf)
@@ -155,7 +151,6 @@ export function parseMyinterest(buf) {
     if (w && !waktuUnduh) waktuUnduh = w[1].slice(0, 80)
   }
   if (!tanggalAwal) fail('tanggal_tidak_ditemukan')
-  // Header: baris dengan "Keterangan" dan baris berikutnya berisi nama jenis belanja.
   const hdr = nums.find((r) => all(r).some((v) => /^keterangan$/i.test(v)))
   if (!hdr) fail('format_tidak_dikenali')
   const head = rows.get(hdr); const sub = rows.get(hdr + 1) ?? new Map()

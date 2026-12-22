@@ -27,7 +27,6 @@ const J = ['NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'NIVELERING', 'BAGIAN', 'TANDA P
 const NRP_A = '99275299000001'
 const NRP_B = '99275299000002'
 
-/** Sheet XML mentah: baris judul nominatif + satu baris isi. */
 const lembarXml = (isi = 'X') => `<worksheet><sheetData><row r="1">${J.map((j, i) => `<c r="${String.fromCharCode(65 + i)}1" t="inlineStr"><is><t>${j}</t></is></c>`).join('')}</row>` +
   `<row r="2"><c r="D2" t="inlineStr"><is><t>${isi}</t></is></c><c r="F2" t="inlineStr"><is><t>SEC BAGIAN</t></is></c></row></sheetData></worksheet>`
 
@@ -84,7 +83,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   const ekspor = async () => (await env.pool.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE event_key='subbagsumda.absen.export'")).rows[0].n
   const impor = (s, data, q = 'mode=pratinjau', opsi = {}) => s.upload(`${V}/impor?${q}`, { filename: 'absen.xlsx', data, ...opsi })
 
-  // Data awal milik akun sah: satu bagian + jabatan + dua personel Master.
   const bg = item(await penuh.call('POST', `${V}/formasi/bagian`, { nama: 'SEC BAGIAN', urutan: 1 }, true))
   const fj = item(await penuh.call('POST', `${V}/formasi/jabatan`, { bagianId: bg.id, jabatan: 'KADEN', dsp: 2 }, true))
   const pid = []
@@ -95,7 +93,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   const sah = berkas([['A', 'AKBP', NRP_A, 'KADEN', '', 'SEC BAGIAN', '', 'NKRI 7', 29, 1, 'LAMA BARU']])
   const awal = await jejak()
 
-  // ---- 1. Guard tanpa jejak ----
   const rute = [['GET', `${V}/bagian`], ['GET', V], ['GET', `${V}?bagian=${bg.id}`], ['GET', `${V}/unduh`], ['GET', `${V}/formasi`],
     ['POST', `${V}/formasi/bagian`, { nama: 'SEC PENYUSUP' }], ['PATCH', `${V}/formasi/bagian/${bg.id}`, { nama: 'X1', namaSingkat: '', urutan: 1, version: 1 }],
     ['DELETE', `${V}/formasi/bagian/${bg.id}?version=1`], ['POST', `${V}/formasi/jabatan`, { bagianId: bg.id, jabatan: 'X', dsp: 1 }],
@@ -123,7 +120,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan guard tidak meninggalkan jejak')
 
-  // ---- 2. Matriks R / M / U ----
   contains(await baca.call('GET', `${V}/capabilities`), '"canRead":true,"canManage":false,"canImport":false', 'R saja: capabilities')
   for (const [m, path, b] of rute.slice(5)) status(await baca.call(m, path, b ?? null, true), 403, `R saja ${m} ${path.replace(V, '')}`)
   status(await impor(baca, sah), 403, 'R saja: impor')
@@ -142,7 +138,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   status(await mSaja.call('PATCH', `${PER}/${pid[0]}`, { nama: 'X', jenis: 'Polri', pangkat: 'AKBP', status: 'Aktif', statusPenugasan: 'NKRI 1', version: 1 }, true), 403, 'absen.manage tidak membuka PATCH Master')
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan matriks tidak meninggalkan jejak')
 
-  // ---- 3. CSRF / Origin ----
   status(await penuh.call('POST', `${V}/formasi/bagian`, { nama: 'SEC CSRF' }, false), 403, 'POST tanpa CSRF')
   status(await penuh.call('POST', `${V}/formasi/bagian`, { nama: 'SEC ORIGIN' }, true, { origin: 'https://evil.example' }), 403, 'POST Origin asing')
   status(await penuh.call('PATCH', `${V}/formasi/jabatan/${fj.id}`, { jabatan: 'KADEN', dsp: 9, urutan: 10, version: fj.version }, false), 403, 'PATCH tanpa CSRF')
@@ -151,7 +146,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   status(await impor(penuh, sah, 'mode=pratinjau', { csrf: false }), 403, 'impor tanpa CSRF')
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan CSRF tidak meninggalkan jejak')
 
-  // ---- 4. Bentuk dan masukan jahat ----
   status(await penuh.call('POST', `${V}/formasi/bagian`, { nama: 'SEC ASING', x: 1 }, true), 400, 'field asing')
   status(await penuh.call('POST', `${V}/formasi/bagian`, raw('{"__proto__":{"polluted":1},"nama":"SEC PROTO"}'), true), 400, 'kunci __proto__')
   status(await penuh.call('POST', `${V}/formasi/bagian`, raw('{"constructor":{"prototype":{"x":1}},"nama":"SEC KONS"}'), true), 400, 'kunci constructor')
@@ -176,7 +170,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   for (const path of [V, `${V}/bagian`, `${V}/formasi`, `${V}/capabilities`]) equal((await baca.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path.replace(V, '') || '/'}`)
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'masukan jahat tidak meninggalkan jejak')
 
-  // ---- 5. Berkas berbahaya, tanpa jejak ----
   const imporIsi = (data) => impor(penuh, data)
   contains(await imporIsi(Buffer.from('bukan zip sama sekali')), 'bukan_xlsx', 'bukan zip → 400')
   const utuh = zip([...wb('worksheets/sheet1.xml', 'SEC'), { name: 'xl/worksheets/sheet1.xml', text: lembarXml() }])
@@ -228,7 +221,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   equal(rRaksasa.text.length < 2_000_000, true, 'W2: respons tidak membawa isi sel raksasa')
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'berkas berbahaya tidak meninggalkan jejak')
 
-  // ---- 6. Unduhan ----
   const eksporAwal = await ekspor()
   const hd = await baca.call('HEAD', `${V}/unduh`, null, true)
   status(hd, 405, 'HEAD /unduh → 405'); equal(hd.headers.get('allow'), 'GET', 'Allow: GET')
@@ -249,7 +241,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   equal(lembarZip.some((x) => x.includes('=HYPERLINK(&quot;http://contoh.invalid&quot;) Sec A')), true, 'nama berawalan = ditulis sebagai teks inlineStr')
   equal(await ekspor(), eksporAwal + 1, 'audit export tercatat per unduhan GET (bukan HEAD)')
 
-  // ---- 7. Simpan sah + audit tanpa data pribadi ----
   const pp = JSON.parse((await impor(penuh, sah)).text)
   status(await impor(penuh, sah, `mode=simpan&sidik=${pp.sidik}&harap=${pp.harap}`), 200, 'simpan sah (R+M+U)')
   const m = (await env.pool.query('SELECT status_penugasan, jabatan_lama, jabatan, unit_kerja FROM sdl_sumda_personel WHERE id=$1::uuid', [pid[0]])).rows[0]
@@ -257,7 +248,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   const audit = (await env.pool.query("SELECT metadata::text AS m FROM sdl_audit_events WHERE subject_type IN ('subbagsumda.absen','subbagsumda.personel')")).rows.map((r) => r.m).join('\n')
   equal(/NKRI|RAHASIA|LAMA BARU|HYPERLINK|Personel Sec|9927529900|SEC BAGIAN|KADEN/i.test(audit), false, 'audit tanpa nama/NRP/status/jabatan/bagian')
 
-  // ---- 7b. Review D2: pratinjau tidak membuka Master personel non-Aktif dan tidak bisa dipakai menebak NRP ----
   const NRP_C = '99275299000003'
   const NRP_TAK = '99275299000999'
   await env.pool.query(`INSERT INTO sdl_sumda_personel(nrp,nama,jenis,pangkat,status,tanggal_pensiun,unit_kerja,jabatan,nivelering,created_by,updated_by)
@@ -271,7 +261,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   equal(kodeD2(NRP_C), kodeD2(NRP_TAK), 'D2: NRP non-Aktif dijawab sama dengan NRP tak dikenal')
   equal(kodeD2(NRP_C), 'nomor_tidak_dikenal', 'D2: kode nomor_tidak_dikenal')
 
-  // ---- 7c. Review D1: batas total formasi (Σ DSP ≤ 20.000) lewat layar dan impor, di dalam kunci formasi ----
   const bgBesar = item(await penuh.call('POST', `${V}/formasi/bagian`, { nama: 'SEC BESAR' }, true))
   let ditolak = null
   for (let i = 0; i < 25 && !ditolak; i++) {
@@ -290,7 +279,6 @@ export async function verifyR5H52SumdaAbsen({ env }) {
   status(await impor(penuh, besar, `mode=simpan&sidik=${pB.sidik}&harap=${pB.harap}`), 409, 'D1: impor simpan melewati batas → 409, batal seluruhnya')
   equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_absen_bagian')).rows[0].n, sebelumD1, 'D1: impor yang ditolak tidak meninggalkan bagian')
 
-  // ---- 8. Pencabutan seketika ----
   const opId = users.penuh_r5h52.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try { status(await penuh.call('GET', V), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [opId]) }

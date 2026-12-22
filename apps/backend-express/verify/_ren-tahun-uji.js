@@ -15,7 +15,6 @@ async function req(a, method, path, body, extra = {}) {
   return json
 }
 
-/** Operator mengunggah DIPA + PDF, Kasubbagren mengesahkan. */
 export async function sahDipa(op, ka, tahun, { judul = `DIPA uji ${tahun}`, jenis = 'dipa', penggantiDari = '', sahkan = true } = {}) {
   const d = await req(op, 'POST', '/dokumen', {
     tahun, jenis, judul, nomor: `SP-${judul}`, tanggal: `${tahun}-01-02`, programId: '', kegiatanId: '', keterangan: '', penggantiDari,

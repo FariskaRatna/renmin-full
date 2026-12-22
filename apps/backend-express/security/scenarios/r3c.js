@@ -126,7 +126,6 @@ export async function verifyR3CDisposition({ env, op, sa }) {
     404,
     'lampiran oleh non-pihak',
   )
-  // Pelaksana BOLEH membuka lampiran suratnya — itu bagian dari tugasnya.
   status(
     await worker.browser.call('GET', `/api/v1/urmin/surat-masuk/${letter}/attachments`),
     200,

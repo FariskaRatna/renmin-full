@@ -414,7 +414,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     })
   }))
 
-  // ---- 116. GET / ----
   router.get('/', handle(async (req, res) => {
     const window = dispositionWindow(req)
     if (window === undefined) {
@@ -454,7 +453,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     respond(res, 200, { items, pending, overdue, limited: tasks.length === 200 })
   }))
 
-  // ---- 117. GET /:taskId/history ----
   router.get('/:taskId/history', handle(async (req, res) => {
     const id = req.params.taskId
     if (!UUID_RE.test(id)) {
@@ -591,10 +589,8 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     respond(res, 200, { id, status: to, version: outcome.version })
   })
 
-  // ---- 118. POST /:taskId/accept ----
   router.post('/:taskId/accept', json, changeDisposition(false))
 
-  // ---- 119. POST /:taskId/complete ----
   router.post('/:taskId/complete', json, changeDisposition(true))
 
   // ---- 120. POST /:taskId/review ----
@@ -684,7 +680,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     respond(res, 200, { id, reviewStatus: p.decision })
   }))
 
-  // ---- 121. GET /:taskId/forward-candidates ----
   router.get('/:taskId/forward-candidates', handle(async (req, res) => {
     const id = req.params.taskId
     if (!UUID_RE.test(id)) {
@@ -738,7 +733,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     })
   }))
 
-  // ---- 122. POST /:taskId/forward ----
   router.post('/:taskId/forward', json, handle(async (req, res) => {
     const id = req.params.taskId
     if (!UUID_RE.test(id)) {
@@ -987,7 +981,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     return task
   }
 
-  // ---- 144. POST /:taskId/attachments ----
   router.post('/:taskId/attachments', handle(async (req, res) => {
     const task = await fileParty(req, res)
     if (!task) return
@@ -1094,7 +1087,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     respond(res, 201, { id: outcome.id })
   }))
 
-  // ---- 145. GET /:taskId/attachments ----
   router.get('/:taskId/attachments', handle(async (req, res) => {
     const task = await fileParty(req, res, true)
     if (!task) return
@@ -1124,7 +1116,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     })
   }))
 
-  // ---- 146. GET /:taskId/attachments/:fileId/download ----
   router.get('/:taskId/attachments/:fileId/download', handle(async (req, res) => {
     const task = await fileParty(req, res, true)
     if (!task) return
@@ -1181,7 +1172,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     res.end(body)
   }))
 
-  // ---- 124. GET /:taskId/final-status ----
   router.get('/:taskId/final-status', handle(async (req, res) => {
     const task = await rootForFinal(req, res)
     if (!task) return
@@ -1212,7 +1202,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     respond(res, 200, { rootTaskId: task.id, approval: state, progress })
   }))
 
-  // ---- 125. POST /:taskId/submit-final ----
   router.post('/:taskId/submit-final', json, handle(async (req, res) => {
     const task = await rootForFinal(req, res)
     if (!task) return
@@ -1288,7 +1277,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     respond(res, 201, { rootTaskId: task.id, approvalStatus: 'pending', progressPercent: 90 })
   }))
 
-  // ---- 126. POST /:taskId/decide-final ----
   router.post('/:taskId/decide-final', json, handle(async (req, res) => {
     const task = await rootForFinal(req, res)
     if (!task) return

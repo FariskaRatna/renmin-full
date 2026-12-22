@@ -154,7 +154,6 @@ export function idParam(raw) {
   return raw
 }
 
-/** Pangkat sesuai jenis personel: golongan PNS dari daftar, Polri dari rank master yang aktif. */
 export async function cekPangkat(c, jenis, pangkat) {
   if (jenis === 'PNS') {
     if (!GOLONGAN_PNS.includes(pangkat)) throw new HttpError(400, 'invalid_rank')

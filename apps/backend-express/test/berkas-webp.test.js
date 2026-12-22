@@ -29,7 +29,6 @@ function zip() {
   e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(31 + nm.length, 16)
   return Buffer.concat([h, nm, data, cd, e])
 }
-/** RIFF dengan chunk-chunk tertentu (ukuran RIFF dihitung benar). */
 const riff = (jenis, chunks) => {
   const isi = Buffer.concat(chunks.map(([f, d]) => {
     const h = Buffer.alloc(8); h.write(f, 0, 'latin1'); h.writeUInt32LE(d.length, 4)

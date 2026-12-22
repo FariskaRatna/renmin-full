@@ -98,7 +98,6 @@ function tanggal(c) {
 const nilai = (c) => (!c ? '' : c.galat ? '#ERR' : c.num ? serialKeIso(c.v) : c.v)
 const angka = (c) => (c && c.num ? Number(c.v) : c?.v === '-' ? 0 : NaN)
 
-// ---- DATA UKP ----
 console.log('DATA UKP (prediksi perwira)')
 const ukp = bacaXlsx(buf, { sheet: 'DATA UKP' })
 const kat = { sama: 0, beda: [], dataKurang: 0, lamaBeda: [], sebab: {} }
@@ -128,7 +127,6 @@ cek(kat.lamaBeda.length === 0, 'DATA UKP: rujukan excelLama sama persis dengan c
 for (const b of kat.beda.slice(0, 20)) console.log(`    ${b}`)
 cek(kat.beda.length === 0, 'DATA UKP: setiap selisih sistem (pedoman) ↔ Excel punya sebab yang dikenal (C22)', `${kat.beda.length} tanpa sebab`)
 
-// ---- REKAP kiri: kolom UKP ----
 console.log('REKAP JUMLAH UKP (kiri, kolom UKP) — hanya dilaporkan sejak R5H42 (K1d)')
 const rekap = bacaXlsx(buf, { sheet: 'REKAP JUMLAH UKP' })
 for (const [i, [asal]] of TRANSISI.entries()) {
@@ -140,7 +138,6 @@ for (const [i, [asal]] of TRANSISI.entries()) {
   }
 }
 
-// ---- ANIMO SIP ----
 console.log('ANIMO SIP (rekap animo)')
 const animo = bacaAnimo(buf, { sheet: 'ANIMO SIP' })
 const sah = animo.hasil.filter((h) => !h.galat).map((h) => h.isi)

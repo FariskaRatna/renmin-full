@@ -63,7 +63,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   const json = (r) => JSON.parse(r.text)
   const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
 
-  // Personel uji lewat SQL (DB sekali pakai): Polri, TMT pangkat pertama 2010 (memenuhi SL 8 per Kep 2024).
   const personel = async (label, extra = {}) => {
     const v = { nrp: N(label), nip: null, jenis: 'Polri', dinas: '2010-01-01', ...extra }
     return (await env.pool.query(
@@ -81,7 +80,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   const GET = [`${SL}/calon`, SL, `${SL}/rekap`, `${SL}/${PALSU}`]
   const KOSONG = '"canRead":false,"canManage":false,"canExport":false'
 
-  // ---- 1. Guard ----
   for (const p of [...GET, `${SL}/capabilities`]) status(await anon.call('GET', p), 401, `anonim GET ${p}`)
   status(await anon.call('POST', SL, isi(pA), true), 401, 'anonim POST')
   for (const p of GET) status(await sa.call('GET', p), 403, `Superadmin GET ${p}`)
@@ -107,7 +105,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   status(await penuh.call('POST', SL, isi(pA), true, { origin: 'https://evil.example' }), 403, 'POST Origin asing')
   equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_satyalancana')).rows[0].n, 0, 'guard: tidak ada register tertulis')
 
-  // ---- 2. Matriks ----
   contains(await penuh.call('GET', `${SL}/capabilities`), '"canRead":true,"canManage":true,"canExport":false', 'capabilities penuh')
   contains(await kelola.call('GET', `${SL}/capabilities`), '"canRead":false,"canManage":true', 'capabilities kelola')
   contains(await ekspor.call('GET', `${SL}/capabilities`), '"canRead":true,"canManage":false,"canExport":true', 'capabilities ekspor')
@@ -124,7 +121,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   // Kunci body asing di cek SETELAH hak: tanpa hak tetap 403 (bukan 400).
   status(await baca.call('POST', SL, { x: 1 }, true), 403, 'baca POST body asing tetap 403')
 
-  // ---- 3. manage tanpa personel.update mengisi HANYA sl_N jenis itu ----
   const sebelum = (await env.pool.query('SELECT nama, status, sl_16, sl_24, sl_32, tmt_dinas::text AS d, version FROM sdl_sumda_personel WHERE id=$1::uuid', [pC.id])).rows[0]
   for (const [label, extra] of [['nama', { nama: 'Diganti' }], ['status', { status: 'Tidak aktif' }], ['sl16', { sl16: 'Ada' }], ['tmtDinas', { tmtDinas: '2000-01-01' }]]) {
     status(await kelola.call('POST', SL, isi(pC, extra), true), 400, `kunci body ${label}`)
@@ -150,7 +146,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   // Kolom Master tidak pernah dari masukan: jenis string/ekspresi ditolak sebelum menyentuh SQL.
   for (const j of ['8', 'sl_8', "8; DROP TABLE x", null]) status(await kelola.call('POST', SL, isi(pA, { jenis: j }), true), 400, `jenis ${JSON.stringify(j)}`)
 
-  // ---- 4. Data sensitif + koreksi + arsip ----
   const a = item(await penuh.call('POST', SL, isi(pA), true))
   const a2 = item(await penuh.call('PATCH', `${SL}/${a.id}`, { kepNomor: 'KEP/RAHASIA/78', kepTanggal: KEP, keterangan: 'Koreksi rahasia', version: a.version }, true))
   equal(a2.kepNomor, 'KEP/RAHASIA/78', 'koreksi tersimpan')
@@ -171,7 +166,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   const galat = await penuh.call('POST', SL, isi(pC), true)
   status(galat, 409, 'duplikat'); equal(/RAHASIA|rahasia|sdl_|constraint|duplicate key/i.test(galat.text), false, 'badan galat 409 tanpa nilai/detail pg')
 
-  // ---- 4b. Review R5H40: Kep masa depan, personel terarsip/PNS/'Sudah', catat serentak, dashboard ----
   const slMaster = async (pid) => (await env.pool.query('SELECT sl_8, version FROM sdl_sumda_personel WHERE id=$1::uuid', [pid])).rows[0]
   const baris = async (pid) => (await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_satyalancana WHERE personel_id=$1::uuid', [pid])).rows[0].n
   const pF = await personel('F')
@@ -207,7 +201,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   status(await penuh.call('GET', dash), 403, 'dashboard sl.read tanpa personel.read → 403')
   status(await sa.call('GET', dash), 403, 'dashboard Superadmin → 403')
 
-  // ---- 5. Pencabutan ----
   const id = users.penuh_r5h40.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await penuh.call('GET', `${SL}/calon`), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }
@@ -220,7 +213,6 @@ export async function verifyR5H40SumdaSatyalancana({ env }) {
   } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [id]) }
   status(await penuh.call('GET', `${SL}/calon`), 200, 'akun pulih')
 
-  // ---- 6. Masukan jahat ----
   const b1 = item(await penuh.call('POST', SL, isi(pB), true))
   await env.pool.query("UPDATE sdl_sumda_satyalancana SET kep_nomor='=HYPERLINK(\"http://contoh.invalid\")', keterangan='@SUM(1+1)' WHERE id=$1::uuid", [b1.id])
   const csv = await ekspor.call('GET', `${EKSPOR}/satyalancana`)

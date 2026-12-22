@@ -39,7 +39,6 @@ export async function verifyR5H25MasterTahap({ env }) {
   const ver = async () => JSON.parse((await sa.call('GET', ADMIN)).text).version
   const put = (jenis, payload, mutation = true, options = {}) => sa.call('PUT', `${ADMIN}/${jenis}`, payload, mutation, options)
 
-  // ---- 1. Guard ----
   status(await anon.call('GET', ADMIN), 401, 'anonim baca saklar')
   status(await anon.call('PUT', `${ADMIN}/lap_lra`, body(0), true), 401, 'anonim ubah saklar')
   // Akun operasional ini SAH di menu kerja (katalog 200), jadi 403 di bawah murni dari guard admin.
@@ -81,7 +80,6 @@ export async function verifyR5H25MasterTahap({ env }) {
   }
   status(await sa.call('GET', ADMIN), 200, 'Superadmin pulih setelah uji guard')
 
-  // ---- 2. Validasi PUT ----
   const off = { unduh_myinterest: false }
   const bad400 = [
     ['jenis __proto__', '__proto__', body(version, { pokja: false })],
@@ -122,7 +120,6 @@ export async function verifyR5H25MasterTahap({ env }) {
   status(stale, 409, 'versi basi'); contains(stale, 'version_conflict', 'kode versi basi')
   equal(await ver(), version, 'penolakan tidak menaikkan versi')
 
-  // ---- 3. Penegakan di menu kerja ----
   const doc = await op.call('POST', `${R}/dokumen`, { tahun: 2027, jenis: 'lap_lra', periode: 'B01', judul: 'Uji R5H25', nomor: '', tanggal: '', programId: '', kegiatanId: '', keterangan: '', penggantiDari: '' }, true)
   status(doc, 201, 'operator buat dokumen LRA')
   const did = JSON.parse(doc.text).id
@@ -149,7 +146,6 @@ export async function verifyR5H25MasterTahap({ env }) {
   status(await op.call('PUT', `${R}/dokumen/${did}/tahap/${tid}`, { isian: { tanggal: '2027-02-02' }, version: (await tahapLama()).version }, true), 200, 'ubah tahap lama yang nonaktif')
   status(await op.call('DELETE', `${R}/dokumen/${did}/tahap/${tid}`, null, true), 200, 'hapus tahap lama yang nonaktif')
 
-  // Pulihkan: semua aktif kembali.
   status(await put('lap_lra', body(version)), 200, 'nyalakan kembali')
   status(await op.call('POST', `${R}/dokumen/${did}/tahap`, { pekerjaan: 'unduh_myinterest', isian: {} }, true), 201, 'tahap bisa ditambah lagi')
 }

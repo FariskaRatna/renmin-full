@@ -106,7 +106,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   const dok = (id) => kelola.call('GET', `${P}/${id}`).then(json)
   const kosong = '"canRead":false,"canManage":false,"canSahkan":false'
 
-  // ---- 1. Guard ----
   for (const path of [`${P}/capabilities`, P, `${P}/${PALSU}`, `${P}/${PALSU}/riwayat`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   status(await anon.call('POST', P, { tentang: 'Uji' }, true), 401, 'anonim POST')
   for (const [m, path, b] of [['GET', P], ['POST', P, { tentang: 'Perkasatfung Superadmin' }], ['POST', `${P}/${PALSU}/sahkan`, { version: 1 }]]) {
@@ -127,7 +126,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
     status(await s.call('POST', P, { tentang: 'Perkasatfung luar' }, true), 403, `${label}: buat`)
   }
 
-  // ---- 2. Matriks ----
   let a = item(await kelola.call('POST', P, { tentang: 'Tata Cara Uji Keamanan A', rujukan: [{ teks: 'UU No. 2 Tahun 2002' }, { teks: 'Perpol No. 7 Tahun 2023' }] }, true))
   const bDok = item(await kelola.call('POST', P, { tentang: 'Tata Cara Uji Keamanan B' }, true))
   equal(a.hierarki, 'perkadensus', 'hierarki diisi server')
@@ -144,7 +142,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   contains(await pengesah.call('GET', `${P}/capabilities`), '"canRead":true,"canManage":true,"canSahkan":true', 'capabilities pengesah')
   contains(await sCampur.call('GET', `${P}/capabilities`), '"canRead":true,"canManage":true,"canSahkan":false', 'sahkan dari grant unit lain tidak dihitung')
 
-  // ---- 3. Tahapan, lampiran, versi, IDOR ----
   const t1 = item(await kelola.call('POST', `${P}/${a.id}/tahapan`, { jenis: 'rapat', nama: 'Rapat pembahasan awal', tanggal: '2026-03-01' }, true))
   const tB = item(await kelola.call('POST', `${P}/${bDok.id}/tahapan`, { jenis: 'naskah', nama: 'Penyusunan naskah B', tanggal: '2026-03-02' }, true))
   status(await baca.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'besar.pdf', data: Buffer.alloc(11 * 1024 * 1024, 0x41) }), 403, 'baca saja unggah > 10 MB → 403 dahulu')
@@ -152,7 +149,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: raw('bukan pdf sama sekali') }), 400, 'bukan PDF')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: raw('%PDF-1.4\n<script>alert(1)</script>') }), 400, 'PDF tanpa %%EOF / tanpa halaman')
   status(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: 'a.pdf', data: Buffer.alloc(11 * 1024 * 1024, 0x41), fields: { jenis: 'notulen' } }), 413, 'kelola unggah > 10 MB → 413')
-  // Path di nama berkas dibuang pengurai multipart (busboy preservePath=false): tersimpan sebagai nama dasar saja.
   const jalur = json(await kelola.upload(`${P}/${a.id}/tahapan/${t1.id}/lampiran`, { filename: '../../etc/a.pdf', data: pdf('jalur'), fields: { jenis: 'notulen' } }))
   equal((await env.pool.query('SELECT filename FROM sdl_binfung_perkasatfung_lampiran_versi WHERE lampiran_id=$1', [jalur.id])).rows[0].filename, 'a.pdf', 'path di nama berkas dibuang')
   for (const nama of ['a".pdf', 'a‮fdp.exe.pdf', 'a.pdf.exe', 'a\r\nX-Evil: 1.pdf']) {
@@ -246,7 +242,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   equal(unduh.headers.get('x-content-type-options'), 'nosniff', 'unduhan nosniff')
   truthy(!/[\r\n]/.test(unduh.headers.get('content-disposition') ?? ''), 'Content-Disposition tanpa CRLF')
 
-  // ---- 4. Sahkan ----
   a = (await dok(a.id)).item
   status(await kelola.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true), 403, 'manage tanpa sahkan → 403')
   status(await sCampur.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true), 403, 'sahkan dari grant unit lain → 403')
@@ -258,7 +253,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   a = item(await pengesah.call('POST', `${P}/${a.id}/sahkan`, { version: a.version }, true))
   equal(a.status, 'sah', 'dokumen sah')
 
-  // ---- 5. Sah mengunci semua jalur, tanpa jejak ----
   const sebelum = await hitung(env)
   for (const [label, r] of [
     ['ubah identitas', await kelola.call('PATCH', `${P}/${a.id}`, { tentang: 'Diubah setelah sah', version: a.version }, true)],
@@ -275,7 +269,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   equal(await hitung(env), sebelum, 'percobaan mutasi setelah Sah tanpa jejak')
   status(await baca.call('GET', `${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi/1/berkas`), 200, 'unduh setelah Sah tetap boleh')
 
-  // ---- 6. CSRF / Origin / bentuk ----
   const sebelumBentuk = await hitung(env)
   status(await kelola.call('POST', P, { tentang: 'Tanpa CSRF' }, false), 403, 'buat tanpa CSRF')
   status(await kelola.call('POST', P, { tentang: 'Origin asing' }, true, { origin: 'https://evil.example' }), 403, 'buat Origin asing')
@@ -299,7 +292,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
   for (const path of [P, `${P}/${a.id}`, `${P}/${a.id}/riwayat`, `${P}/capabilities`]) equal((await baca.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path}`)
   equal(/storage_key|"body"|sha256/.test((await baca.call('GET', `${P}/${a.id}`)).text), false, 'detail tanpa kunci objek/isi berkas')
 
-  // ---- 7. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -309,7 +301,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
     status(await b.call('GET', `${P}/${a.id}/tahapan/${t1.id}/lampiran/${l1.id}/versi/1/berkas`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 8. Mode s3: bf-ps, tanpa bocor, versi lampiran yang ditarik selamat dari pembersih ----
   const s3 = s3Cfg({ bucket: 'sdl-sec-r5h38' })
   await buatBucket(s3)
   const appS = await appS3(env, s3, randomBytes(32))
@@ -336,7 +327,6 @@ export async function verifyR5H38BinfungPerkasatfung({ env }) {
     status(await sLuarS.call('GET', `${P}/${dS.id}/tahapan/${tS.id}/lampiran/${lS.id}/versi/1/berkas`), 403, 's3: grant unit lain unduh')
   } finally { await appS.close() }
 
-  // ---- 9. Pencabutan ----
   const id = users.kelola_r5h38.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await kelola.call('GET', P), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }

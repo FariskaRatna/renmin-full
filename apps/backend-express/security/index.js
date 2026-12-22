@@ -170,8 +170,6 @@ async function main() {
     line(`Skema dibangun, 5 akun fixture dibuat, server di ${env.base}`)
     line('')
 
-    // State bersama antar skenario, padanan variabel `op`, `outsider`, `sa`,
-    // dan `docID` di TestR2D5EndToEndSecurity.
     const ctx = { env, op: null, outsider: null, sa: null, docID: '' }
 
     for (const [name, fn] of SCENARIOS) {

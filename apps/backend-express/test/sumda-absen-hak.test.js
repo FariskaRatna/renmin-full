@@ -130,8 +130,6 @@ test('R5H52 path tak dikenal berhenti di notFound router Absen', async () => {
   assert.deepEqual(r.hakDicek, [])
 })
 
-/* ------------------------------------------------------------ R5H53 (absen-arsip.js) */
-
 test('R5H53 rute baca rekap/DSP/tutup buku tanpa absen.read -> 403 sebelum query data', async () => {
   for (const path of ['/rekap?jenis=perbagian', '/rekap?jenis=detail&periode=2026-11', '/rekap/unduh', '/rekap/unduh?periode=2026-11',
     '/dsp-golongan', '/tutup-buku', '/tutup-buku/2026-11', '/tutup-buku/2026-11?versi=1&bagian=tanpa-formasi']) {
@@ -191,8 +189,6 @@ test('R5H53 hak M diputus SEBELUM body dibaca (arsip + formasi): 403 tiba walau 
     } finally { server.closeAllConnections?.(); await new Promise((resolve) => server.close(resolve)) }
   }
 })
-
-/* ------------------------------------------------------------ R5H55 (absen-km.js, absen-sprin.js) */
 
 test('R5H55 rute baca Keluar-Masuk / Luar Struktur / arsip KM tanpa absen.read -> 403 sebelum query data', async () => {
   for (const path of ['/keluar-masuk', '/keluar-masuk?bulan=2026-11&jenis=MASUK', '/keluar-masuk/tindak-lanjut', '/keluar-masuk/unduh?bulan=2026-11',

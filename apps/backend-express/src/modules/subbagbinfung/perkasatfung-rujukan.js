@@ -41,7 +41,6 @@ function sumberPeraturan(J, kolom, label) {
   return Object.freeze({
     T: J.T, kolom, label, argHak: J.argHak,
     judul: (a) => `${a}.judul`,
-    /** Boleh disalin / dicari. */
     aktif: (a) => `${a}.dihapus_at IS NULL`,
     /** Syarat JOIN detail (yang terhapus tetap di-JOIN untuk tanda sumberDihapus). */
     cocok: () => 'TRUE',
@@ -169,7 +168,6 @@ export async function siapkanDaftar(c, actor, daftar, lama = [], { diriId = null
   return hasil
 }
 
-/** Label satu butir untuk riwayat dan kolom lama. */
 function labelButir(b, { lengkap = false } = {}) {
   if (b.sumber === 'teks') return b.teks.replace(/\s+/g, ' ')
   return lengkap ? `${b.judul} tentang ${b.tentang}` : b.judul
@@ -281,8 +279,6 @@ export async function muatRujukan(c, perkasatfungId, actor) {
 function escapeLike(s) {
   return s.replace(/[\\%_]/g, (m) => `\\${m}`)
 }
-
-/* ------------------------------------------------------------------------------------- rute */
 
 export function pasangRuteRujukan(router, { pool, need, json, dok }) {
   const { M, ambilDok, audit, kunciDok } = dok

@@ -43,7 +43,7 @@ test('xml-pindai: elemen, kosong, atribut, tanpa, batas nama tag', () => {
 })
 
 test('review W1: XML jahat (tag tidak ditutup) diproses linear, bukan kuadratik', () => {
-  const N = 1 << 20 // 4 MB `<si>`; regex lama butuh > 1 jam
+  const N = 1 << 20
   for (const [label, opsi] of [
     ['sharedStrings <si> tanpa penutup', { shared: '<sst>' + '<si>'.repeat(N) }],
     ['<si><t> tanpa penutup', { shared: '<sst><si>' + '<t>'.repeat(N) + '</si>' }],
@@ -54,8 +54,8 @@ test('review W1: XML jahat (tag tidak ditutup) diproses linear, bukan kuadratik'
     ['<Relationship tanpa >', { rels: '<Relationships>' + '<Relationship '.repeat(N) }],
   ]) {
     const t = performance.now()
-    try { bacaXlsx(berkas(opsi), { sheet: 'DATA KGB DAN SL' }) } catch { /* galat format wajar */ }
-    try { parseMyinterest(berkas(opsi)) } catch { /* galat format wajar */ }
+    try { bacaXlsx(berkas(opsi), { sheet: 'DATA KGB DAN SL' }) } catch { }
+    try { parseMyinterest(berkas(opsi)) } catch { }
     const ms = performance.now() - t
     assert.ok(ms < 3000, `${label}: ${Math.round(ms)} ms`)
   }

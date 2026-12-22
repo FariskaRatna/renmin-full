@@ -322,8 +322,6 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     res.status(204).end()
   }))
 
-  /* ------------------------------------------------------------- Peserta */
-
   router.post('/:id/peserta', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)
@@ -413,8 +411,6 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     return { peserta: { id: x.id, hasil: x.hasil, nomorSertifikat: x.nomor_sertifikat, keterangan: x.keterangan, version: x.version } }
   }
 
-  /* ------------------------------------------------ Lampiran kegiatan */
-
   // K15: lampiran kegiatan selama belum Dibatalkan.
   async function cekKegiatanLampiran(c, id, lock) {
     const k = await kunciKegiatan(c, id, lock ? 'FOR UPDATE' : '')
@@ -473,8 +469,6 @@ export function createSumdaDiklatRouter({ pool, config, files: store = createFil
     await withTransaction(pool, (c) => auditSumda(c, req.actor, 'subbagsumda.diklat.lampiran.download', 'subbagsumda.diklat', id))
     res.status(200).end(plain)
   }))
-
-  /* ------------------------------------------------- Lampiran peserta */
 
   // K15/K16: sertifikat peserta hanya saat kegiatan Selesai dan personelnya belum terarsip.
   async function cekPesertaLampiran(c, id, pid) {

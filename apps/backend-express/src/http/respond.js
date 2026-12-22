@@ -12,7 +12,6 @@ export function writeJson(res, status, body) {
   res.send(`${JSON.stringify(body)}\n`)
 }
 
-/** Envelope error seragam: { "error": "<kode_snake_case>" }. */
 export function problem(res, status, code) {
   writeJson(res, status, { error: code })
 }

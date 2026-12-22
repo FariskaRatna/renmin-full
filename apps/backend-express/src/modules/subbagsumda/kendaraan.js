@@ -182,8 +182,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
     })
   }))
 
-  /* ------------------------------------------------------------ Rekap (K16) */
-
   async function dataRekap(db) {
     const [sub, jenis, kondisi, ringkas] = await Promise.all([
       db.query(`SELECT subsatker, golongan, count(*)::int AS n FROM sdl_sumda_kendaraan WHERE status<>'Dihapus' GROUP BY 1, 2 ORDER BY 1, 2`),
@@ -252,8 +250,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
 
   pasangImporKendaraan(router, { pool, need, handle })
 
-  /* ------------------------------------------------------------ Daftar */
-
   router.get('/', handle(async (req, res) => {
     await need(req, P.read)
     const q = teks(req.query.q ?? '', 0, 100)
@@ -301,8 +297,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
         ORDER BY k.golongan, lower(k.jenis), k.nopol_dinas NULLS LAST, k.id LIMIT ${size} OFFSET ${(page - 1) * size}`, args)).rows
     respond(res, 200, { items: rows.map(mapKendaraan), total, page, size })
   }))
-
-  /* ------------------------------------------------------------ Tambah / detail / ubah */
 
   router.post('/', json, handle(async (req, res) => {
     await need(req, P.manage)
@@ -415,8 +409,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
     respond(res, 200, { item })
   }))
 
-  /* ------------------------------------------------------------ Status (K15) */
-
   router.post('/:id/aksi', json, handle(async (req, res) => {
     const id = idParam(req.params.id).toLowerCase()
     const b = body(req, ['aksi', 'catatan', 'version'])
@@ -471,8 +463,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
     respond(res, 200, { item })
   }))
 
-  /* ------------------------------------------------------------ Servis (K13) */
-
   router.post('/:id/servis', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id).toLowerCase()
@@ -514,8 +504,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
     })
     respond(res, 201, { item })
   }))
-
-  /* ------------------------------------------------------------ Serah terima (K11) */
 
   const KUNCI_SERAH = ['tanggal', 'pemegangPersonelId', 'pemegangTeks', 'pemegangJabatan', 'subsatker', 'luarSatker', 'catatan', 'koreksiDari', 'version']
 
@@ -591,8 +579,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
     }))
     respond(res, 201, { item })
   }))
-
-  /* ------------------------------------------------------------ Lampiran (K18) */
 
   const BOLEH_UNGGAH = ['Aktif', 'Perbaikan', 'Usulan Penghapusan']
 

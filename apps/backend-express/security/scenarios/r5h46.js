@@ -89,7 +89,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
     filename: 'ba-serah.pdf', data: PDF, fields: { data: JSON.stringify({ tanggal: '2026-01-02', pemegangTeks: 'Pemegang Baru', version: it.version, ...data }) }, ...opsi })
   const sk = (s, it, opsi = {}) => s.upload(`${V}/${it.id}/lampiran`, { filename: 'sk-hapus.pdf', data: PDF, fields: { jenis: 'SK_PENGHAPUSAN' }, ...opsi })
 
-  // ---- 1. Guard ----
   for (const path of [V, `${V}/capabilities`, `${V}/opsi`, `${V}/jadwal`, `${V}/rekap`, `${V}/impor/contoh`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   for (const [m, path, b] of [['GET', V], ['POST', V, isi()], ['GET', `${V}/rekap`], ['POST', `${V}/${PALSU}/aksi`, { aksi: 'perbaikan', catatan: '', version: 1 }],
     ['GET', `${V}/${PALSU}/lampiran/${PALSU}`]]) {
@@ -109,7 +108,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   status(await sLuar.call('GET', V), 403, 'grant unit lain GET')
   status(await sLuar.call('POST', V, isi(), true), 403, 'grant unit lain POST')
 
-  // ---- 2. Matriks ----
   contains(await baca.call('GET', `${V}/capabilities`), '"canRead":true,"canManage":false,"canApprove":false', 'baca saja capabilities')
   status(await baca.call('POST', V, isi(), true), 403, 'baca saja tambah')
   status(await apr.call('POST', V, isi(), true), 403, 'setuju-saja tambah')
@@ -126,7 +124,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   status(await aksi(baca, k1, 'perbaikan'), 403, 'baca saja aksi')
   status(await aksi(apr, k1, 'perbaikan'), 403, 'setuju-saja ubah status')
 
-  // ---- 3. K11: pemegang hanya lewat serah terima, BA wajib, CSRF/Origin multipart ----
   const ubahPemegang = await op.call('PATCH', `${V}/${k1.id}`, { ...isi({ nopolDinas: k1.nopolDinas, nomorRangka: k1.nomorRangka, nomorMesin: k1.nomorMesin, pemegangTeks: 'Orang Lain' }), version: k1.version }, true)
   status(ubahPemegang, 409, 'PATCH mengganti pemegang'); contains(ubahPemegang, 'pakai_serah_terima', 'kode pakai_serah_terima')
   status(await serah(op, k1, {}, { csrf: false }), 403, 'serah terima tanpa CSRF')
@@ -144,7 +141,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   contains(await op.call('DELETE', `${V}/${k1.id}/lampiran/${baId}`, null, true), 'lampiran_tetap', 'BA tidak bisa dihapus')
   status(await op.upload(`${V}/${k1.id}/lampiran`, { filename: 'ba.pdf', data: PDF, fields: { jenis: 'BA_SERAH_TERIMA' } }), 400, 'BA lewat jalur lampiran (R8)')
 
-  // ---- 4. Maker-checker penghapusan (R1) ----
   let h1 = item(await op.call('POST', V, isi(), true))
   h1 = item(await aksi(op, h1, 'usulkan_hapus', { catatan: 'Rusak berat uji keamanan' }))
   contains(await aksi(apr, h1, 'setujui_hapus'), 'lampiran_wajib', 'setujui tanpa SK sejak usulan')
@@ -177,7 +173,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   equal(cekDb, '23514', 'CHECK DB menolak pemutus = pengusul')
   status(await op.call('PATCH', `${V}/${h1.id}`, { ...isi(), version: 99 }, true), 409, 'Dihapus hanya-baca')
 
-  // ---- 5. Id silang ----
   let k2 = item(await op.call('POST', V, isi(), true))
   const up2 = await op.upload(`${V}/${k2.id}/lampiran`, { filename: 'stnk.pdf', data: PDF, fields: { jenis: 'STNK' } })
   status(up2, 201, 'unggah STNK'); const lid2 = json(up2).id
@@ -195,7 +190,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   status(await ka.call('GET', `${V}/${k2.id}/lampiran/${aset.lid}`), 404, 'lampiran aset lewat jalur kendaraan')
   status(await op.call('POST', `${V}/${k2.id}/servis`, { tanggal: '2026-01-01', jenis: 'PERBAIKAN', uraian: 'Uji silang', kondisi: 'Baik', koreksiDari: PALSU, version: k2.version }, true), 400, 'koreksi servis fiktif')
 
-  // ---- 6. Bentuk ----
   status(await op.call('POST', V, isi(), false), 403, 'tambah tanpa CSRF')
   status(await op.call('POST', V, isi(), true, { origin: 'https://evil.example' }), 403, 'tambah Origin asing')
   status(await op.upload(`${V}/${k2.id}/lampiran`, { filename: 's.pdf', data: PDF, fields: { jenis: 'STNK' }, csrf: false }), 403, 'unggah tanpa CSRF')
@@ -228,7 +222,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   for (const [h, want] of [['x-content-type-options', 'nosniff'], ['content-security-policy', 'sandbox'], ['cache-control', 'no-store']]) equal(dl.headers.get(h), want, `header ${h}`)
   status(await baca.call('GET', `${V}/${h1.id}/lampiran/${json(await baca.call('GET', `${V}/${h1.id}`)).lampiran[0].id}`), 200, 'lampiran kendaraan Dihapus tetap terbaca')
 
-  // ---- 7. Impor: pemegang tidak pernah diubah impor (R9), rekap terhitung ----
   const berkas = berkasR4([
     [1, 'SEDAN', 'MAZDA', '9001 - 46', 'MSNIMP1', 'SECR46IMPOR001', 2017, '2.500', 'X', '', '', 'X', '', 'Pemegang Lama', 'Pemegang Sekarang', 'DIT INTEL / LUAR SATKER'],
     [2, 'JEEP', 'RUBICON', '-', 'MSNIMP2', k2.nomorRangka, 2011, 3000, 'X', '', '', '', 'X', '', 'Bukan Pemegang Tersimpan', 'DIT TINDAK'],
@@ -249,11 +242,9 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   const rk = json(await baca.call('GET', `${V}/rekap`))
   equal(rk.total, json(await baca.call('GET', `${V}?size=100`)).total, 'rekap total = daftar')
 
-  // ---- 8. Audit tanpa identitas (K22) ----
   const audit = (await env.pool.query("SELECT metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.kendaraan'")).rows.map((r) => r.m).join('\n')
   equal(/SECR46|MSN0|9001|Pemegang|ba-serah|sk-hapus/i.test(audit), false, 'audit tanpa nomor rangka/mesin/nopol/nama/berkas')
 
-  // ---- 9. Pencabutan ----
   const opId = users.op_r5h46.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try { status(await op.call('GET', V), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [opId]) }
@@ -265,7 +256,6 @@ export async function verifyR5H46SumdaKendaraan({ env }) {
   try { status(await op.call('POST', V, isi(), true), 403, 'must_change_password POST') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [opId]) }
   status(await op.call('GET', V), 200, 'operator pulih')
 
-  // ---- 10. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()

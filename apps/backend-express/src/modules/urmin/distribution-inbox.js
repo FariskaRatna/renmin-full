@@ -74,7 +74,6 @@ export function createDistributionInboxRouter({ pool }) {
     }
   }
 
-  // ---- 111. GET / ----
   router.get('/', handle(async (req, res) => {
     let rows
     try {
@@ -110,7 +109,6 @@ export function createDistributionInboxRouter({ pool }) {
     respond(res, 200, { items, pending, limited: items.length === 100 })
   }))
 
-  // ---- 112. POST /:distributionId/receive ----
   router.post('/:distributionId/receive', json, handle(async (req, res) => {
     const decoded = decodeTyped(req, RECEIVE_SCHEMA)
     if (!decoded.ok) {
@@ -172,7 +170,6 @@ export function createDistributionInboxRouter({ pool }) {
     respond(res, 200, { id, status: 'received' })
   }))
 
-  // ---- 113. GET /:distributionId/events ----
   router.get('/:distributionId/events', handle(async (req, res) => {
     const id = req.params.distributionId
     if (!UUID_RE.test(id)) {
@@ -239,7 +236,6 @@ export function createDistributionInboxRouter({ pool }) {
     respond(res, 200, { items })
   }))
 
-  // ---- 114. GET /:distributionId/disposition-candidates ----
   router.get('/:distributionId/disposition-candidates', handle(async (req, res) => {
     const id = req.params.distributionId
     if (!UUID_RE.test(id)) {
@@ -309,7 +305,6 @@ export function createDistributionInboxRouter({ pool }) {
     respond(res, 200, { items, unit, incomingId: head.incoming_id })
   }))
 
-  // ---- 115. POST /:distributionId/dispositions ----
   router.post('/:distributionId/dispositions', json, handle(async (req, res) => {
     const decoded = decodeTyped(req, DISPOSITION_SCHEMA)
     if (!decoded.ok) {

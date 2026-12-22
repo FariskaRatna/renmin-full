@@ -218,7 +218,6 @@ export function createExecutiveRouter({ pool, config }) {
     }
   }
 
-  // ---- GET /access ----
   router.get('/access', handle(async (req, res) => {
     let access
     try {
@@ -234,7 +233,6 @@ export function createExecutiveRouter({ pool, config }) {
     writeJson(res, 200, { kind: access.kind })
   }))
 
-  // ---- GET /overview ----
   router.get('/overview', handle(async (req, res) => {
     let access
     try {

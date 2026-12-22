@@ -94,16 +94,12 @@ test('R6C 074: hanya pernyataan object storage yang ditinjau yang diterima', () 
     'CREATE UNIQUE INDEX sdl_unit_work_files_storage_key_uq ON sdl_unit_work_files(storage_key) WHERE storage_key IS NOT NULL;'
   assert.equal(migrationSafetyIssue(name, ok), '')
   for (const sql of [
-    // Kolom isi yang salah untuk tabel itu.
     'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN body DROP NOT NULL, ADD CONSTRAINT sdl_unit_work_files_payload_check CHECK ((body IS NULL) <> (storage_key IS NULL));',
     // DROP NOT NULL pada kolom lain.
     'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN filename DROP NOT NULL, ADD CONSTRAINT sdl_unit_work_files_payload_check CHECK ((file_data IS NULL) <> (storage_key IS NULL));',
-    // Tabel di luar daftar.
     'ALTER TABLE sdl_users ADD COLUMN storage_key TEXT, ALTER COLUMN avatar_jpeg DROP NOT NULL, ADD CONSTRAINT sdl_users_payload_check CHECK ((avatar_jpeg IS NULL) <> (storage_key IS NULL));',
-    // CHECK "tepat satu sumber" dihilangkan atau dilemahkan.
     'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN file_data DROP NOT NULL;',
     'ALTER TABLE sdl_unit_work_files ADD COLUMN storage_key TEXT, ALTER COLUMN file_data DROP NOT NULL, ADD CONSTRAINT sdl_unit_work_files_payload_check CHECK (TRUE);',
-    // Perubahan tipe.
     'ALTER TABLE sdl_unit_work_files ALTER COLUMN file_data TYPE TEXT;',
     // Penghapusan data tetap dilarang di berkas ini.
     'UPDATE sdl_unit_work_files SET file_data = NULL;',
@@ -128,7 +124,7 @@ test('R5H33 075: hanya konversi status personel yang ditinjau yang diterima', ()
   for (const sql of [
     'UPDATE sdl_sumda_personel SET status = \'Aktif\';', // tanpa WHERE
     "UPDATE sdl_sumda_personel SET status = CASE WHEN status = 'MPP' THEN 'Aktif' ELSE 'Tidak aktif' END, catatan = '', version = version + 1, updated_at = now() WHERE status IN ('MPP','Pensiun','Nonaktif');",
-    "UPDATE sdl_sumda_personel SET status = CASE WHEN status = 'MPP' THEN 'Tidak aktif' ELSE 'Aktif' END, version = version + 1, updated_at = now() WHERE status IN ('MPP','Pensiun','Nonaktif');", // peta tertukar
+    "UPDATE sdl_sumda_personel SET status = CASE WHEN status = 'MPP' THEN 'Tidak aktif' ELSE 'Aktif' END, version = version + 1, updated_at = now() WHERE status IN ('MPP','Pensiun','Nonaktif');",
     "ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_status_check, ALTER COLUMN status TYPE VARCHAR(12), ADD CONSTRAINT sdl_sumda_personel_status_check CHECK (status IN ('Aktif','MPP','Tidak aktif')) NOT VALID;",
     "ALTER TABLE sdl_sumda_personel DROP CONSTRAINT sdl_sumda_personel_status_check, ALTER COLUMN status TYPE VARCHAR(12), ADD CONSTRAINT sdl_sumda_personel_status_check CHECK (status IN ('Aktif','Tidak aktif'));", // tanpa NOT VALID
     'ALTER TABLE sdl_sumda_personel ALTER COLUMN status TYPE TEXT;',
@@ -505,12 +501,10 @@ test('runner menolak folder yang tidak sesuai MANIFEST', async () => {
   const src = migrationsDir()
   const base = await mkdtemp(join(tmpdir(), 'sdl-mig-'))
   try {
-    // Berkas asing.
     const asing = join(base, 'asing')
     await cp(src, asing, { recursive: true })
     await writeFile(join(asing, '999_tidak_ditinjau.sql'), 'SELECT 1;')
     await assert.rejects(load(asing), /expected \d+ migration files/)
-    // Berkas hilang.
     const hilang = join(base, 'hilang')
     await cp(src, hilang, { recursive: true })
     await rm(join(hilang, MANIFEST[10].slice('sql/'.length)))
@@ -536,7 +530,7 @@ test('R5H37 078: hanya pemisahan NRP/NIP yang ditinjau yang diterima', async () 
   for (const sql of [
     'UPDATE sdl_sumda_personel SET nip = nrp, nrp = NULL;', // tanpa WHERE
     "UPDATE sdl_sumda_personel SET nip = nrp, nrp = NULL, version = version + 1, updated_at = now() WHERE jenis IS DISTINCT FROM 'PNS';",
-    "UPDATE sdl_sumda_personel SET nrp = NULL, version = version + 1, updated_at = now() WHERE jenis = 'PNS';", // nomor hilang
+    "UPDATE sdl_sumda_personel SET nrp = NULL, version = version + 1, updated_at = now() WHERE jenis = 'PNS';",
     "UPDATE sdl_sumda_personel SET nip = nrp, nrp = NULL, catatan = '', version = version + 1, updated_at = now() WHERE jenis = 'PNS';",
     'ALTER TABLE sdl_sumda_personel ADD COLUMN nip VARCHAR(64), ALTER COLUMN nama DROP NOT NULL;',
     'ALTER TABLE sdl_sumda_personel ADD CONSTRAINT sdl_sumda_personel_nomor_check CHECK (TRUE);',
