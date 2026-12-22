@@ -4,24 +4,6 @@ import { Pager, usePaged } from './PaginationR5H5'
 import './MasterDataR5G12.css'
 import MasterDataTahapR5H25 from './MasterDataTahapR5H25'
 
-/**
- * R5G12: pengelolaan master data persuratan oleh Superadmin.
- *
- * Himpunan yang dikelola, atas keputusan pemilik sistem:
- *
- *   Jenis Surat  -> ND = Nota Dinas, dst.   (segmen 1b nomor surat)
- *   Kode Arsip   -> HUM.1.2. = BUKU TAMU    (segmen 4 nomor surat)
- *   Disposisi    -> MONITOR = Monitor, dst. (centang lembar disposisi arahan, R5H2)
- *   Enam pilihan dropdown Surat Keluar (R5H3, migrasi 042): jalur, penandatangan,
- *   pemberi nomor, verifikator, tembusan, tipe surat.
- *
- * Derajat dan klasifikasi SENGAJA tidak ada di sini. Derajat terikat CHECK
- * constraint di tabel surat masuk sehingga "bisa dikelola" hanya akan jadi
- * ilusi — menambah nilai ketiga tetap menuntut migrasi. Klasifikasi menentukan
- * siapa boleh membuka dokumen, jadi menjadikannya data yang bisa disunting
- * berarti satu salah klik di sini menggeser hak akses di empat unit sekaligus.
- */
-
 type Row = { code: string; name: string }
 type SetKey = 'jenis-surat' | 'kode-arsip' | 'disposisi' | 'jalur-surat' | 'penandatangan' | 'pemberi-nomor' | 'verifikator' | 'tembusan' | 'tipe-surat'
   | 'arsip-jenis' | 'arsip-status' | 'agenda-hadir' | 'personel-status' | 'kondisi-barang' | 'pid-kategori' | 'pid-tingkat-akses' | 'pid-status' | 'rb-status'
@@ -30,20 +12,13 @@ type SetKey = 'jenis-surat' | 'kode-arsip' | 'disposisi' | 'jalur-surat' | 'pena
   | 'sumda-jenis-diklat' | 'sumda-kategori-kompetensi' | 'sumda-kategori-aset' | 'sumda-kondisi-aset' | 'sumda-jenis-paket' | 'sumda-jenis-kendaraan'
 type Group = 'persuratan' | 'sumda' | 'binfung' | 'subbagren'
 
-// R5H8: kelompok tampilan halaman Master Data, satu tab per kelompok.
 const GROUPS: { key: Group; label: string }[] = [
   { key: 'persuratan', label: 'Persuratan (Urmin)' },
   { key: 'sumda', label: 'Subbagsumda' },
   { key: 'binfung', label: 'Subbagbinfung' },
-  // R5H25: saklar tahap pekerjaan dokumen PROGAR/DALGAR.
   { key: 'subbagren', label: 'Subbagren (Tahap Pekerjaan)' },
 ]
 
-/**
- * R5H8: kode dibuat dari nama bila dikosongkan, untuk himpunan berpola kode
- * ^[A-Z][A-Z0-9_]{1,23}$. "Rusak Ringan" -> RUSAK_RINGAN. Kodenya hanya kunci
- * internal; yang tersimpan di data dan terbaca pengguna adalah namanya.
- */
 function autoCode(name: string): string {
   let c = name.normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
   if (!/^[A-Z]/.test(c)) c = `X_${c}`
@@ -123,14 +98,11 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     codeHint: 'Huruf besar, angka, garis bawah; diawali huruf. Contoh: INTERNAL',
     nameLabel: 'Nama tipe surat',
   },
-  // R5H8: sepuluh pilihan dropdown umum (migrasi 047). Yang tersimpan di data
-  // adalah NAMA pilihan; mengganti nama tidak mengubah data lama.
   ...([
     ['arsip-jenis', 'Jenis Arsip', 'Pilihan "Jenis Arsip" pada formulir Arsip (Urmin).', 'persuratan'],
     ['arsip-status', 'Status Arsip', 'Pilihan "Status" pada formulir Arsip (Urmin).', 'persuratan'],
     ['agenda-hadir', 'Yang Menghadiri', 'Pilihan "Yang Menghadiri" pada Agenda & Rapat (boleh lebih dari satu). Nama tidak boleh memuat koma.', 'persuratan'],
     ['personel-status', 'Status Personel', 'Pilihan "Status Personel" pada Data Administrasi Personel.', 'sumda'],
-    // R5H33 K27: Jabatan dan Bagian Master Personel (juga bisa ditambah Kasubbag/operator dari formulir personel).
     ['sumda-jabatan', 'Jabatan Personel', 'Pilihan "Jabatan" pada Master Personel dan usulan Karier & Mutasi. Tidak bisa dihapus selama dipakai personel.', 'sumda'],
     ['sumda-bagian', 'Bagian Personel', 'Pilihan "Bagian" pada Master Personel dan usulan mutasi. Tidak bisa dihapus selama dipakai personel.', 'sumda'],
     ['kondisi-barang', 'Kondisi Barang', 'Pilihan kondisi pada registry Inventaris lama (cadangan saat rollback). Inventaris & BMN baru memakai kondisi baku.', 'sumda'],
@@ -142,7 +114,6 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     key, title, blurb, group, autoCode: true,
     codeLabel: 'Kode (opsional)', codeHint: 'Kosongkan: dibuat otomatis dari nama', nameLabel: 'Nama pilihan',
   })),
-  // R5H56: lima daftar Master Personel yang HANYA dikelola Superadmin. Batas nama = lebar kolom personel.
   ...([
     ['sumda-pangkat-pertama', 'Pangkat Pertama Tambahan (PNS)', 'Pilihan tambahan "Pangkat Pertama" khusus PNS selain golongan, misalnya CAPEG. Bukan pangkat sekarang dan tidak ikut urutan maupun rekap. Tidak bisa dihapus selama dipakai personel.', 40],
     ['sumda-agama', 'Agama', 'Pilihan "Agama" pada Master Personel. Nilai di luar daftar ini dilewati saat impor Excel (dilaporkan sebagai peringatan). Tidak bisa dihapus selama dipakai personel.', 40],
@@ -153,7 +124,6 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     key, title, blurb, group: 'sumda' as Group, autoCode: true, nameMax,
     codeLabel: 'Kode (opsional)', codeHint: 'Kosongkan: dibuat otomatis dari nama', nameLabel: 'Nama pilihan',
   })),
-  // R5H57: enam daftar modul Subbagsumda. Mengganti nama IKUT mengubah data yang memakai nama lama (K3/K10).
   ...([
     ['sumda-jenis-diklat', 'Jenis Diklat', 'Pilihan "Jenis" pada Diklat & Kompetensi.'],
     ['sumda-kategori-kompetensi', 'Kategori Kompetensi', 'Pilihan "Kategori" pada sertifikat kompetensi personel.'],
@@ -167,7 +137,6 @@ const SETS: { key: SetKey; title: string; blurb: string; codeLabel: string; code
     codeLabel: 'Kode (opsional)', codeHint: 'Kosongkan: dibuat otomatis dari nama', nameLabel: 'Nama pilihan',
   })),
 ]
-// Himpunan lama berpola kode yang sama juga boleh dikosongkan kodenya.
 for (const s of SETS) if (!['jenis-surat', 'kode-arsip'].includes(s.key)) s.autoCode = true
 
 async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> {
@@ -203,7 +172,6 @@ async function call<T>(url: string, method = 'GET', body?: unknown): Promise<T> 
 function MasterSet({ spec }: { spec: typeof SETS[number] }) {
   const [rows, setRows] = useState<Row[]>([])
 
-  // R5H5: paginasi seperti menu Disposisi.
   const {pageItems:pagedRows,pager}=usePaged(rows,[rows.length])
   const [limited, setLimited] = useState(false)
   const [search, setSearch] = useState('')

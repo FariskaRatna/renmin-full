@@ -108,7 +108,6 @@ const SIGN_CASES = [
 async function main() {
   process.stdout.write('GERBANG TAHAP 1 — paritas kripto Node <-> Go\n\n')
 
-  // ---- Siapkan bahan sisi Node ----
   const nodeHashes = []
   for (const password of PASSWORDS) nodeHashes.push(await hashPassword(password))
 
@@ -117,7 +116,6 @@ async function main() {
   const plaintext = Buffer.from('bukti keuangan rahasia — baris uji 2026', 'utf8')
   const nodeSealed = sealEvidence(evidenceKey, plaintext)
 
-  // ---- Susun satu batch perintah untuk Go ----
   const commands = []
   for (let i = 0; i < PASSWORDS.length; i++) {
     commands.push(['verify', PASSWORDS[i], nodeHashes[i]])
@@ -142,7 +140,6 @@ async function main() {
     return reply.value
   }
 
-  // ---- 1. argon2id: Node hash -> Go verify ----
   process.stdout.write('1. argon2id — hash buatan Node diverifikasi Go\n')
   for (let i = 0; i < PASSWORDS.length; i++) {
     const ok = next('verify')
@@ -154,7 +151,6 @@ async function main() {
     )
   }
 
-  // ---- 2. argon2id: Go hash -> Node verify ----
   process.stdout.write('\n2. argon2id — hash buatan Go diverifikasi Node\n')
   for (let i = 0; i < PASSWORDS.length; i++) {
     const goHash = next('hash')
@@ -168,7 +164,6 @@ async function main() {
     )
   }
 
-  // ---- 3. argon2id: penolakan parameter di luar batas ----
   process.stdout.write('\n3. argon2id — penolakan encoding dan parameter menyimpang\n')
   const base = nodeHashes[0]
   const [, , , , salt, digest] = base.split('$')
@@ -188,7 +183,6 @@ async function main() {
     check(`Node menolak: ${label}`, accepted === false)
   }
 
-  // ---- 4. HMAC signature ----
   process.stdout.write('\n4. HMAC — signature(purpose, value) dengan pemisah 0x00\n')
   const nodeSignatures = []
   for (const [purpose, value] of SIGN_CASES) {
@@ -201,7 +195,6 @@ async function main() {
   const aBc = nodeSignatures[SIGN_CASES.findIndex(([p, v]) => p === 'a' && v === 'bc')]
   check('pemisah 0x00 membedakan ("ab","c") dari ("a","bc")', abC !== aBc)
 
-  // ---- 5. AES-256-GCM ----
   process.stdout.write('\n5. AES-256-GCM — amplop SDL1 dengan AAD\n')
   const goOpened = next('open')
   check(
@@ -247,7 +240,6 @@ async function main() {
   }
   check('kunci salah ditolak', wrongKeyRejected)
 
-  // ---- Ringkasan ----
   const failed = results.filter((r) => !r.passed)
   process.stdout.write(`\n${'='.repeat(60)}\n`)
   if (failed.length === 0) {

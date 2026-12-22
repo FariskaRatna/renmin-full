@@ -72,7 +72,6 @@ export async function verifyR5H27SumdaPersonel({ env }) {
     tmtPangkatPertama: '', tanggalPensiun: '2030-01-01', status: 'Aktif', ...extra,
   })
 
-  // ---- 1. Guard ----
   for (const path of [PER, `${PER}/capabilities`, ALERT, DASH]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   status(await anon.call('POST', PER, isi(N('SEC-ANON')), true), 401, 'anonim POST')
   for (const path of [PER, ALERT, DASH]) status(await sa.call('GET', path), 403, `Superadmin GET ${path}`)
@@ -108,7 +107,6 @@ export async function verifyR5H27SumdaPersonel({ env }) {
     status(await b.call('POST', PER, isi(N('SEC-LUAR')), true), 403, `${label} POST`)
   }
 
-  // ---- 2. Matriks izin ----
   const buat = await op.call('POST', PER, isi(N('SEC-001')), true)
   status(buat, 201, 'operator (scope assigned) tambah')
   const item = JSON.parse(buat.text).item
@@ -130,7 +128,6 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   status(await op.call('POST', `${ALERT}/tinjau`, tinjau, false), 403, 'tinjau tanpa CSRF')
   status(await op.call('POST', `${ALERT}/tinjau`, tinjau, true, { origin: 'https://evil.example' }), 403, 'tinjau dengan Origin asing')
 
-  // ---- 2b. Query dan header ----
   const total = () => op.call('GET', `${PER}?size=100`).then((r) => JSON.parse(r.text).total)
   const semua = await total()
   for (const q of ["%' OR 1=1 --", '\\', '%_', "SEC-001' --"]) {
@@ -156,7 +153,6 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   }
   status(await op.call('POST', PER, isi(N('SEC-NAMA'), { nama: 'Nama​Tersembunyi' }), true), 400, 'nama zero-width')
 
-  // ---- 3. Pencabutan hak di tengah jalan ----
   const opId = users.op_r5h27.id
   // grant_expiry mensyaratkan expires_at > granted_at, jadi granted_at ikut dimundurkan.
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
@@ -183,7 +179,6 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   status(await op.call('GET', PER), 403, 'grant dicabut GET')
   status(await op.call('POST', `${ALERT}/tinjau`, tinjau, true), 403, 'grant dicabut tinjau')
 
-  // ---- 4. Validasi bentuk ----
   status(await ka.call('POST', PER, { ...isi(N('SEC-004')), x: 1 }, true), 400, 'field asing')
   status(await ka.call('POST', PER, raw('bukan json'), true), 400, 'body bukan JSON')
   status(await ka.call('POST', PER, raw('{"__proto__":{"polluted":1},"nrp":"SEC-005"}'), true), 400, 'kunci __proto__')
@@ -198,7 +193,6 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   status(basi, 409, 'tinjau alert yang tidak aktif'); contains(basi, 'alert_berubah', 'kode alert_berubah')
   equal(Number((await env.pool.query('SELECT count(*) FROM sdl_sumda_pensiun_tinjau')).rows[0].count), 0, 'tidak ada tinjau tersimpan')
 
-  // ---- 5. Arsip oleh yang berhak, dan audit tanpa data pribadi ----
   status(await ka.call('DELETE', `${PER}/${item.id}?version=${item.version}`, null, true), 204, 'Kasubbag arsip')
   status(await ka.call('GET', `${PER}/${item.id}`), 404, 'terarsip tidak terbaca')
   const meta = (await env.pool.query(

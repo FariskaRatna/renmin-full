@@ -83,7 +83,6 @@ function validDraft(d) {
   return validSheet(d.sheet)
 }
 
-/** GET /draft — endpoint 80. */
 export function getDraft({ pool }) {
   return async (req, res) => {
     if (!(await draftPermission(res, pool, req.actor))) return
@@ -156,7 +155,6 @@ export function getDraft({ pool }) {
   }
 }
 
-/** PUT /draft — endpoint 81. */
 export function putDraft({ pool }) {
   return async (req, res) => {
     if (!(await draftPermission(res, pool, req.actor))) return
@@ -208,7 +206,6 @@ export function putDraft({ pool }) {
   }
 }
 
-/** DELETE /draft — endpoint 82. */
 export function deleteDraft({ pool }) {
   return async (req, res) => {
     if (!(await draftPermission(res, pool, req.actor))) return

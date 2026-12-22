@@ -126,8 +126,6 @@ export function createSumdaAbsenRouter({ pool }) {
     respond(res, 200, { canRead: read, canManage: manage, canImport: read && manage && upd })
   }))
 
-  /* ------------------------------------------------------------ Baca */
-
   router.get('/bagian', handle(async (req, res) => {
     await need(req, P.read)
     if (Object.keys(req.query).length) throw new HttpError(400, 'invalid_input')
@@ -200,8 +198,6 @@ export function createSumdaAbsenRouter({ pool }) {
       res.status(200).end(xlsx)
     })
   }))
-
-  /* ------------------------------------------------------------ Formasi */
 
   router.get('/formasi', handle(async (req, res) => {
     await need(req, P.read)

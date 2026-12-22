@@ -126,7 +126,6 @@ async function main() {
     await client.query("UPDATE sdl_users SET email='staf-urmin@uji.example' WHERE id=$1", [assignee])
     await client.query(`DELETE FROM ${OUTBOX} WHERE id=$1::uuid`, [id])
 
-    // ---- 2. SMTP gagal: dijadwal ulang dengan backoff satu menit ----
     id = await queueDisposition(client, taskId, assignee)
     await deliverOne(client, stubMailer('fail'))
     state = await row(client, OUTBOX, id)
@@ -136,7 +135,6 @@ async function main() {
       state.delay_seconds > 50 && state.delay_seconds <= 60,
       JSON.stringify(state))
 
-    // ---- 3. Backoff dihormati: belum waktunya, tidak diklaim ----
     const sender = stubMailer('ok')
     await deliverOne(client, sender)
     state = await row(client, OUTBOX, id)
@@ -144,7 +142,6 @@ async function main() {
       state.attempts === 1 && state.status === 'queued' && sender.sent.length === 0,
       JSON.stringify(state))
 
-    // ---- 4. Sesudah jatuh tempo: terkirim ----
     await client.query(`UPDATE ${OUTBOX} SET available_at=now() WHERE id=$1::uuid`, [id])
     const delivered = stubMailer('ok')
     await deliverOne(client, delivered)
@@ -159,7 +156,6 @@ async function main() {
       delivered.sent[0].body === 'Anda menerima penugasan disposisi baru.',
       JSON.stringify(delivered.sent))
 
-    // ---- 5. Batas enam percobaan ----
     await client.query(`DELETE FROM ${OUTBOX} WHERE id=$1::uuid`, [id])
     id = await queueDisposition(client, taskId, assignee)
     await client.query(`UPDATE ${OUTBOX} SET attempts=5 WHERE id=$1::uuid`, [id])
@@ -185,7 +181,6 @@ async function main() {
       state.status === 'failed' && state.error_code === 'delivery_interrupted',
       JSON.stringify(state))
 
-    // ---- 7. Intake: password sementara memblokir, berbeda dari disposisi ----
     const { rows: intakeRows } = await client.query(
       `INSERT INTO ${INTAKE}(distribution_id,recipient_user) VALUES($1,$2) RETURNING id::text AS id`,
       [distributionId, assignee],
@@ -198,7 +193,6 @@ async function main() {
       state.status === 'failed' && state.error_code === 'recipient_unavailable',
       JSON.stringify(state))
 
-    // ---- 8. Intake: jalur sukses ----
     await client.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [assignee])
     await client.query(
       `UPDATE ${INTAKE} SET status='queued',attempts=0,error_code=NULL,available_at=now() WHERE id=$1::uuid`,

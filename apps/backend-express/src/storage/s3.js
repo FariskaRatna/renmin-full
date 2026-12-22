@@ -71,10 +71,6 @@ function xmlDecode(s) {
   return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
 }
 
-/**
- * @param {{endpoint:string, bucket:string, accessKey:string, secretKey:string, region?:string}} cfg
- * @param {{timeoutMs?:number, fetchImpl?:typeof fetch, now?:()=>number}} [opts]
- */
 export function createS3Client(cfg, opts = {}) {
   const endpoint = new URL(cfg.endpoint)
   const region = cfg.region || 'us-east-1'
@@ -106,7 +102,7 @@ export function createS3Client(cfg, opts = {}) {
   }
 
   async function drain(res) {
-    try { await res.arrayBuffer() } catch { /* abaikan */ }
+    try { await res.arrayBuffer() } catch { }
   }
 
   return {

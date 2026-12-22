@@ -10,14 +10,6 @@ import './SumdaR5H34.css'
 import './SumdaR5H39.css'
 import './SumdaR5H40.css'
 
-/**
- * R5H40: Satyalancana Pengabdian Subbagsumda. Backend /api/v1/subbagsumda/satyalancana (Express saja, migrasi 083).
- * Tab Calon: personel Polri Aktif yang memenuhi masa dinas 8/16/24/32 tahun per 1 Juli tahun T (dasar TMT MDS, atau TMT
- * pangkat pertama), kolom SL-nya di Master masih kosong, dan belum ada catatan Kep. Dihitung server; layar tidak menghitung.
- * Tab Register penerimaan: catat nomor/tanggal Kep (kolom SL Master diisi "Ada" bila kosong), koreksi, arsip.
- * Tab Rekap: penerimaan per jenis per tahun Kep, calon tahun T, dan selisih Master ↔ register.
- */
-
 type Kategori = 'baru' | 'tertunggak'
 type Personel = { id: string; nrp: string; nip: string; nama: string; pangkat: string; pangkatLabel: string; bagian: string; version: number }
 type BarisCalon = {
@@ -38,7 +30,6 @@ type Rekap = {
   calon: Record<string, { baru: number; tertunggak: number }>; belumAdaTmt: number
   tanpaCatatanKep: Record<string, number>; registerTanpaMaster: Record<string, number>
 }
-/** Sumber formulir catat: baris Calon (personel + jenis tetap), atau personel pilihan dari Register. */
 type Awal = { personel: { id: string; nrp: string; nip?: string; nama: string }; jenis: number | null; tanggalDasar: string }
 export type TabSl = 'calon' | 'register' | 'rekap'
 
@@ -60,16 +51,11 @@ const ERRORS: Record<string, string> = {
 const api = makeApi(ERRORS, 'Satyalancana tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
 const angka = (n: number) => n.toLocaleString('id-ID')
-/** Batas tanggal Kep di layar: hari ini (WIB) + 30 hari, sama dengan server (kep_masa_depan). */
 const batasKep = () => new Date(Date.now() + 7 * 3600e3 + 30 * 86400e3).toISOString().slice(0, 10)
 const LABEL_FIELD: Record<string, string> = { kepNomor: 'nomor Kep', kepTanggal: 'tanggal Kep', keterangan: 'keterangan' }
 const PERISTIWA: Record<string, string> = { catat: 'Dicatat', koreksi: 'Dikoreksi', arsip: 'Diarsipkan' }
 const DASAR: Record<BarisCalon['dasar'], string> = { tmt_mds: 'TMT MDS', tmt_pangkat_pertama: 'TMT pangkat pertama' }
 const tanggalSah = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`))
-/**
- * K11, sama dengan server: dasar + N tahun tidak boleh lewat 1 Juli tahun Kep. Perbandingan tanggal sebagai teks
- * (YYYY-MM-DD) cukup karena 1 Juli tidak terpengaruh 29 Februari.
- */
 const belumMemenuhi = (dasar: string, jenis: number, kep: string) =>
   Boolean(dasar && tanggalSah(kep)) && `${Number(dasar.slice(0, 4)) + jenis}${dasar.slice(4)}` > `${kep.slice(0, 4)}-07-01`
 
@@ -99,12 +85,9 @@ export default function SumdaSatyalancanaR5H40({ tab, onTab }: { tab?: string; o
   </section>
 }
 
-/* ------------------------------------------------------------- Calon */
-
 function CalonView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const tahunIni = hak?.tahunIni ?? new Date().getFullYear()
   const [tahun, setTahun] = useState<number | null>(null)
-  // Calon pertama bisa sangat banyak yang tertunggak; layar dibuka dengan "Baru" (rencana §9).
   const [kategori, setKategori] = useState<Kategori | ''>('baru')
   const [jenis, setJenis] = useState('')
   const [q, setQ] = useState(''); const [cari, setCari] = useState('')
@@ -124,7 +107,6 @@ function CalonView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   }, [tahun, kategori, jenis, cari, page, size, onLost])
   useEffect(() => { void load() }, [load])
   const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
-  // Hitungan tombol kategori mengikuti saringan jenis (ringkas server per jenis × kategori).
   const hitung = (k: Kategori) => data ? (jenis ? [Number(jenis)] : JENIS).reduce((s, j) => s + (data.ringkas[j]?.[k] ?? 0), 0) : null
   const nBaru = hitung('baru'); const nTg = hitung('tertunggak')
   async function unduh() {
@@ -186,8 +168,6 @@ function CalonView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
     {catat && <FormSl awal={catat} onClose={() => setCatat(null)} onSaved={() => { setCatat(null); void load() }} />}
   </>
 }
-
-/* ------------------------------------------------------------- Register */
 
 function RegisterView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const thn = hak?.tahunIni ?? new Date().getFullYear()
@@ -295,8 +275,6 @@ function DetailSl({ id, hak, onClose, onChanged, onLost, onEdit }: { id: string;
   </Shade>
 }
 
-/* ------------------------------------------------------------- Formulir catat / koreksi */
-
 function FormSl({ awal: awalProp, item, onClose, onSaved }: { awal?: Awal; item?: Sl | null; onClose: () => void; onSaved: (id: string) => void }) {
   const [awal, setAwal] = useState<Awal | null>(awalProp ?? null)
   const [jenis, setJenis] = useState<string>(awalProp?.jenis ? String(awalProp.jenis) : '8')
@@ -310,7 +288,6 @@ function FormSl({ awal: awalProp, item, onClose, onSaved }: { awal?: Awal; item?
   async function pilih(p: PersonelCari) {
     setError('')
     try {
-      // Dasar hitung dari Master (TMT MDS, atau TMT pangkat pertama) untuk pemeriksaan K11 di layar; server tetap memutuskan.
       const m = (await api<{ item: { tmtMds: string; tmtPangkatPertama: string } }>(`/personel/${enc(p.id)}`)).item
       setAwal({ personel: p, jenis: null, tanggalDasar: m.tmtMds || m.tmtPangkatPertama || '' })
     } catch (e) { setError((e as Error).message) }
@@ -367,8 +344,6 @@ function FormSl({ awal: awalProp, item, onClose, onSaved }: { awal?: Awal; item?
     </form>
   </Shade>
 }
-
-/* ------------------------------------------------------------- Rekap */
 
 function RekapView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const tahunIni = hak?.tahunIni ?? new Date().getFullYear()

@@ -5,15 +5,6 @@ import { hariIniWib } from './SumdaCutiR5H30'
 import { confirmDialog, showToast } from './UIFeedback'
 import './SumdaR5H51.css'
 
-/**
- * R5H51 bagian B: tahapan Paket Almatsus yang bisa diklik + lembar isian tahap (arah A, pemilik 2026-12-10).
- * Persiapan: SPH (daftar bebas), spesifikasi teknis, HPS, durasi. Pemilihan (bagian C, 2026-12-11): dokumen kualifikasi
- * dan dokumen penawaran. Tiap PDF berversi.
- * Tahap maju hanya lewat "Tandai … selesai" (K-P8/K-P10); setelah selesai isian tetap bisa diubah (K-P11).
- * Backend: docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md. Otorisasi diputus server; `kelola` hanya menyembunyikan tombol.
- */
-
-/** Bagian G: satu dokumen dalam daftar, dengan versinya (terbaru dulu). */
 export type Dok = { id: string; versi: (Versi & { tipe?: string })[] }
 export type Versi = { id: string; versi: number; filename: string; size: number; uploadedAt: string; uploadedByName: string }
 export type Sph = { id: string; penyedia: string; nomor: string; tanggal: string; nilai: string; versi: Versi[] }
@@ -23,7 +14,6 @@ export type Persiapan = {
   durasi: { mulai: string; selesai: string } | null; lengkap: Record<Butir, boolean>; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
 type JenisPemilihan = 'kualif' | 'tawar'
-/** C3: satu dokumen Pemilihan dengan versi PDF-nya (terbaru dulu); `id` = id dokumen (versi pertama). */
 export type DokumenPemilihan = { id: string; jenis: JenisPemilihan; keterangan: string; versi: Versi[] }
 export type Pemilihan = {
   dokumen: DokumenPemilihan[]; lengkap: Record<JenisPemilihan, boolean>
@@ -36,7 +26,6 @@ export type Kontrak = {
   termin: Termin[]; totalPersen: string; adendum: Adendum[]
   lengkap: { dokumen: boolean; tanggal: boolean; nilai: boolean; termin: boolean }; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
-/** Bagian E (pemilik 2026-12-12): Pelaksanaan — kick off, rapat pengendalian (bisa berkali-kali), BAST per termin Kontrak. */
 export type VersiPel = Versi & { tipe: string }
 export type DokPel = { id: string; versi: VersiPel[] }
 export type Rapat = { id: string; jenis: 'kickoff' | 'pengendalian'; ke: number; tanggal: string; uraian: string; paparan: DokPel[]; dokumentasi: DokPel[]; lengkap: boolean }
@@ -44,7 +33,6 @@ export type Pelaksanaan = {
   kickoff: Rapat | null; pengendalian: Rapat[]; termin: (Termin & { bast: VersiPel[]; bastDokumen: DokPel[] })[]; bastAda: number
   lengkap: { kickoff: boolean; pengendalian: boolean; bast: boolean }; jumlahLengkap: number; jumlahButir: number; bisaSelesai: boolean
 }
-/** Bagian F (pemilik 2026-12-12): Serah Terima cukup BAST. `dokumenLama` = BAST lewat tab Dokumen R5H36 (paket lama). */
 export type SerahTerima = { bast: VersiPel[]; dokumen: DokPel[]; dokumenLama: boolean; lengkap: boolean; tanggal: string | null; bisaSelesai: boolean }
 export type TahapSelesai = { tahap: number; selesai: boolean; pada: string | null; oleh: string; dataLama: boolean }
 type PaketMini = { id: string; nomor: string; tahap: number; status: string; version: number; fisik: number; tanggalSerahTerima: string }
@@ -123,13 +111,8 @@ function Ikon({ n }: { n: IkonNama }) {
   return <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{IKON[n]}</svg>
 }
 
-/** Satu aksi baris. `pdf` = aksi memilih berkas PDF (input tersembunyi), selain itu `onClick`. */
 type Aksi = { label: string; ikon: IkonNama; onClick?: () => void; pdf?: (f: File) => void; bahaya?: boolean }
 
-/**
- * Kumpulan aksi baris (pemilik 2026-12-12): ikon bertooltip; bila lebih dari `maks`, sisanya masuk menu "⋯".
- * Nama aksesibel = label + konteks (mis. "Ubah SPH CV Maju Jaya"). Menu memakai position:fixed agar tidak terpotong tabel bergulir.
- */
 function AksiBaris({ aksi, konteks, maks = 2, terima = 'application/pdf,.pdf' }: { aksi: (Aksi | false | null | undefined)[]; konteks: string; maks?: number; terima?: string }) {
   const daftar = aksi.filter((a): a is Aksi => !!a)
   const file = useRef<Record<string, HTMLInputElement | null>>({})
@@ -229,7 +212,6 @@ async function tandaiSelesai(p: PaketMini, tahap: number, onChanged: () => void)
   }
 }
 
-/** Bagian F (pemilik 2026-12-12: "serah terima cukup upload dokumen bast doang, habis itu selesai"). */
 function LembarSerahTerima({ p, d, boleh, onChanged }: { p: PaketMini; d: SerahTerima; boleh: boolean; onChanged: () => void }) {
   const [preview, setPreview] = useState<VersiPel | null>(null)
   const selesai = p.status === 'Selesai'
@@ -269,7 +251,6 @@ const MAKS_PEL = 10 * 1024 * 1024
 const TERIMA_PEL = '.pdf,.jpg,.jpeg,.png,.docx,.xlsx,.pptx'
 const LABEL_RAPAT = { kickoff: 'Kick off meeting', pengendalian: 'Rapat pengendalian kontrak' } as const
 
-/** Unggah satu berkas Pelaksanaan (PDF/gambar/Office ≤ 10 MB). Pesan tipe/ukuran khusus karena lembar lain hanya PDF 5 MB. */
 async function unggahPel(paketId: string, fields: Record<string, string>, f: File, rute = 'pelaksanaan/berkas') {
   if (f.size > MAKS_PEL) throw new Error('Berkas lebih dari 10 MB.')
   const fd = new FormData()
@@ -282,7 +263,6 @@ async function unggahPel(paketId: string, fields: Record<string, string>, f: Fil
   }
 }
 
-/** Buka berkas: PDF/gambar dipratinjau, Office diunduh. */
 async function unduhBerkas(paketId: string, v: VersiPel) {
   const r = await fetch(`${SUMDA_BASE}/pengadaan/${enc(paketId)}/berkas/${enc(v.id)}`, { credentials: 'same-origin', cache: 'no-store' })
   if (!r.ok) throw new Error(`Unduhan gagal (HTTP ${r.status}).`)
@@ -291,15 +271,10 @@ async function unduhBerkas(paketId: string, v: VersiPel) {
   setTimeout(() => URL.revokeObjectURL(href), 1000)
 }
 
-/** Status butir sebagai pil (referensi pemilik 2026-12-12); null = butir opsional. */
 function Pil({ ok }: { ok: boolean | null }) {
   return <span className={`sdl-r5h51__pil${ok === null ? ' is-opsional' : ok ? ' is-ok' : ''}`}>{ok === null ? 'Opsional' : ok ? 'Lengkap' : 'Belum lengkap'}</span>
 }
 
-/**
- * Kartu satu butir tahap (design/referensi.png, dipakai semua tahap sejak 2026-12-12): nomor, judul, keterangan, pil status;
- * isi di bawah garis. `rata` = isi berupa tabel selebar kartu (tanpa padding).
- */
 function KartuButir({ no, judul, sub, ok, rata, children }: { no: number; judul: string; sub: string; ok: boolean | null; rata?: boolean; children: ReactNode }) {
   const id = useId()
   return <section className="sdl-r5h51__kartu" aria-labelledby={id}>
@@ -314,7 +289,6 @@ function KartuButir({ no, judul, sub, ok, rata, children }: { no: number; judul:
 
 type VersiT = Versi & { tipe?: string }
 
-/** Satu berkas sebagai baris abu-abu: ikon jenis, nama (buka) + keterangan, lencana versi, aksi. Versi lama dilipat di bawahnya. */
 function BarisBerkas<V extends VersiT>({ versi, onBuka, aksi, ket }: { versi: V[]; onBuka: (v: V) => void; aksi?: ReactNode; ket?: string }) {
   const [baru, ...lama] = versi
   if (!baru) return null
@@ -334,7 +308,6 @@ function BarisBerkas<V extends VersiT>({ versi, onBuka, aksi, ket }: { versi: V[
   </li>
 }
 
-/** Tombol bergaris (Edit, Tambah …, Unggah PDF). Dengan `berkas`, membuka pemilih berkas. */
 function TombolGaris({ ikon, label, aria, onClick, berkas, terima = 'application/pdf,.pdf' }: {
   ikon: IkonNama; label: string; aria?: string; onClick?: () => void; berkas?: (f: File) => void; terima?: string
 }) {
@@ -346,7 +319,6 @@ function TombolGaris({ ikon, label, aria, onClick, berkas, terima = 'application
   </>
 }
 
-/** Edit bergaris + ikon hapus di sampingnya (pola rapat Pelaksanaan, K-E5b). */
 function AksiKanan({ konteks, edit, hapus }: { konteks: string; edit?: { label: string; onClick: () => void }; hapus?: (() => void) | false }) {
   if (!edit && !hapus) return null
   return <div className="sdl-r5h51__rapat-aksi">
@@ -355,7 +327,6 @@ function AksiKanan({ konteks, edit, hapus }: { konteks: string; edit?: { label: 
   </div>
 }
 
-/** Butir satu dokumen berversi: baris berkas dengan Ganti (+ Hapus), atau "Belum ada PDF" + tombol Unggah. */
 function BerkasTunggal({ versi, onBuka, bisa, konteks, onFile, onHapus }: {
   versi: Versi[]; onBuka: (v: Versi) => void; bisa: boolean; konteks: string; onFile: (f: File) => void; onHapus?: (() => void) | false
 }) {
@@ -366,10 +337,6 @@ function BerkasTunggal({ versi, onBuka, bisa, konteks, onFile, onHapus }: {
     onHapus && { label: 'Hapus PDF', ikon: 'hapus', bahaya: true, onClick: onHapus }]} />} /></ul>
 }
 
-/**
- * Bagian G (pemilik 2026-12-12: "dokumen-dokumen lainnya itu bisa lebih dari satu"): daftar dokumen satu butir — tiap dokumen bisa
- * diganti (versi baru) dan, bila `onHapus`, dihapus; "+ Tambah …" memilih satu atau beberapa berkas sekaligus.
- */
 function DaftarDokumen<D extends Dok>({ docs, onBuka, bisa, konteks, label, terima = 'application/pdf,.pdf', onTambah, onGanti, onHapus }: {
   docs: D[]; onBuka: (v: D['versi'][number]) => void; bisa: boolean; konteks: string; label: string; terima?: string
   onTambah: (f: File[]) => void; onGanti: (x: D, f: File) => void; onHapus?: ((x: D) => void) | false
@@ -387,7 +354,6 @@ function DaftarDokumen<D extends Dok>({ docs, onBuka, bisa, konteks, label, teri
   </div>
 }
 
-/** Unggah beberapa berkas berurutan; satu toast ringkasan. */
 async function unggahSemua(files: File[], kirim: (f: File) => Promise<unknown>, onChanged: () => void) {
   let ok = 0
   for (const f of files) { try { await kirim(f); ok++ } catch (e) { showToast(`${f.name}: ${(e as Error).message}`, 'error') } }
@@ -395,13 +361,11 @@ async function unggahSemua(files: File[], kirim: (f: File) => Promise<unknown>, 
   onChanged()
 }
 
-/** Hapus satu dokumen daftar (semua versinya) lewat DELETE /:id/berkas/:id. */
 async function hapusDokumen(p: PaketMini, x: Dok, nama: string, onChanged: () => void) {
   if (!(await confirmDialog(`Hapus ${nama} "${x.versi[0]?.filename ?? ''}"${x.versi.length > 1 ? ` beserta ${x.versi.length} versinya` : ''}? Berkasnya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
   try { await api(`/pengadaan/${enc(p.id)}/berkas/${enc(x.id)}`, 'DELETE'); showToast('Dokumen dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
 }
 
-/** Daftar berkas satu jenis dalam satu rapat: per berkas hanya ganti (K-E5b), plus "Tambah …". */
 function DaftarBerkasRapat({ judul, docs, bisaUbah, konteks, onBuka, onGanti, onTambah }: {
   judul: string; docs: DokPel[]; bisaUbah: boolean; konteks: string
   onBuka: (v: VersiPel) => void; onGanti: (x: DokPel, f: File) => void; onTambah: (f: File[]) => void
@@ -419,7 +383,6 @@ function DaftarBerkasRapat({ judul, docs, bisaUbah, konteks, onBuka, onGanti, on
   </div>
 }
 
-/** Satu rapat (kick off atau pengendalian): tanggal, uraian, paparan, dokumentasi. Edit + hapus rapat di kanan (K-E5b). */
 function BlokRapat({ p, r, judul, bisaUbah, bisaHapus, onBuka, onUbah, onChanged }: {
   p: PaketMini; r: Rapat; judul: string; bisaUbah: boolean; bisaHapus: boolean; onBuka: (v: VersiPel) => void; onUbah: () => void; onChanged: () => void
 }) {
@@ -458,13 +421,11 @@ function BlokRapat({ p, r, judul, bisaUbah, bisaHapus, onBuka, onUbah, onChanged
   </article>
 }
 
-/** Bagian E (pemilik 2026-12-12): tahap Pelaksanaan, tata letak kartu sesuai design/referensi.png. */
 function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pelaksanaan; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {
   const [dialog, setDialog] = useState<null | { jenis: 'kickoff' | 'pengendalian'; r: Rapat | null }>(null)
   const [preview, setPreview] = useState<VersiPel | null>(null)
   const mulai = p.tahap >= 3 || p.status === 'Selesai'
   const bisaUbah = boleh && p.tahap >= 3
-  // Setelah Pelaksanaan selesai butir wajib terkunci (K-E7); hapus tetap ditawarkan untuk rapat pengendalian tambahan.
   const aktif = p.tahap === 3 && p.status !== 'Selesai'
   const ok = () => { setDialog(null); onChanged() }
   function buka(v: VersiPel) {
@@ -528,7 +489,6 @@ function LembarPelaksanaan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pe
   </section>
 }
 
-/** Catat/ubah rapat. Saat mencatat baru, paparan dan dokumentasi bisa langsung dipilih (diunggah setelah rapat tersimpan). */
 function DialogRapat({ p, jenis, r, onClose, onSaved }: { p: PaketMini; jenis: 'kickoff' | 'pengendalian'; r: Rapat | null; onClose: () => void; onSaved: () => void }) {
   const [tanggal, setTanggal] = useState(r?.tanggal ?? hariIniWib())
   const [uraian, setUraian] = useState(r?.uraian ?? '')
@@ -572,7 +532,6 @@ function DialogRapat({ p, jenis, r, onClose, onSaved }: { p: PaketMini; jenis: '
 
 const JENIS: Record<JenisPemilihan, string> = { kualif: 'Dokumen kualifikasi', tawar: 'Dokumen penawaran' }
 
-/** Bagian C/C2 (pemilik 2026-12-11): tahap Pemilihan = daftar dokumen bebas (kualifikasi/penawaran), tambah lewat form, bisa lebih dari satu. */
 function LembarPemilihan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pemilihan; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {
   const [preview, setPreview] = useState<Versi | null>(null)
   const [dialog, setDialog] = useState<null | { x: DokumenPemilihan | null; jenis?: JenisPemilihan }>(null)
@@ -617,7 +576,6 @@ function LembarPemilihan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pemi
   </section>
 }
 
-/** Tambah dokumen (x = null) atau ubah keterangan dokumen yang ada (jenis dan PDF tidak berubah di sini). */
 function DialogDokumen({ p, x, jenisAwal, onClose, onSaved }: { p: PaketMini; x: DokumenPemilihan | null; jenisAwal?: JenisPemilihan; onClose: () => void; onSaved: () => void }) {
   const [jenis, setJenis] = useState<JenisPemilihan>(x?.jenis ?? jenisAwal ?? 'kualif')
   const [keterangan, setKeterangan] = useState(x?.keterangan ?? '')
@@ -650,7 +608,6 @@ function DialogDokumen({ p, x, jenisAwal, onClose, onSaved }: { p: PaketMini; x:
   </Shade>
 }
 
-/** "12.5" → 1250 (seperseratus persen); null bila bukan persen sah (maks. 2 desimal). */
 function bp(v: string): number | null {
   const t = v.trim().replace(',', '.')
   if (!/^\d{1,3}(\.\d{1,2})?$/.test(t)) return null
@@ -658,7 +615,6 @@ function bp(v: string): number | null {
   return Number(a) * 100 + Number(b.padEnd(2, '0'))
 }
 const persenTeks = (n: number) => (n % 100 === 0 ? String(n / 100) : (n / 100).toFixed(2).replace(/0$/, ''))
-/** Sama dengan server: rupiah dibulatkan ke bawah; bila total 100%, sisa pembulatan ke termin terakhir. */
 function rupiahTermin(nilai: string | null, persen: (number | null)[]): (string | null)[] {
   if (nilai === null) return persen.map(() => null)
   const n = BigInt(nilai); const total = persen.reduce<number>((s, x) => s + (x ?? 0), 0)
@@ -670,13 +626,11 @@ function rupiahTermin(nilai: string | null, persen: (number | null)[]): (string 
     pakai += j; return String(j)
   })
 }
-/** Bagi rata: 3 → 33.33, 33.33, 33.34. */
 function bagiRata(n: number): string[] {
   const dasar = Math.floor(10000 / n)
   return Array.from({ length: n }, (_, i) => persenTeks(i === n - 1 ? 10000 - dasar * (n - 1) : dasar))
 }
 
-/** Bagian D (pemilik 2026-12-11): tahap Kontrak / Pesanan — dokumen, tanggal + nilai, termin (persen → rupiah), addendum opsional. */
 function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontrak; ts?: TahapSelesai; boleh: boolean; onChanged: () => void }) {
   const [dialog, setDialog] = useState<null | { jenis: 'data' } | { jenis: 'termin' } | { jenis: 'adendum'; a: Adendum | null }>(null)
   const [preview, setPreview] = useState<Versi | null>(null)
@@ -690,7 +644,6 @@ function LembarKontrak({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Kontra
     if (!(await confirmDialog(`Hapus addendum ${a.ke}${a.nomor ? ` (${a.nomor})` : ''}? PDF-nya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return
     try { await api(`/pengadaan/${enc(p.id)}/adendum/${enc(a.id)}`, 'DELETE'); showToast('Addendum dihapus.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
-  // Setelah Kontrak selesai isiannya terkunci (K-D7), jadi Hapus hanya ditawarkan selama tahap Kontrak masih aktif.
   const bisaHapus = bisaUbah && p.tahap === 2 && p.status !== 'Selesai'
   async function hapusIsian(apa: 'data' | 'termin') {
     const teks = { data: ['Hapus nomor, tanggal, dan nilai kontrak?', `/pengadaan/${enc(p.id)}/kontrak`, 'Data kontrak dihapus.'],
@@ -879,7 +832,6 @@ function LembarPersiapan({ p, d, ts, boleh, onChanged }: { p: PaketMini; d: Pers
   async function unggah(butir: 'sph' | 'spektek' | 'hps', f: File, sphId?: string) {
     try { await unggahButir(p.id, butir, f, sphId); showToast('PDF diunggah sebagai versi baru.'); onChanged() } catch (e) { showToast((e as Error).message, 'error') }
   }
-  // PDF spektek/HPS hanya satu dokumen per butir, jadi setelah Persiapan selesai hapusnya selalu ditolak (U1): tombol disembunyikan.
   const bisaHapusPdf = boleh && p.tahap === 0 && p.status !== 'Selesai'
   async function hapus(s: Sph) {
     if (!(await confirmDialog(`Hapus SPH ${s.penyedia}? Berkas PDF-nya tetap tersimpan di riwayat.`, { confirmLabel: 'Hapus', danger: true }))) return

@@ -1,4 +1,3 @@
-/* R5H49: Peta Proses Bisnis — daftar ringkas; format sebagai label kecil, versi & waktu tabular (DESIGN-BRIEF). */
 .sdl-pp__tabel{font-variant-numeric:tabular-nums}
 .sdl-pp__tabel td{vertical-align:top}
 .sdl-pp__tabel td:first-child{min-width:220px}

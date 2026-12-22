@@ -23,7 +23,7 @@ export const P = Object.freeze({
   read: 'subbagsumda.personel.read', create: 'subbagsumda.personel.create', update: 'subbagsumda.personel.update',
 })
 export const KECOCOKAN = Object.freeze(['cocok', 'belum_di_master', 'pangkat_berbeda'])
-const UKURAN = new Set([5, 10, 50, 100]) // sama dengan Pager bersama (PaginationR5H5)
+const UKURAN = new Set([5, 10, 50, 100])
 const KUERI_DAFTAR = new Set(['q', 'pangkat', 'dikum', 'tahun', 'kecocokan', 'page', 'size'])
 const KECOCOKAN_SQL = `CASE WHEN p.id IS NULL THEN 'belum_di_master' WHEN p.pangkat<>a.pangkat THEN 'pangkat_berbeda' ELSE 'cocok' END`
 
@@ -122,7 +122,7 @@ export function createSumdaAnimoRouter({ pool }) {
     if (page === undefined || page < 1 || page > 100000 || !UKURAN.has(size)) throw new HttpError(400, 'invalid_input')
 
     let items = await daftarAnimo(pool, f, dari)
-    if (tahun !== null) items = items.filter((i) => i.tahunAnimo === tahun) // filter tampilan (lihat komentar berkas)
+    if (tahun !== null) items = items.filter((i) => i.tahunAnimo === tahun)
     respond(res, 200, { items: items.slice((page - 1) * size, page * size), total: items.length, page, size, tahunIni, dari })
   }))
 

@@ -1,14 +1,5 @@
 import { useEffect, useState } from 'react'
 
-/**
- * R5H22 (2026-11-19): tahap "menerima surat/undangan" Subbagren bisa menautkan sumbernya:
- *   - Disposisi Kabagrenmin (berinduk surat masuk Urmin)  GET /api/v1/leadership/directives/inbox
- *   - Surat Masuk antar-unit Subbagren (R5H21)             GET /api/v1/persuratan/subbagren/masuk
- *   - atau diisi manual seperti biasa.
- * Keputusan pemilik: HANYA tautan (PDF dibuka dari sumbernya, tidak disalin); status diterima
- * Surat Masuk tidak berubah. Memilih sumber mengisi nomor/tanggal/pengirim/perihal tahap.
- */
-
 export type SumberJenis = 'disposisi' | 'surat_masuk'
 export type Sumber = { jenis: SumberJenis; id: string; label: string }
 export type IsiSumber = { nomor: string; tanggal: string; dari: string; perihal: string }
@@ -38,7 +29,6 @@ function muat(): Promise<Record<SumberJenis, Opsi[]>> {
     surat_masuk: (m?.items ?? []).map(x => ({ jenis: 'surat_masuk' as const, id: x.id, label: join(x.nomor, x.perihal), info: join(`dari ${x.unitPengirimLabel}`, tgl(x.sentAt), x.diterimaAt ? 'diterima' : 'belum diterima'),
       isi: { nomor: x.nomor, tanggal: x.tanggal ?? '', dari: x.unitPengirimLabel, perihal: x.perihal } })),
   }))
-  // Gagal/akses ditolak dianggap kosong; muat ulang di pembukaan formulir berikutnya.
   void cache.finally(() => setTimeout(() => { cache = null }, 30_000))
   return cache
 }

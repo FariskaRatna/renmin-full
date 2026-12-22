@@ -7,8 +7,6 @@ import { clickRow } from './ClickableRowR5H7'
 type Attachment={id:string;filename:string;mime:string;size:number;sha256:string;createdAt:string}
 type Distribution={id:string;incomingId:string;agendaNo:number;letterNumber:string;subject:string;classification:string;unit:string;recipient:string;recipientName:string;status:'sent'|'received';sentAt:string;receivedAt:string|null;reason:string}
 type Event={action:string;actor:string;reason:string;at:string}
-// Tipe Candidate dan daftar `units` ikut dihapus bersama formulir distribusi
-// (R5G2) — keduanya hanya melayani pemilihan unit/petugas tujuan.
 const root='/api/v1/urmin'
 async function send<T>(url:string,method:'GET'|'POST'='GET',body?:Record<string,unknown>|FormData):Promise<T>{
  const headers:Record<string,string>={}
@@ -35,9 +33,6 @@ export function SuratR3B({incomingId,registered,onRequestUpload}:{incomingId:str
  const [error,setError]=useState(''),[message,setMessage]=useState(''),[events,setEvents]=useState<Event[]>([]),[expanded,setExpanded]=useState('')
  const [canUpload,setCanUpload]=useState(false),[canDownload,setCanDownload]=useState(false)
  useEffect(()=>{setPreviewAttachment(null)},[incomingId])
- // canDistribute tidak lagi dibaca: formulir distribusi dihapus (R5G2).
- // Pemanggilan /recipient-candidates ikut hilang karena tidak ada lagi daftar
- // penerima untuk dipilih.
  const load=useCallback(async()=>{const [f,d]=await Promise.all([send<{items:Attachment[];canUpload:boolean;canDownload:boolean;canDistribute:boolean}>(`${root}/surat-masuk/${incomingId}/attachments`),send<{items:Distribution[]}>(`${root}/surat-masuk/${incomingId}/distributions`)]);setFiles(f.items);setDeliveries(d.items);setCanUpload(f.canUpload);setCanDownload(f.canDownload)},[incomingId])
  useEffect(()=>{setFiles([]);setDeliveries([]);setMessage('');setError('');load().catch(e=>setError(String(e)))},[load])
  async function showEvents(id:string){try{if(expanded===id){setExpanded('');return}const data=await send<{items:Event[]}>(`${root}/distribution-inbox/${id}/events`);setEvents(data.items);setExpanded(id)}catch(e){setError(String(e))}}
@@ -48,11 +43,6 @@ export function SuratR3B({incomingId,registered,onRequestUpload}:{incomingId:str
   <div className="r3b-files">{files.map(f=><div className="r3b-file" key={f.id}><span><strong>{f.filename}</strong><small>{(f.size/1024).toFixed(0)} KB · {fmt(f.createdAt)}</small></span><div className="sdl-r5f15__queue-actions"><button className="btn" type="button" disabled={!canDownload} onClick={()=>setPreviewAttachment(f)}>Preview</button><button className="btn" disabled={!canDownload} onClick={()=>download(incomingId,f).catch(e=>setError(String(e)))}>Unduh</button></div></div>)}{files.length===0&&<p className="r3b-muted">Belum ada lampiran yang bisa dilihat.</p>}</div>
   {previewAttachment&&<LampiranPreviewR5F15 stored={{url:`${root}/surat-masuk/${incomingId}/attachments/${previewAttachment.id}/download`,name:previewAttachment.filename,mime:previewAttachment.mime}} onClose={()=>setPreviewAttachment(null)}/>}
   <MonitoringDisposisi incomingId={incomingId}/>
-  {/* R5G2: formulir "Distribusi ke Unit / Petugas" dihapus — penunjukan tim
-      akan dilakukan lewat Arahan. Riwayat di bawah SENGAJA tetap ada: surat
-      yang terlanjur didistribusikan sebelum perubahan ini masih berjalan, dan
-      menyembunyikan jejaknya membuat disposisi yang sudah ada tampak muncul
-      entah dari mana. Endpoint distribusi (105/106/108) tidak disentuh. */}
   <h4 className="sm-history-title">Riwayat Distribusi</h4>
   <div className="r3b-files">{deliveries.map(d=><div className="r3b-delivery" key={d.id}><div><strong>{d.recipientName}</strong> · {d.unit}<small> {fmt(d.sentAt)} · {d.status==='received'?'Diterima':'Menunggu konfirmasi'}</small></div><button className="btn" onClick={()=>showEvents(d.id)}>{expanded===d.id?'Tutup histori':'Lihat histori'}</button>{expanded===d.id&&<div className="r3b-events">{events.map((v,i)=><p key={i}><strong>{v.action==='sent'?'Dikirim':'Diterima'}</strong> · {v.actor} · {fmt(v.at)}<span>{v.reason}</span></p>)}</div>}</div>)}{deliveries.length===0&&<p className="r3b-muted">Belum ada distribusi untuk surat ini.</p>}</div>
  </div>

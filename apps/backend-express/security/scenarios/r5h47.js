@@ -101,7 +101,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   const K0 = `${B}/kegiatan/${k0.id}`
   const F0 = `${K0}/berkas/${f0.id}`
 
-  /** Semua endpoint dengan id nyata. Kelompok: baca (R), kegiatan/berkas (M), master (K). */
   const semua = () => [
     ['R', 'GET', `${B}/tahun`], ['R', 'GET', `${B}/organisasi`], ['R', 'GET', `${B}/uraian`], ['R', 'GET', `${B}/ringkasan?tahun=2026&organisasi=${org.id}`],
     ['R', 'GET', `${B}/kegiatan?tahun=2026`], ['R', 'GET', K0], ['R', 'GET', `${K0}/riwayat`], ['R', 'GET', `${F0}/versi`], ['R', 'GET', `${F0}/versi/1/berkas`],
@@ -117,7 +116,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   const jalankan = (s, [, m, path, b]) => (m === 'UPLOAD' ? s.upload(path, { filename: 'x.pdf', data: pdf('x') }) : s.call(m, path, b ?? null, m !== 'GET'))
   const singkat = (path) => path.slice(B.length).replace(/[0-9a-f-]{36}/g, ':id') || '/'
 
-  // ---- 1. Guard ----
   const sebelumGuard = await hitung(env)
   for (const e of semua().filter((x) => x[1] === 'GET')) status(await jalankan(anon, e), 401, `anonim GET ${singkat(e[2])}`)
   status(await anon.call('GET', `${B}/capabilities`), 401, 'anonim capabilities')
@@ -138,7 +136,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   }
   equal(await hitung(env), sebelumGuard, 'penolakan guard tanpa jejak')
 
-  // ---- 2. Matriks read / manage / master ----
   contains(await baca.call('GET', `${B}/capabilities`), '"canRead":true,"canManage":false,"canMaster":false', 'capabilities baca')
   contains(await kelola.call('GET', `${B}/capabilities`), '"canRead":true,"canManage":true,"canMaster":false', 'capabilities kelola (manage memberi baca)')
   contains(await master.call('GET', `${B}/capabilities`), '"canRead":false,"canManage":false,"canMaster":true', 'capabilities master')
@@ -157,7 +154,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   status(await baca.upload(`${K0}/berkas`, { filename: 'besar.pdf', data: BESAR() }), 403, 'baca saja unggah > 10 MB → 403 dahulu')
   status(await master.upload(`${K0}/berkas`, { filename: 'besar.pdf', data: BESAR() }), 403, 'master saja unggah > 10 MB → 403 dahulu')
 
-  // ---- 3. Berkas: tipe, nama, batas ----
   status(await kelola.upload(`${K0}/berkas`, { filename: 'a.pdf', data: pdf('a'), csrf: false }), 403, 'unggah tanpa CSRF')
   status(await kelola.upload(`${K0}/berkas`, { filename: 'a.pdf', data: BESAR() }), 413, 'kelola unggah > 10 MB → 413')
   const sebelumTipe = await hitung(env)
@@ -195,7 +191,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   contains(await kelola.upload(`${F0}/versi`, { filename: 'b.pdf', data: BESAR() }), 'batas_versi', 'batas versi sebelum body dibaca')
   truthy((await baca.call('GET', `${F0}/versi/1/berkas`)).body.equals(pdf('k0-v1')), 'v1 byte-identik')
 
-  // ---- 4. IDOR lintas kegiatan ----
   const k1 = item(await buatKeg(kelola, 'Kegiatan kedua'))
   const f1 = json(await kelola.upload(`${B}/kegiatan/${k1.id}/berkas`, { filename: 'k1.pdf', data: pdf('k1') }))
   const K1 = `${B}/kegiatan/${k1.id}`
@@ -217,7 +212,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   equal(unduh.headers.get('x-content-type-options'), 'nosniff', 'unduhan nosniff')
   truthy(/^attachment/.test(unduh.headers.get('content-disposition') ?? ''), 'unduhan attachment')
 
-  // ---- 5. Kegiatan ditarik mengunci semua mutasi, tanpa jejak ----
   let x1 = item(await kelola.call('GET', K1))
   status(await kelola.call('POST', `${K1}/tarik`, { alasan: 'Uji', version: x1.version }, true), 200, 'tarik kegiatan')
   x1 = item(await kelola.call('GET', K1))
@@ -234,7 +228,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   equal(await hitung(env), sebelumTarik, 'mutasi atas kegiatan ditarik tanpa jejak')
   status(await baca.call('GET', `${K1}/berkas/${f1.id}/versi/1/berkas`), 200, 'berkas kegiatan ditarik tetap terunduh')
 
-  // ---- 6. CSRF / Origin / bentuk ----
   const sebelumBentuk = await hitung(env)
   status(await kelola.call('POST', `${B}/kegiatan`, { tahun: 2026, organisasiId: org.id, butirId: bt.id, nama: 'Tanpa CSRF', klasifikasi: 'sprin' }, false), 403, 'buat tanpa CSRF')
   status(await kelola.call('POST', `${B}/kegiatan`, { tahun: 2026, organisasiId: org.id, butirId: bt.id, nama: 'Origin asing', klasifikasi: 'sprin' }, true,
@@ -262,7 +255,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   }
   equal(/storage_key|"body"|sha256/.test((await baca.call('GET', K0)).text), false, 'detail tanpa kunci objek/isi berkas')
 
-  // ---- 7. CHECK DB di dalam transaksi yang dibatalkan ----
   const c = await env.pool.connect()
   try {
     for (const [label, q, args] of [
@@ -291,7 +283,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
     truthy(['23001', '23503'].includes(kode), `FK RESTRICT: organisasi terpakai tidak bisa dihapus (${kode})`)
   } finally { c.release() }
 
-  // ---- 8. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -301,7 +292,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
     status(await b.call('GET', `${F0}/versi/1/berkas`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 9. Mode s3: prefix bf-sp, tanpa bocor, berkas ditarik selamat dari pembersih ----
   const s3 = s3Cfg({ bucket: 'sdl-sec-r5h47' })
   await buatBucket(s3)
   const appS = await appS3(env, s3, randomBytes(32))
@@ -330,7 +320,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
     status(await bS.call('GET', `${K0}/berkas/${lS.id}/versi/1/berkas`), 404, 's3: rantai salah unduh')
   } finally { await appS.close() }
 
-  // ---- 9b. Review R5H47: balapan batas & master (D4), jumlah kegiatan master saja (D2), audit berkas (D3), pindah (D3 rencana) ----
   const urut = (rs) => rs.map((r) => r.status).sort((a, b) => a - b).join(',')
   const oleh = users.kelola_r5h47.id
   // Batas berkas aktif: 19 aktif + dua unggahan paralel → tepat satu 201.
@@ -394,7 +383,6 @@ export async function verifyR5H47BinfungSpip({ env }) {
   status(await master.call('PATCH', `${B}/uraian/${urN.id}`, { aktif: false, version: 1 }, true), 200, 'nonaktifkan uraian')
   contains(await kelola.call('PATCH', `${B}/kegiatan/${kP.id}`, { butirId: btN.id, version: kP.version }, true), 'master_nonaktif', 'pindah ke butir di uraian nonaktif → 409')
 
-  // ---- 10. Pencabutan ----
   for (const [nama, sesi, role, path] of [['kelola_r5h47', kelola, 'br_r5h47_kelola', `${B}/kegiatan?tahun=2026`], ['master_r5h47', master, 'br_r5h47_master', `${B}/organisasi`]]) {
     const id = users[nama].id
     await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])

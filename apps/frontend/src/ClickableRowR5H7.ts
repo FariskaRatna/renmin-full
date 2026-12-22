@@ -1,19 +1,6 @@
 import type { KeyboardEvent, MouseEvent } from 'react'
 import './ClickableRowR5H7.css'
 
-/**
- * R5H7: baris tabel yang dibuka dengan mengkliknya langsung -- pengganti
- * tombol "Detail"/"Buka"/"Lihat Surat" di setiap baris (permintaan pemilik,
- * 2026-11-10). Satu helper supaya semua daftar berperilaku sama:
- *
- *   <tr {...clickRow(() => open(id), { label: `Buka ${nomor}`, active })}>
- *
- * - Klik di mana pun pada baris membuka detail.
- * - Enter / Spasi saat baris difokus (Tab) juga membuka -- tetap bisa dipakai
- *   tanpa tetikus.
- * - Tombol, tautan, dan isian DI DALAM baris tidak ikut membuka detail;
- *   mereka tetap menjalankan tindakannya sendiri.
- */
 const INTERACTIVE = 'button,a,input,select,textarea,label,[role="button"]:not(tr)'
 
 function fromInside(target: EventTarget, row: EventTarget): boolean {

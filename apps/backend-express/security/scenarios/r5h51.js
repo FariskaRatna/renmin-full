@@ -67,7 +67,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
       (SELECT count(*) FROM sdl_sumda_pengadaan_rapat WHERE dihapus_at IS NULL)::int AS rp,
       (SELECT count(*) FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan')::int AS a`)).rows[0]
 
-  // Data sah milik akun penuh (target serangan).
   let a = item(await penuh.call('POST', P, isi(), true))
   const lain = item(await penuh.call('POST', P, isi({ nama: 'Paket Lain' }), true))
   const s1 = JSON.parse((await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), true)).text).id
@@ -78,7 +77,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   const awal = await jejak()
 
-  // ---- 1. Guard tanpa jejak ----
   const mutasi = (pk, v) => [
     ['POST', `${P}/${pk}/sph`, sphIsi()], ['PATCH', `${P}/${pk}/sph/${s1}`, { ...sphIsi(), version: v }], ['DELETE', `${P}/${pk}/sph/${s1}`],
     ['PUT', `${P}/${pk}/hps`, { nilai: '5', version: v }], ['PUT', `${P}/${pk}/durasi`, { mulai: '2026-02-01', selesai: '2026-03-01', version: v }],
@@ -99,7 +97,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   equal(JSON.stringify({ ...sesudahBaca, a: 0 }), JSON.stringify({ ...awal, a: 0 }), 'penolakan tidak mengubah SPH/berkas/isian/tahap')
   equal(sesudahBaca.a, awal.a + 1, 'penolakan tidak menulis audit (hanya unduhan sah yang tercatat)')
 
-  // ---- 2. CSRF / Origin / bentuk ----
   status(await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), false), 403, 'SPH tanpa CSRF')
   status(await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), true, { origin: 'https://evil.example' }), 403, 'SPH Origin asing')
   status(await butir(penuh, a.id, 'spektek', { csrf: false }), 403, 'unggah tanpa CSRF')
@@ -116,7 +113,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   status(await penuh.call('GET', `${P}/${a.id}/berkas/${berkasA}?versi=1`), 400, 'query unduh asing')
   equal(Object.getOwnPropertyNames(Object.prototype).filter((x) => !PROTO_ASLI.has(x)).join(','), '', 'prototipe Object tidak tercemar')
 
-  // ---- 3. IDOR ----
   status(await penuh.call('GET', `${P}/${lain.id}/berkas/${berkasA}`), 404, 'unduh berkas paket A lewat paket B')
   status(await penuh.call('PATCH', `${P}/${a.id}/sph/${sLain}`, { ...sphIsi(), version: a.version }, true), 404, 'ubah SPH paket B lewat paket A')
   status(await penuh.call('DELETE', `${P}/${a.id}/sph/${sLain}`, null, true), 404, 'hapus SPH paket B lewat paket A')
@@ -126,7 +122,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   equal(/storage_key|"body"|sha256/.test(det.text), false, 'detail tanpa kunci objek/isi berkas')
   equal(det.headers.get('cache-control'), 'no-store', 'detail no-store')
 
-  // ---- 4. Tahap-selesai: belum lengkap, lalu balapan ganda ----
   a = item(await penuh.call('GET', `${P}/${a.id}`))
   contains(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 0, version: a.version }, true), 'persiapan_belum_lengkap', 'Persiapan belum lengkap ditolak')
   for (let i = 0; i < 2; i++) {
@@ -150,7 +145,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(jT), 'hapus PDF Persiapan yang ditolak tanpa jejak')
 
-  // ---- 4b. Pemilihan (bagian C): dokumen tidak boleh mendahului tahap, baca saja ditolak tanpa jejak, syarat lengkap ----
   const dini = item(await penuh.call('POST', P, isi({ nama: 'Paket Pemilihan Dini' }), true))
   const j0 = await jejak()
   contains(await butir(penuh, dini.id, 'kualif'), 'tahap_belum_dimulai', 'dokumen kualifikasi sebelum Persiapan selesai')
@@ -220,7 +214,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   equal((await jejak()).h, j1.h, 'penolakan terkunci tidak menandai dokumen terhapus')
   a = item(await penuh.call('GET', `${P}/${a.id}`))
 
-  // ---- 4c. Kontrak (bagian D): guard tanpa jejak, IDOR addendum antar-paket, tahap, syarat lengkap, kunci setelah selesai ----
   equal(a.tahap, 2, 'paket A di tahap Kontrak')
   const kAdd = await penuh.call('POST', `${P}/${a.id}/adendum`, { nomor: 'A1', tanggal: '2026-06-01' }, true)
   status(kAdd, 201, 'addendum sah')
@@ -271,7 +264,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   contains(await penuh.call('DELETE', `${P}/${a.id}/berkas/${dkA[0].id}`, null, true), 'kontrak_terkunci', 'hapus satu-satunya dokumen kontrak per dokumen setelah selesai')
   equal(JSON.stringify(await jejak()), JSON.stringify(jk2), 'penolakan terkunci tanpa jejak')
 
-  // ---- 4d. Pelaksanaan (bagian E): guard 6 rute tanpa jejak, IDOR rapat/berkas antar-paket, tipe dari isi, kunci setelah selesai ----
   const pel = (s, id, fields, opsi = {}) => s.upload(`${P}/${id}/pelaksanaan/berkas`, { filename: opsi.filename ?? 'b.pdf', data: opsi.data ?? PDF,
     csrf: opsi.csrf ?? true, fields })
   a = item(await penuh.call('GET', `${P}/${a.id}`))
@@ -327,7 +319,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   contains(await penuh.call('DELETE', `${P}/${a.id}/pelaksanaan/berkas/${pid1}`, null, true), 'pelaksanaan_terkunci', 'hapus paparan kick off setelah selesai')
   equal(JSON.stringify(await jejak()), JSON.stringify(je3), 'penolakan Pelaksanaan terkunci tanpa jejak')
 
-  // ---- 4e. Serah Terima (bagian F): BAST saja lalu selesai; guard rute unggah + tahap-selesai 4 tanpa jejak ----
   const st = (ss, id, opsi = {}) => ss.upload(`${P}/${id}/serah-terima/berkas`, { filename: opsi.filename ?? 'bast.pdf', data: opsi.data ?? PDF,
     csrf: opsi.csrf ?? true, fields: opsi.fields ?? {} })
   a = item(await penuh.call('GET', `${P}/${a.id}`))
@@ -351,7 +342,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
   a = item(await penuh.call('POST', `${P}/${a.id}/tahap-selesai`, { tahap: 4, version: a.version }, true))
   equal(`${a.status}/${a.fisik}`, 'Selesai/100', 'Serah Terima selesai menutup paket')
 
-  // ---- 5. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -361,7 +351,6 @@ export async function verifyR5H51SumdaAlmatsusPersiapan({ env }) {
     status(await b.call('GET', `${P}/${a.id}/berkas/${berkasA}`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 6. Pencabutan ----
   const sebelum = await jejak()
   await env.revokeGrants(users.penuh_r5h51.id, 'br_r5h51_penuh')
   status(await penuh.call('POST', `${P}/${a.id}/sph`, sphIsi(), true), 403, 'grant dicabut: SPH')

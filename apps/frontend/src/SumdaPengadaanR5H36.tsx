@@ -12,15 +12,6 @@ import './SumdaKarierR5H28.css'
 import './SumdaR5H31.css'
 import './SumdaR5H36.css'
 
-/**
- * R5H36: Subbagsumda — Pengadaan barang dan jasa (ruang kerja Pengadaan, R5H35).
- * Backend /api/v1/subbagsumda/pengadaan (Express saja, migrasi 076). Alur mengikuti mockup pemilik
- * docs/reference/sumda-pengadaan.html, dengan tampilan disesuaikan ke sistem desain SDL (tabel/daftar, tanpa hero).
- * Otorisasi diputus server; `canManage` hanya menyembunyikan tombol.
- * R5H50 (K2): alur paket ini menjadi menu "Belanja Modal Almatsus" (akun 532111) — label saja, alur tidak berubah.
- * Dashboard Pengadaan gabungan memuat blok Belanja Rutin; menu `rutin` dirender App.tsx (SumdaBelanjaRutinR5H50).
- */
-
 export type ViewPengadaan = 'dashboard' | 'paket' | 'rekap' | 'rutin'
 type Status = 'Persiapan' | 'Berjalan' | 'Tertunda' | 'Selesai' | 'Dibatalkan'
 type Paket = {
@@ -98,7 +89,6 @@ function Fisik({ n }: { n: number }) {
   return <span className="sdl-r5h36__fisik" role="img" aria-label={`Progres ${n}%`}><span><i style={{ width: `${n}%` }} /></span><b>{n}%</b></span>
 }
 
-/** Filter awal dari segmen alamat `tab` (tautan dashboard): status-Berjalan, tahap-2, bulan-2026-11, perhatian. */
 function filterDariTab(tab?: string) {
   const f = { status: '', tahap: '', bulan: '', perhatian: false }
   if (!tab) return f
@@ -125,8 +115,6 @@ export default function SumdaPengadaanR5H36({ view, tab, initialID, onNavigate }
   if (view === 'rekap') return <Rekap caps={caps} onNavigate={onNavigate} onLost={lost} />
   return <Dashboard caps={caps} onNavigate={onNavigate} onLost={lost} />
 }
-
-/* ---------------------------------------------------------------------------------- dashboard */
 
 function Batang({ label, n, max, sub, onClick }: { label: string; n: number; max: number; sub?: ReactNode; onClick?: () => void }) {
   return <tr className={onClick ? 'is-click' : ''} onClick={onClick} tabIndex={onClick ? 0 : undefined} onKeyDown={e => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick() } }}>
@@ -209,8 +197,6 @@ function Dashboard({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPe
   </section>
 }
 
-/* ------------------------------------------------------------------------------------- daftar */
-
 function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: string; onNavigate: NavPengadaan; onLost: () => void }) {
   const awal = useMemo(() => filterDariTab(tab), [tab])
   const [qLive, setQLive] = useState(''); const [q, setQ] = useState('')
@@ -270,10 +256,6 @@ function DaftarPaket({ caps, tab, onNavigate, onLost }: { caps: Caps; tab?: stri
   </section>
 }
 
-/* ------------------------------------------------------------------------------------- detail */
-
-// R5H51 (pemilik 2026-12-10): tab Tahapan dihapus. Ringkasan memuat tahapan yang bisa diklik + lembar isian tahap
-// (SumdaAlmatsusPersiapanR5H51); tahap maju lewat "Tandai … selesai", Update progres hanya status/keterangan.
 const TAB_DETAIL = [['ringkasan', 'Ringkasan'], ['dokumen', 'Dokumen'], ['hasil', 'Hasil & Serah Terima'], ['riwayat', 'Riwayat Aktivitas']] as const
 type TabDetail = typeof TAB_DETAIL[number][0]
 
@@ -358,8 +340,6 @@ function DetailPaket({ id, caps, tab, onNavigate, onLost }: { id: string; caps: 
       maxBytes={MAKS_PDF} title={preview.nama} note="Dokumen pengadaan." onClose={() => setPreview(null)} />}
   </section>
 }
-
-/* ------------------------------------------------------------------------------------ formulir */
 
 async function unggahPdf(paketId: string, dokId: string, f: File) {
   if (f.size > MAKS_PDF) throw new Error('Berkas lebih dari 5 MB.')
@@ -478,8 +458,6 @@ function FormDokumen({ caps, p, onClose, onSaved }: { caps: Caps; p: Paket; onCl
     </form>
   </Shade>
 }
-
-/* Pemilik 2026-12-12: menu "Dokumen Paket" (RegisterDokumen) dihapus — dokumen dikelola per tahap; tab Dokumen di detail paket tetap. */
 
 function Rekap({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPengadaan; onLost: () => void }) {
   const { data: r, error } = useRingkasan(onLost)

@@ -6,14 +6,6 @@ import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 import './SumdaR5H34.css'
 
-/**
- * R5H34: Animo Dik SIP bintara (arah tampilan A "register persis Excel", disetujui pemilik 2026-12-05 lewat halaman UKP).
- * Tab Daftar: baris hasil impor sheet ANIMO SIP + tahun memenuhi syarat + kecocokan dengan Master Personel.
- * Tab Rekap: pangkat × 8 tahun (kolom pertama kumulatif, rumus Excel).
- * Tab Impor: hanya untuk pemegang personel.create DAN .update (canImportAnimo); ganti utuh (K7) — lihat SumdaAnimoImporR5H34.
- * Backend: /api/v1/subbagsumda/animo (Express saja, migrasi 077).
- */
-
 type Keterangan = 'ok' | 'langsung' | 'tanpa_aturan' | 'data_kurang'
 type Kecocokan = 'cocok' | 'belum_di_master' | 'pangkat_berbeda'
 type Animo = {
@@ -60,7 +52,6 @@ export default function SumdaAnimoR5H34({ tab, onTab }: { tab?: string; onTab: (
     <strong>Animo SIP tidak tersedia di server saat ini.</strong>
     <p>Layanan ini sedang dialihkan. Data Master Personel tidak terpengaruh; coba lagi beberapa saat lagi.</p>
   </div></section>
-  // Tab impor hanya bila berhak; alamat /impor tanpa hak jatuh ke Daftar (server tetap menolak 403).
   const aktif: TabAnimo = tab === 'rekap' ? 'rekap' : tab === 'impor' && hak?.impor ? 'impor' : 'daftar'
   return <section className="sdl-sumda">
     <nav className="sdl-sumda__tabs" aria-label="Bagian Animo SIP">
@@ -73,8 +64,6 @@ export default function SumdaAnimoR5H34({ tab, onTab }: { tab?: string; onTab: (
         : <SumdaAnimoImporR5H34 onSelesai={() => onTab('daftar')} onLost={lost} />}
   </section>
 }
-
-/* ------------------------------------------------------------- Daftar */
 
 function tahunTeks(a: Animo, dari: number) {
   if (a.keterangan === 'langsung') return { utama: String(dari), kecil: 'langsung (dihitung di kolom pertama)' }
@@ -102,7 +91,6 @@ function DaftarView({ onLost, ekspor, bisaImpor, onImpor }: { onLost: () => void
   const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
   const dari = data?.dari ?? new Date().getFullYear() + 1
   async function unduh() {
-    // Ekspor animo hanya mengenal filter pangkat dan kecocokan (ekspor.js); filter lain tidak ikut.
     setBusy(true)
     const p = new URLSearchParams(); if (pangkat) p.set('pangkat', pangkat); if (cocok) p.set('kecocokan', cocok)
     try { await unduhCsv('animo', p.size ? `?${p}` : '') } catch (e) { setError((e as Error).message) } finally { setBusy(false) }
@@ -148,8 +136,6 @@ function DaftarView({ onLost, ekspor, bisaImpor, onImpor }: { onLost: () => void
       dihitung di kolom {dari} (kumulatif, sama dengan rumus Excel). Kolom Master personel mencocokkan NRP dengan Master Personel; data animo tidak mengubah master.</p>
   </>
 }
-
-/* ------------------------------------------------------------- Rekap */
 
 function RekapView({ onLost, ekspor }: { onLost: () => void; ekspor: boolean }) {
   const [dari, setDari] = useState<number | null>(null)

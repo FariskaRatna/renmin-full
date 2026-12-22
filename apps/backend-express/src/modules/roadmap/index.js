@@ -60,7 +60,6 @@ export function createRoadmapRouter({ pool }) {
     }
   }
 
-  // ---- GET /project-roadmap ----
   router.get('/project-roadmap', handle(async (req, res) => {
     if (!(await isSuperadmin(pool, req.actor))) {
       reply(res, 403, { error: 'access_denied' })
@@ -100,7 +99,6 @@ export function createRoadmapRouter({ pool }) {
     }
   }))
 
-  // ---- PATCH /project-roadmap/:id ----
   router.patch('/project-roadmap/:id', json, handle(async (req, res) => {
     if (!(await isSuperadmin(pool, req.actor))) {
       reply(res, 403, { error: 'access_denied' })

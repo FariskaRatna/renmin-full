@@ -1,4 +1,3 @@
-/** Kode galat API Absen (R5H52 + R5H53) → pesan layar. Modul terpisah agar tab R5H53 tidak meng-import balik halaman Absen. */
 export const ERRORS_ABSEN: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
   invalid_input: 'Isian tidak sesuai. Periksa kembali.',

@@ -80,7 +80,6 @@ export async function verifyR5H39SumdaKgb({ env }) {
   const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
   const pratinjau = (s, data, csrf = true) => s.upload(`${IMPOR}?mode=pratinjau`, { filename: 'rakap.xlsx', data, csrf })
 
-  // Personel uji lewat SQL (DB sekali pakai): Polri ber-TMT KGB tanggal 1, satu PNS ber-NIP.
   const personel = async (label, extra = {}) => {
     const v = { nrp: N(label), nip: null, jenis: 'Polri', pangkat: 'BRIPKA', tmt: '2026-03-01', kgb: '8', ...extra }
     return (await env.pool.query(
@@ -98,7 +97,6 @@ export async function verifyR5H39SumdaKgb({ env }) {
   const GET = [`${KGB}/jadwal`, KGB, `${KGB}/rekap`, `${KGB}/${PALSU}`]
   const sah = berkas([[1, 'Personel Uji KGB B', 'BRIPKA', N('B'), 'Rp 3.123.400', 3223400, '8 TAHUN', '01-03-2026', '01-03-2028', 'SKG/IMPOR/9', 'Ket impor']])
 
-  // ---- 1. Guard ----
   for (const p of [...GET, `${KGB}/capabilities`, `${IMPOR}/contoh`]) status(await anon.call('GET', p), 401, `anonim GET ${p}`)
   status(await anon.call('POST', KGB, isi(pA), true), 401, 'anonim POST')
   status(await anon.upload(`${IMPOR}?mode=pratinjau`, { filename: 'rakap.xlsx', data: sah }), 401, 'anonim impor')
@@ -126,7 +124,6 @@ export async function verifyR5H39SumdaKgb({ env }) {
   status(await penuh.call('POST', KGB, isi(pA), true, { origin: 'https://evil.example' }), 403, 'POST Origin asing')
   status(await penuh.upload(`${IMPOR}?mode=pratinjau`, { filename: 'rakap.xlsx', data: sah, csrf: false }), 403, 'impor tanpa CSRF')
 
-  // ---- 2. Matriks ----
   contains(await penuh.call('GET', `${KGB}/capabilities`), '"canRead":true,"canManage":true,"canImport":true,"canExport":false', 'capabilities penuh')
   contains(await impor.call('GET', `${KGB}/capabilities`), '"canRead":false,"canManage":false,"canImport":false', 'impor tanpa read: canImport false')
   for (const p of [`${KGB}/jadwal`, KGB, `${KGB}/rekap`]) status(await baca.call('GET', p), 200, `baca GET ${p}`)
@@ -170,7 +167,6 @@ export async function verifyR5H39SumdaKgb({ env }) {
   const pd2 = (await env.pool.query('SELECT version, tmt_kgb::text AS t, kgb FROM sdl_sumda_personel WHERE id=$1::uuid', [pD.id])).rows[0]
   equal(`${pd2.t}|${pd2.kgb}|${pd2.version}`, `2026-03-01|8|${pD.version}`, 'Master pD tidak berubah oleh percobaan yang ditolak')
 
-  // ---- 3. Data sensitif + koreksi + arsip ----
   const a = item(await penuh.call('POST', KGB, isi(pA), true))
   const a2 = item(await penuh.call('PATCH', `${KGB}/${a.id}`, { ...isi(pA, { gajiBaru: 3323400, keterangan: 'Koreksi rahasia' }), personelId: undefined, version: a.version }, true))
   equal(a2.gajiBaru, 3323400, 'koreksi tersimpan')
@@ -194,7 +190,6 @@ export async function verifyR5H39SumdaKgb({ env }) {
   }
   contains({ text: audit }, '"fields"', 'audit koreksi memuat nama field')
 
-  // ---- 4. Pencabutan ----
   const id = users.penuh_r5h39.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await penuh.call('GET', `${KGB}/jadwal`), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }
@@ -207,7 +202,6 @@ export async function verifyR5H39SumdaKgb({ env }) {
   } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [id]) }
   status(await penuh.call('GET', `${KGB}/jadwal`), 200, 'akun pulih')
 
-  // ---- 5. Masukan jahat ----
   await env.pool.query("UPDATE sdl_sumda_kgb SET sk_gaji_nomor='=HYPERLINK(\"http://contoh.invalid\")', keterangan='@SUM(1+1)' WHERE personel_id=$1::uuid", [pB.id])
   const csv = await ekspor.call('GET', `${EKSPOR}/kgb`)
   contains(csv, `"'=HYPERLINK(""http://contoh.invalid"")"`, 'CSV menetralkan formula nomor SK')
@@ -260,7 +254,6 @@ export async function verifyR5H39SumdaKgb({ env }) {
   const ra = json(await pratinjau(penuh, berkas([[1, 'Personel Uji KGB AMB', 'BRIPKA', ambigu, 3000000, 3100000, 8, '01-03-2026', '01-03-2028', '', '']])))
   equal(`${ra.galat?.[0]?.kode}|${ra.ringkasan?.baru}`, 'nomor_ambigu|0', 'nomor dipakai dua personel → nomor_ambigu')
 
-  // ---- 6. Karier: jenis KGB ditutup untuk semua role ----
   for (const [s, label] of [[karier, 'karier.manage'], [penuh, 'kgb penuh tanpa karier.manage']]) {
     const r = await s.call('POST', KARIER, { personelId: pA.id, jenis: 'KGB', nomorReferensi: '', tanggalUsulan: '2026-11-01', tanggalEfektif: '', usulan: {}, catatan: '' }, true)
     if (label === 'karier.manage') { status(r, 400, `Karier POST KGB (${label})`); contains(r, 'jenis_ditutup', 'kode jenis_ditutup') } else status(r, 403, `Karier POST KGB (${label})`)

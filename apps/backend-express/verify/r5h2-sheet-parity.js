@@ -52,7 +52,6 @@ const without = (key) => {
 const rep = (ch, n) => ch.repeat(n)
 const codes = (n) => Array.from({ length: n }, (_, i) => `K${String(i).padStart(2, '0')}`)
 
-/** [label, mode, body, deviasi-yang-diketahui?] */
 const CASES = [
   ['lembar lengkap', 'input', withSheet({})],
   ['sheet absen', 'input', JSON.stringify({})],
@@ -145,7 +144,6 @@ const CASES = [
   ['tersimpan array', 'stored', '[]'],
 ]
 
-/** Sisi Node: jalur yang sama dengan handler create/putDraft. */
 function runNode(mode, body) {
   if (mode === 'input') {
     const req = { rawBodyBuffer: Buffer.from(body, 'utf8') }

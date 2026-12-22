@@ -8,7 +8,6 @@ import { buildXlsx } from '../src/http/xlsx.js'
 import { kunciNama, namaSheetDari, namaSheetSah, uraiBerkas } from '../src/modules/subbagsumda/absen-urai.js'
 
 const J = ['NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'NIVELERING', 'BAGIAN', 'TANDA POLWAN/PNS WANITA', 'STATUS', 'URUTAN PANGKAT', 'URUTAN BAGIAN', 'JABATAN LAMA']
-/** baris: [nama, nrp, jabatan, bagian, urutanBagian, status, jabatanLama, keadaan?] */
 const sheet = (name, rows, { keadaan = false } = {}) => ({
   name,
   rows: [keadaan ? [...J, 'KEADAAN'] : J, ...rows.map(([nama, nrp, jab, bag, ub, st, jl, k]) =>
@@ -32,7 +31,7 @@ test('R5H52 urai: sheet REKAP/KELUAR-MASUK diabaikan, DSP = jumlah baris, terisi
   assert.equal(urkeu.urutan, 3)
   assert.deepEqual(urkeu.jabatan.map((j) => [j.jabatan, j.dsp, j.ke]), [['KAURKEU', 1, 1], ['BAMIN', 2, 2]])
   assert.deepEqual(h.orang.map((o) => [o.nomor, o.isian]), [['70010001', { statusPenugasan: 'NKRI 7', jabatanLama: 'LAMA' }], ['70010002', {}]])
-  assert.equal(h.bagian[0].namaSingkat, null) // nama sheet = turunan nama bagian
+  assert.equal(h.bagian[0].namaSingkat, null)
 })
 
 test('R5H52 urai R3: baris KEADAAN LEBIH/DI LUAR FORMASI tidak menambah DSP; LUAR tidak membuat formasi', () => {

@@ -63,7 +63,6 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
     penyedia: '', tanggalMulai: '2026-01-05', targetSelesai: '2027-12-31', catatan: '', ...extra })
   const dok = (extra = {}) => ({ nama: 'Berita Acara Serah Terima', nomor: 'BAST-SEC-1', jenis: 'SERAH_TERIMA', tanggal: '2026-02-01', ...extra })
 
-  // ---- 1. Guard ----
   for (const path of [`${P}/capabilities`, `${P}/ringkasan`, P, `${P}/dokumen`, `${P}/ekspor.csv`, `${P}/${PALSU}`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   status(await anon.call('POST', P, isi(), true), 401, 'anonim POST paket')
   for (const [m, path, b] of [['GET', P], ['GET', `${P}/ringkasan`], ['GET', `${P}/ekspor.csv`], ['POST', P, isi()],
@@ -86,7 +85,6 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
     status(await s.call('POST', P, isi(), true), 403, `${label}: registrasi`)
   }
 
-  // ---- 2. Matriks ----
   let a = item(await penuh.call('POST', P, isi({ nama: '=HYPERLINK("http://contoh.invalid")' }), true))
   const b2 = item(await penuh.call('POST', P, isi({ nama: 'Paket Uji Kedua' }), true))
   status(await baca.call('POST', P, isi(), true), 403, 'baca saja registrasi')
@@ -100,7 +98,6 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   status(await kelola.call('GET', P), 200, 'kelola saja boleh membaca (K16)')
   contains(await kelola.call('GET', `${P}/capabilities`), '"canRead":true,"canManage":true', 'capabilities kelola')
 
-  // ---- 3. Dokumen, unggah, IDOR ----
   const d1 = item(await kelola.call('POST', `${P}/${a.id}/dokumen`, dok(), true))
   const dLain = item(await kelola.call('POST', `${P}/${b2.id}/dokumen`, dok({ nama: 'Dokumen paket lain', jenis: 'KONTRAK' }), true))
   // Hak diperiksa sebelum body dibaca: berkas di atas batas dari akun baca → 403, bukan 413.
@@ -118,7 +115,6 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   status(await sLuar.call('GET', `${P}/${a.id}/dokumen/${d1.id}/berkas`), 403, 'grant unit lain unduh')
   status(await sa.call('GET', `${P}/${a.id}/dokumen/${d1.id}/berkas`), 403, 'Superadmin unduh')
 
-  // ---- 4. Serah terima hanya dengan BAST ber-PDF ----
   let bb = item(await kelola.call('GET', `${P}/${b2.id}`))
   // R5H51: tahap Serah Terima disiapkan langsung di DB (alur tahap-selesai dibuktikan di x30).
   await env.pool.query("UPDATE sdl_sumda_pengadaan SET tahap=4,fisik=80,status='Berjalan',version=version+1 WHERE id=$1::uuid", [b2.id])
@@ -132,7 +128,6 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   a = item(await kelola.call('GET', `${P}/${a.id}`))
   contains(await kelola.call('POST', `${P}/${a.id}/serah-terima`, { tanggal: '2026-02-01', catatan: 'Hasil diterima', version: a.version }, true), 'tahap_belum_selesai', 'R5H51: tahap Serah Terima belum aktif ditolak')
 
-  // ---- 5. CSRF / Origin / bentuk ----
   status(await penuh.call('POST', P, isi(), false), 403, 'registrasi tanpa CSRF')
   status(await penuh.call('POST', P, isi(), true, { origin: 'https://evil.example' }), 403, 'registrasi Origin asing')
   status(await penuh.call('DELETE', `${P}/${b2.id}/dokumen/${dLain.id}`, null, false), 403, 'hapus dokumen tanpa CSRF')
@@ -148,7 +143,6 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
   contains(await baca.call('GET', `${P}/ekspor.csv`), `"'=HYPERLINK(""http://contoh.invalid"")"`, 'ekspor CSV menetralkan formula')
   equal(/storage_key|"body"|sha256/.test((await baca.call('GET', `${P}/${a.id}`)).text), false, 'detail tanpa kunci objek/isi berkas')
 
-  // ---- 6. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -159,7 +153,6 @@ export async function verifyR5H36SumdaPengadaan({ env }) {
     status(await b.call('GET', `${P}/${a.id}/dokumen/${d1.id}/berkas`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 7. Pencabutan ----
   const id = users.penuh_r5h36.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await penuh.call('GET', P), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }

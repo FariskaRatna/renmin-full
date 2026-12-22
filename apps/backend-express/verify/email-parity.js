@@ -90,7 +90,6 @@ function runGo(commands) {
     .map((line) => line.slice(line.indexOf('\t') + 1).trim())
 }
 
-/** Decode quoted-printable: soft line break dulu, baru oktet ber-escape. */
 function decodeQuotedPrintable(text) {
   const withoutSoftBreaks = text.replace(/=\r?\n/g, '')
   const bytes = []
@@ -108,7 +107,6 @@ function decodeQuotedPrintable(text) {
   return Buffer.from(bytes).toString('utf8').replace(/\r\n/g, '\n')
 }
 
-/** Membongkar multipart/alternative menjadi [teks polos, html]. */
 function splitParts(message) {
   const boundary = /boundary="?([^"\r\n;]+)"?/.exec(message)
   if (!boundary) throw new Error('boundary tidak ditemukan di header')

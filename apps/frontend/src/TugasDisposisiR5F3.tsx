@@ -21,29 +21,19 @@ type Task = {
   slaStatus: SLAStatus; parentTaskId: string | null; depth: number
 }
 type Event = { action: string; actor: string; reason: string; at: string }
-/** R5G6: bukti hasil tindak lanjut (endpoint 145). */
 type Attachment = { id: string; filename: string; mimeType: string; sizeBytes: number; sha256: string; uploadedBy: string; createdAt: string }
 type FileList = { items: Attachment[]; canUpload: boolean }
 type Candidate = { id: string; name: string; unit: string }
 type TaskList = { items: Task[]; pending: number; overdue: number; limited?: boolean }
-// Bentuk baris dari /urmin/distribution-inbox/ — surat yang ditujukan ke akun
-// ini. 'sent' = belum dikonfirmasi diterima, jadi masih menunggu tindakan.
 type IncomingLetter = {
   id: string; incomingId: string; agendaNo: number; letterNumber: string; subject: string
   classification: string; unit: string; status: 'sent' | 'received'; sentAt: string; reason: string
 }
-// R5H6: di layar baris ini disebut "Disposisi", bukan "Arahan" (permintaan
-// pemilik); datanya tetap arahan dari API yang sama.
-// R5H4: arahan Kabagrenmin yang ditujukan ke akun ini (GET
-// /leadership/directives/inbox). Digabung ke daftar tugas atas permintaan
-// pemilik sistem: staf melihat arahan di menu Disposisi DAN di menu Arahan.
 type DirectiveRow = {
   id: string; title: string; priority: string; issuerName: string; dueAt: string | null; createdAt: string
   myReadAt?: string | null; myAcknowledgedAt?: string | null; sheet?: { letterNumber?: string; subject?: string; letterFrom?: string; letterDate?: string; classification?: string; derajat?: string }; incomingId?: string
 }
 type Detail = { item: Task; events: Event[] }
-// R5H6: data surat untuk jendela detail disposisi — bentuk yang sama dengan
-// GET /urmin/surat-masuk/:id dan /:id/intake yang dipakai layar Surat Masuk.
 type DispoLetter = {
   item: { agendaNo: number; letterNumber: string; sender: string; letterDate: string; receivedDate: string; subject: string; classification: string; derajat?: string; createdAt: string }
   intake: { letterKind: string; responseDue: string; eventStart: string; eventEnd: string; eventLocation: string; eventAgenda: string; details: string } | null
@@ -87,7 +77,6 @@ async function api<T>(url: string, method: 'GET' | 'POST' = 'GET', body?: Record
   }
   return response.json() as Promise<T>
 }
-/** Ukuran berkas yang terbaca manusia; dibulatkan ke satu desimal. */
 function fileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`
@@ -100,13 +89,8 @@ function eventLabel(value: string) {
 
 export default function TugasDisposisiR5F3({ currentUserId, initialID, workspaceTab, onOpenLetter, onOpenInbox, onOpenDirective }: { currentUserId: string; initialID?: string; workspaceTab?: 'mine'|'review'; onOpenLetter?: (incomingID: string) => void; onOpenInbox?: () => void; onOpenDirective?: (directiveID: string) => void }) {
   const [items, setItems] = useState<Task[]>([])
-  // Surat yang ditujukan ke akun ini tapi BELUM menjadi tugas disposisi.
-  // Daftar tugas menyaring assigneeId, jadi surat yang baru tiba tidak pernah
-  // muncul di sana — padahal justru itu yang menunggu tindakan. Keduanya
-  // ditampilkan dalam satu tabel supaya tidak ada dua daftar yang harus dicek.
   const [incomingLetters, setIncomingLetters] = useState<IncomingLetter[]>([])
   const [directives, setDirectives] = useState<DirectiveRow[]>([])
-  // R5H6: disposisi surat dibuka DI menu ini (jendela), bukan pindah ke Surat Masuk.
   const [openDispo, setOpenDispo] = useState<DirectiveRow | null>(null)
   const [dispoLetter, setDispoLetter] = useState<DispoLetter | null>(null)
   const [summary, setSummary] = useState({ pending: 0, overdue: 0, limited: false })
@@ -115,12 +99,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
   const [ownerFilter, setOwnerFilter] = useState<OwnerFilter>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [sortOrder, setSortOrder] = useState<'latest'|'due'>('latest')
-  // R5G3. Rentang tanggal dan ukuran halaman.
-  //
-  // from/to dikirim ke server karena ia menyaring atas letter_date, kolom yang
-  // tidak ikut dalam respons; menyaringnya di sini mustahil. Ukuran halaman
-  // sebaliknya murni di sini — server menyaring izin SESUDAH LIMIT, jadi
-  // paginasi di server akan menghasilkan halaman yang jumlahnya tidak tetap.
   const [fromDate, setFromDate] = useState('')
   const [toDate, setToDate] = useState('')
   const [pageSize, setPageSize] = useState(10)
@@ -152,10 +130,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
     const seq = ++listSeq.current
     setLoadState('loading')
     try {
-      // Rentang eksplisit menimpa `window` di server, jadi keduanya tidak
-      // pernah dikirim bersamaan. Separuh rentang diabaikan sampai lengkap —
-      // server menolak from tanpa to, dan menampilkan 400 saat pengguna baru
-      // mengisi kotak pertama akan terbaca seperti kerusakan.
       const params = new URLSearchParams()
       if (fromDate && toDate) {
         params.set('from', fromDate)
@@ -168,20 +142,14 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
       setItems(result.items ?? [])
       setSummary({ pending: result.pending ?? 0, overdue: result.overdue ?? 0, limited: Boolean(result.limited) })
       setLoadState('ready')
-      // Surat masuk diambil TERPISAH dan kegagalannya tidak menggagalkan daftar
-      // tugas: dua sumber berbeda, dan satu yang kosong tidak boleh membuat
-      // seluruh layar tampil sebagai error.
       try {
         const inbox = await api<{ items: IncomingLetter[] }>('/api/v1/urmin/distribution-inbox/')
         if (!mounted.current || seq !== listSeq.current) return
         setIncomingLetters(inbox.items ?? [])
       } catch { if (mounted.current && seq === listSeq.current) setIncomingLetters([]) }
-      // Arahan juga sumber terpisah, dengan alasan yang sama.
       try {
         const inbox = await api<{ items: DirectiveRow[] }>('/api/v1/leadership/directives/inbox')
         if (!mounted.current || seq !== listSeq.current) return
-        // R5H6: hanya disposisi SURAT (arahan bertaut surat masuk). Arahan biasa
-        // tinggal di menu Arahan; menu ini tidak lagi terhubung ke sana.
         setDirectives((inbox.items ?? []).filter(d => Boolean(d.incomingId)))
       } catch { if (mounted.current && seq === listSeq.current) setDirectives([]) }
     } catch (error) {
@@ -204,9 +172,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
     setForwardInstruction('')
   }, [])
 
-  // R5H6: membuka disposisi = menerima suratnya (baris distribusi 'sent'),
-  // sama seperti membuka detail di Surat Masuk. Konfirmasi "Terima Disposisi"
-  // tetap tindakan sendiri di dalam jendela.
   async function openDisposition(d: DirectiveRow) {
     setOpenDispo(d); setDispoLetter(null)
     const pending = incomingLetters.find(l => l.incomingId === d.incomingId && l.status === 'sent')
@@ -214,10 +179,8 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
       try {
         await api(`/api/v1/urmin/distribution-inbox/${encodeURIComponent(pending.id)}/receive`, 'POST', { reason: 'Diterima saat membuka disposisi' })
         window.dispatchEvent(new Event('sdl:inbox-changed'))
-      } catch { /* 409 = sudah diterima; daftar dimuat ulang saat jendela ditutup */ }
+      } catch { }
     }
-    // Data surat lengkap hanya untuk penerima yang diserahi suratnya; yang lain
-    // (403/404) cukup memakai isi lembar disposisi.
     if (!d.incomingId || !incomingLetters.some(l => l.incomingId === d.incomingId)) return
     try {
       const [main, meta] = await Promise.all([
@@ -244,9 +207,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
       setDetail(loaded)
       setDetailState('ready')
       const task = loaded.item
-      // R5G6: lampiran diambil TERPISAH dan kegagalannya tidak menggagalkan
-      // detail tugas. Dua sumber berbeda, dan lampiran yang gagal dimuat tidak
-      // boleh membuat seluruh panel tampil sebagai error.
       try {
         const files = await api<FileList>(`${BASE}/${encodeURIComponent(id)}/attachments`)
         if (mounted.current && seq === detailSeq.current && selectedRef.current === id) setFiles(files)
@@ -258,7 +218,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
           const people = await api<{ items: Candidate[] }>(`${BASE}/${encodeURIComponent(id)}/forward-candidates`)
           if (mounted.current && seq === detailSeq.current && selectedRef.current === id) setForwardPeople(people.items ?? [])
         } catch {
-          // Forward is optional and permission-gated; do not expose unauthorized candidates.
         }
       }
     } catch (error) {
@@ -268,7 +227,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
     }
   }, [currentUserId])
 
-  // Detail is a real modal, not a second full-width card under the table.
   useEffect(() => {
     if (!selectedID) return
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -283,7 +241,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
   useEffect(() => {
     if (!selectedID || busy) return
     const handleModalKey = (event: KeyboardEvent) => {
-      // Global confirmation dialogs take keyboard priority over this detail modal.
       if (document.querySelectorAll('[aria-modal="true"]').length > 1) return
       if (event.key === 'Escape') {
         event.preventDefault()
@@ -304,16 +261,12 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
   }, [selectedID, busy, clearDetail])
 
   useEffect(() => { void refreshList() }, [refreshList])
-  // Kembali ke halaman 1 setiap kali isi daftarnya berubah bentuk. Tanpa ini,
-  // menyaring dari 80 baris menjadi 6 selagi berada di halaman 4 menghasilkan
-  // layar kosong yang terbaca seperti "tidak ada data".
   useEffect(() => { setPage(1) }, [workspaceTab, fromDate, toDate, query, statusFilter, ownerFilter, pageSize])
   useEffect(() => {
     if (!initialID || initialID.startsWith(DISPO_DEEPLINK) || deepLinkHandled.current === initialID) return
     deepLinkHandled.current = initialID
     void openDetail(initialID)
   }, [initialID, openDetail])
-  // Dari Inbox: buka lembar disposisi (id arahan) setelah daftar disposisi termuat.
   useEffect(() => {
     if (!initialID?.startsWith(DISPO_DEEPLINK) || deepLinkHandled.current === initialID) return
     const d = directives.find(x => x.id === initialID.slice(DISPO_DEEPLINK.length))
@@ -347,13 +300,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
       if (selectedRef.current === task.id) await openDetail(task.id, false)
     } finally { if (mounted.current) setBusy(false) }
   }
-  /**
-   * R5G6: unggah bukti hasil tindak lanjut.
-   *
-   * Tidak lewat `api()` — helper itu mengirim JSON, sedangkan endpoint 144
-   * menerima multipart. CSRF tetap wajib, jadi tokennya diambil dengan cara
-   * yang sama sebelum berkasnya dikirim.
-   */
   async function uploadFile(task: Task, file: File) {
     if (busy) return
     setBusy(true)
@@ -363,9 +309,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
       const { csrfToken } = await csrf.json() as { csrfToken: string }
       const body = new FormData()
       body.append('file', file)
-      // Alasan wajib minimal 8 karakter di backend; isian pengguna dipakai
-      // kalau ada, kalau tidak diberi keterangan baku yang tetap bermakna di
-      // jejak audit.
       body.append('reason', reason.trim().length >= 8 ? reason.trim() : `Lampiran hasil tindak lanjut: ${file.name}`)
       const response = await fetch(`${BASE}/${encodeURIComponent(task.id)}/attachments`, {
         method: 'POST', credentials: 'same-origin', cache: 'no-store',
@@ -388,9 +331,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
     } finally { if (mounted.current) setBusy(false) }
   }
 
-  // R5H5: tab Arsip dan tombol Arsipkan dihapus atas permintaan pemilik
-  // sistem (2026-11-05). Endpoint POST /{id}/archive dan ?window=archive tetap
-  // hidup di backend — kontrak API tidak berubah, hanya tidak dipanggil UI.
   async function forward(event: FormEvent, task: Task) {
     event.preventDefault()
     if (busy || !forwardTo || forwardInstruction.trim().length < 8 || forwardInstruction.trim().length > 1000 || !forwardDue || forwardDue > task.dueDate || selectedRef.current !== task.id) return
@@ -423,35 +363,21 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
     if (sortOrder === 'due') return a.dueDate.localeCompare(b.dueDate) || b.createdAt.localeCompare(a.createdAt)
     return b.createdAt.localeCompare(a.createdAt) || b.id.localeCompare(a.id)
   })
-  // Hanya di tab "Tugas Saya", dan hanya yang berstatus 'sent' — begitu surat
-  // dikonfirmasi diterima ia berhenti menunggu, dan menampilkannya terus akan
-  // membuat daftar tidak pernah habis. R5H5: filter status ikut berlaku —
-  // surat yang belum dikonfirmasi setara "Menunggu Diterima", jadi ia hanya
-  // tampil pada filter Semua Status dan Menunggu Diterima.
   const letterQuery = query.trim().toLowerCase()
   const letterRows = (workspaceTab === 'mine' || !workspaceTab)
     ? incomingLetters
         .filter(l => l.status === 'sent')
-        // R5H6: surat yang datang bersama disposisi sudah diwakili baris disposisinya.
         .filter(l => !directives.some(d => d.incomingId === l.incomingId))
         .filter(() => statusFilter === 'all' || statusFilter === 'pending')
         .filter(l => !letterQuery || [l.letterNumber, l.subject, l.unit].some(v => v.toLowerCase().includes(letterQuery)))
         .sort((a, b) => b.sentAt.localeCompare(a.sentAt))
     : []
-  // Arahan tampil di "Tugas Saya" dan tampilan tanpa tab, sama seperti surat.
-  // Yang sudah dikonfirmasi tetap tampil (berlabel Diterima) supaya staf bisa
-  // membuka lagi lembar disposisinya dari sini. R5H5: filter status ikut
-  // berlaku — belum dikonfirmasi = Menunggu Diterima, sudah = Selesai.
   const directiveRows = (workspaceTab === 'mine' || !workspaceTab)
     ? directives
         .filter(d => statusFilter === 'all' || (statusFilter === 'pending' && !d.myAcknowledgedAt) || (statusFilter === 'completed' && Boolean(d.myAcknowledgedAt)))
         .filter(d => !letterQuery || [d.title, d.issuerName, d.sheet?.letterNumber ?? '', d.sheet?.subject ?? ''].some(v => v.toLowerCase().includes(letterQuery)))
         .sort((a, b) => Number(Boolean(a.myAcknowledgedAt)) - Number(Boolean(b.myAcknowledgedAt)) || b.createdAt.localeCompare(a.createdAt))
     : []
-  // R5H5: surat, arahan, dan tugas dipaginasi sebagai SATU daftar dengan
-  // urutan surat → arahan → tugas. Sebelumnya hanya tugas yang dipaginasi dan
-  // dihitung, sehingga surat/arahan terulang di setiap halaman dan judul
-  // menulis "0 tugas" di atas daftar yang berisi.
   const totalRows = letterRows.length + directiveRows.length + sorted.length
   const hasAnyRow = items.length > 0 || ((workspaceTab === 'mine' || !workspaceTab) && (incomingLetters.some(l => l.status === 'sent') || directives.length > 0))
   const pageCount = Math.max(1, Math.ceil(totalRows / pageSize))
@@ -464,12 +390,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
   const tasksOffset = directivesOffset + directiveRows.length
   const displayed = sorted.slice(Math.max(0, pageStart - tasksOffset), Math.max(0, pageEnd - tasksOffset))
   const reviewCount = items.filter(t => t.issuerId === currentUserId && t.reviewStatus === 'awaiting_review').length
-  // R5H5: angka ringkasan dari server (pending/overdue) hanya menghitung tugas
-  // disposisi. Surat yang belum dikonfirmasi dan arahan yang belum diterima
-  // ikut tampil di tabel yang sama, jadi ikut dihitung di sini — kalau tidak,
-  // layar menampilkan "0 Tugas Aktif" di atas daftar yang penuh. Dihitung dari
-  // data mentah, bukan hasil pencarian, supaya angkanya tidak ikut berubah saat
-  // mengetik di kotak cari.
   const nowISO = new Date().toISOString()
   const openLetters = incomingLetters.filter(l => l.status === 'sent').length
   const openDirectives = directives.filter(d => !d.myAcknowledgedAt)
@@ -482,15 +402,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
   const noteValid = reason.trim().length >= 8 && reason.trim().length <= 1000
 
   return <div className="sdl-tasks-r5f3">
-    {/* R5G2: Monitoring Pimpinan (LeadershipMonitorR3D3) disembunyikan atas
-        permintaan pemilik sistem, 2026-11-02. Komponennya UTUH dan endpoint
-        /dispositions/leadership + /decide-final tetap hidup — hanya tidak
-        dirender. Untuk menampilkan lagi, hapus komentar di bawah.
-
-        Yang hilang selama disembunyikan: satu-satunya tempat Kabagrenmin
-        memberi keputusan final (approved / revision_requested) di UI.
-        Disposisi yang menunggu keputusannya tidak akan bisa diselesaikan. */}
-    {/* <LeadershipMonitorR3D3 /> */}
     <div className="sdl-tasks-r5f11__overview" aria-label="Ringkasan disposisi">
       <span><strong>{loadState === 'ready' ? activeCount : '—'}</strong> Tugas Aktif</span>
       <span className={lateCount > 0 ? 'is-warning' : undefined}><strong>{loadState === 'ready' ? lateCount : '—'}</strong> Terlambat</span>
@@ -507,8 +418,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
         {!workspaceTab && <label><span className="sdl-sr-only">Kelompok tugas</span><select value={ownerFilter} onChange={e => setOwnerFilter(e.target.value as OwnerFilter)} aria-label="Kelompok tugas"><option value="all">Semua Tugas</option><option value="mine">Ditugaskan ke Saya</option><option value="issued">Saya Terbitkan</option></select></label>}
         {workspaceTab!=='review'&&<label><span className="sdl-sr-only">Status tugas</span><select value={statusFilter} onChange={e => setStatusFilter(e.target.value as StatusFilter)} aria-label="Status tugas"><option value="all">Semua Status</option><option value="pending">Menunggu Diterima</option><option value="in_progress">Dalam Proses</option><option value="completed">Selesai</option><option value="awaiting_review">Menunggu Review</option></select></label>}
         <label><span className="sdl-sr-only">Urutkan tugas</span><select value={sortOrder} onChange={e => setSortOrder(e.target.value as 'latest'|'due')} aria-label="Urutkan tugas"><option value="latest">Terbaru</option><option value="due">Tenggat terdekat</option></select></label>
-        {/* Rentang baru dikirim ke server setelah KEDUANYA terisi; mengisi satu
-            kotak saja tidak mengubah apa pun. */}
         <label><span className="sdl-sr-only">Tanggal surat dari</span><input type="date" value={fromDate} max={toDate || undefined} onChange={e => setFromDate(e.target.value)} aria-label="Tanggal surat dari" /></label>
         <label><span className="sdl-sr-only">Tanggal surat sampai</span><input type="date" value={toDate} min={fromDate || undefined} onChange={e => setToDate(e.target.value)} aria-label="Tanggal surat sampai" /></label>
         {(fromDate || toDate) && <button type="button" className="btn" onClick={() => { setFromDate(''); setToDate('') }}>Hapus Rentang</button>}
@@ -518,8 +427,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
         : loadState === 'error' ? <div className="sdl-tasks-r5f3__empty" role="alert"><strong>Daftar tugas belum tersedia.</strong><p>Periksa sesi dan coba kembali.</p><button type="button" className="btn" onClick={() => void refresh()}>Coba Lagi</button></div>
         : totalRows === 0 ? <div className="sdl-tasks-r5f3__empty"><strong>{hasAnyRow ? 'Tidak ada tugas sesuai filter' : 'Belum ada surat atau tugas disposisi'}</strong><p>{hasAnyRow ? 'Coba ubah pencarian atau filter.' : 'Surat yang ditujukan kepada Anda akan muncul di sini begitu didistribusikan.'}</p></div>
         : <div className="table-scroll"><table className="data-table sdl-tasks-r5f3__table"><thead><tr><th>Surat / Perihal</th><th>Penugasan</th><th>Tenggat</th><th>Status</th><th>Review / Target</th></tr></thead><tbody>
-          {/* Surat yang menunggu tindakan ditaruh PALING ATAS: ia belum jadi
-              tugas, dan justru itu yang perlu dikerjakan lebih dulu. */}
           {lettersShown.map(letter => { const rp = clickRow(() => onOpenLetter?.(letter.incomingId), { label: `Buka surat ${letter.letterNumber}`, disabled: !onOpenLetter }); return <tr key={`letter-${letter.id}`} {...rp} className={`${rp.className} sdl-tasks-r5f3__letter-row`}>
             <td><strong>{letter.letterNumber}</strong><small>{letter.subject}</small></td>
             <td><strong>Belum ditugaskan</strong><small>Dari unit {letter.unit}</small></td>
@@ -581,8 +488,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
           </>
         })()}
         <DisposisiSuratR5H6 key={openDispo.id} letter={{ id: openDispo.incomingId, letterNumber: openDispo.sheet?.letterNumber || '', sender: openDispo.sheet?.letterFrom || '', letterDate: openDispo.sheet?.letterDate || '', subject: openDispo.sheet?.subject || openDispo.title, classification: openDispo.sheet?.classification === 'penting' ? 'penting' : 'biasa', derajat: openDispo.sheet?.derajat === 'kilat' ? 'kilat' : 'biasa' }} onChanged={() => void refresh()} />
-        {/* Naskah & lampiran hanya untuk penerima yang memang diserahi suratnya
-            (berwenang atas klasifikasinya); yang lain cukup lembar disposisi. */}
         {incomingLetters.some(l => l.incomingId === openDispo.incomingId)
           ? <SuratR3B incomingId={openDispo.incomingId} registered={true} />
           : <p className="sdl-tasks-r5f3__message">Naskah surat tidak diserahkan ke akun Anda karena klasifikasinya. Lembar disposisi di atas tetap berlaku.</p>}
@@ -608,9 +513,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
           {task.reviewReason && <div className="sdl-tasks-r5f3__section"><h3>Catatan Review</h3><p className="sdl-tasks-r5f3__copy">{task.reviewReason}</p></div>}
           <div className="sdl-tasks-r5f3__section"><h3>Riwayat Disposisi</h3>{detail.events.length === 0 ? <p className="sdl-tasks-r5f3__message">Belum ada riwayat.</p> : <ol className="sdl-tasks-r5f3__events">{detail.events.map((ev, i) => <li key={`${ev.at}-${ev.action}-${i}`}><strong>{eventLabel(ev.action)}</strong><small>{ev.actor} · {datetime(ev.at)}</small><p>{ev.reason}</p></li>)}</ol>}</div>
           {canAct && <div className="sdl-tasks-r5f3__section"><h3>{task.status === 'pending' ? 'Terima Tugas' : 'Selesaikan Tugas'}</h3><label className="sdl-tasks-r5f3__field">{task.status === 'pending' ? 'Keterangan Penerimaan' : 'Hasil Tindak Lanjut'}<textarea className="rm-input" rows={3} minLength={8} maxLength={1000} value={reason} onChange={e => setReason(e.target.value)} disabled={busy} placeholder="Tuliskan keterangan minimal 8 karakter" /></label>
-            {/* R5G6: lampiran diunggah SEBELUM tugas diselesaikan. Setelah
-                statusnya completed, backend menolak 409 — bukti tidak boleh
-                bertambah di belakang telaah penerbit. */}
             {task.status !== 'pending' && files.canUpload && <label className="sdl-tasks-r5f3__field">Lampiran Bukti (opsional)
               <input type="file" accept="application/pdf,image/png,image/jpeg" disabled={busy} onChange={e => {
                 const picked = e.target.files?.[0]
@@ -620,8 +522,6 @@ export default function TugasDisposisiR5F3({ currentUserId, initialID, workspace
               <small className="sdl-tasks-r5f3__hint">PDF, PNG, atau JPG · maksimal 10 MB · paling banyak 10 berkas. Unggah dulu, lalu tekan Selesaikan Tugas.</small>
             </label>}
             <button type="button" className="btn primary" disabled={busy || !noteValid} onClick={() => void action(task, task.status === 'pending' ? 'accept' : 'complete')}>{busy ? 'Memproses...' : task.status === 'pending' ? 'Terima Tugas' : 'Selesaikan Tugas'}</button></div>}
-          {/* Terlihat oleh KEDUA pihak: pelaksana memastikan buktinya terkirim,
-              penerbit membukanya saat menelaah. */}
           {files.items.length > 0 && <div className="sdl-tasks-r5f3__section"><h3>Lampiran Bukti</h3><ul className="sdl-tasks-r5f3__files">
             {files.items.map(f => <li key={f.id}>
               <a href={`${BASE}/${encodeURIComponent(task.id)}/attachments/${encodeURIComponent(f.id)}/download`} download={f.filename}>{f.filename}</a>

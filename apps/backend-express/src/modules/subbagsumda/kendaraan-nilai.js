@@ -21,8 +21,6 @@ export const P = Object.freeze({
 })
 export const SUBJEK = 'subbagsumda.kendaraan'
 
-/* ------------------------------------------------------------ Tahap tanggal (WIB) */
-
 const sisaSql = (kolom, a, hari) => `(${a}.${kolom} - ${hari})`
 function tahapTanggalSql(kolom, batas, label, a, hari) {
   const sisa = sisaSql(kolom, a, hari)
@@ -45,13 +43,10 @@ export const PAJAK_STNK_30_SQL = `SELECT count(*)::int AS n FROM sdl_sumda_kenda
 /** K17: jumlah kendaraan dengan servis H-14/Jatuh tempo. */
 export const SERVIS_14_SQL = `SELECT count(*)::int AS n FROM sdl_sumda_kendaraan k WHERE ${tahapServisSql()} IS NOT NULL`
 
-/* ------------------------------------------------------------ Normalisasi (R14) */
-
 /** Nomor rangka/mesin: huruf besar tanpa spasi apa pun (JS `\s`, termasuk NBSP). */
 export const normNomor = (s) => s.replace(/\s+/gu, '').toUpperCase()
 /** Nopol: spasi beruntun dirapikan saja (unik di DB tanpa spasi dan tanpa peka huruf). */
 export const normNopol = (s) => s.replace(/\s+/gu, ' ').trim()
-/** Teks pilihan bebas (jenis, subsatker): spasi dirapikan, huruf besar. */
 export const normBesar = (s) => s.replace(/\s+/gu, ' ').trim().toUpperCase()
 /** Kunci pembanding nomor rangka/nopol (sama dengan ekspresi indeks unik 089). */
 export const kunciIdentitas = (s) => s.replace(/\s+/gu, '').toLowerCase()

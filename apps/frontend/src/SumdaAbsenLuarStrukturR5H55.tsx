@@ -6,13 +6,6 @@ import { SIZES, tglExcel } from './SumdaAbsenKeluarMasukR5H55'
 import { confirmDialog, showToast } from './UIFeedback'
 import './SumdaR5H55.css'
 
-/**
- * R5H55: tab Luar Struktur Absen — arah C "seperti Excel" (dipilih pemilik 2026-12-15). Satu tabel berkolom sheet LUAR STRUKTUR
- * (nama, pangkat, NRP, jabatan + instansi, no. Sprin, TMT mulai/berakhir), dikelompokkan per status Sprin dengan baris judul grup.
- * Riwayat Sprin per orang dibuka di jendela modal; tambah/ubah/hapus hanya untuk hak kelola. Tanpa lampiran (K3).
- * Backend: GET /absen/luar-struktur, GET /absen/luar-struktur/:personelId/sprin, POST/PATCH/DELETE /absen/luar-struktur/sprin.
- */
-
 type Status = 'berakhir' | 'segera_berakhir' | 'periksa' | 'tanpa_sprin' | 'belum_mulai' | 'berlaku'
 const URUTAN: Status[] = ['berakhir', 'segera_berakhir', 'periksa', 'tanpa_sprin', 'belum_mulai', 'berlaku']
 const LABEL: Record<Status, string> = { berakhir: 'Sprin berakhir', segera_berakhir: 'Berakhir ≤ 60 hari', periksa: 'Periksa tanggal (berakhir sebelum mulai)',

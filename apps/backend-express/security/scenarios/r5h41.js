@@ -110,7 +110,6 @@ async function ujiPeraturan(env, menu) {
   const lA = json(await kelola.upload(`${P}/${a0.id}/lampiran`, { filename: 'UU 2 2002.pdf', data: pdf('a-v1'), fields: { catatan: 'Salinan' } }))
   equal(lA.versi, 1, 'berkas baru = versi 1')
 
-  /** 12 endpoint, dengan id nyata. */
   const semua = (id, lampId) => [
     ['GET', `${P}`], ['POST', P, { judul: 'Peraturan luar', tentang: 'Uji' }], ['GET', `${P}/${id}`], ['GET', `${P}/${id}/riwayat`],
     ['PATCH', `${P}/${id}`, { judul: 'Bajak judul', version: 1 }], ['POST', `${P}/${id}/hapus`, { version: 1 }],
@@ -120,7 +119,6 @@ async function ujiPeraturan(env, menu) {
   ]
   const jalankan = (s, [m, path, b]) => (m === 'UPLOAD' ? s.upload(path, { filename: 'x.pdf', data: pdf('x') }) : s.call(m, path, b ?? null, m !== 'GET'))
 
-  // ---- 1. Guard ----
   const sebelumGuard = await hitung(env, menu)
   for (const path of [`${P}/capabilities`, P, `${P}/${a0.id}`, `${P}/${a0.id}/riwayat`, `${P}/${a0.id}/lampiran/${lA.id}/versi/1/berkas`]) {
     status(await anon.call('GET', path), 401, `anonim GET ${path.slice(P.length) || '/'}`)
@@ -142,7 +140,6 @@ async function ujiPeraturan(env, menu) {
   }
   equal(await hitung(env, menu), sebelumGuard, 'penolakan guard tanpa jejak')
 
-  // ---- 2. Matriks read/manage ----
   contains(await baca.call('GET', `${P}/capabilities`), '"canRead":true,"canManage":false', 'capabilities baca')
   contains(await kelola.call('GET', `${P}/capabilities`), '"canRead":true,"canManage":true', 'capabilities kelola (manage memberi baca)')
   for (const e of semua(a0.id, lA.id)) {
@@ -153,7 +150,6 @@ async function ujiPeraturan(env, menu) {
   status(await kelola.call('GET', `${P}/${a0.id}/lampiran/${lA.id}/versi/1/berkas`), 200, 'kelola saja boleh mengunduh')
   status(await baca.upload(`${P}/${a0.id}/lampiran`, { filename: 'besar.pdf', data: Buffer.alloc(11 << 20, 0x41) }), 403, 'baca saja unggah > 10 MB → 403 dahulu')
 
-  // ---- 3. Berkas: tipe, nama, batas, IDOR ----
   const bDok = item(await kelola.call('POST', P, { judul: 'Peraturan Kepolisian Nomor 7 Tahun 2023', tentang: 'Uji keamanan B' }, true))
   const lB = json(await kelola.upload(`${P}/${bDok.id}/lampiran`, { filename: 'b.pdf', data: pdf('b') }))
   const LA = `${P}/${a0.id}/lampiran`
@@ -186,7 +182,6 @@ async function ujiPeraturan(env, menu) {
   status(await kelola.upload(LA, { filename: 'a.pdf', data: pdf('a'), fields: { asing: 'x' } }), 400, 'field multipart asing')
   status(await kelola.upload(LA, { filename: 'a.pdf', data: pdf('a'), fields: { jenis: 'notulen' } }), 400, 'field jenis (milik Perkasatfung) ditolak')
   equal(await hitung(env, menu), sebelumTipe, 'penolakan tipe/nama tanpa jejak')
-  // Path di nama berkas dibuang pengurai multipart (busboy preservePath=false).
   const jalur = json(await kelola.upload(LA, { filename: '../../etc/a.pdf', data: pdf('jalur') }))
   equal((await env.pool.query(`SELECT filename FROM ${T}_lampiran_versi WHERE lampiran_id=$1`, [jalur.id])).rows[0].filename, 'a.pdf', 'path di nama berkas dibuang')
   equal(json(await kelola.upload(LA, { filename: 'Naskah.docx', data: paket(CT, 'word/document.xml',
@@ -220,7 +215,6 @@ async function ujiPeraturan(env, menu) {
   truthy(/^attachment/.test(unduh.headers.get('content-disposition') ?? ''), 'unduhan attachment')
   truthy(!/[\r\n]/.test(unduh.headers.get('content-disposition') ?? ''), 'Content-Disposition tanpa CRLF')
 
-  // ---- 4. Dokumen dihapus mengunci semua jalur, tanpa jejak ----
   let dB = (await dok(bDok.id)).item
   status(await kelola.call('POST', `${P}/${bDok.id}/hapus`, { alasan: 'Uji', version: dB.version }, true), 200, 'hapus dokumen')
   dB = (await dok(bDok.id)).item
@@ -236,7 +230,6 @@ async function ujiPeraturan(env, menu) {
   equal(await hitung(env, menu), sebelumHapus, 'mutasi atas dokumen dihapus tanpa jejak')
   status(await baca.call('GET', `${P}/${bDok.id}/lampiran/${lB.id}/versi/1/berkas`), 200, 'berkas dokumen dihapus tetap terunduh')
 
-  // ---- 5. CSRF / Origin / bentuk ----
   const sebelumBentuk = await hitung(env, menu)
   status(await kelola.call('POST', P, { judul: 'Tanpa CSRF', tentang: 'Uji' }, false), 403, 'buat tanpa CSRF')
   status(await kelola.call('POST', P, { judul: 'Origin asing', tentang: 'Uji' }, true, { origin: 'https://evil.example' }), 403, 'buat Origin asing')
@@ -261,7 +254,6 @@ async function ujiPeraturan(env, menu) {
   }
   equal(/storage_key|"body"|sha256/.test((await baca.call('GET', `${P}/${a0.id}`)).text), false, 'detail tanpa kunci objek/isi berkas')
 
-  // ---- 6. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -271,7 +263,6 @@ async function ujiPeraturan(env, menu) {
     status(await b.call('GET', `${LA}/${lA.id}/versi/1/berkas`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 7. Mode s3: prefix objek menu (bf-dh/bf-pp), tanpa bocor, berkas yang dihapus selamat dari pembersih ----
   const s3 = s3Cfg({ bucket: `sdl-sec-${suf}` })
   await buatBucket(s3)
   const appS = await appS3(env, s3, randomBytes(32))
@@ -301,7 +292,6 @@ async function ujiPeraturan(env, menu) {
     status(await bS.call('GET', `${P}/${a0.id}/lampiran/${lS.id}/versi/1/berkas`), 404, 's3: rantai salah unduh')
   } finally { await appS.close() }
 
-  // ---- 8. Pencabutan ----
   const id = users[`kelola_${suf}`].id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await kelola.call('GET', P), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }
@@ -326,7 +316,6 @@ export async function verifyR5H41BinfungDokumenHukum({ env }) {
 export async function verifyR5H43BinfungPerpol({ env }) {
   await ujiPeraturan(env, PERPOL)
 
-  // ---- 9. Pemisahan hak Dokumen Hukum ↔ Perpol (R5H43 P2) ----
   const pasang = [
     ['dhsaja_r5h43', 'br_r5h43_dhsaja', DOKUMEN_HUKUM],
     ['ppsaja_r5h43', 'br_r5h43_ppsaja', PERPOL],
@@ -363,7 +352,6 @@ export async function verifyR5H43BinfungPerpol({ env }) {
     ['UPLOAD', `${m.P}/${idAsing}/lampiran`], ['UPLOAD', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi`],
     ['GET', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi`], ['GET', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi/1/berkas`],
     ['GET', `${m.P}/${idAsing}/lampiran/${lampAsing}/versi/terbaru/berkas`], ['POST', `${m.P}/${idAsing}/lampiran/${lampAsing}/hapus`, {}],
-    // Berkas menu lain di bawah dokumen sendiri (rantai lintas tabel).
     ['UPLOAD', `${m.P}/${idSendiri}/lampiran/${lampAsing}/versi`], ['GET', `${m.P}/${idSendiri}/lampiran/${lampAsing}/versi`],
     ['GET', `${m.P}/${idSendiri}/lampiran/${lampAsing}/versi/1/berkas`], ['POST', `${m.P}/${idSendiri}/lampiran/${lampAsing}/hapus`, {}],
   ].map(([method, path, body]) => [sesi, method, path, body])

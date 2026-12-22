@@ -6,38 +6,20 @@ import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './PersuratanR5H21.css'
 
-/**
- * R5H21 (2026-11-19): persuratan antar-unit untuk Subbagren, Subbagsumda, Subbagbinfung
- * (dan Urmin sebagai penerima). Satu komponen untuk dua menu:
- *   - mode 'keluar': draf -> diajukan -> disetujui Kabagrenmin -> dikirim ke unit tujuan.
- *   - mode 'masuk' : surat yang dikirim unit lain ke unit ini; ditandai diterima,
- *                    terlihat oleh semua staf unit.
- * API: /api/v1/persuratan (Express saja, migrasi 064).
- */
-
 export type UnitKey = 'urmin' | 'subbagren' | 'subbagsumda' | 'subbagbinfung'
 const UNITS: UnitKey[] = ['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung']
 const UNIT_LABEL: Record<UnitKey, string> = { urmin: 'Urmin', subbagren: 'Subbagren', subbagsumda: 'Subbagsumda', subbagbinfung: 'Subbagbinfung' }
-/**
- * Standar "Kepada" untuk tujuan INTERNAL, sama di semua unit (keputusan pemilik 2026-11-19):
- * tujuannya UNIT (seluruh anggotanya menerima), bukan hanya kepala/kasubbagnya.
- * Nilai tersimpan tetap teks (kontrak API Urmin tidak berubah); teks standar inilah yang
- * dipetakan ke unit penerima saat surat dikirim ke unit internal.
- */
 export const KEPADA_UNIT: Record<UnitKey, string> = UNIT_LABEL
 export const KEPADA_INTERNAL: { label: string; units: UnitKey[] }[] = [
   ...UNITS.map(u => ({ label: KEPADA_UNIT[u], units: [u] })),
   { label: 'Seluruh Subbag', units: ['subbagren', 'subbagsumda', 'subbagbinfung'] },
 ]
-/** Unit penerima dari teks "Kepada" standar; [] bila bukan tujuan internal standar. */
 export function unitDariKepada(kepada: string | undefined): UnitKey[] {
   const k = (kepada ?? '').trim().toLowerCase()
-  // Label lama (sempat dipakai 2026-11-19) tetap dikenali.
   const lama: Record<string, string> = { kaurmin: 'urmin', kasubbagren: 'subbagren', kasubbagsumda: 'subbagsumda', kasubbagbinfung: 'subbagbinfung', 'para kasubbag': 'seluruh subbag' }
   const key = lama[k] ?? k
   return KEPADA_INTERNAL.find(x => x.label.toLowerCase() === key)?.units ?? []
 }
-/** Pemilih "Kepada": tujuan internal standar, atau ketik bebas (eksternal/pejabat lain). */
 export function KepadaPick({ label, value, onChange, kecuali, className }: { label: string; value: string; onChange: (v: string) => void; kecuali?: UnitKey; className?: string }) {
   const opsi = KEPADA_INTERNAL.filter(x => !(kecuali && x.units.length === 1 && x.units[0] === kecuali))
   const standar = opsi.some(x => x.label === value)
@@ -118,7 +100,6 @@ const STATUS: Record<Status, { label: string; cls: string }> = {
 const PERAN: Record<Berkas['peran'], string> = { naskah: 'Naskah', naskah_ttd: 'Naskah bertanda tangan', lampiran: 'Lampiran' }
 const tujuanText = (s: Surat) => [...s.tujuan.map(t => KEPADA_UNIT[t.unit] ?? t.label), ...(s.tujuanEksternal ? [s.tujuanEksternal] : [])].join(', ')
 
-/** Jumlah surat masuk yang belum diterima (untuk penanda di sidebar). */
 export function usePersuratanBadge(unit: UnitKey | null): number {
   const [n, setN] = useState(0)
   useEffect(() => {
@@ -298,10 +279,6 @@ function DetailSurat({ s, unit, mode, canManage, blocked, onClose, onEdit, onPre
   </div>
 }
 
-/**
- * R5H21 langkah 3: antrean Kabagrenmin -- surat keluar subbag yang diajukan. Setujui
- * SELALU dengan tanda tangan (TtdNaskahR5H7 dipakai ulang), atau kembalikan dengan catatan.
- */
 export function PersetujuanSuratR5H21({ userId, initialID }: { userId: string; initialID?: string }) {
   const [items, setItems] = useState<Surat[] | null>(null)
   const [error, setError] = useState('')
@@ -350,14 +327,9 @@ export function PersetujuanSuratR5H21({ userId, initialID }: { userId: string; i
   </div>
 }
 
-/**
- * R5H21 langkah 4: di detail surat keluar Urmin yang sudah disetujui -- kirim salinannya
- * ke Surat Masuk unit internal (naskah bertanda tangan ikut), atau tampilkan status kirimannya.
- */
 export function KirimInternalUrmin({ registerId, approved, rahasia, kepada }: { registerId: string; approved: boolean; rahasia: boolean; kepada?: string }) {
   const [item, setItem] = useState<Surat | null | undefined>(undefined)
   const [can, setCan] = useState(false)
-  // "Kepada" standar (mis. Subbagren / Seluruh Subbag) langsung mencentang unitnya.
   const [pilih, setPilih] = useState<UnitKey[]>(() => unitDariKepada(kepada).filter(u => u !== 'urmin'))
   const [open, setOpen] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -390,7 +362,6 @@ export function KirimInternalUrmin({ registerId, approved, rahasia, kepada }: { 
   </div>
 }
 
-/** Jumlah surat menunggu persetujuan Kabagrenmin (untuk Inbox & sidebar). */
 export async function loadPersetujuanSurat(): Promise<Surat[]> {
   try { const r = await fetch(`${BASE}/persetujuan`, { credentials: 'same-origin', cache: 'no-store' }); return r.ok ? ((await r.json()) as { items: Surat[] }).items : [] } catch { return [] }
 }

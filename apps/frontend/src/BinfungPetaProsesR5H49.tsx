@@ -15,12 +15,6 @@ import './SumdaR5H36.css'
 import './BinfungR5H38.css'
 import './BinfungPetaProsesR5H49.css'
 
-/**
- * R5H49 — Peta Proses Bisnis Subbagbinfung (/api/v1/subbagbinfung/peta-proses, migrasi 092). Isian hanya judul + satu berkas
- * (PDF/PNG/JPG/WEBP) berversi. Tampilan awal daftar; klik judul → pratinjau besar (gambar: perbesar/geser; PDF: penampil PDF).
- * Alamat /subbagbinfung/peta-proses?id=<peta> membuka pratinjau peta itu. Hapus = disembunyikan. Otorisasi diputus server.
- */
-
 type Caps = { canRead: boolean; canManage: boolean; tipe: string[]; maksUkuran: number; maksVersi: number; maksJudul: number }
 type Berkas = { versi: number; filename: string; tipe: string; tipeLabel: string; size: number; catatan: string; uploadedAt: string; uploadedByName: string }
 type Peta = {
@@ -89,7 +83,6 @@ function DaftarPeta({ caps, initialID, onNavigate, onLost }: { caps: Caps; initi
     try { setData(await api(`/?${p}`)); setError('') } catch (e) { if (e instanceof TidakTersedia) onLost(); else setError((e as Error).message) }
   }, [q, dihapus, page, size, onLost])
   useEffect(() => { void load() }, [load])
-  // ?id=<peta>: buka pratinjau peta itu (sekali).
   useEffect(() => {
     if (!initialID) return
     api<{ item: Peta }>(`/${enc(initialID)}`).then(r => setLihat({ peta: r.item, versi: r.item.berkas.versi, filename: r.item.berkas.filename, tipe: r.item.berkas.tipe }))
@@ -151,7 +144,6 @@ function DaftarPeta({ caps, initialID, onNavigate, onLost }: { caps: Caps; initi
   </section>
 }
 
-/** Tambah: judul + berkas (satu POST). Edit: ubah judul (PATCH) dan/atau ganti berkas (versi baru + catatan opsional). */
 function FormPeta({ caps, p, onClose, onSaved, onGagal }: { caps: Caps; p: Peta | null; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void }) {
   const [judul, setJudul] = useState(p?.judul ?? '')
   const [file, setFile] = useState<File | null>(null)

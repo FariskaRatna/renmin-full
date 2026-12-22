@@ -68,13 +68,10 @@ export const hakBaca = (a, b) => permitPredikat(a, `ANY(${b}::text[])`)
 export const argHak = (actor) => [String(actor), [P.read, P.manage]]
 const argHakMaster = (actor) => [String(actor), [P.read, P.manage, P.master]]
 
-/** Kode uraian berangka (1.2, 1.10) diurutkan per angka; kode lain sesudahnya. Panjang tiap bagian dibatasi (int). */
 const URUT_URAIAN = `u.urutan, CASE WHEN u.kode ~ '^[0-9]{1,6}([.][0-9]{1,6})*$' THEN string_to_array(u.kode,'.')::int[] END NULLS LAST, u.kode`
 
 /** Tahun berjalan menurut WIB (UTC+7, tanpa DST). */
 export const tahunBerjalan = (now = Date.now()) => new Date(now + 7 * 3600e3).getUTCFullYear()
-
-/* -------------------------------------------------------------------------------- validasi */
 
 /** Tahun: di body JSON wajib angka; di query wajib teks 4 digit (`dariQuery`). */
 function tahunDari(v, { wajib = true, dariQuery = false } = {}) {
@@ -134,8 +131,6 @@ function bendera(query, nama) {
   return v === '1'
 }
 
-/* ------------------------------------------------------------------------------------ peta */
-
 const mapOrganisasi = (r) => ({
   id: r.id, nama: r.nama, jenis: r.jenis, jenisLabel: LABEL_JENIS[r.jenis] ?? r.jenis, urutan: r.urutan, aktif: r.aktif,
   version: r.version, ...(r.jumlah_kegiatan == null ? {} : { jumlahKegiatan: r.jumlah_kegiatan }),
@@ -164,8 +159,6 @@ const DARI_KEG = `FROM sdl_binfung_spip_kegiatan k
     LEFT JOIN sdl_users cu ON cu.id=k.created_by
     LEFT JOIN sdl_users ubu ON ubu.id=k.updated_by
     LEFT JOIN sdl_users tu ON tu.id=k.ditarik_by`
-
-/* ------------------------------------------------------------------------------------ router */
 
 export function createSpipRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
@@ -254,8 +247,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     if (n >= MAKS_KEGIATAN) throw new HttpError(409, 'batas_kegiatan')
   }
 
-  /* ---------------------------------------------------------------------------- umum */
-
   router.get('/capabilities', handle(async (req, res) => {
     cekQuery(req.query, [])
     const [read, manage, master] = await Promise.all([P.read, P.manage, P.master].map((k) => can(req.actor, k)))
@@ -275,8 +266,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
       argHak(req.actor))
     respond(res, 200, { items: r.rows.map((x) => x.tahun) })
   }))
-
-  /* ---------------------------------------------------------------------------- master: organisasi */
 
   router.get('/organisasi', handle(async (req, res) => {
     await needRead(req, { master: true })
@@ -364,8 +353,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     })
     respond(res, 200, { ok: true })
   }))
-
-  /* ---------------------------------------------------------------------------- master: uraian & butir */
 
   router.get('/uraian', handle(async (req, res) => {
     await needRead(req, { master: true })
@@ -529,8 +516,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     respond(res, 200, { ok: true })
   }))
 
-  /* ---------------------------------------------------------------------------- ringkasan */
-
   /**
    * Pohon uraian → butir untuk satu tahun + organisasi, dengan jumlah kegiatan dan berkas aktif (D4: tanpa yang
    * ditarik). Master nonaktif ikut hanya bila masih punya kegiatan di tahun+organisasi itu (S5: data lama tetap tampil).
@@ -573,8 +558,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     const org = o.rows[0]
     respond(res, 200, { tahun, organisasi: { id: org.id, nama: org.nama, jenis: org.jenis, jenisLabel: LABEL_JENIS[org.jenis], aktif: org.aktif }, uraian })
   }))
-
-  /* ---------------------------------------------------------------------------- kegiatan */
 
   router.get('/kegiatan', handle(async (req, res) => {
     await needRead(req)

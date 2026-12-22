@@ -3,17 +3,6 @@ import { rupiah } from './ProgarR5H11'
 import { fmtUnduh, ringkas, type LraData } from './MyinterestR5H20'
 import './LraDashboardR5H24.css'
 
-/**
- * R5H24 (2026-11-20): tampilan menu "Data myinterest (LRA)" mengikuti referensi pemilik
- * mockup/redesign/references/dashboad_ren.jpg — hero serapan, empat ringkasan, serapan per
- * kegiatan (urut pagu terbesar), komposisi jenis belanja (donat), dan realisasi per bulan.
- * 2026-11-22: permintaan pengguna agar semua isi Excel tampil: donat disertai tabel
- * pagu/realisasi/%/sisa per jenis, dan tabel Rincian per kegiatan (bisa dibuka per jenis).
- *
- * Warna donat (divalidasi scripts/validate_palette.js, terang & gelap): melekat ke JENIS
- * belanja, bukan ke urutan: Barang · Modal · Pegawai · Hibah; jenis lain dilipat ke "Lainnya".
- */
-
 const BULAN3 = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const JENIS_NAMA: Record<string, string> = { pegawai: 'Belanja Pegawai', barang: 'Belanja Barang', modal: 'Belanja Modal', bunga: 'Beban Bunga', subsidi: 'Subsidi', hibah: 'Belanja Hibah', bansos: 'Bantuan Sosial', lain: 'Belanja Lain-lain', transfer: 'Transfer' }
 const SLOT: Record<string, number> = { barang: 1, modal: 2, pegawai: 3, hibah: 4 }
@@ -22,7 +11,6 @@ const pct = (a: bigint, b: bigint) => (b > 0n ? Number((a * 10000n) / b) / 100 :
 const pctText = (n: number) => `${n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
 const tgl = (iso: string) => new Date(`${iso}T12:00:00`).toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' })
 const urutPagu = <T extends { pagu: bigint }>(a: T, b: T) => (b.pagu > a.pagu ? 1 : b.pagu < a.pagu ? -1 : 0)
-/** Rupiah penuh/ringkas yang aman untuk nilai negatif (realisasi melebihi pagu). */
 const rp = (b: bigint) => (b < 0n ? `−${rupiah((-b).toString())}` : rupiah(b.toString()))
 const rpPendek = (b: bigint) => (b < 0n ? `−${ringkas((-b).toString())}` : ringkas(b.toString()))
 
@@ -41,7 +29,6 @@ const Angka = ({ pagu, realisasi, bar, label }: { pagu: bigint; realisasi: bigin
 }
 const KEPALA = <thead><tr><th scope="col">Uraian</th><th scope="col">Pagu</th><th scope="col">Realisasi</th><th scope="col">% Realisasi</th><th scope="col">Sisa</th></tr></thead>
 
-/** Donat komposisi realisasi + tabel pagu/realisasi/serapan/sisa per jenis belanja (sorotan saling terhubung). */
 function Komposisi({ irisan, jenis, totalPagu, totalReal }: { irisan: Irisan[]; jenis: Jenis[]; totalPagu: bigint; totalReal: bigint }) {
   const [aktif, setAktif] = useState<string | null>(null)
   const R = 70; const C = 2 * Math.PI * R; const GAP = irisan.length > 1 ? 2 : 0
@@ -84,7 +71,6 @@ function Komposisi({ irisan, jenis, totalPagu, totalReal }: { irisan: Irisan[]; 
   </div>
 }
 
-/** Tabel rincian seperti susunan Excel myinterest: kegiatan, bisa dibuka per jenis belanja. */
 function Rincian({ kegiatan, totalPagu, totalReal }: { kegiatan: Kegiatan[]; totalPagu: bigint; totalReal: bigint }) {
   const [buka, setBuka] = useState<Set<string>>(new Set())
   const semua = kegiatan.length > 0 && buka.size === kegiatan.length
@@ -124,13 +110,11 @@ export function LraDashboardR5H24({ data }: { data: LraData }) {
   const keg = [...t.kegiatan].sort((a, b) => (big(b.pagu) > big(a.pagu) ? 1 : big(b.pagu) < big(a.pagu) ? -1 : a.kode.localeCompare(b.kode)))
   const sisaTerbesar = keg.reduce<typeof keg[number] | null>((m, k) => (!m || big(k.pagu) - big(k.realisasi) > big(m.pagu) - big(m.realisasi) ? k : m), null)
   const awal = data.impor.find((i) => i.id === t.imporId)?.tanggalAwal ?? `${data.tahun}-01-01`
-  // Komposisi realisasi per jenis: empat jenis berwarna tetap, sisanya "Lainnya".
   const perJenis = Object.entries(t.perJenis).map(([k, v]) => ({ k, r: big(v.realisasi) })).filter((x) => x.r > 0n)
   const irisan: Irisan[] = perJenis.filter((x) => SLOT[x.k]).map((x) => ({ key: x.k, nama: JENIS_NAMA[x.k] ?? x.k, slot: SLOT[x.k], nilai: x.r }))
   const lain = perJenis.filter((x) => !SLOT[x.k]).reduce((s, x) => s + x.r, 0n)
   if (lain > 0n) irisan.push({ key: 'lainnya', nama: 'Lainnya', slot: 0, nilai: lain })
   irisan.sort((a, b) => (b.nilai > a.nilai ? 1 : b.nilai < a.nilai ? -1 : 0))
-  // Tabel per jenis: setiap jenis yang punya pagu/realisasi, urut pagu terbesar.
   const jenis: Jenis[] = Object.entries(t.perJenis).map(([k, v]) => ({ key: k, nama: JENIS_NAMA[k] ?? k, slot: SLOT[k] ?? 0, irisan: SLOT[k] ? k : 'lainnya', pagu: big(v.pagu), realisasi: big(v.realisasi) }))
     .filter((j) => j.pagu > 0n || j.realisasi > 0n).sort(urutPagu)
   const jenisAktif = Object.values(t.perJenis).filter((v) => big(v.pagu) > 0n).length

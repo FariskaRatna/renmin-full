@@ -85,7 +85,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   const patch = (s, it, extra = {}) => s.call('PATCH', `${AR}/${it.id}`, { ...isi(), perihal: it.perihal, kerahasiaan: it.kerahasiaan, personelId: it.personel?.id ?? null, suratId: it.suratId, version: it.version, ...extra }, true)
   const aksi = (s, it, act, extra = {}) => s.call('POST', `${AR}/${it.id}/aksi`, { aksi: act, catatan: '', version: it.version, ...extra }, true)
 
-  // ---- 1. Guard ----
   for (const path of [AR, `${AR}/capabilities`, `${LAP}/capabilities`, `${LAP}/ringkasan`, `${LAP}/ekspor/personel`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   for (const [m, path, b] of [['GET', AR], ['POST', AR, isi()], ['GET', `${AR}/surat-tertaut`], ['POST', `${AR}/${PALSU}/aksi`, { aksi: 'inaktifkan', catatan: '', version: 1 }],
     ['GET', `${AR}/${PALSU}/lampiran/${PALSU}`], ['GET', `${LAP}/ringkasan`], ['GET', `${LAP}/ekspor/personel`]]) {
@@ -108,7 +107,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   status(await sLuar.call('GET', AR), 403, 'grant unit lain GET arsip')
   status(await sLuar.call('GET', `${LAP}/ekspor/personel`), 403, 'grant unit lain ekspor')
 
-  // ---- 2. Matriks ----
   status(await baca.call('POST', AR, isi(), true), 403, 'Ra saja catat arsip')
   status(await kabag.call('POST', AR, isi(), true), 403, 'pola Kabag (Ra+Xa+E) catat arsip')
   status(await nops.call('GET', `${AR}/surat-tertaut`), 403, 'Ma tanpa persuratan.read: surat-tertaut')
@@ -131,7 +129,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   status(await tanpa.call('GET', `${LAP}/ekspor/personel`), 403, 'tanpa E: ekspor')
   for (const m of MODUL) status(await op.call('GET', `${LAP}/ekspor/${m}`), 403, `operator tanpa E: ekspor ${m}`)
 
-  // ---- 3. K29: arsip TERBATAS dibatasi ----
   const ringkas0 = json(await op2.call('GET', `${LAP}/ringkasan`)).arsip
   const dash0 = json(await op2.call('GET', DASH)).totals.arsipRetensi30
   const total0 = json(await op2.call('GET', `${AR}?size=100`)).total
@@ -166,7 +163,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   status(await op2.call('GET', `${AR}/${b2.id}`), 404, 'sesudah dinaikkan: tidak terlihat')
   status(await patch(op, item(await op.call('GET', `${AR}/${b2.id}`)), { kerahasiaan: 'BIASA' }), 403, 'pencatat tanpa Xa menurunkan')
 
-  // ---- 4. Ekspor: kinerja E tanpa Rk hanya baris sendiri, formula injection, batas baris ----
   await eks.call('POST', K, { personelId: per.id, tahun: 2026, periode: 'SEMESTER_I', kategori: 'BAIK', penilai: '', tanggalPenilaian: '', catatan: '' }, true)
   await ka.call('POST', K, { personelId: per.id, tahun: 2026, periode: 'SEMESTER_II', kategori: 'PERLU_PEMBINAAN', penilai: '', tanggalPenilaian: '', catatan: '' }, true)
   const kinE = (await eks.call('GET', `${LAP}/ekspor/kinerja`)).text
@@ -195,7 +191,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   for (const qs of ['x=1', 'tahun=2026&tahun=2027', 'status=Hilang']) status(await ka.call('GET', `${LAP}/ekspor/personel?${qs}`), 400, `query ekspor ${qs}`)
   status(await ka.call('GET', `${LAP}/ekspor/gaji`), 404, 'modul ekspor tak dikenal')
 
-  // ---- 4b. Perbaikan review R5H32 ----
   const suratSah = async (perihal) => {
     const s = (await env.pool.query(`INSERT INTO sdl_surat_antar(unit_pengirim,nomor,tanggal,perihal,status,sent_at,created_by,updated_by)
       VALUES('subbagren','SEC/1','2026-11-10',$1,'dikirim',now(),$2,$2) RETURNING id::text`, [perihal, users.ka_r5h32.id])).rows[0].id
@@ -243,7 +238,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
     for (const path of [`${LAP}/ringkasan`, `${LAP}/ekspor/personel`, `${AR}/${tb.id}/lampiran/${lidT}`]) status(await ka.call('GET', path), 403, `must_change_password GET ${path}`)
   } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [users.ka_r5h32.id]) }
 
-  // ---- 5. CSRF / Origin / bentuk / id silang ----
   status(await op.call('POST', AR, isi(), false), 403, 'catat arsip tanpa CSRF')
   status(await op.call('POST', AR, isi(), true, { origin: 'https://evil.example' }), 403, 'catat arsip Origin asing')
   status(await op.upload(`${AR}/${biasa.id}/lampiran`, { filename: 'a.pdf', data: PDF, csrf: false }), 403, 'unggah arsip tanpa CSRF')
@@ -264,7 +258,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   status(await ka.call('GET', `${A}/${aset.id}/lampiran/${lidT}`), 404, 'lampiran arsip via jalur aset')
   status(await ka.call('GET', `${AR}/${biasa.id}/lampiran/${lidT}`), 404, 'lampiran arsip lain via arsip ini')
 
-  // ---- 6. Pencabutan ----
   const opId = users.op_r5h32.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try { status(await op.call('GET', AR), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [opId]) }
@@ -277,7 +270,6 @@ export async function verifyR5H32SumdaArsipLaporan({ env }) {
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [kaId])
   try { status(await ka.call('GET', `${LAP}/ekspor/personel`), 403, 'ekspor dengan grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [kaId]) }
 
-  // ---- 7. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()

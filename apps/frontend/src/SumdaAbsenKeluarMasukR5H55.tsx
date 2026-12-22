@@ -6,13 +6,6 @@ import { labelPeriode } from './SumdaAbsenRekapR5H53'
 import { confirmDialog, showToast } from './UIFeedback'
 import './SumdaR5H55.css'
 
-/**
- * R5H55: tab Keluar-Masuk Absen — arah C "seperti Excel" (dipilih pemilik 2026-12-15). Kolom tabel persis sheet KELUAR-MASUK
- * (NO · NAMA · PANGKAT · NRP · JABATAN · STATUS · TMT · KETERANGAN · NO TR) + satu kolom kecocokan Master; tambah/ubah lewat
- * jendela modal. Register ini TIDAK mengubah Master Personel (K1); "perlu tindak lanjut" hanya penanda.
- * Backend: GET/POST/PATCH/DELETE /absen/keluar-masuk, GET /absen/keluar-masuk/tindak-lanjut, GET /absen/keluar-masuk/unduh.
- */
-
 export const JENIS_KM = ['MASUK', 'KELUAR', 'PENSIUN', 'MENINGGAL', 'PTDH'] as const
 export type JenisKm = typeof JENIS_KM[number]
 export type Cocok = 'aktif' | 'tidak_ada' | 'ambigu' | 'tanpa_nomor'
@@ -28,7 +21,6 @@ const api = makeApi(ERRORS_ABSEN, 'Keluar-Masuk Absen tidak tersedia di server s
 const enc = encodeURIComponent
 const angka = (n: number) => n.toLocaleString('id-ID')
 export const SIZES = [10, 50, 100] as const
-/** TMT seperti di Excel: dd-mm-yyyy. */
 export const tglExcel = (t: string | null) => t ? `${t.slice(8, 10)}-${t.slice(5, 7)}-${t.slice(0, 4)}` : ''
 export const COCOK: Record<Cocok, string> = { aktif: 'Aktif', tidak_ada: 'Tidak ada', ambigu: 'Nomor ganda', tanpa_nomor: '—' }
 const ALASAN = { masih_aktif: 'Masih Aktif', belum_aktif: 'Belum ada di Master' }
@@ -46,7 +38,6 @@ async function unduh(bulan: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** Tabel kejadian berkolom sheet Excel. Dipakai register hidup, daftar tindak lanjut, dan arsip beku (Tutup buku). */
 export function TabelKejadian({ items, mulai, judul, kosong, aksi, kolomAlasan = false }: {
   items: Kejadian[] | null; mulai: number; judul: string; kosong: ReactNode; aksi?: (k: Kejadian) => ReactNode; kolomAlasan?: boolean
 }) {
@@ -181,7 +172,6 @@ export default function SumdaAbsenKeluarMasukR5H55({ kelola, onLost }: { kelola:
 }
 
 function FormKejadian({ item, bulan, onClose, onSaved, onConflict, onHapus }: { item: Kejadian | null; bulan: string; onClose: () => void; onSaved: (bulan: string) => void; onConflict: () => void; onHapus: (k: Kejadian) => void }) {
-  // Tanggal lokal (WIB), bukan UTC: toISOString() memberi tanggal kemarin sebelum pukul 07.00.
   const d = new Date(); const hariIni = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
   const [v, setV] = useState({ jenis: item?.jenis ?? 'MASUK', tmt: item?.tmt ?? (bulan && !hariIni.startsWith(bulan) ? `${bulan}-01` : hariIni),
     nama: item?.nama ?? '', pangkat: item?.pangkat ?? '', nomor: item?.nomor ?? '', jabatan: item?.jabatan ?? '', keterangan: item?.keterangan ?? '', noTr: item?.noTr ?? '' })

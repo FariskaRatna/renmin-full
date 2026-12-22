@@ -68,7 +68,6 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   const isiC = (extra = {}) => ({ personelId: per.id, jenis: 'TAHUNAN', tanggalMulai: '2027-02-01', tanggalSelesai: '2027-02-02', catatan: '', ...extra })
   const aksi = (s, base, it, act, extra = {}) => s.call('POST', `${base}/${it.id}/aksi`, { aksi: act, catatan: '', version: it.version, ...extra }, true)
 
-  // ---- 1. Guard ----
   for (const path of [C, `${C}/capabilities`, `${C}/kalender?bulan=2027-02`, KS, `${KS}/capabilities`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   for (const [m, path, b] of [['GET', C], ['POST', C, isiC()], ['GET', `${C}/kalender?bulan=2027-02`], ['POST', `${C}/${PALSU}/aksi`, { aksi: 'proses', catatan: '', version: 1 }],
     ['GET', KS], ['POST', `${KS}/${PALSU}/aksi`, { aksi: 'proses', catatan: '', version: 1 }]]) {
@@ -91,7 +90,6 @@ export async function verifyR5H30SumdaLayanan({ env }) {
     status(await sLuar.call('GET', base), 403, `grant unit lain GET ${base}`)
   }
 
-  // ---- 2. Matriks + maker-checker (cuti) ----
   status(await baca.call('POST', C, isiC(), true), 403, 'baca saja catat cuti')
   status(await apr.call('POST', C, isiC(), true), 403, 'setuju-saja catat cuti')
   let c1 = item(await op.call('POST', C, isiC(), true))
@@ -123,13 +121,11 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   c3 = item(await ka.call('GET', `${C}/${c3.id}`))
   contains(await aksi(ka, C, c3, 'setujui'), 'self_review_forbidden', 'pengubah terakhir tidak boleh memutus cuti')
 
-  // ---- 3. CSRF / Origin ----
   status(await op.call('POST', C, isiC({ tanggalMulai: '2027-04-05', tanggalSelesai: '2027-04-05' }), false), 403, 'catat cuti tanpa CSRF')
   status(await op.call('POST', C, isiC({ tanggalMulai: '2027-04-05', tanggalSelesai: '2027-04-05' }), true, { origin: 'https://evil.example' }), 403, 'catat cuti Origin asing')
   status(await op.call('POST', `${C}/${c2.id}/aksi`, { aksi: 'batalkan', catatan: 'tanpa csrf sama sekali', version: c2.version }, false), 403, 'aksi tanpa CSRF')
   status(await op.upload(`${C}/${c2.id}/lampiran`, { filename: 'a.pdf', data: PDF, csrf: false }), 403, 'unggah tanpa CSRF')
 
-  // ---- 4. Lampiran cuti Sakit dibatasi (K4) + berkas ----
   const sakit = item(await op.call('POST', C, isiC({ jenis: 'SAKIT', tanggalMulai: '2027-05-03', tanggalSelesai: '2027-05-04' }), true))
   const upS = await op.upload(`${C}/${sakit.id}/lampiran`, { filename: 'surat-dokter-diagnosis.pdf', data: PDF }); status(upS, 201, 'unggah lampiran Sakit')
   const lidS = json(upS).id
@@ -174,7 +170,6 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   status(await op.upload(`${C}/${tahunan.id}/lampiran`, { filename: 'b.pdf', data: besar }), 413, 'lampiran > 5 MB')
   status(await op2.call('DELETE', `${C}/${tahunan.id}/lampiran/${lidT}`, null, true), 403, 'hapus lampiran milik orang lain tanpa setuju')
 
-  // ---- 5. Bentuk ----
   status(await op.call('POST', C, { ...isiC(), x: 1 }, true), 400, 'field asing cuti')
   status(await op.call('POST', C, raw('{"__proto__":{"polluted":1},"jenis":"SAKIT"}'), true), 400, 'kunci __proto__')
   status(await op.call('POST', C, isiC({ catatan: 'izin​keluarga', tanggalMulai: '2027-07-05', tanggalSelesai: '2027-07-05' }), true), 400, 'catatan zero-width')
@@ -189,10 +184,8 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   equal(Object.getOwnPropertyNames(Object.prototype).filter((x) => !PROTO_ASLI.has(x)).join(','), '', 'prototipe Object tidak tercemar')
   for (const path of [C, `${C}/${c1.id}`, `${C}/kalender?bulan=2027-02`, `${C}/jatah?personelId=${per.id}`]) equal((await op.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path}`)
 
-  // ---- 6. Kesejahteraan (irisan B) ----
   await bagianKesejahteraan({ env, ka, op, op2, apr, baca, per, aksi, item, json, lidS, sakit })
 
-  // ---- 7. Pencabutan ----
   const opId = users.op_r5h30.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try { status(await op.call('GET', C), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [opId]) }
@@ -202,7 +195,6 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   try { status(await op.call('POST', C, isiC({ tanggalMulai: '2027-08-02', tanggalSelesai: '2027-08-02' }), true), 403, 'must_change_password POST') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [opId]) }
   status(await op.call('GET', C), 200, 'operator pulih')
 
-  // ---- 8. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -218,7 +210,6 @@ export async function verifyR5H30SumdaLayanan({ env }) {
   status(await op.call('GET', C), 403, 'grant dicabut')
 }
 
-/** Irisan B: kesejahteraan — matriks, maker-checker, terapkan butuh personel.update, id silang antar-modul, bentuk. */
 async function bagianKesejahteraan({ ka, op, op2, apr, baca, aksi, item, json, lidS }) {
   const p2 = item(await ka.call('POST', PER, { nrp: N('SEC-C-002'), nama: 'Personel Uji Kesejahteraan', jenis: 'Polri', pangkat: '', jabatan: '', bagian: '', tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif' }, true))
   const isiK = (extra = {}) => ({ personelId: p2.id, jenis: 'PERSIAPAN_PENSIUN', nomorReferensi: '', targetSelesai: '', catatan: '', ...extra })

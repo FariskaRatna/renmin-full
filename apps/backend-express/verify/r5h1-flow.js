@@ -46,7 +46,6 @@ function check(label, ok, detail = '') {
   log(`${ok ? '  OK  ' : ' GAGAL'} ${label}${detail ? ` — ${detail}` : ''}`)
 }
 
-/** Membaca body JSON dari respons harness, atau melempar dengan isinya apa adanya. */
 async function json(actor, method, path, options = {}) {
   const res = await actor.client.request(method, path, options)
   const text = Buffer.from(res.bytes).toString('utf8')
@@ -67,7 +66,6 @@ async function main() {
   const kasubbagren = actors.get('kasubbagren')
   const kasubbagsumda = actors.get('kasubbagsumda')
 
-  // --- 1. Daftar bagian -------------------------------------------------
   log('\n1. GET /leadership/directives/sections')
   const sections = await json(kabag, 'GET', '/api/v1/leadership/directives/sections')
   check('Kabagrenmin boleh membaca daftar bagian', sections.status === 200, `status ${sections.status}`)
@@ -88,7 +86,6 @@ async function main() {
   const forbidden = await json(kasubbagren, 'GET', '/api/v1/leadership/directives/sections')
   check('Kasubbagren ditolak dari /sections', forbidden.status === 403, `status ${forbidden.status}`)
 
-  // --- 2. Staf Urmin mencatat surat yang butuh disposisi ----------------
   log('\n2. Staf Urmin mencatat surat (POST /urmin/surat-masuk/intake)')
   const stamp = new Date().toISOString().slice(0, 10)
   const subject = `Uji alur R5H1 ${Date.now()}`
@@ -118,7 +115,6 @@ async function main() {
   const incomingId = intakeBody?.item?.id
   if (!incomingId) throw new Error(`id surat tidak ada di respons: ${JSON.stringify(intakeBody).slice(0, 300)}`)
 
-  // --- 3. Kabagrenmin menerima suratnya ---------------------------------
   log('\n3. Kabagrenmin menerima surat (POST /urmin/distribution-inbox/{id}/receive)')
   const inbox = await json(kabag, 'GET', '/api/v1/urmin/distribution-inbox/')
   const delivery = (inbox.body.items ?? []).find((d) => d.incomingId === incomingId)
@@ -134,7 +130,6 @@ async function main() {
     (letters.body.items ?? []).some((l) => l.id === incomingId),
     `${(letters.body.items ?? []).length} surat terdaftar`)
 
-  // --- 4. Arahan ke dua bagian, menyebut suratnya -----------------------
   log('\n4. Kabagrenmin mengirim arahan ke BAGIAN (POST /leadership/directives)')
 
   // Payload yang menyebut bagian DAN orang sekaligus harus ditolak.
@@ -164,7 +159,6 @@ async function main() {
     `status ${created.status} ${JSON.stringify(created.body).slice(0, 180)}`)
   const directiveId = created.body.id
 
-  // --- 5. Yang tercatat: orang, dengan bagian asalnya --------------------
   log('\n5. GET /leadership/directives/{id}')
   const detail = await json(kabag, 'GET', `/api/v1/leadership/directives/${directiveId}`)
   const recipients = detail.body.recipients ?? []
@@ -176,7 +170,6 @@ async function main() {
   check('arahan menyebut surat asalnya', detail.body.incomingId === incomingId,
     String(detail.body.incomingId))
 
-  // --- 6. Sampai di inbox bagian yang ditunjuk --------------------------
   log('\n6. Inbox bagian yang ditunjuk')
   for (const [label, actor] of [['Kasubbagren', kasubbagren], ['Kasubbagsumda', kasubbagsumda]]) {
     const theirs = await json(actor, 'GET', '/api/v1/leadership/directives/inbox')

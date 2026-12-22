@@ -7,37 +7,19 @@ import SumdaPersonelImporR5H33 from './SumdaPersonelImporR5H33'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 
-/**
- * R5H27: Subbagsumda — Dashboard, Master Personel, Monitoring Pensiun.
- *
- * Satu komponen, tiga mode (menu):
- *   'dashboard' — ringkasan satu baris, alert terdekat, proyeksi 6 bulan, terdekat pensiun, aktivitas.
- *   'master'    — direktori personel berhalaman di server (cari, filter, tambah/ubah/arsip).
- *   'pensiun'   — alert per tahap H-60/H-30/H-14/H-7/Jatuh tempo + "Tandai tinjau" bersama unit.
- *
- * Gaya "buku register" (docs/DESIGN-BRIEF.md): tabel, angka tabular, tanpa hero dan tanpa kartu
- * statistik berikon. Tahap dan sisa hari dihitung SERVER (Asia/Jakarta); layar hanya menampilkan.
- * Backend: /api/v1/subbagsumda/{personel,pensiun,dashboard} (Express saja, migrasi 068).
- * Bila endpoint 404 (prefix di-rollback ke Go), tampil pesan + akses darurat ke registry lama (K20).
- */
-
 type Tahap = 'H-60' | 'H-30' | 'H-14' | 'H-7' | 'JATUH_TEMPO'
-// R5H33 K2: status murni Aktif/Tidak aktif (MPP→Aktif, Pensiun/Nonaktif→Tidak aktif di migrasi 075).
 type Status = 'Aktif' | 'Tidak aktif'
 type RiwayatKarier = { id: string; jenis: string; status: string; tanggalUsulan: string; tanggalEfektif: string; ringkas: string }
 type RiwayatDiklat = { diklatId: string; pesertaId: string; nama: string; jenis: string; status: string; tanggalMulai: string; tanggalSelesai: string; hasil: string; nomorSertifikat: string }
 type KompetensiRingkas = { id: string; nama: string; kategori: string; nomor: string; berlakuSampai: string; sisaHari: number | null; tahap: 'H-60' | 'H-30' | 'KEDALUWARSA' | null }
 type CutiTahunIni = { tahun: number; jatah: number; terpakai: number; dalamProses: number; sisa: number; items: { id: string; jenis: string; status: string; tanggalMulai: string; tanggalSelesai: string; tanggalKembali: string; jumlahHari: number }[] }
 type ArsipRingkas = { id: string; nomor: string; jenis: string; perihal: string; tanggal: string; status: string; kerahasiaan: 'BIASA' | 'TERBATAS'; retensiSampai: string; tahapRetensi: 'H-30' | 'JATUH_TEMPO' | null }
-/** R5H33 K12: isian kepegawaian notulen. Hanya dikirim di detail (GET /personel/:id) dan respons tulis. */
 type Kepegawaian = {
   tanggalLahir: string; tanda: string; agama: string; pangkatPertama: string; pangkatPertamaLabel: string
   tmtPangkatTerakhir: string; tmtMds: string; tmtPangkatPerwira: string; dikpolPertama: string; dikbangAkhir: string; dikum: string
   tmtKgb: string; kgb: string; tandaKehormatan: string; sl8: string; sl16: string; sl24: string; sl25: string; sl32: string
   statusPernikahan: string; tahunDikpol: number | null; lamaDinas: number | null; saranTanggalPensiun: string
-  // R5H42 K2/K4/K10: pendidikan untuk aturan UKP perwira dan percepatan bintara.
   dikumStatus: string; dikumAkreditasi: string; dikjur: string; percepatanDikjurDipakai: boolean; percepatanIjazahDipakai: boolean
-  // R5H52 K3: dua kolom nominatif Absen (teks bebas, mis. "NKRI 12").
   statusPenugasan: string; jabatanLama: string
 }
 type Personel = {
@@ -53,12 +35,10 @@ type Personel = {
 }
 type Alert = { personel: Personel; sisaHari: number; tahap: Tahap; ditinjau: { oleh: string; pada: string } | null }
 type Caps = { canRead: boolean; canCreate: boolean; canUpdate: boolean; canArchive: boolean; canReview: boolean; canImport: boolean; canManageOpsi: boolean }
-/** R5H33 K11/K17: pilihan master Jabatan/Bagian + nilai filter yang benar-benar ada. */
 export type OpsiPersonel = {
   jabatan: { code: string; name: string }[]; bagian: { code: string; name: string }[]
   filter: { nivelering: string[]; dikum: string[]; dikbang: string[]; agama: string[]; tanda: string[] }; usiaPensiun: number
-  ukp?: { statusDikum: string[]; akreditasi: string[]; eselon: string[] } // R5H42
-  // R5H56 (aditif): lima daftar yang dikelola Superadmin (Master Data). Opsional: backend lama tidak mengirimnya.
+  ukp?: { statusDikum: string[]; akreditasi: string[]; eselon: string[] }
   pangkatPertamaTambahan?: Pilihan[]; agama?: Pilihan[]; dikpol?: Pilihan[]; dikbang?: Pilihan[]; dikum?: Pilihan[]
 }
 type Pilihan = { code: string; name: string }
@@ -72,7 +52,6 @@ type Mode = 'dashboard' | 'master' | 'pensiun'
 export type SumdaNav = (menu: 'personel' | 'pensiun' | 'karier' | 'kgb' | 'satyalancana' | 'ukp' | 'animo' | 'diklat' | 'cuti' | 'kesejahteraan' | 'kinerja' | 'inventaris' | 'arsip' | 'laporan', opts?: { recordID?: string; tab?: string }) => void
 
 const STATUS: Status[] = ['Aktif', 'Tidak aktif']
-// Nilai persis backend (personel.js); kosong = belum diisi.
 const TANDA = ['Polki', 'Polwan', 'PNS Wanita']
 const AGAMA = ['Islam', 'Kristen', 'Katolik', 'Hindu', 'Buddha', 'Konghucu']
 const SL = ['Ada', 'Sudah']
@@ -114,7 +93,6 @@ function TahapBadge({ tahap }: { tahap: Tahap | null }) {
   return <span className={`sdl-sumda__tahap is-${tahap === 'JATUH_TEMPO' ? 'due' : tahap.toLowerCase()}`}>{tahap === 'JATUH_TEMPO' ? 'Jatuh tempo' : tahap}</span>
 }
 function StatusBadge({ status }: { status: Status }) {
-  // 'Tidak aktif' → is-tidak-aktif (kelas tanpa spasi).
   return <span className={`sdl-sumda__status is-${status.toLowerCase().replace(/\s+/g, '-')}`}>{status}</span>
 }
 function NamaSel({ p }: { p: Personel }) {
@@ -127,7 +105,6 @@ function useCaps() {
   return caps
 }
 
-/** Muat ulang dengan `muat()` setelah pilihan master ditambah dari formulir. */
 function useOpsi() {
   const [opsi, setOpsi] = useState<OpsiPersonel | null>(null)
   const muat = useCallback(() => { api<OpsiPersonel>('/personel/opsi').then(setOpsi).catch(() => setOpsi(null)) }, [])
@@ -151,12 +128,9 @@ export default function SumdaPersonelR5H27({ mode, tab, initialID, onNavigate, l
   }
   return mode === 'dashboard' ? <DashboardView onNavigate={onNavigate} onLost={lost} />
     : mode === 'pensiun' ? <PensiunView onNavigate={onNavigate} onLost={lost} />
-      // R5H33: Impor Excel = halaman sendiri di bawah Master Personel (pilihan pemilik, 2026-12-02).
       : tab === 'impor' ? <SumdaPersonelImporR5H33 onBack={() => onNavigate('personel')} onLost={lost} />
         : <MasterView initialID={initialID} onLost={lost} onNavigate={onNavigate} />
 }
-
-/* --------------------------------------------------------------- Dashboard */
 
 function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: () => void }) {
   const [data, setData] = useState<Dashboard | null>(null)
@@ -180,26 +154,20 @@ function DashboardView({ onNavigate, onLost }: { onNavigate: SumdaNav; onLost: (
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('diklat', { tab: 'kompetensi' })}>Diklat &amp; Kompetensi</button></small></div>}
       {t.cutiHariIni !== undefined && <div><dt>Sedang cuti hari ini</dt><dd>{t.cutiHariIni}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti', { tab: 'kalender' })}>Kalender cuti</button></small></div>}
-      {/* R5H34 K23: dua kartu tahun depan, bertaut ke halamannya. */}
       {t.ukpTahunDepan !== undefined && <div><dt>UKP perwira tahun depan</dt><dd>{t.ukpTahunDepan}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('ukp', { tab: 'rekap' })}>Prediksi &amp; Rekap UKP</button></small></div>}
-      {/* R5H42 K9: angka = "belum lengkap" tab Berkas UKP untuk periode berikutnya. */}
       {t.ukpBerkasBelumLengkap !== undefined && <div className={t.ukpBerkasBelumLengkap ? 'is-attention' : ''}><dt>Berkas UKP belum lengkap</dt><dd>{t.ukpBerkasBelumLengkap}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('ukp', { tab: 'berkas' })}>Berkas UKP</button> · periode berikutnya</small></div>}
       {t.animoTahunDepan !== undefined && <div><dt>Animo SIP tahun depan</dt><dd>{t.animoTahunDepan}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('animo', { tab: 'rekap' })}>Animo SIP</button> · kumulatif</small></div>}
-      {/* R5H39: dua kartu KGB (rumus Jadwal KGB; null tanpa hak kgb.read → tidak tampil). */}
       {typeof t.kgbJatuhTempo90 === 'number' && <div><dt>KGB jatuh tempo ≤ 90 hari</dt><dd>{t.kgbJatuhTempo90}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('kgb', { tab: 'jadwal' })}>Jadwal KGB</button></small></div>}
       {typeof t.kgbTerlewat === 'number' && <div className={t.kgbTerlewat ? 'is-attention' : ''}><dt>KGB terlewat</dt><dd>{t.kgbTerlewat}</dd>
         <small>TMT KGB lewat, belum tercatat selesai</small></div>}
-      {/* R5H40 K14: calon Satyalancana tahun berjalan (rumus tab Calon; null tanpa hak sl.read → tidak tampil). */}
       {typeof t.slCalon === 'number' && <div><dt>Calon Satyalancana tahun ini</dt><dd>{t.slCalon}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('satyalancana', { tab: 'calon' })}>Satyalancana</button> · baru + tertunggak</small></div>}
-      {/* R5H33 K14/K41: Kesejahteraan dan Kinerja disembunyikan; kartu layanan diganti cuti saja, kartu pembinaan dihapus. */}
       {t.cutiMenunggu !== undefined && <div className={t.cutiMenunggu ? 'is-attention' : ''}><dt>Cuti menunggu keputusan</dt><dd>{t.cutiMenunggu}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('cuti')}>Cuti &amp; Perizinan</button></small></div>}
-      {/* R5H35: kartu pemeliharaan BMN pindah ke dashboard ruang kerja Logistik (SumdaRuangR5H35). */}
       {typeof t.arsipRetensi30 === 'number' && <div className={t.arsipRetensi30 ? 'is-attention' : ''}><dt>Arsip retensi ≤ 30 hari</dt><dd>{t.arsipRetensi30}</dd>
         <small><button type="button" className="sdl-sumda__link" onClick={() => onNavigate('arsip')}>Persuratan &amp; Arsip</button> · <button type="button" className="sdl-sumda__link" onClick={() => onNavigate('laporan')}>Laporan &amp; Analitik</button></small></div>}
     </dl>
@@ -268,10 +236,7 @@ function aktivitasTeks(a: Aktivitas) {
   }
 }
 
-/* ------------------------------------------------------------------ Master */
-
 type ListResp = { items: Personel[]; total: number; page: number; size: number }
-/** R5H33 K17: kunci query = kunci filter backend. Tiga utama tampil di baris alat, sisanya di "Filter lain". */
 type FilterKey = 'bagian' | 'pangkat' | 'jenis' | 'jabatan' | 'nivelering' | 'tanda' | 'agama' | 'dikum' | 'dikbang'
 const FILTER_LAIN: { key: Exclude<FilterKey, 'bagian'>; label: string }[] = [
   { key: 'pangkat', label: 'Pangkat' }, { key: 'jenis', label: 'Jenis' }, { key: 'jabatan', label: 'Jabatan' }, { key: 'nivelering', label: 'Nivelering' },
@@ -322,8 +287,6 @@ function MasterView({ initialID, onLost, onNavigate }: { initialID?: string; onL
 
   useEffect(() => {
     if (!initialID) return
-    // ?id= datang dari URL yang bisa dibuat orang lain: hanya UUID yang boleh masuk ke path API,
-    // supaya tautan seperti ?id=../../urmin/registry tidak memanggil endpoint lain atas nama korban.
     if (!UUID_RE.test(initialID)) { showToast('Tautan personel tidak valid.', 'error'); return }
     api<{ item: Personel }>(`/personel/${encodeURIComponent(initialID)}`).then(r => setDetail(r.item)).catch(e => { if (e instanceof TidakTersedia) onLost(); else showToast((e as Error).message, 'error') })
   }, [initialID, onLost])
@@ -416,7 +379,6 @@ const isi = (v: string | null | undefined) => v ? v : '—'
 const tglIsi = (v: string | null | undefined) => v ? <span className="sdl-sumda__mono">{tgl(v)}</span> : '—'
 
 function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; caps: Caps | null; onClose: () => void; onEdit: (full: Personel) => void; onArchive: () => void }) {
-  // Kolom kepegawaian (K12) dan riwayat hanya ada di GET /personel/:id, jadi dimuat setiap dialog dibuka.
   const [full, setFull] = useState<Personel | null>(null)
   useEffect(() => {
     if (!UUID_RE.test(p.id)) return
@@ -427,7 +389,7 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
   const diklat = full?.riwayatDiklat ?? []
   const kompetensi = full?.kompetensi ?? []
   const cuti = full?.cutiTahunIni ?? null
-  const arsip = full && Array.isArray(full.arsip) ? full.arsip : null // R5H32 K24/K45: null tanpa arsip.read
+  const arsip = full && Array.isArray(full.arsip) ? full.arsip : null
   const rows: [string, ReactNode][] = [
     [x.nip ? 'NIP' : 'NRP', <span className="sdl-sumda__mono">{x.nip || x.nrp || '—'}</span>], ['Jenis', x.jenis || 'Belum diisi'],
     ['Pangkat / golongan', x.pangkatLabel || '—'], ['Jabatan', x.jabatan || '—'], ['Nivelering', x.nivelering || '—'], ['Bagian', x.bagian || '—'],
@@ -487,7 +449,6 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
         : <ol>{cuti.items.map(c => <li key={c.id}><span className="sdl-sumda__mono">{tgl(c.tanggalMulai)}</span>
           <span>{JENIS_CUTI[c.jenis] ?? c.jenis} · {c.jumlahHari} hari</span><span className="sdl-sumda__muted">{c.status}</span></li>)}</ol>}
     </section>}
-    {/* R5H33 K14/K41: riwayat Kesejahteraan dan Kinerja tidak dirender selama menunya disembunyikan (data tetap ada). */}
     {riwayat !== null && arsip !== null && <section className="sdl-sumda__riwayat" aria-label="Arsip dokumen">
       <strong>Arsip dokumen</strong>
       {arsip.length === 0 ? <p className="sdl-sumda__muted">Belum ada arsip dokumen yang menautkan personel ini.</p>
@@ -503,7 +464,6 @@ function DetailDialog({ p, caps, onClose, onEdit, onArchive }: { p: Personel; ca
   </Shade>
 }
 
-/** Tanggal pensiun otomatis = tanggal lahir + usia pensiun (K32: 60 th; sama dengan backend `pensiunDariLahir`; 29 Feb → 28 Feb). */
 function saranPensiun(lahir: string, usia: number) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(lahir)
   if (!m) return ''
@@ -531,7 +491,7 @@ function isianDari(p: Personel): Isian {
   for (const k of Object.keys(out) as (keyof Isian)[]) {
     const v = (p as Record<string, unknown>)[k]
     if (typeof v === 'string' && typeof out[k] === 'string') (out as unknown as Record<string, string>)[k] = v
-    else if (typeof v === 'boolean' && typeof out[k] === 'boolean') (out as unknown as Record<string, boolean>)[k] = v // R5H42 T27
+    else if (typeof v === 'boolean' && typeof out[k] === 'boolean') (out as unknown as Record<string, boolean>)[k] = v
   }
   if (!out.jenis) out.jenis = 'Polri'
   return out
@@ -541,12 +501,10 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   item: Personel | null; opsi: OpsiPersonel | null; ranks: Rank[]; bolehTambahOpsi: boolean; onOpsiBerubah: () => void
   onClose: () => void; onSaved: (p: Personel | null, conflict?: boolean) => void
 }) {
-  // PATCH = badan penuh: isian kepegawaian WAJIB dimuat dulu agar tidak terkirim kosong dan menghapus data.
   const [asal, setAsal] = useState<Personel | null>(item && item.tanda !== undefined ? item : null)
   const [v, setV] = useState<Isian>(() => asal ? isianDari(asal) : ISIAN_KOSONG)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  // R5H37 K3: NRP atau NIP dipilih bebas (terlepas dari Jenis); tepat satu yang dikirim.
   const [jenisNomor, setJenisNomor] = useState<'NRP' | 'NIP'>(() => asal?.nip ? 'NIP' : 'NRP')
   useEffect(() => {
     if (!item || asal) return
@@ -556,7 +514,6 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const set = (k: KunciTeks) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
   const dipantau = v.status === 'Aktif'
   const opsiPangkat = v.jenis === 'PNS' ? GOLONGAN_PNS.map(g => ({ value: g, label: `Golongan ${g}` })) : ranks.map(r => ({ value: r.code, label: `${r.shortName} — ${r.fullName}` }))
-  // R5H56 K2/R3: pangkat pertama PNS juga boleh dari daftar tambahan Superadmin (mis. CAPEG).
   const tambahanPP = v.jenis === 'PNS' ? (opsi?.pangkatPertamaTambahan ?? []).map(o => ({ value: o.name, label: o.name })) : []
   const opsiDari = (k: 'pangkat' | 'pangkatPertama') => k === 'pangkatPertama' ? [...opsiPangkat, ...tambahanPP] : opsiPangkat
   const lamaTetap = (k: 'pangkat' | 'pangkatPertama') => asal && asal[k] && !opsiDari(k).some(o => o.value === asal[k]) && v[k] === asal[k] && v.jenis === asal.jenis
@@ -565,7 +522,6 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const kunciNomor = jenisNomor === 'NIP' ? 'nip' : 'nrp'
   const nomor = v[kunciNomor].trim()
   const nomorLama = asal ? asal[kunciNomor] : ''
-  // K4: nomor baru wajib format standar; nomor lama yang tidak diubah boleh tetap (server memeriksa ulang).
   const formatNomor = jenisNomor === 'NIP' ? /^\d{18}$/ : /^\d{8,18}$/
   const nomorLamaTetap = nomor !== '' && nomor === nomorLama && !formatNomor.test(nomor)
   const gantiJenisNomor = (j: 'NRP' | 'NIP') => { if (j === jenisNomor) return; setJenisNomor(j); setV(s => ({ ...s, nrp: '', nip: '' })) }
@@ -607,12 +563,9 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   const teks = (k: KunciTeks, label: string, max: number) => <label><span>{label}</span><input value={v[k]} maxLength={max} onChange={set(k)} /></label>
   const penanda = (k: KunciPenanda, label: string) => <label className="sdl-sumda__check"><input type="checkbox" checked={v[k]}
     onChange={e => setV(s => ({ ...s, [k]: e.target.checked }))} /> {label}</label>
-  // R5H42 M3: syarat eselon UKP dibaca dari Nivelering; saran = kode Perkap 9/2016 + nilai yang sudah ada.
   const saranNivelering = [...new Set([...(opsi?.ukp?.eselon ?? []), ...(opsi?.filter.nivelering ?? [])])]
-  // Nilai lama di luar enum (mis. dari impor lama) tetap ditampilkan agar tidak terhapus diam-diam.
   const pilihLama = (k: 'dikumStatus' | 'dikumAkreditasi', label: string, nilai: string[]) =>
     pilih(k, label, asal?.[k] && !nilai.includes(asal[k]!) ? [asal[k]!, ...nilai] : nilai)
-  // R5H39 K6: KGB = angka MKG 0–40 atau SUDAH MAKSIMAL (server menormalkan "8 TAHUN" → 8). Nilai lama berformat lain boleh dipertahankan.
   const kgbMaks = v.kgb.trim().toUpperCase().replace(/\s+/g, ' ') === 'SUDAH MAKSIMAL'
   const kgbSah = v.kgb.trim() === '' || kgbMaks || (/^\d{1,2}( ?(TAHUN|THN|TH))?$/i.test(v.kgb.trim()) && Number(v.kgb.trim().match(/^\d+/)![0]) <= 40)
   const kgbIsian = <>
@@ -664,7 +617,6 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
             {tanggal('tmtPangkatTerakhir', 'TMT pangkat terakhir')}
             {tanggal('tmtMds', 'TMT MDS')}
             {tanggal('tmtPangkatPerwira', 'TMT pangkat perwira')}
-            {/* R5H56: Dik* dari daftar Superadmin; nilai lama di luar daftar tetap bisa dipertahankan. */}
             <PilihMaster label="Dikpol pertama" nilai={v.dikpolPertama} lama={asal?.dikpolPertama ?? ''} opsi={opsi?.dikpol ?? []} onChange={n => setV(s => ({ ...s, dikpolPertama: n }))} />
             <PilihMaster label="Dikbang akhir" nilai={v.dikbangAkhir} lama={asal?.dikbangAkhir ?? ''} opsi={opsi?.dikbang ?? []} onChange={n => setV(s => ({ ...s, dikbangAkhir: n }))} />
             <PilihMaster label="Dikum" nilai={v.dikum} lama={asal?.dikum ?? ''} opsi={opsi?.dikum ?? []} onChange={n => setV(s => ({ ...s, dikum: n }))} />
@@ -702,11 +654,6 @@ function PersonelForm({ item, opsi, ranks, bolehTambahOpsi, onOpsiBerubah, onClo
   </Shade>
 }
 
-/**
- * K28: Jabatan/Bagian dipilih dari master. Nilai lama di luar master tetap bisa dipertahankan ("data lama").
- * Pemegang personel.update (K27) bisa menambah pilihan baru langsung dari sini.
- * R5H56: dipakai juga untuk Agama/Dik* TANPA `set` (hanya Superadmin yang menambah pilihan, lewat Master Data).
- */
 function PilihMaster({ set, label, nilai, lama, opsi, bolehTambah = false, onOpsiBerubah, onChange }: {
   set?: 'jabatan' | 'bagian'; label: string; nilai: string; lama: string; opsi: { code: string; name: string }[]
   bolehTambah?: boolean; onOpsiBerubah?: () => void; onChange: (nama: string) => void
@@ -742,8 +689,6 @@ function PilihMaster({ set, label, nilai, lama, opsi, bolehTambah = false, onOps
     {galat && <small className="sdl-sumda__galat" role="alert">{galat}</small>}
   </label>
 }
-
-/* ----------------------------------------------------------------- Pensiun */
 
 type AlertResp = { ringkas: Record<Tahap, number>; belumDitinjau: number; items: Alert[] }
 

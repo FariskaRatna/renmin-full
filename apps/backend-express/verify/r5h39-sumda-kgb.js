@@ -60,7 +60,6 @@ const kirim = (a, qs, bytes, path = `${KGB}/impor`) => call(a, 'POST', `${path}?
 const pratinjau = (a, bytes) => kirim(a, 'mode=pratinjau', bytes)
 const simpan = (a, bytes, p) => kirim(a, `mode=simpan&sidik=${p.sidik}&harap=${p.harap}`, bytes)
 const JUDUL = ['NO', 'NAMA', 'PANGKAT', 'NRP', 'TANGGAL LAHIR', 'GAJI POKOK', 'GAJI TERBARU', 'KGB', 'TMT', 'KGB BERIKUTNYA', 'BAGIAN', 'NO KEP GAJI', 'TGL KEP GAJI', 'KET', 'WAKTU PENGAJUAN']
-/** Berkas bergaya RAKAP: judul laporan di baris 1, judul kolom di baris 2. */
 const rakap = (rows) => buildXlsx([{ name: '2025-2026', rows: [['RAKAP DAFTAR KGB YANG SUDAH SELESAI'], JUDUL.map((v) => ({ v, bold: true })), ...rows] }])
 const serial = (y, m, d) => (Date.UTC(y, m - 1, d) - Date.UTC(1899, 11, 30)) / 86400000
 
@@ -118,7 +117,7 @@ async function main() {
     P.ars = await personel('JARS', op, { tmt: d60 })
     await sql.query('UPDATE sdl_sumda_personel SET deleted_at=now() WHERE id=$1::uuid', [P.ars.id])
     P.nul = await personel('JNULL', op)
-    P.tc = await personel('JTC', op, { tmt: `${dm30.slice(0, 8)}01` }) // tanggal 1 (CHECK register)
+    P.tc = await personel('JTC', op, { tmt: `${dm30.slice(0, 8)}01` })
     P.mp = await personel('JMP', op, { tmt: d60 })
     await sql.query("UPDATE sdl_sumda_personel SET tanggal_pensiun=(tmt_kgb + interval '5 months')::date WHERE id=$1::uuid", [P.mp.id])
     P.m7 = await personel('JM7', op, { tmt: d60 })

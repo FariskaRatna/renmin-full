@@ -154,7 +154,6 @@ export function createPortalRouter({ pool, config }) {
     }
   }
 
-  // ---- GET / ----
   router.get('/', handle(async (req, res) => {
     const managing = req.query.manage === '1'
     const canEdit = await isEditor(pool, req.actor)

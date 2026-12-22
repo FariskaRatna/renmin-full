@@ -64,8 +64,6 @@ const ID = {
   workSubbagren: 'a0000000-0000-4000-8000-000000000002',
   workSumda: 'a0000000-0000-4000-8000-000000000003',
   workBinfung: 'a0000000-0000-4000-8000-000000000004',
-  // Registry berelasi 1:1 dengan work record (UNIQUE work_record_id), jadi
-  // entri agenda butuh berkas kerjanya sendiri.
   workUrminAgenda: 'a0000000-0000-4000-8000-000000000005',
   // R5G7: berkas kerja untuk satu arsip yang diinput MANUAL. Perlu sendiri
   // karena sdl_urmin_registry.work_record_id ber-UNIQUE.
@@ -237,7 +235,7 @@ const ID = {
  * Postgres memutus seri sesukanya dan fixture-nya berubah antar-run — persis
  * kegagalan B6 di DEVIATIONS.md.
  */
-const T0 = Date.UTC(2026, 9, 1, 1, 0, 0) // 2026-10-01T01:00:00Z
+const T0 = Date.UTC(2026, 9, 1, 1, 0, 0)
 const at = (minutes) => new Date(T0 + minutes * 60_000).toISOString()
 
 /** Tabel dokumen yang dikosongkan. Tabel identitas tidak ada di daftar ini. */
@@ -311,8 +309,6 @@ const HARNESS_ROLE_PERMISSIONS = {
     'subbagren.anggaran.read', 'subbagren.anggaran.pagu.register',
     'subbagren.anggaran.realisasi.record',
     'subbagren.anggaran.bukti.read', 'subbagren.anggaran.bukti.upload',
-    // Pelaksana disposisi, sekaligus yang meneruskan. Lihat catatan DISPOSISI
-    // di bawah daftar ini.
     'urmin.disposisi.execute', 'urmin.disposisi.forward',
   ],
   br_staf_subbagren: [
@@ -329,9 +325,6 @@ const HARNESS_ROLE_PERMISSIONS = {
     'subbagren.anggaran.pagu.verify', 'subbagren.anggaran.realisasi.verify',
     'subbagren.anggaran.bukti.read', 'subbagren.anggaran.bukti.verify',
     'subbagren.anggaran.reconcile',
-    // Penerbit disposisi: ia pula yang menelaah hasilnya dan mengajukannya ke
-    // pimpinan. Ketiganya memang satu peran — yang dipisahkan adalah penerbit
-    // lawan pelaksana, dan penerbit lawan PEMUTUS akhir (kabagrenmin).
     'urmin.disposisi.issue', 'urmin.disposisi.review', 'urmin.disposisi.final.submit',
   ],
   // Kabagrenmin dipakai sebagai PENCATAT anggaran di harness, bukan karena
@@ -492,7 +485,6 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     await client.query(`TRUNCATE ${DOCUMENT_TABLES.join(',')} RESTART IDENTITY CASCADE`)
     const grantedPermissions = await grantHarnessPermissions(client)
 
-    // ---- unit-work: satu record per unit, dasar bagi seluruh registry ----
     for (const [id, unit, category, title, owner, minute] of [
       [ID.workUrmin, 'urmin', 'Persuratan', 'Berkas kerja persuratan Urmin', u['op-urmin'], 0],
       [ID.workSubbagren, 'subbagren', 'Perencanaan', 'Berkas kerja perencanaan Subbagren', u['op-subbagren'], 1],
@@ -539,7 +531,6 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
     )
     await client.query("DELETE FROM sdl_surat_jenis WHERE code IN ('ZX','ZY','ZZ')")
 
-    // ---- registry per unit ----
     for (const [id, kind, ref, title, work, owner, minute] of [
       [ID.registrySurat, 'surat_keluar', 'SK-2026-001', 'Surat keluar uji harness', ID.workUrmin, u['op-urmin'], 6],
       [ID.registryAgenda, 'agenda', 'AG-2026-001', 'Agenda uji harness', ID.workUrminAgenda, u['op-urmin'], 7],
@@ -692,7 +683,6 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
       ],
     )
 
-    // ---- surat masuk, lampiran, distribusi, disposisi ----
     for (const [id, number, sender, subject, classification, status, minute] of [
       [ID.incomingRegistered, '001/UJI/2026', 'Bagian Perencanaan Polda', 'Permintaan data uji harness', 'biasa', 'registered', 11],
       [ID.incomingDraft, '002/UJI/2026', 'Bagian Sumber Daya Polda', 'Nota dinas klasifikasi penting', 'penting', 'draft', 12],
@@ -1145,7 +1135,6 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
       [ID.realisasiWriteEvidence, ID.paguWriteEvidence, u['op-subbagren'], at(54)],
     )
 
-    // ---- arahan pimpinan ----
     await client.query(
       `INSERT INTO sdl_leadership_directives(id,issuer_id,title,body,kind,priority,created_at)
        VALUES($1,$2,'Arahan uji harness',$3,'umum','biasa',$4)`,
@@ -1164,7 +1153,6 @@ export async function seedDocuments(databaseUrl, evidenceKey) {
         PDF_BYTES.length, sha256Hex(PDF_BYTES), PDF_BYTES, at(25)],
     )
 
-    // ---- portal ----
     await client.query(
       `INSERT INTO sdl_portal_posts(id,kind,title,summary,body,owner_unit,published,version,created_by,updated_by,created_at,updated_at)
        VALUES($1,'pengumuman','Pengumuman uji harness','Ringkasan pengumuman uji.','Isi pengumuman untuk keperluan uji harness.','urmin',true,1,$2,$2,$3,$3)`,

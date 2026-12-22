@@ -74,7 +74,6 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
   const isiK = (extra = {}) => ({ personelId: per.id, tahun: 2027, periode: 'TAHUNAN', kategori: 'BAIK', penilai: '', tanggalPenilaian: '', catatan: '', ...extra })
   const aksi = (s, base, it, act, extra = {}) => s.call('POST', `${base}/${it.id}/aksi`, { aksi: act, catatan: '', version: it.version, ...extra }, true)
 
-  // ---- 1. Guard ----
   for (const path of [K, `${K}/capabilities`, A, `${A}/capabilities`, `${A}/jadwal`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   for (const [m, path, b] of [['GET', K], ['POST', K, isiK()], ['POST', `${K}/${PALSU}/aksi`, { aksi: 'ajukan', catatan: '', version: 1 }],
     ['GET', A], ['POST', `${A}/${PALSU}/aksi`, { aksi: 'aktifkan', catatan: '', version: 1 }]]) {
@@ -95,14 +94,13 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
   contains(await sLuar.call('GET', `${K}/capabilities`), '"canRead":false,"canReadDetail":false,"canManage":false,"canApprove":false', 'grant unit lain capabilities kinerja')
   status(await sLuar.call('GET', K), 403, 'grant unit lain GET kinerja')
 
-  // ---- 2. Kinerja: K1 + matriks ----
   status(await baca.call('POST', K, isiK(), true), 403, 'baca saja catat penilaian')
   status(await apr.call('POST', K, isiK(), true), 403, 'setuju-saja catat penilaian')
   let k1 = item(await op.call('POST', K, isiK({ kategori: 'PERLU_PEMBINAAN', catatan: 'Isi rahasia kinerja' }), true))
   k1 = item(await op.call('POST', `${K}/${k1.id}/tindak-lanjut`, { bentuk: 'KONSELING', uraian: 'Konseling rahasia', tenggat: '2020-01-01', version: k1.version }, true))
   const upK = await op.upload(`${K}/${k1.id}/lampiran`, { filename: 'skp.pdf', data: PDF }); status(upK, 201, 'pencatat unggah lampiran kinerja')
   const lidK = json(upK).id
-  k1 = item(await op.call('GET', `${K}/${k1.id}`)) // unggah menaikkan versi
+  k1 = item(await op.call('GET', `${K}/${k1.id}`))
   for (const [s, label] of [[op2, 'kelola bukan pencatat'], [baca, 'baca saja'], [buta, 'setuju tanpa kinerja.read']]) {
     const d = await s.call('GET', `${K}/${k1.id}`)
     equal(json(d).item.kategori, null, `${label}: kategori tidak terkirim`)
@@ -133,7 +131,6 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
   contains(await aksi(ka, K, k1, 'setujui'), 'self_review_forbidden', 'pernah menambah tindak lanjut tidak boleh memutus')
   status(await aksi(apr, K, k1, 'setujui'), 200, 'pemutus yang tidak pernah mengubah boleh memutus')
 
-  // ---- 3. CSRF / Origin / bentuk (kinerja) ----
   status(await op.call('POST', K, isiK({ periode: 'SEMESTER_I' }), false), 403, 'catat penilaian tanpa CSRF')
   status(await op.call('POST', K, isiK({ periode: 'SEMESTER_I' }), true, { origin: 'https://evil.example' }), 403, 'catat penilaian Origin asing')
   status(await op.upload(`${K}/${k1.id}/lampiran`, { filename: 'a.pdf', data: PDF, csrf: false }), 403, 'unggah kinerja tanpa CSRF')
@@ -147,10 +144,8 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
   for (const path of [K, `${K}/${k1.id}`]) equal((await op.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path}`)
   status(await ka.call('GET', `${C}/${PALSU}/lampiran/${lidK}`), 404, 'lampiran kinerja via jalur cuti')
 
-  // ---- 4. Aset (irisan B) ----
   await bagianAset({ env, ka, op, op2, apr, baca, item, json, aksi, lidK })
 
-  // ---- 5. Pencabutan ----
   const opId = users.op_r5h31.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try { status(await op.call('GET', K), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [opId]) }
@@ -160,7 +155,6 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
   try { status(await op.call('POST', K, isiK({ periode: 'SEMESTER_II' }), true), 403, 'must_change_password POST') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [opId]) }
   status(await op.call('GET', K), 200, 'operator pulih')
 
-  // ---- 6. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()
@@ -202,7 +196,6 @@ async function bagianAset({ ka, op, op2, apr, baca, item, json, aksi, lidK }) {
   status(await ka.upload(`${A}/${a3.id}/lampiran`, { filename: 'ka.pdf', data: PDF }), 201, 'Kasubbag unggah sejak usulan')
   a3 = item(await ka.call('GET', `${A}/${a3.id}`))
   contains(await aksi(ka, A, a3, 'setujui_hapus'), 'self_review_forbidden', 'yang mengunggah sejak usulan tidak boleh memutus')
-  // Id silang antar-modul dan bentuk.
   status(await ka.call('GET', `${A}/${a1.id}/lampiran/${lidK}`), 404, 'lampiran kinerja via jalur aset')
   status(await op.call('POST', A, { ...isiA('SEC-A-004'), x: 1 }, true), 400, 'field asing aset')
   status(await op.call('POST', A, isiA('SEC-A-004', { jumlah: '1' }), true), 400, 'jumlah bukan bilangan')

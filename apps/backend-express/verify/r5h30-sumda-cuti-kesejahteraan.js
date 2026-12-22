@@ -146,7 +146,7 @@ async function main() {
 
     log('\n3. Cuti bertumpuk (K11) + balapan')
     check('beririsan dengan yang Disetujui → 409 cuti_bertumpuk', (await cuti(op, pA.id, 'SAKIT', t('01', '09'), t('01', '12'))).body?.error === 'cuti_bertumpuk')
-    const nempel = await cuti(op, pA.id, 'SAKIT', t('01', '10'), t('01', '10'), { jumlahHari: 1 }) // 10 Jan bisa jatuh akhir pekan
+    const nempel = await cuti(op, pA.id, 'SAKIT', t('01', '10'), t('01', '10'), { jumlahHari: 1 })
     check('berbatasan (mulai = sehari sesudah selesai) → 201', nempel.status === 201, short(nempel))
     const pR = await personel()
     const [r1, r2] = await Promise.all([cuti(op, pR.id, 'SAKIT', t('06', '01'), t('06', '05')), cuti(staf, pR.id, 'LAINNYA', t('06', '03'), t('06', '08'))])

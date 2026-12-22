@@ -12,7 +12,6 @@ import { kunciNama, teksSel } from './absen-urai.js'
  * dilewati dengan peringatan. Kunci kejadian/Sprin = sidik isi asal (R1, R19), dihitung sekali saat dibuat.
  */
 
-/** Jenis kejadian (= CHECK migrasi 104, dijaga test/migrations.test.js). */
 export const JENIS_KM = Object.freeze(['MASUK', 'KELUAR', 'PENSIUN', 'MENINGGAL', 'PTDH'])
 /** R5: ambang "segera berakhir" (hari), tetap. */
 export const AMBANG_SPRIN_HARI = 60
@@ -70,8 +69,6 @@ export function statusSprin({ tmtMulai = null, tmtBerakhir = null }, hariIni) {
   return hari(tmtBerakhir) - hari(hariIni) <= AMBANG_SPRIN_HARI ? 'segera_berakhir' : 'berlaku'
 }
 export const STATUS_SPRIN = Object.freeze(['berlaku', 'segera_berakhir', 'berakhir', 'belum_mulai', 'periksa', 'tanpa_sprin'])
-
-/* ------------------------------------------------------------ Sheet KELUAR-MASUK */
 
 export const KOLOM_KM_XLSX = Object.freeze({
   NAMA: 'nama', PANGKAT: 'pangkat', NRP: 'nomor', NIP: 'nomor', 'NRP/NIP': 'nomor', JABATAN: 'jabatan',
@@ -145,7 +142,6 @@ export function uraiKeluarMasuk(x) {
   return { sheets, kejadian: [...kejadian.values()], peringatan, hitung }
 }
 
-/** Ringkasan pratinjau: jumlah per jenis + per bulan TMT (≤ 36 bulan terbaru). */
 export function ringkasKejadian(kejadian) {
   const perJenis = Object.fromEntries(JENIS_KM.map((j) => [j, 0]))
   const bulan = new Map()
@@ -157,8 +153,6 @@ export function ringkasKejadian(kejadian) {
   const perBulan = [...bulan.entries()].sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 36).map(([b, jumlah]) => ({ bulan: b, jumlah }))
   return { perJenis, perBulan }
 }
-
-/* ------------------------------------------------------------ Kolom Sprin di sheet nominatif */
 
 const RE_NO = /^(?:NO|NOMOR) (?:SURAT|SPRIN)(?: \d{4})?$/
 const RE_MULAI = /^TMT MULAI(?: \d{4})?$/

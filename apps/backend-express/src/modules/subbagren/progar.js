@@ -184,7 +184,6 @@ async function dasarDipa(c, dokumenId, kegiatanId) {
 export function createProgarRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
 
-  // ---- R6C: lapisan penyimpanan (K8/K12). Galat dipetakan ke HttpError modul ini. ----
   const petakan = (error) => {
     const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
     return mapped ? new HttpError(mapped.status, mapped.code) : error
@@ -287,7 +286,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     })
   }))
 
-  // ---- Program ----
   router.post('/program', json, handle(async (req, res) => {
     await need(req, 'subbagren.progar.manage')
     const v = body(req, ['tahun', 'kode', 'nama', 'keterangan'])
@@ -331,7 +329,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     respond(res, 200, { ok: true })
   }))
 
-  // ---- Kegiatan ----
   router.post('/program/:id/kegiatan', json, handle(async (req, res) => {
     await need(req, 'subbagren.progar.manage')
     const pid = id(req.params.id)
@@ -378,7 +375,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     respond(res, 200, { ok: true })
   }))
 
-  // ---- Pagu ----
   router.post('/pagu', json, handle(async (req, res) => {
     await need(req, 'subbagren.progar.manage')
     const v = body(req, ['kegiatanId', 'jumlah', 'dokumenId', 'keterangan'])
@@ -397,7 +393,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
            VALUES($1::uuid,$2::numeric,$3,$4::uuid,$5,$6) RETURNING id::text`,
           [v.kegiatanId, nilai, dasar, v.dokumenId, ket, req.actor])).rows[0]
       } catch (error) {
-        // Indeks unik parsial: kegiatan ini sudah punya pagu draft/disetujui.
         if (error?.code === '23505') throw new HttpError(409, 'pagu_exists')
         throw error
       }
@@ -451,7 +446,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     respond(res, 200, { ok: true, status: v.keputusan })
   }))
 
-  // ---- Realisasi per kegiatan (R5H12) ----
   router.get('/realisasi', handle(async (req, res) => {
     await need(req, 'subbagren.progar.read')
     const raw = String(req.query.tahun ?? '')

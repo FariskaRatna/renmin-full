@@ -143,14 +143,12 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     return doc
   }
 
-  // ---- 96. GET /capabilities ----
   router.get('/capabilities', handle(async (req, res) => {
     const draft = { createdBy: req.actor, classification: 'biasa', status: 'draft' }
     const canCreate = await decision(req.actor, 'urmin.surat_masuk.create', draft)
     respond(res, 200, { canCreate })
   }))
 
-  // ---- 97. GET / ----
   router.get('/', handle(async (req, res) => {
     const q = (req.query.q ?? '').toString().trim()
     // Batas dihitung dari string setelah trim, dalam BYTE seperti len() di Go.
@@ -234,7 +232,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { items, limited: candidates.length === 200, workflowStatuses, workflowSince })
   }))
 
-  // ---- 98. POST / ----
   router.post('/', json, handle(async (req, res) => {
     const decoded = decodeTyped(req, PAYLOAD_SCHEMA)
     if (!decoded.ok) {
@@ -273,7 +270,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 201, { item: doc })
   }))
 
-  // ---- 99. GET /:id ----
   router.get('/:id', handle(async (req, res) => {
     const doc = await loadOr404(req, res)
     if (!doc) return
@@ -392,11 +388,9 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { item: outcome.item })
   })
 
-  // ---- 100. PATCH /:id · 101. POST /:id/register ----
   router.patch('/:id', json, mutating(false))
   router.post('/:id/register', json, mutating(true))
 
-  // ---- 102. GET /:id/attachments ----
   router.get('/:id/attachments', handle(async (req, res) => {
     const doc = await loadOr404(req, res)
     if (!doc) return
@@ -453,7 +447,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { items, canUpload, canDownload, canDistribute })
   }))
 
-  // ---- 103. POST /:id/attachments ----
   router.post('/:id/attachments', handle(async (req, res) => {
     const doc = await loadOr404(req, res)
     if (!doc) return
@@ -568,7 +561,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 201, { id: outcome.id })
   }))
 
-  // ---- 104. GET /:id/attachments/:attachmentId/download ----
   router.get('/:id/attachments/:attachmentId/download', handle(async (req, res) => {
     const { id, attachmentId } = req.params
     if (!UUID_RE.test(id) || !UUID_RE.test(attachmentId)) {
@@ -638,7 +630,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     res.status(200).end(body)
   }))
 
-  // ---- 105. GET /:id/recipient-candidates ----
   router.get('/:id/recipient-candidates', handle(async (req, res) => {
     const doc = await loadOr404(req, res)
     if (!doc) return
@@ -687,7 +678,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { items })
   }))
 
-  // ---- 106. GET /:id/distributions ----
   router.get('/:id/distributions', handle(async (req, res) => {
     const doc = await loadOr404(req, res)
     if (!doc) return
@@ -710,7 +700,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { items })
   }))
 
-  // ---- 107. GET /:id/disposition-tracking ----
   router.get('/:id/disposition-tracking', handle(async (req, res) => {
     const doc = await loadOr404(req, res)
     if (!doc) return
@@ -737,7 +726,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { items, limited: items.length === 200 })
   }))
 
-  // ---- 108. POST /:id/distributions ----
   router.post('/:id/distributions', json, handle(async (req, res) => {
     const decoded = decodeTyped(req, DISTRIBUTION_SCHEMA)
     if (!decoded.ok) {
@@ -1067,7 +1055,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     })
   })
 
-  // ---- 110. GET /:id/intake ----
   const intakeRead = handle(async (req, res) => {
     const id = req.params.id
     if (!UUID_RE.test(id)) {

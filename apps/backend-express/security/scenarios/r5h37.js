@@ -38,7 +38,6 @@ export async function verifyR5H37SumdaNrpNip({ env }) {
     tmtPangkatPertama: '', tanggalPensiun: '2040-01-01', status: 'Aktif', ...extra,
   })
 
-  // ---- 1. Hak tidak berubah ----
   status(await sa.call('POST', PER, isi({ nip: NIP('SA') }), true), 403, 'Superadmin POST nip')
   status(await baca.call('POST', PER, isi({ nip: NIP('BACA') }), true), 403, 'baca saja POST nip')
   status(await penuh.call('POST', PER, isi({ nip: NIP('CSRF') }), false), 403, 'POST nip tanpa CSRF')
@@ -55,7 +54,6 @@ export async function verifyR5H37SumdaNrpNip({ env }) {
     await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [users.penuh_r5h37.id])
   }
 
-  // ---- 2. Validasi strict + format ----
   for (const k of ['nomor', 'NIP', 'nipBaru']) {
     contains(await penuh.call('POST', PER, { ...isi({ nip: NIP('K') }), [k]: '1' }, true), 'invalid_body', `kunci asing ${k}`)
   }
@@ -75,14 +73,12 @@ export async function verifyR5H37SumdaNrpNip({ env }) {
   status(silang, 409, 'NRP = NIP personel lain → 409')
   equal(JSON.stringify(json(silang)), '{"error":"nomor_beda_kolom"}', 'respons nomor_beda_kolom hanya kode galat')
 
-  // ---- 3. Pencarian tidak membuka seluruh daftar ----
   for (const q of ['%', '_', '%25', "' OR nip IS NOT NULL --"]) {
     const r = json(await baca.call('GET', `${PER}?q=${encodeURIComponent(q)}`))
     equal(r.total, 0, `q=${q} tidak cocok dengan semua baris`)
   }
   equal(json(await baca.call('GET', `${PER}?q=${NIP('001').slice(-10)}`)).total, 1, 'q menemukan NIP (pemegang baca)')
 
-  // ---- 4. Impor: formula di kolom NIP ----
   const judul = ['NAMA', 'PANGKAT', 'NRP', 'NIP']
   const berkas = buildXlsx([{ name: 'DATA KGB DAN SL', rows: [judul.map((v) => ({ v, bold: true })),
     ['Personel Rumus', 'PENATA', '', `=HYPERLINK("http://contoh.invalid","${NIP('R')}")`]] }])
@@ -90,7 +86,6 @@ export async function verifyR5H37SumdaNrpNip({ env }) {
   equal(p.galat?.[0]?.kode, 'nip_tidak_sah', 'formula di kolom NIP → nip_tidak_sah')
   equal(p.ringkasan?.baru, 0, 'baris berformula tidak disimpan')
 
-  // ---- 5. Ekspor menetralkan NIP lama berawalan formula (data lama tidak lewat validasi) ----
   await env.pool.query(`INSERT INTO sdl_sumda_personel(nip,nama,jenis,status,created_by,updated_by)
     VALUES('=1+1', 'Personel NIP Lama', 'PNS', 'Tidak aktif', $1, $1)`, [users.penuh_r5h37.id])
   const csv = await penuh.call('GET', '/api/v1/subbagsumda/laporan/ekspor/personel')
@@ -100,7 +95,6 @@ export async function verifyR5H37SumdaNrpNip({ env }) {
   equal(/(^|;)"[=+\-@]/m.test(csv.text), false, 'tidak ada sel berawalan formula tanpa awalan')
   await env.pool.query("DELETE FROM sdl_sumda_personel WHERE nama='Personel NIP Lama'")
 
-  // ---- 6. Audit tanpa nilai NIP ----
   const meta = (await env.pool.query("SELECT metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.personel'")).rows
   equal(meta.some((r) => r.m.includes(AWALAN)), false, 'audit tanpa nilai NRP/NIP')
 }

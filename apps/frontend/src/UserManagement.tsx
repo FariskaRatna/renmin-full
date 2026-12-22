@@ -7,7 +7,6 @@ type Unit = {key:string;name:string;active:boolean}
 type Role = {key:string;name:string;active:boolean;permissions:string[]}
 type Audit = {id:number;key:string;type:string;subject:string;at:string;actor:string;reason:string}
 type Draft = {email:string;displayName:string;active:boolean;version:number;primaryUnit:string;grants:Grant[]}
-// R5H4: Paur di dalam unit (migrasi 043). Hanya dibaca pemilihan penerima arahan.
 type Paur = {key:string;label:string;unit:string}
 type PaurMember = {userId:string;paurKey:string;isHead:boolean}
 type Tab = 'profile'|'access'|'security'|'paur'
@@ -82,7 +81,6 @@ export default function UserManagement(){
    request<{roles:Role[]}>(`${apiPath}/roles`),request<{events:Audit[]}>(`${apiPath}/audit`)
   ])
   setUsers(ud.users);setUnits(unitData.units);setRoles(roleData.roles);setAudit(ad.events)
-  // Terpisah: backend tanpa /paur (sebelum R5H4) tidak boleh membuat layar ini gagal.
   try{const pd=await request<{items:Paur[];members:PaurMember[]}>(`${apiPath}/paur`);setPaurs(pd.items);setPaurMembers(pd.members)}catch{setPaurs([]);setPaurMembers([])}
   return ud.users
  },[])
@@ -104,7 +102,6 @@ export default function UserManagement(){
  const secretRef=useModalFocus(secret!==null,()=>setSecret(null))
  function openCreate(){setError('');setMessage('');setCreate(emptyCreate);setReason('');setMode({kind:'create'});setTab('profile')}
  const paurOf=(id:string)=>paurMembers.find(m=>m.userId===id)
- // Paur yang boleh dipilih: milik unit yang memang dipegang pengguna ini.
  const paurChoices=(u:User)=>paurs.filter(p=>u.primaryUnit===p.unit||u.grants.some(g=>g.unitKey===p.unit))
  function openEdit(u:User,t:Tab='profile'){setError('');setMessage('');setMode({kind:'edit',id:u.id});setTab(t);setDraft(draftOf(u));{const m=paurMembers.find(x=>x.userId===u.id);setPaurDraft({paurKey:m?.paurKey??'',isHead:m?.isHead??false})}setOtpSetting(u.protected?true:u.otpEnabled);setReason('');setOtpReason('');setAdminConfirm('')}
  function updateGrant(i:number,next:Partial<Grant>){setDraft(d=>d?{...d,grants:d.grants.map((g,j)=>i===j?{...g,...next}:g)}:d)}

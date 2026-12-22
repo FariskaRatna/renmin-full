@@ -104,7 +104,6 @@ export function validDate(s) {
   return day <= days
 }
 
-/** Padanan shortText: jumlah rune (code point), atas string MENTAH. */
 function shortText(s, max) {
   return [...s].length <= max
 }
@@ -250,5 +249,4 @@ export async function sheetAllowed(client, s, incoming, _targets) {
   return true
 }
 
-/** SQL dispositionOptions, disalin verbatim. */
 export const DISPOSITION_OPTIONS_SQL = 'SELECT code,name FROM sdl_disposisi_opsi ORDER BY name'

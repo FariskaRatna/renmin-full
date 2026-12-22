@@ -5,12 +5,6 @@ import { Pager } from './PaginationR5H5'
 import { PenampilGambarR5H49 } from './PenampilGambarR5H49'
 import './PetaProsesBerandaR5H49.css'
 
-/**
- * R5H49b — Peta Proses Bisnis di beranda: BACA-SAJA untuk semua akun operasional (/api/v1/beranda/peta-proses). Hanya peta aktif
- * dan versi terbaru; klik judul → pratinjau besar (gambar perbesar/geser, PDF penampil PDF) + Unduh. Pengelolaan tetap di menu
- * Subbagbinfung (tidak ada tombol tambah/ubah/hapus di sini). Otorisasi diputus server.
- */
-
 type Item = { id: string; judul: string; updatedAt: string; berkas: { versi: number; filename: string; tipe: string; tipeLabel: string; size: number } }
 type Halaman = { items: Item[]; total: number; page: number; size: number; maksUkuran: number }
 

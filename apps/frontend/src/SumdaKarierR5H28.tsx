@@ -7,21 +7,10 @@ import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 import './SumdaKarierR5H28.css'
 
-/**
- * R5H28: Subbagsumda — Karier & Mutasi (UKP, KGB, Mutasi, Penyesuaian Jabatan).
- * R5H39 K4: pengajuan KGB BARU ditutup (pindah ke menu KGB); pengajuan KGB lama tetap tampil dan bisa diselesaikan.
- *
- * Gaya "buku register" seperti R5H27. Alur: Diajukan → Diproses → Disetujui/Ditolak → Selesai
- * (atau Dibatalkan). Kasubbagsumda memutus, tetapi tidak untuk pengajuan yang ia catat/ubah sendiri.
- * Saat Selesai, nilai baru dikonfirmasi lalu diterapkan ke Master Personel di server (K2).
- * Backend: /api/v1/subbagsumda/karier (Express saja, migrasi 069).
- */
-
 type Jenis = 'UKP' | 'KGB' | 'MUTASI' | 'PENYESUAIAN_JABATAN'
 type Status = 'Diajukan' | 'Diproses' | 'Disetujui' | 'Ditolak' | 'Selesai' | 'Dibatalkan'
 type PersonelRingkas = { id: string; nrp: string; nip?: string; nama: string; jenis: '' | 'Polri' | 'PNS'; pangkat: string; pangkatLabel: string; jabatan: string; bagian: string; status: string; version: number; terarsip?: boolean }
 type Nilai = { pangkat: string; jabatan: string; bagian: string }
-/** R5H33 K28: jabatan/bagian usulan wajib nama master (`/personel/opsi`). */
 type OpsiMaster = { jabatan: { code: string; name: string }[]; bagian: { code: string; name: string }[] }
 type Karier = {
   id: string; jenis: Jenis; nomorReferensi: string; tanggalUsulan: string; tanggalEfektif: string; status: Status; catatan: string; version: number
@@ -41,7 +30,6 @@ const JENIS: { key: Jenis; label: string; bantuan: string }[] = [
   { key: 'MUTASI', label: 'Mutasi', bantuan: 'Mengubah jabatan dan/atau unit kerja saat Selesai.' },
   { key: 'PENYESUAIAN_JABATAN', label: 'Penyesuaian jabatan', bantuan: 'Mengubah jabatan saat Selesai.' },
 ]
-/** R5H39 K4: server menolak jenis KGB baru (400 jenis_ditutup); KGB tetap ada di saringan daftar. */
 const JENIS_BARU = JENIS.filter(j => j.key !== 'KGB')
 const JENIS_LABEL: Record<Jenis, string> = { UKP: 'UKP', KGB: 'KGB', MUTASI: 'Mutasi', PENYESUAIAN_JABATAN: 'Penyesuaian jabatan' }
 const STATUS: Status[] = ['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan']
@@ -102,7 +90,6 @@ export default function SumdaKarierR5H28({ initialID, userId }: { initialID?: st
     try { setData(await api(`/karier?${p}`)); setError('') } catch (e) { if (e instanceof TidakTersedia) lost(); else setError((e as Error).message) }
   }, [q, status, jenis, page, size, lost])
   useEffect(() => { void load() }, [load])
-  // ?id= dari URL bisa dibuat orang lain: hanya UUID yang dipakai (pelajaran review R5H27 S2).
   useEffect(() => { if (initialID && UUID_RE.test(initialID)) setOpenId(initialID) }, [initialID])
 
   const pager: PagerState = useMemo(() => {
@@ -150,8 +137,6 @@ export default function SumdaKarierR5H28({ initialID, userId }: { initialID?: st
   </section>
 }
 
-/* ------------------------------------------------------- Pilih nilai (pangkat) */
-
 function useRanks() {
   const [ranks, setRanks] = useState<Rank[]>([])
   useEffect(() => { api<{ items: Rank[] }>('/registry/ranks').then(r => setRanks(r.items)).catch(() => setRanks([])) }, [])
@@ -167,7 +152,6 @@ function useOpsiMaster() {
   return opsi
 }
 
-/** `tetap` = nilai di luar master yang masih boleh dipertahankan (nilai sekarang / usulan lama, K28). */
 function NilaiFields({ jenis, jenisPersonel, v, set, ranks, opsi, tetap = {} }: { jenis: Jenis; jenisPersonel: string; v: Nilai; set: (k: keyof Nilai, x: string) => void; ranks: Rank[]; opsi: OpsiMaster | null; tetap?: Partial<Nilai> }) {
   return <>{FIELD[jenis].map(f => <label key={f}><span>{FIELD_LABEL[f]} baru{(jenis === 'UKP' || jenis === 'PENYESUAIAN_JABATAN') && <b aria-hidden="true"> *</b>}</span>
     {f === 'pangkat'
@@ -179,8 +163,6 @@ function NilaiFields({ jenis, jenisPersonel, v, set, ranks, opsi, tetap = {} }: 
       </select>}
   </label>)}</>
 }
-
-/* ------------------------------------------------------------- Buat pengajuan */
 
 function FormPengajuan({ onClose, onSaved }: { onClose: () => void; onSaved: (k: Karier) => void }) {
   const ranks = useRanks()
@@ -247,8 +229,6 @@ function FormPengajuan({ onClose, onSaved }: { onClose: () => void; onSaved: (k:
   </Shade>
 }
 
-/* ----------------------------------------------------------- Detail & aksi */
-
 type Aksi = 'proses' | 'setujui' | 'tolak' | 'batalkan' | 'selesai'
 
 function DetailPengajuan({ id, caps, userId, onClose, onChanged, onLost }: { id: string; caps: Caps | null; userId: string; onClose: () => void; onChanged: () => void; onLost: () => void }) {
@@ -285,7 +265,6 @@ function DetailPengajuan({ id, caps, userId, onClose, onChanged, onLost }: { id:
 
   async function unggah(f: File) {
     if (f.size > MAKS_PDF) { showToast(ERRORS.file_too_large, 'error'); return }
-    // Server membaca nama multipart sebagai Latin-1; karakter non-ASCII diganti '_' supaya tidak tertolak.
     const fd = new FormData(); fd.append('file', f, f.name.replace(/[^\x20-\x7e]/g, '_'))
     setBusy(true)
     try { await api(`/karier/${encodeURIComponent(k.id)}/lampiran`, 'POST', fd); showToast('Lampiran diunggah.') } catch (e) { showToast((e as Error).message, 'error') }
@@ -310,7 +289,6 @@ function DetailPengajuan({ id, caps, userId, onClose, onChanged, onLost }: { id:
         const now = f === 'pangkat' ? k.personel.pangkatLabel : f === 'jabatan' ? k.personel.jabatan : k.personel.bagian
         const ditr = k.diterapkan?.fields?.[f]
         const usul = f === 'pangkat' ? k.usulan.pangkatLabel : k.usulan[f]
-        // Pangkat disimpan sebagai kode; tampilkan label bila kode baru sama dengan usulan.
         const baru = ditr && f === 'pangkat' && ditr.baru === k.usulan.pangkat ? k.usulan.pangkatLabel : ditr?.baru
         const koreksi = k.diterapkan?.dikoreksi?.includes(f)
         return <tr key={f}><th scope="row">{FIELD_LABEL[f]}</th><td>{now || '—'}</td><td>{ditr ? `${ditr.lama || '—'} → ${baru}` : usul || '—'}{koreksi && <small className="sdl-sumda__flag" title="Nilai yang diterapkan berbeda dari usulan yang disetujui">Dikoreksi saat selesai</small>}</td></tr>
@@ -358,7 +336,6 @@ function DetailPengajuan({ id, caps, userId, onClose, onChanged, onLost }: { id:
   </Shade>
 }
 
-/** Konfirmasi nilai yang diterapkan ke Master Personel (K2/K10). */
 function SelesaiDialog({ k, onClose, onDone, onReload }: { k: Karier; onClose: () => void; onDone: () => void; onReload: () => void }) {
   const ranks = useRanks()
   const opsi = useOpsiMaster()
@@ -400,7 +377,6 @@ function SelesaiDialog({ k, onClose, onDone, onReload }: { k: Karier; onClose: (
   </Shade>
 }
 
-/** Alasan wajib untuk tolak/batalkan (K24: minimal 8 karakter). */
 function AlasanDialog({ judul, onClose, onSubmit }: { judul: string; onClose: () => void; onSubmit: (alasan: string) => Promise<void> }) {
   const [alasan, setAlasan] = useState('')
   const [error, setError] = useState('')

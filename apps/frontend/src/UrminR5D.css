@@ -1,7 +1,6 @@
 .urmin-r5d .sumda-overview-mark {background:#e0f2ed;color:#18735e}
 .urmin-r5d .sumda-button-primary {background:#235c63}
 .urmin-r5d .sumda-button-primary:hover:not(:disabled){background:#17464b}
-/* R5D UX02 — Surat Keluar: single-screen file upload and authentic previews. */
 .urmin-r5d .urmin-attachment-block{padding-bottom:26px}
 .urmin-r5d .urmin-upload-zone{display:flex;position:relative;flex-direction:column;justify-content:center;align-items:center;gap:7px;min-height:145px;padding:22px 18px;border:2px dashed #aec4d7;border-radius:15px;background:#f3f9fc;text-align:center;color:#235c63;cursor:pointer;transition:border-color .15s,background .15s;margin:16px 0 0}
 .urmin-r5d .urmin-upload-zone strong{font-size:13px;font-weight:850;color:#20445c}
@@ -37,9 +36,6 @@
 @media(max-width:680px){.urmin-file-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.urmin-preview-backdrop{padding:0}.urmin-preview-dialog{width:100%;height:100dvh;border-radius:0}}
 @media(max-width:370px){.urmin-file-grid{grid-template-columns:1fr}}
 
-/* R5G4: pemilih "Yang Menghadiri". Chip, bukan <select multiple> — pilihan
-   ganda lewat ctrl+klik tidak terbaca sebagai "boleh lebih dari satu", dan di
-   layar sentuh praktis tidak bisa dipakai. */
 .sdl-multipick{display:flex;flex-wrap:wrap;gap:8px}
 .sdl-multipick__chip{display:inline-flex;align-items:center;gap:6px;padding:9px 13px;border:1px solid var(--border,#d6dce5);border-radius:999px;background:var(--card,#fff);color:var(--ink,#1d2531);font:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:background .15s,border-color .15s,color .15s}
 .sdl-multipick__chip:hover{border-color:#2b9a80}
@@ -47,12 +43,10 @@
 .sdl-multipick__chip:focus-visible{outline:2px solid #2b9a80;outline-offset:2px}
 .sdl-multipick__hint{color:var(--muted,#64708a);font-size:11px;font-weight:600;line-height:1.5}
 
-/* R5G7: penanda kategori arsip pada baris daftar. */
 .sdl-arsip-source{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:800;line-height:1.5;background:var(--subtle,#eef1f6);color:var(--muted,#64708a);border:1px solid var(--border,#d6dce5)}
 .sdl-arsip-source.is-disposisi{background:#e7f7f1;color:#1f6f5a;border-color:#9fd9c7}
 @media(prefers-color-scheme:dark){.sdl-arsip-source.is-disposisi{background:#15372f;color:#6ac4a4;border-color:#2b6a58}}
 
-/* R5G10: pemilih kode arsip untuk nomor surat. */
 .sdl-kodearsip__picked{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--border,#d6dce5);border-radius:9px;background:var(--subtle,#eef1f6)}
 .sdl-kodearsip__picked strong{font-size:13px;letter-spacing:.3px;color:var(--ink,#1d2531)}
 .sdl-kodearsip__hits{display:flex;flex-direction:column;gap:2px;margin-top:6px;max-height:230px;overflow-y:auto;border:1px solid var(--border,#d6dce5);border-radius:9px;background:var(--card,#fff);padding:5px}
@@ -63,13 +57,9 @@
 .sdl-kodearsip__hits button span{font-size:11px;color:var(--muted,#64708a);line-height:1.45}
 .sdl-kodearsip__hint{display:block;margin-top:5px;color:var(--muted,#64708a);font-size:11px;font-weight:600;line-height:1.5}
 
-/* R5G13: nomor surat yang dibangkitkan backend. Teks, bukan input terkunci. */
 .sdl-nomorsurat{display:block;padding:11px 12px;border:1px dashed var(--border,#d6dce5);border-radius:9px;background:var(--subtle,#eef1f6);color:var(--ink,#1d2531);font-size:13px;font-weight:800;letter-spacing:.3px;overflow-wrap:anywhere}
 .sdl-nomorsurat:empty::before{content:'Terbit otomatis setelah disimpan';color:var(--muted,#64708a);font-weight:600}
 
-/* R5H6: pilihan Dasar Surat (berdasarkan rujukan / tanpa rujukan). Sengaja
- * tombol, bukan <input type=radio>: aturan .sumda-field :is(input,...) membuat
- * radio selebar kolom dan setinggi 44px. */
 .urmin-dasar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .urmin-dasar__opt{display:flex;align-items:center;gap:11px;min-height:56px;padding:10px 14px;border:1px solid #cfd8e5;border-radius:10px;background:var(--sm-surface,#fff);color:var(--sm-ink,inherit);font:inherit;text-align:left;cursor:pointer;transition:border-color .15s,box-shadow .15s,background .15s}
 .urmin-dasar__opt:hover{border-color:#9fb3cc}
@@ -85,8 +75,6 @@
 :root[data-theme=dark] .urmin-dasar__dot{background:transparent}
 :root[data-theme=dark] .urmin-dasar__opt.is-on .urmin-dasar__dot{border-color:#5f9be6;background:radial-gradient(circle,#5f9be6 0 4px,transparent 4.5px)}
 @media(max-width:640px){.urmin-dasar{grid-template-columns:1fr}}
-/* R5H9: arsip dari surat keluar yang disetujui > 7 hari */
 .sdl-arsip-source.is-surat-keluar{background:#eef3fc;color:#2c4f8a;border-color:#b5c8ea}
 @media(prefers-color-scheme:dark){.sdl-arsip-source.is-surat-keluar{background:#1b2a44;color:#8fb0e6;border-color:#36507d}}
-/* R5H9: kode arsip ringkas; boleh turun baris alih-alih melebarkan tabel */
 .sumda-code.sdl-arsip-code{white-space:normal;overflow-wrap:anywhere;max-width:190px;line-height:1.45}

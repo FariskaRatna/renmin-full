@@ -3,18 +3,10 @@ import type { PDFDocumentLoadingTask } from 'pdfjs-dist'
 import './LampiranPreviewR5F15.css'
 
 type RemoteFile = {url:string;name:string;mime:string}
-// R5H13: maxBytes/title/note opsional; bawaan tetap seperti semula (Surat Masuk).
 type Props = {file?:File;stored?:RemoteFile;onClose:()=>void;maxBytes?:number;title?:string;note?:string}
 const fileType = (name:string):'pdf'|'image'|null => /\.pdf$/i.test(name)?'pdf':/\.(jpg|jpeg|png)$/i.test(name)?'image':null
 const MAX_PAGES = 60
 
-/**
- * R5H13: PDF digambar dengan pdf.js ke kanvas, BUKAN lewat <iframe sandbox>.
- * Chrome memblokir penampil PDF bawaannya di iframe ber-sandbox (yang tampil
- * hanya ikon berkas rusak), sehingga pratinjau PDF sebelumnya tidak tampil di
- * Chrome. Dengan pdf.js tidak ada plugin PDF browser yang berjalan dan tidak
- * ada skrip dari dalam PDF yang dieksekusi (pdf.js hanya menggambar).
- */
 export function LampiranPreviewR5F15({file,stored,onClose,maxBytes=10*1024*1024,title='Preview Lampiran',note='Hanya untuk pemeriksaan dokumen. Lampiran baru belum tersimpan sebelum pengajuan berhasil.'}:Props) {
  const [url,setURL]=useState('')
  const [error,setError]=useState('')
@@ -54,7 +46,6 @@ export function LampiranPreviewR5F15({file,stored,onClose,maxBytes=10*1024*1024,
   return()=>{mounted=false;ctrl.abort();if(objectURL)URL.revokeObjectURL(objectURL)}
  },[file,stored?.url,stored?.mime,stored?.name,kind,name,maxBytes])
 
- // Gambar setiap halaman PDF selebar panel pratinjau.
  useEffect(()=>{
   const host=pagesRef.current
   if(!blob||!host)return

@@ -48,10 +48,6 @@ async function readLimited(source, limit = 4096) {
   return Buffer.concat(chunks).subarray(0, limit).toString('utf8')
 }
 
-/**
- * @param {import('pg').Pool} pool
- * @param {NodeJS.ReadableStream} source  biasanya process.stdin
- */
 export async function bootstrapSuperadmin(pool, source) {
   const raw = await readLimited(source)
 

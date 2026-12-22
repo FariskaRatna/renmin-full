@@ -189,7 +189,6 @@ export class SecurityEnv {
     return new Browser(this.base).bootstrap()
   }
 
-  /** Browser baru yang sudah login sebagai `username`. */
   async newSession(username, expected = 200) {
     const b = await this.newBrowser()
     await b.login(username, expected)

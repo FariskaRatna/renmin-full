@@ -34,7 +34,6 @@ const urai = (s) => s.replace(/#([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCod
 
 class Gagal extends Error {}
 
-/** Pengurai objek PDF minimal: cukup untuk membaca kamus tingkat atas sebuah objek stream. */
 function pengurai(b) {
   let i = 0
   const lewati = () => {
@@ -261,7 +260,7 @@ export function webpSah(buf) {
   if (c0.fourcc !== 'VP8X' || c0.data.length !== 10) return null
   const flag = c0.data[0]
   if ((flag & 0xc1) !== 0 || c0.data[1] !== 0 || c0.data[2] !== 0 || c0.data[3] !== 0) return null
-  if (flag & 0x02) return null // animasi
+  if (flag & 0x02) return null
   const lebar = c0.data.readUIntLE(4, 3) + 1; const tinggi = c0.data.readUIntLE(7, 3) + 1
   let i = 0
   const meta = []
@@ -351,7 +350,7 @@ export function jpgStruktur(buf) {
   let p = 2; let n = 0
   while (p < buf.length) {
     if (++n > 100000 || buf[p] !== 0xff) return null
-    while (buf[p] === 0xff && p < buf.length) p++ // pengisi FF
+    while (buf[p] === 0xff && p < buf.length) p++
     if (p >= buf.length) return null
     const m = buf[p++]
     if (m === 0xd9) return p === buf.length ? Object.defineProperty({}, 'meta', { value: meta, enumerable: false }) : null

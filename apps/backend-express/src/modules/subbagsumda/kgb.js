@@ -46,8 +46,6 @@ export const MKG_MIN_MAKSIMAL = 26
 
 export const handle = makeHandle({ sdl_sumda_kgb_aktif_uq: 'duplicate_kgb' })
 
-/* ------------------------------------------------------------------------------------ jadwal (K7, R1, R2) */
-
 /**
  * SATU-SATUNYA rumus jadwal: dipakai daftar, dashboard, dan ekspor `kgb-jadwal`. Menghasilkan CTE `j` berisi personel
  * Aktif (bukan SUDAH MAKSIMAL) + `status` + tanda notulen-17. `hari` = ekspresi tanggal WIB (verify menggantinya).
@@ -126,8 +124,6 @@ export const URUT_JADWAL = `ORDER BY (j.status='tercatat'), j.tmt_kgb NULLS LAST
 /** R5H39 K14: angka kartu dashboard (dipakai personel.js). */
 export const RINGKAS_JADWAL_SQL = `${jadwalWith()} SELECT
   count(*) FILTER (WHERE status='jatuh_tempo')::int AS jatuh_tempo, count(*) FILTER (WHERE status='terlewat')::int AS terlewat FROM j`
-
-/* ------------------------------------------------------------------------------------ register (K8–K11) */
 
 const KOLOM = `k.id::text, k.personel_id::text AS personel_id, k.nama, k.nrp, k.nip, k.jenis, k.pangkat_kode,
   coalesce(rm.short_name, k.pangkat_kode) AS pangkat_label, k.pangkat_golongan, k.bagian, k.tmt::text AS tmt, k.mkg_tahun,
@@ -261,8 +257,6 @@ async function kodePangkat(c, jenis, teksPangkat) {
   return p
 }
 
-/* ------------------------------------------------------------------------------------ rekap (K12, R8) */
-
 export async function rekapKgbData(db, tengah) {
   const rows = (await db.query(
     `SELECT k.jenis, k.pangkat_kode, coalesce(rm.short_name, k.pangkat_kode) AS label, rm.sort_order, rm.rank_group,
@@ -295,8 +289,6 @@ export async function rekapKgbData(db, tengah) {
   const tot = jumlah(kelompok.map((k) => k.subtotal))
   return { tahun, kelompok, total: { perTahun: tot, total: tot.reduce((s, v) => s + v, 0) }, tanpaSkGaji: tanpaSk }
 }
-
-/* ------------------------------------------------------------------------------------ router */
 
 export function createSumdaKgbRouter({ pool }) {
   const router = Router()

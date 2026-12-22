@@ -31,7 +31,6 @@ export async function proofUpload(browser, realisasiId, filename, data, csrf = t
   })
 }
 
-/** Unggah bukti lalu setujui oleh pemeriksa independen; mengembalikan id bukti. */
 export async function approvedProof(maker, checker, realisasiId) {
   const uploaded = await proofUpload(maker, realisasiId, 'bukti.png', await proofPNG())
   status(uploaded, 201, 'unggah bukti')
@@ -146,7 +145,6 @@ export async function verifyR4A3BProof({ env, sa }) {
   contains(recon, '"officialLRA":false', 'rekonsiliasi mengaku resmi')
   status(await outsider.call('GET', `${root}reconciliation?year=2026`), 404, 'rekonsiliasi oleh unit lain')
 
-  // Byte bukti dirusak langsung di database.
   await env.pool.query(
     'UPDATE sdl_subbagren_evidence SET body=set_byte(body,25,(get_byte(body,25)+1)%256) WHERE id=$1',
     [proofID],

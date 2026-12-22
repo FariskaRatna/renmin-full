@@ -49,9 +49,9 @@ test('R5H55 instansi dari jabatan (R9)', () => {
 test('R5H55 status Sprin (padanan STATUS_SPRIN_SQL)', () => {
   const h = '2026-12-15'
   assert.equal(AMBANG_SPRIN_HARI, 60)
-  assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: '2027-02-13' }, h), 'segera_berakhir') // 60 hari
-  assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: '2027-02-14' }, h), 'berlaku') // 61 hari
-  assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: '2026-12-15' }, h), 'segera_berakhir') // hari ini
+  assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: '2027-02-13' }, h), 'segera_berakhir')
+  assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: '2027-02-14' }, h), 'berlaku')
+  assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: '2026-12-15' }, h), 'segera_berakhir')
   assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: '2026-12-14' }, h), 'berakhir')
   assert.equal(statusSprin({ tmtMulai: '2027-01-01', tmtBerakhir: '2027-12-31' }, h), 'belum_mulai')
   assert.equal(statusSprin({ tmtMulai: '2026-01-01', tmtBerakhir: null }, h), 'berlaku')
@@ -72,12 +72,12 @@ test('R5H55 urai KELUAR-MASUK: TMT serial + teks; masalah = peringatan (bukan ga
     rows: [JKM,
       [1, 'A', 'AKBP', '79041532', 'KANIT', 'PENSIUN', 46352, '', 'ST/1588/VI/KEP./2019'],
       [2, 'A', 'AKBP', '79041532', 'KANIT LAIN', 'PENSIUN', 46352, 'koreksi', 'ST/1588/VI/KEP./2019'], // kembar beda isi
-      [3, 'A', 'AKBP', '79041532', 'KANIT', 'PENSIUN', 46352, '', 'ST/1588/VI/KEP./2019'], // kembar persis
+      [3, 'A', 'AKBP', '79041532', 'KANIT', 'PENSIUN', 46352, '', 'ST/1588/VI/KEP./2019'],
       [4, 'B', 'AKP', '', 'PAMA', 'masuk', '20 Februari 2026', 'SUDAH MENGHADAP', ''],
       [5, 'C', 'AKP', '79041533', 'PAMA', 'MUTASI', 46352, '', ''], // jenis tak dikenal
       [6, 'D', 'AKP', '79041534', 'PAMA', 'KELUAR', 'besok', '', ''], // TMT tidak sah
-      [7, '', '', '', 'PAMA', 'KELUAR', 46352, '', ''], // identitas kosong
-      [8, 'E‮', '', '79041535', '', 'MENINGGAL', 46352, '', ''], // bidi
+      [7, '', '', '', 'PAMA', 'KELUAR', 46352, '', ''],
+      [8, 'E‮', '', '79041535', '', 'MENINGGAL', 46352, '', ''],
     ] },
   ]))
   assert.equal(h.galat.length, 0)

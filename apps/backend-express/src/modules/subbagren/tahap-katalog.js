@@ -148,7 +148,6 @@ export const FORMS = {
     ],
     berkas: [{ slot: 'draf', label: 'Draf dokumen', utama: true }],
   },
-  // ---- R5H17: laporan DALGAR (alur no. 14-19) dan revisi anggaran (no. 20) ----
   laporan: {
     fields: [
       f('tanggal', 'Tanggal selesai disusun', 'date', 10, { required: true, half: true }),

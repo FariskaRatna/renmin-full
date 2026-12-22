@@ -15,7 +15,6 @@ const AWAL_FORMULA = /^[=+\-@\t\r\n＝＋－＠]/
 // Unicode (﹦ U+FE66 dst.) dinormalisasi NFKC lalu diperiksa lagi.
 const berawalFormula = (s) => AWAL_FORMULA.test(s) || AWAL_FORMULA.test(s.normalize('NFKC').replace(/^[\s​﻿]+/u, ''))
 
-/** Satu sel CSV yang sudah berkutip. */
 export function sel(v) {
   if (v === null || v === undefined) return '""'
   if (typeof v === 'number' || typeof v === 'bigint') return `"${String(v)}"`

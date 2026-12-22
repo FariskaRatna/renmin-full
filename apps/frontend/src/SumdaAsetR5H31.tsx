@@ -9,12 +9,6 @@ import './SumdaKarierR5H28.css'
 import './SumdaLayananR5H30.css'
 import './SumdaR5H31.css'
 
-/**
- * R5H31: Subbagsumda — Inventaris & BMN (menggantikan registry inventaris + menu Pemeliharaan Logistik).
- * Backend /api/v1/subbagsumda/aset (Express saja, migrasi 072). Penghapusan BMN diputus Kasubbagsumda
- * (bukan pengusul) dan wajib lampiran SK/BA yang diunggah sejak usulan.
- */
-
 type StatusAset = 'Aktif' | 'Pemeliharaan' | 'Usulan Penghapusan' | 'Dihapus'
 type Tahap = 'H-14' | 'JATUH_TEMPO'
 type Aset = {
@@ -52,7 +46,6 @@ const ERRORS: Record<string, string> = {
   database_unavailable: 'Server sedang tidak dapat diakses. Coba beberapa saat lagi.',
 }
 const api = makeApi(ERRORS, 'Inventaris & BMN tidak tersedia di server saat ini.')
-// R5H57: Kategori dan Kondisi = daftar Master Data Superadmin (/aset/opsi).
 const useOpsiAset = () => useDaftar(() => api<{ kategori: string[]; kondisi: string[] }>('/aset/opsi'), { kategori: [] as string[], kondisi: [] as string[] })
 const enc = encodeURIComponent
 
@@ -84,7 +77,6 @@ export default function SumdaAsetR5H31({ tab, onTab, initialID, userId, legacy, 
       <button type="button" className={aktif === 'daftar' ? 'is-on' : ''} aria-pressed={aktif === 'daftar'} onClick={() => onTab('daftar')}>Daftar aset</button>
       <button type="button" className={aktif === 'jadwal' ? 'is-on' : ''} aria-pressed={aktif === 'jadwal'} onClick={() => onTab('jadwal')}>Jadwal pemeliharaan</button>
     </nav>
-    {/* R5H46 K19: kendaraan dinas punya menu sendiri; aset lama berkategori Kendaraan tidak disalin otomatis. */}
     {aktif === 'daftar' && <p className="sdl-sumda__rule">Kendaraan dinas (R2/R4) dicatat di menu {onOpenKendaraan
       ? <button type="button" className="sdl-sumda__link" onClick={onOpenKendaraan}>Kendaraan</button> : <strong>Kendaraan</strong>}, lengkap dengan pemegang, pajak/STNK, dan servis.
       Aset lama berkategori Kendaraan di sini tidak dipindahkan otomatis.</p>}

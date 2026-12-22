@@ -18,23 +18,10 @@ type FileSummary = {items:{id:string}[];canUpload:boolean;canDownload:boolean;ca
 type Kind = 'undangan'|'permintaan'|'pemberitahuan'|'lainnya'
 type IntakeExtra = {letterKind:Kind;responseDue:string;eventStart:string;eventEnd:string;eventLocation:string;eventAgenda:string;details:string;needsDisposition:boolean}
 type IntakeRecord = IntakeExtra & {routeStatus:string;workflowStatus:string;submittedAt:string|null}
-// R5H6: ringkasan intake kini masuk ke grid detail, bukan kotak terpisah
-// di tengah halaman. Status sudah tampil di baris judul.
 const kindLabels:Record<string,string>={undangan:'Undangan',permintaan:'Permintaan Data / Dokumen',pemberitahuan:'Pemberitahuan',lainnya:'Lainnya'}
 const blankExtra:IntakeExtra={letterKind:'lainnya',responseDue:'',eventStart:'',eventEnd:'',eventLocation:'',eventAgenda:'',details:'',needsDisposition:false}
-// read_kabag dan directive_issued (R5G2) duduk di antara awaiting_kabag dan
-// dispatched: surat yang dijawab lewat Arahan Pimpinan tidak pernah melewati
-// jalur distribusi, jadi tanpa keduanya ia akan tertinggal di "Menunggu".
 const routeLabels:Record<string,string>={draft:'Draft',recorded:'Tercatat · Tanpa Disposisi',awaiting_kabag:'Menunggu Disposisi Kabagrenmin',read_kabag:'Dibaca Kabagrenmin',directive_issued:'Sudah Didisposisikan Kabagrenmin',dispatched:'Sudah Didistribusikan Kabagrenmin',in_progress:'Dalam Tindak Lanjut',awaiting_review:'Menunggu Review'}
 
-/**
- * R5G5: lama sebuah surat berada pada keadaannya sekarang.
- *
- * Dihitung dari `submitted_at`, bukan tanggal surat — yang dicari petugas
- * adalah "sudah berapa lama saya menunggu jawaban", bukan umur suratnya.
- * Mengembalikan null kalau surat itu tidak punya baris intake sama sekali
- * (surat warisan R3B), sehingga tidak ada angka yang dikarang.
- */
 function waitingDays(since?:string):number|null{
  if(!since) return null
  const t=new Date(since).getTime()
@@ -44,11 +31,7 @@ function waitingDays(since?:string):number|null{
 function waitingLabel(days:number):string{
  return days===0?'hari ini':days===1?'1 hari':`${days} hari`
 }
-// Dua hari dipilih sebagai batas "perlu diingatkan": cukup lama untuk bukan
-// sekadar belum sempat dibuka, cukup pendek untuk masih berguna diingatkan.
 const REMIND_AFTER_DAYS=2
-// `surat` = naskah suratnya (paling banyak satu, field multipart terpisah),
-// `files` = lampiran pendukung. Backend menandai keduanya lewat doc_kind.
 async function submitIntake(payload:Record<string,unknown>,files:File[],surat:File[]=[]):Promise<{item:Item;routeStatus:string;filesSaved:number}>{
  const tokenResp=await fetch('/api/v1/auth/csrf',{credentials:'same-origin',cache:'no-store'})
  if(!tokenResp.ok)throw Error('Sesi keamanan tidak tersedia.')
@@ -74,25 +57,13 @@ async function submitIntake(payload:Record<string,unknown>,files:File[],surat:Fi
  }
  return response.json()
 }
-// Label tampilan saja. Nilai yang dikirim ke API tetap 'penting' — ia terikat
-// CHECK constraint di enam tabel dan dipakai Engine A untuk mencocokkan
-// classification_limit pada grant, jadi menggantinya bukan perubahan label.
 function classificationLabel(value:'biasa'|'penting'){return value==='penting'?'Rahasia':'Biasa'}
 
-// Derajat kecepatan penanganan — terpisah dari klasifikasi, dan sengaja TIDAK
-// ikut menentukan hak akses. Nilainya sama di API dan di layar.
 function derajatLabel(value:Derajat){return value==='kilat'?'Kilat':'Biasa'}
-// Bentuknya mengikuti badge prioritas di Arahan (`.sdl-arahan__priority`):
-// kotak kecil ber-huruf besar yang menempel di samping judul, bukan kolom
-// tersendiri. Dibuat kelas terpisah, bukan memakai kelas Arahan, supaya
-// perubahan desain di satu modul tidak diam-diam mengubah modul lain.
 function DerajatTag({value}:{value:Derajat}){
   return <span className={`sm-derajat ${value}`} title={value==='kilat'?'Perlu penanganan segera':'Penanganan normal'}>{derajatLabel(value).toUpperCase()}</span>
 }
 
-// Alasan tetap wajib di server (sdl_urmin_incoming_history.reason NOT NULL,
-// minimal 8 karakter) karena ia mengisi jejak audit yang tidak bisa diubah.
-// Field-nya dihapus dari formulir, jadi nilainya diisi sistem.
 const systemReason = 'Pencatatan surat masuk melalui formulir Urmin.'
 const AUTO_RECEIVE_REASON='Diterima saat membuka detail'
 const blank:Draft = {letterNumber:'',sender:'',letterDate:'',receivedDate:'',subject:'',classification:'biasa',derajat:'biasa',reason:systemReason}
@@ -121,9 +92,6 @@ async function postAttachment(id:string,file:File,reason:string){
  if(!resp.ok){const data:{error?:string}=await resp.json().catch(()=>({}));if(resp.status===413)throw Error('File melebihi 10 MB atau tidak dapat diterima.');if(resp.status===409)throw Error('Surat berubah atau batas lampiran sudah tercapai.');if(resp.status===401)throw Error('Sesi berakhir. Silakan login lagi.');if(resp.status===403||resp.status===404)throw Error('Akses unggah tidak diizinkan.');if(resp.status===400)throw Error('Format/nama file atau keterangan tidak valid.');throw Error(`Gagal mengunggah (${data.error||resp.status}).`)}
 }
 function formOf(i:Item):Draft{return {letterNumber:i.letterNumber,sender:i.sender,letterDate:i.letterDate,receivedDate:i.receivedDate,subject:i.subject,classification:i.classification,derajat:i.derajat??'biasa',reason:systemReason}}
-// R5H5: format sama dengan daftar Surat Keluar ("05 Nov 2026"). Tanggal surat
-// adalah tanggal kalender tanpa zona, jadi dibaca sebagai tengah hari UTC
-// supaya tidak bergeser sehari di zona mana pun.
 function readableDate(date:string){
  if(!date)return '—'
  const d=new Date(`${date.slice(0,10)}T12:00:00Z`)
@@ -135,22 +103,6 @@ function fileError(file:File):string|null{
  return null
 }
 
-/**
- * R5G5 (2.2a): memberi tahu pengaju apakah Kabagrenmin sudah membuka suratnya.
- *
- * Datanya sudah ada sejak R5G2 — `awaiting_kabag` berarti belum dibuka,
- * `read_kabag` berarti sudah. Yang kurang hanya LAMANYA, dan tanpa itu kedua
- * keadaan terbaca sama saja: surat yang diajukan tadi pagi dan yang menggantung
- * dua minggu sama-sama bertulis "Menunggu Disposisi Kabagrenmin".
- *
- * Hanya muncul pada dua keadaan itu. Begitu suratnya diteruskan atau dijawab
- * lewat arahan, lama menunggu berhenti menjadi pertanyaan.
- */
-/**
- * R5H5: warna badge status menurut tahap alur, bukan menurut status register.
- * Sebelumnya semua surat terdaftar berwarna hijau, termasuk yang masih
- * menunggu Kabagrenmin — warnanya tidak membedakan apa pun.
- */
 function statusTone(workflow:string|undefined,registerStatus:string):'neutral'|'warn'|'info'|'ok'|'review'{
  switch(workflow){
   case 'awaiting_kabag': return 'warn'
@@ -162,25 +114,8 @@ function statusTone(workflow:string|undefined,registerStatus:string):'neutral'|'
  return registerStatus==='registered'?'ok':'neutral'
 }
 
-/**
- * R5H5: label ringkas untuk sel Status di DAFTAR. Label panjang (routeLabels)
- * tetap dipakai di detail surat; di daftar cukup kata kunci tahapnya.
- * "Menunggu Disposisi Kabagrenmin" dipecah menjadi dibuka/belum dibuka karena
- * hanya itu yang membedakan dua keadaan tersebut di mata petugas.
- */
 const listLabels:Record<string,string>={draft:'Draft',recorded:'Tercatat',awaiting_kabag:'Belum Dibuka Kabagrenmin',read_kabag:'Dibuka Kabagrenmin',directive_issued:'Didisposisikan',dispatched:'Didistribusikan',in_progress:'Ditindaklanjuti',awaiting_review:'Menunggu Review'}
 
-/**
- * R5H5: satu badge dan PALING BANYAK satu keterangan. Sebelumnya tiga baris
- * bertumpuk (status, "Menunggu tindakan Anda", "Belum dibuka · hari ini") yang
- * sebagian besar mengulang hal yang sama.
- *
- * - Surat yang menunggu tindakan akun ini: badge "Perlu Tindakan Anda" saja —
- *   itu satu-satunya hal yang perlu diketahui penerimanya.
- * - Belum dibuka Kabagrenmin: keterangan lama menunggu hanya muncul mulai 1
- *   hari; "hari ini" tidak menambah informasi. Merah mulai REMIND_AFTER_DAYS.
- * - Keadaan lain: badge saja. Rincian lengkap tetap ada di tooltip.
- */
 function StatusCell({workflow,registerStatus,since,mine}:{workflow?:string;registerStatus:string;since?:string;mine:boolean}){
  const full=routeLabels[workflow||'']||(registerStatus==='draft'?'Draft':'Terdaftar')
  if(mine) return <div className="sm-status"><span className="sm-badge tone-warn" title={`${full}. Surat ini ditujukan kepada Anda dan belum dikonfirmasi diterima.`}>Perlu Tindakan Anda</span></div>
@@ -193,10 +128,6 @@ function StatusCell({workflow,registerStatus,since,mine}:{workflow?:string;regis
  </div>
 }
 
-/**
- * R5H5: ikon tombol aksi, sama persis dengan ikon di daftar Surat Keluar
- * (UrminR5D Icon) supaya kedua daftar terlihat satu keluarga.
- */
 function RowIcon({d}:{d:'info'|'upload'}){
  return <svg aria-hidden="true" width={16} height={16} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
   {d==='info'?<><circle cx="12" cy="12" r="10"/><path d="M12 11v6m0-10h.01"/></>:<path d="M12 16V3m-5 5 5-5 5 5M4 16v4h16v-4"/>}
@@ -204,9 +135,6 @@ function RowIcon({d}:{d:'info'|'upload'}){
 }
 
 export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}:{initialID?:string;initialCreate?:boolean;isKabagrenmin?:boolean}){
- // R5H6: Kabagrenmin hanya melihat surat yang DIDISPOSISIKAN kepadanya —
- // bukan draft operator, bukan surat "cukup dicatat". Penyaringan tampilan;
- // hak akses tetap ditegakkan backend.
  const [list,setList]=useState<Item[]>([]),[search,setSearch]=useState(''),[filter,setFilter]=useState(''),[limited,setLimited]=useState(false),[workflowStatuses,setWorkflowStatuses]=useState<Record<string,string>>({})
  const [workflowSince,setWorkflowSince]=useState<Record<string,string>>({})
  const [selected,setSelected]=useState<string|null>(null),[detail,setDetail]=useState<Item|null>(null),[history,setHistory]=useState<History[]>([])
@@ -215,9 +143,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
  const [intakeFiles,setIntakeFiles]=useState<File[]>([]),[intakeError,setIntakeError]=useState(''),[submitConfirm,setSubmitConfirm]=useState(false)
  const [intakeSurat,setIntakeSurat]=useState<File[]>([])
  const [awaitingIds,setAwaitingIds]=useState<Set<string>>(new Set())
- // incomingId -> distributionId untuk surat yang masih 'sent' ke akun ini.
- // Membuka detailnya = menerimanya (lihat open()); tidak ada tindakan lain bagi
- // penerima, jadi konfirmasi manual hanya menambah langkah.
  const awaitingDist=useRef(new Map<string,string>()),receiving=useRef(new Set<string>())
  const [previewFile,setPreviewFile]=useState<File|null>(null)
  const [busy,setBusy]=useState(false),[loading,setLoading]=useState(true),[error,setError]=useState(''),[message,setMessage]=useState('')
@@ -227,7 +152,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
  const [attachmentRevision,setAttachmentRevision]=useState(0)
  const openSeq=useRef(0),uploadSeq=useRef(0)
  const registeredList=list.filter(i=>i.status==='registered')
- // R5H5: paginasi seperti menu Disposisi; kembali ke halaman 1 saat pencarian berubah.
  const {pageItems:pagedList,pager}=usePaged(list,[filter])
  const uploadOptions=detail?.status==='registered'&&!registeredList.some(i=>i.id===detail.id)?[detail,...registeredList]:registeredList
  const uploadDoc=uploadOptions.find(i=>i.id===uploadTarget)
@@ -236,10 +160,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
   const [items,caps]=await Promise.all([api<{items:Item[];limited:boolean;workflowStatuses?:Record<string,string>;workflowSince?:Record<string,string>}>(`/api/v1/urmin/surat-masuk/?q=${encodeURIComponent(filter)}`),api<{canCreate:boolean}>('/api/v1/urmin/surat-masuk/capabilities')])
   const kabagStatuses=new Set(['awaiting_kabag','read_kabag','directive_issued','dispatched','in_progress','awaiting_review'])
   setList(isKabagrenmin?items.items.filter(i=>kabagStatuses.has((items.workflowStatuses||{})[i.id]||'')):items.items);setLimited(items.limited);setWorkflowStatuses(items.workflowStatuses||{});setWorkflowSince(items.workflowSince||{});setCanCreate(caps.canCreate)
-  // Surat yang DITUJUKAN ke akun ini dan belum dikonfirmasi diterima. Sumbernya
-  // distribusi, bukan register, jadi harus diambil terpisah — register tidak
-  // tahu apa-apa soal siapa yang dituju. Kegagalannya sengaja ditelan: penanda
-  // ini tambahan, dan daftar surat harus tetap tampil tanpanya.
   try{
    const inbox=await api<{items:{id:string;incomingId:string;status:string}[]}>('/api/v1/urmin/distribution-inbox/')
    const sent=inbox.items.filter(d=>d.status==='sent')
@@ -247,8 +167,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
    setAwaitingIds(new Set(sent.map(d=>d.incomingId)))
   }catch{awaitingDist.current=new Map();setAwaitingIds(new Set())}
  },[filter,isKabagrenmin])
- // Lewat ref: open() tidak boleh ikut berubah saat filter berubah, karena
- // efek initialID bergantung padanya dan akan membuka ulang surat lama.
  const reloadRef=useRef(reload);reloadRef.current=reload
  const open=useCallback(async(id:string)=>{
   const seq=++openSeq.current
@@ -267,7 +185,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
     window.dispatchEvent(new Event('sdl:inbox-changed'))
     setMessage('Surat dicatat diterima.')
    }catch(e){
-    // 409 = sudah diterima di tab/layar lain; bukan kegagalan bagi pengguna.
     if(!(e instanceof Error&&e.message.startsWith('Data berubah')))setError(`Penerimaan belum tercatat. ${e instanceof Error?e.message:''}`)
    }finally{receiving.current.delete(distributionId)}
    await reloadRef.current().catch(()=>{})
@@ -301,8 +218,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
  function beginEdit(){if(!detail||!canEdit)return;setEditing(true);setCreating(false);setForm(formOf(detail));setIntakeFiles([]);setIntakeError('');setError('')}
  function change<K extends keyof Draft>(key:K,val:Draft[K]){setForm(prev=>({...prev,[key]:val}))}
  function closeForm(){if(busy)return;setCreating(false);setEditing(false);setSubmitConfirm(false);setIntakeFiles([]);setPreviewFile(null)}
- // R5H8: menutup jendela detail. Esc juga menutupnya, kecuali saat jendela lain
- // (form, unggah, pratinjau, konfirmasi) sedang terbuka di atasnya.
  function closeDetail(){setDetail(null);setSelected(null)}
  useEffect(()=>{
   if(!detail||modalOpen||previewFile)return
@@ -326,9 +241,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
   if(invalid){setIntakeError(invalid);return}
   const combined=[...intakeFiles]
   incoming.forEach(f=>{if(!combined.some(x=>x.name===f.name&&x.size===f.size&&x.lastModified===f.lastModified))combined.push(f)})
-  // Batas 10 dihitung GABUNGAN dengan naskah surat — backend memakai batas yang
-  // sama, jadi menghitungnya terpisah di sini akan menolak di server, bukan di
-  // layar, dan pesannya jauh kurang jelas.
   if(combined.length+intakeSurat.length>10){setIntakeError('Maksimal 10 berkas, termasuk naskah surat.');return}
   setIntakeFiles(combined);setIntakeError('')
  }
@@ -373,7 +285,7 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
   }catch(e){
    setFileQueue(prev=>prev.slice(completed))
    setAttachmentRevision(x=>x+1)
-   if(completed){try{await reload();if(detail?.id===uploadTarget)await open(uploadTarget)}catch{/* Berkas yang berhasil tetap tersimpan */}}
+   if(completed){try{await reload();if(detail?.id===uploadTarget)await open(uploadTarget)}catch{}}
    setUploadError(`${completed?`${completed} file berhasil, namun upload terhenti. `:''}${e instanceof Error?e.message:'Gagal mengunggah lampiran.'}`)
   }finally{setUploadBusy(false)}
  }
@@ -389,8 +301,6 @@ export default function SuratMasuk({initialID,initialCreate,isKabagrenmin=false}
    <Pager pager={pager} label="surat"/>
    {!loading&&list.length===0&&<div className="sm-empty">Belum ada surat yang bisa ditampilkan.</div>}{loading&&<div className="sm-empty">Memuat daftar surat...</div>}
   </section>
-  {/* R5H8: detail surat masuk sebagai jendela pop-up (permintaan pemilik), di
-      bawah jendela form/unggah (z-index 300 < 350) yang bisa dibuka dari sini. */}
   {detail&&<div className="sdl-sm-r5f6__backdrop sdl-sm-detail-shade" role="presentation" onMouseDown={e=>{if(e.target===e.currentTarget)closeDetail()}}><section className="sdl-sm-r5f6__dialog sdl-sm-detail-dialog" role="dialog" aria-modal="true" aria-label={`Detail surat masuk ${detail.letterNumber}`}><div className="panel sm-panel sdl-sm-detail-body"><div className="sm-section-title sdl-sm-r5f6__detail-head"><div><span className="eyebrow">DETAIL SURAT MASUK</span><span className="sm-title-row"><h3>{detail.letterNumber}</h3><DerajatTag value={detail.derajat??'biasa'}/></span><p>Agenda SM-{new Date(detail.createdAt).getFullYear()}-{detail.agendaNo} · Versi {detail.version} · {routeLabels[intakeRecord?.workflowStatus||'']||(detail.status==='draft'?'Draft':'Terdaftar')}</p></div><div className="sdl-sm-r5f6__row-actions">{canEdit&&<button className="btn" type="button" onClick={beginEdit}>Edit Draft</button>}{detail.status==='registered'&&<button className="btn primary" type="button" onClick={()=>beginUpload(detail.id)}>Upload Lampiran</button>}<button type="button" className="sdl-sm-r5f6__close" aria-label="Tutup detail" onClick={closeDetail}>×</button></div></div>
    <dl className="sm-details"><div><dt>Surat Dari</dt><dd>{detail.sender}</dd></div><div><dt>Tanggal Surat</dt><dd>{detail.letterDate}</dd></div><div><dt>Tanggal Diinput</dt><dd>{detail.receivedDate}</dd></div><div><dt>Klasifikasi</dt><dd>{classificationLabel(detail.classification)}</dd></div>{intakeRecord&&<><div><dt>Jenis Surat</dt><dd>{kindLabels[intakeRecord.letterKind]||intakeRecord.letterKind}</dd></div><div><dt>Batas Respons</dt><dd>{intakeRecord.responseDue?readableDate(intakeRecord.responseDue):'Tanpa batas respons'}</dd></div>{intakeRecord.eventStart&&<div className="sm-span"><dt>Pelaksanaan</dt><dd>{intakeRecord.eventStart.replace('T',' ').slice(0,16)} WIB · {intakeRecord.eventLocation||'Lokasi belum dicatat'}</dd></div>}</>}<div className="sm-span"><dt>Perihal</dt><dd>{detail.subject}</dd></div></dl>
    {detail.status==='draft'&&canEdit&&<div className="sm-register"><strong>Draft Surat</strong><p>Lengkapi informasi, pilihan disposisi dan lampiran dalam satu form sebelum pengajuan.</p><button className="btn primary" type="button" onClick={beginEdit}>Lengkapi & Ajukan</button></div>}

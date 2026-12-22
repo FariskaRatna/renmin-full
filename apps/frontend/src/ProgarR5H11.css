@@ -1,4 +1,3 @@
-/* R5H11: Program Anggaran & Pagu Anggaran (Subbagren). */
 .sdl-progar{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);min-width:0}
 .sdl-progar>*{min-width:0}
 .sdl-progar__toolbar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
@@ -32,9 +31,6 @@
 .sdl-progar__program-meta{display:grid;justify-items:end;gap:1px;text-align:right}
 .sdl-progar__program-meta span,.sdl-progar__program-meta small{font-size:11px;color:var(--muted)}
 .sdl-progar__program-meta strong{font-size:15px;font-variant-numeric:tabular-nums}
-/* Kepala kartu program: identitas di kiri; Ubah/Hapus Program di kanan ATAS, lalu
- * ringkasan pagu di bawahnya; "Tambah Kegiatan" di baris sendiri dekat tabel.
- * Ukuran tombol sama dengan tombol baris kegiatan. */
 .sdl-progar__program-head>div:first-child{grid-column:1;grid-row:1/3}
 .sdl-progar__program-tools{grid-column:2;grid-row:1;display:flex;justify-content:flex-end;flex-wrap:wrap;gap:6px}
 .sdl-progar__program-meta{grid-column:2;grid-row:2}
@@ -95,7 +91,6 @@
 :root[data-theme=dark] .sdl-progar__badge.is-kosong{background:#22324a;color:#9fb0c4}
 :root[data-theme=dark] .btn.sdl-progar__danger{color:#f0a39b;border-color:#5a2c28}
 
-/* R5H12: realisasi per kegiatan */
 .sdl-progar__stats--4{grid-template-columns:repeat(4,minmax(0,1fr))}
 @media(max-width:900px){.sdl-progar__stats--4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:520px){.sdl-progar__stats--4{grid-template-columns:1fr}}
@@ -111,19 +106,16 @@
 :root[data-theme=dark] .sdl-progar__meter em{color:#edf2f7}
 :root[data-theme=dark] .sdl-progar__file{color:#9fbdf0}
 
-/* R5H13: isian pilihan, isian setengah lebar (target TW) */
 .sdl-progar__fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 .sdl-progar__fields label{grid-column:1/-1}
 .sdl-progar__fields label.is-half{grid-column:auto}
 .sdl-progar__fields select{font:inherit;font-size:13px;color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:10px;padding:10px 12px;width:100%}
 
-/* R5H13: dokumen perencanaan */
 .sdl-progar__check{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;color:var(--muted);align-self:center}
 .sdl-progar__tag{display:inline-block;margin-left:8px;font-size:10.5px;font-weight:800;padding:2px 7px;border-radius:6px;background:#e9f0fb;color:#24477e;vertical-align:middle}
 .sdl-progar__old td{opacity:.6}
 a.btn{text-decoration:none}
 
-/* R5H13: monitoring kinerja */
 .sdl-kinerja__table td.is-num{padding-right:10px}
 .sdl-kinerja__cell{all:unset;box-sizing:border-box;display:inline-grid;justify-items:end;gap:1px;min-width:86px;padding:6px 8px;border-radius:8px;font-variant-numeric:tabular-nums;text-align:right}
 button.sdl-kinerja__cell{cursor:pointer;border:1px solid transparent}
@@ -144,12 +136,10 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 :root[data-theme=dark] .sdl-progar .is-low{background:#3e1f1c !important;color:#f0a39b !important}
 .sdl-progar__file:focus-visible{outline:3px solid rgba(47,82,144,.4);outline-offset:2px;border-radius:4px}
 
-/* R5H14: pemberitahuan DIPA belum sah */
 .sdl-progar__notice{padding:16px 18px;display:grid;gap:6px;justify-items:start;border-left:4px solid #d39a2c}
 .sdl-progar__notice strong{font-size:14px}
 .sdl-progar__notice p{margin:0;font-size:12.5px;color:var(--muted);line-height:1.6;max-width:760px}
 
-/* Dokumen Perencanaan: tombol Riwayat di baris dan jendela riwayat versi. */
 .sdl-progar__history{display:inline-flex;align-items:center;gap:4px;margin-top:6px;padding:3px 9px;border:1px solid var(--line,#d9e1ec);border-radius:999px;background:transparent;color:#2f5290;font-size:11.5px;font-weight:750;cursor:pointer}
 .sdl-progar__history:hover{background:#eef3fb}
 .sdl-progar__history:focus-visible{outline:3px solid rgba(47,82,144,.35);outline-offset:2px}
@@ -163,14 +153,12 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 :root[data-theme=dark] .sdl-progar__history{color:#9fbbe8;border-color:#2b3c55}
 :root[data-theme=dark] .sdl-progar__history:hover{background:#1b2a3c}
 
-/* Dokumen Perancangan / Final (2026-11-16): tautan antarmenu dan penanda revisi berjalan. */
 .sdl-progar__link{background:none;border:0;padding:0;font:inherit;font-weight:600;color:var(--primary,#2f62b0);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
 .sdl-progar__link:focus-visible{outline:2px solid currentColor;outline-offset:2px;border-radius:2px}
 .sdl-progar__table small.sdl-progar__pending{color:#9a6400;font-weight:600}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sdl-progar__table small.sdl-progar__pending{color:#f0b54a}}
 :root[data-theme="dark"] .sdl-progar__table small.sdl-progar__pending{color:#f0b54a}
 
-/* R5H16: formulir dokumen dengan Tahap Pekerjaan, dan garis tahap di baris. */
 .sdl-progar__dokdialog{width:min(720px,100%)}
 .sdl-progar__tahap-section{display:grid;gap:12px;border-top:1px solid var(--border);padding-top:14px}
 .sdl-progar__tahap-section h3{margin:0;font-size:14px}
@@ -198,7 +186,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sdl-progar__ta{background:#24344d;color:#9fbdf0}}
 :root[data-theme="dark"] .sdl-progar__ta{background:#24344d;color:#9fbdf0}
 
-/* Detail dokumen + judul yang bisa diklik (2026-11-17). */
 .sdl-progar__open{all:unset;cursor:pointer;font-weight:750;color:var(--ink)}
 .sdl-progar__open:hover{text-decoration:underline;text-underline-offset:3px}
 .sdl-progar__open:focus-visible{outline:3px solid rgba(47,82,144,.4);outline-offset:2px;border-radius:4px}
@@ -216,7 +203,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 .sdl-progar__detail-actions{flex-wrap:wrap}
 @media(max-width:640px){.sdl-progar__meta-list{grid-template-columns:1fr}.sdl-progar__meta-list dd{margin-bottom:6px}}
 
-/* Lampiran tahap: banyak berkas per jenis (2026-11-17). */
 .sdl-progar__lampiran{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 .sdl-progar__lampiran li{display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 8px;border:1px solid var(--border);border-radius:8px;background:var(--card)}
 .sdl-progar__lampiran li span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -239,7 +225,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 .sdl-progar__doclist .sdl-progar__row-actions{flex-wrap:nowrap;justify-content:flex-end;white-space:nowrap}
 .sdl-progar__doclist .sdl-progar__table td:last-child{width:1%}
 
-/* Pemeriksaan tahap oleh Kasubbagren (2026-11-17). */
 .sdl-progar__check{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;cursor:pointer}
 .sdl-progar__check b{display:inline-block;min-width:20px;padding:0 6px;border-radius:10px;background:#fdf0d5;color:#8a5a00;text-align:center}
 .sdl-progar__ok{color:#1f6b4f;font-weight:600}
@@ -258,7 +243,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 .sdl-progar__tahap-locked li b{font-size:11.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--ink)}
 .sdl-progar__tahap-locked li span{margin-left:auto;font-size:11.5px;font-weight:650;color:#1f6b4f}
 
-/* Register tahap pekerjaan di Detail (2026-11-17): satu baris per tahap, rincian per baris. */
 .sdl-progar__register td{vertical-align:middle}
 .sdl-progar__register tr.is-open td{border-bottom-color:transparent}
 .sdl-progar__register-more td{padding-top:0;background:color-mix(in srgb,var(--card) 94%,#4b78ba 6%)}
@@ -270,7 +254,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 .sdl-progar__detail .sdl-progar__filters{margin-bottom:2px}
 .sdl-progar__footer-left{margin-right:auto}
 @media(max-width:640px){.sdl-progar__register-grid{grid-template-columns:1fr}.sdl-progar__register .sdl-progar__ringkas,.sdl-progar__register .sdl-progar__col-lamp{display:none}}
-/* Halaman detail tahap di dalam dialog Detail (2026-11-17). */
 .sdl-progar__backbar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--border)}
 .sdl-progar__back{padding:7px 14px}
 .sdl-progar__tahap-head .sdl-progar__eyebrow{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -285,7 +268,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 .sdl-progar__pager{display:inline-flex;gap:6px}
 .sdl-progar__row-link{cursor:pointer}
 .sdl-progar__row-link:hover td{background:color-mix(in srgb,var(--card) 94%,#4b78ba 6%)}
-/* Jarak sel register: .data-table tidak memberi padding pada td. */
 .sdl-progar__register th,.sdl-progar__register td{padding:12px 16px}
 .sdl-progar__register td{border-bottom:1px solid var(--border);line-height:1.45}
 .sdl-progar__register tbody tr:last-child td{border-bottom:0}
@@ -300,10 +282,8 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 @media(max-width:640px){.sdl-progar__detail .sdl-progar__meta-list{gap:2px 12px}.sdl-progar__detail .sdl-progar__meta-list dd{margin-bottom:8px}}
 .sdl-progar__register td:nth-child(3){white-space:nowrap}
 .sdl-progar__register .sdl-progar__ringkas{max-width:300px}
-/* Estimasi anggaran di Detail dokumen (2026-11-17). */
 .sdl-progar__anggaran>span{display:inline-flex;align-items:center;gap:10px}
 .sdl-progar__anggaran small{display:block;margin-top:3px;font-size:12px}
-/* R5H19: ringkasan realisasi laporan, revisi POK/RPD, RPD bulanan (2026-11-18). */
 .sdl-progar__ringkasan-note{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:0 0 12px;font-size:13px}
 .sdl-progar__ringkasan tfoot th,.sdl-progar__detail tfoot th{padding:12px 16px;border-top:2px solid var(--border);font-weight:750;text-align:left}
 .sdl-progar__detail tfoot th.is-num{text-align:right}
@@ -323,7 +303,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 .sdl-progar__ringkasan td:first-child strong,.sdl-progar__ringkasan td:first-child small{display:block;min-width:220px}
 .sdl-progar__file.is-full{max-width:none;white-space:normal;text-align:left}
 
-/* Lampiran dokumen di luar tahap (migrasi 063) */
 .sdl-progar__lampdok-note{margin:0 0 8px;font-size:12px}
 .sdl-progar__lampdok{list-style:none;margin:0 0 10px;padding:0;display:grid;gap:6px}
 .sdl-progar__lampdok li{display:flex;align-items:center;gap:10px;padding:7px 10px;border:1px solid var(--line,#d9e1ec);border-radius:8px;min-width:0}
@@ -338,7 +317,6 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 :root[data-theme=dark] .sdl-progar__lampdok-jenis.is-docx{background:#1c3152;color:#9fbdf0}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .sdl-progar__lampdok li{border-color:#2b3c55}:root:not([data-theme="light"]) .sdl-progar__lampdok-jenis{background:#3a1f22;color:#f2b8b8}:root:not([data-theme="light"]) .sdl-progar__lampdok-jenis.is-xlsx{background:#17352a;color:#9fd8b3}:root:not([data-theme="light"]) .sdl-progar__lampdok-jenis.is-docx{background:#1c3152;color:#9fbdf0}}
 
-/* R5H22: sumber surat tahap (disposisi / surat masuk) */
 .sdl-sumber{border:1px solid var(--line,#d9e1ec);border-radius:10px;padding:8px 12px 10px;margin:0;display:grid;gap:8px;grid-column:1/-1}
 .sdl-sumber legend{font-size:12.5px;font-weight:700;padding:0 4px}
 .sdl-sumber__modes{display:flex;flex-wrap:wrap;gap:6px}
@@ -355,6 +333,5 @@ button.sdl-kinerja__cell:focus-visible{outline:3px solid rgba(47,82,144,.35)}
 .sdl-progar__fields .sdl-sumber__modes label{display:inline-flex;grid-template-columns:none;align-items:center;gap:6px;width:auto;padding:5px 12px;font-size:12.5px;line-height:1.2;white-space:nowrap}
 .sdl-progar__fields .sdl-sumber__modes input[type=radio]{width:14px;height:14px;min-height:0;padding:0;margin:0;border:0;box-shadow:none;flex:none;accent-color:#1d3557}
 
-/* R5H25: tahap lama yang dinonaktifkan di Master Data. */
 .sdl-progar__tag.sdl-progar__tag-off{margin-left:6px;background:transparent;border:1px dashed var(--border);color:var(--muted);font-weight:600}
 :root[data-theme=dark] .sdl-progar__tag.sdl-progar__tag-off{background:transparent;color:var(--muted)}

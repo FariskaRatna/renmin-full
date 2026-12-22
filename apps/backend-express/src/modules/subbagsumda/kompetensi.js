@@ -267,8 +267,6 @@ export function createSumdaKompetensiRouter({ pool, config, files: store = creat
     res.status(204).end()
   }))
 
-  /* ------------------------------------------------------------ Lampiran */
-
   router.post('/:id/lampiran', handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)

@@ -32,7 +32,6 @@ export function gajiSel(sel, kolom) {
   return n
 }
 
-/** MKG (kolom KGB RAKAP): angka 0–40 atau "8 TAHUN". */
 export function mkgSel(sel, kolom) {
   if (!sel || sel.v === '') throw new GalatBaris('mkg_tidak_sah', kolom)
   let n = NaN
@@ -87,7 +86,6 @@ export function normalisasiBarisKgb(sel, ctx) {
     if (nilai.gajiBaru < nilai.gajiLama) throw new GalatBaris('gaji_turun', judulDari('gajiBaru'))
     nilai.mkg = mkgSel(ambil('mkg'), judulDari('mkg'))
     nilai.tmt = tanggalSel(ambil('tmt'), ctx.date1904, judulDari('tmt'))
-    // CHECK 081: TMT 1970-01-01 – 2100-12-01 (tanggalSel menerima mulai 1940).
     if (!nilai.tmt || nilai.tmt < '1970-01-01') throw new GalatBaris('tanggal_tidak_sah', judulDari('tmt'))
     if (!nilai.tmt.endsWith('-01')) throw new GalatBaris('tmt_bukan_tanggal_1', judulDari('tmt'))
     const b = ambil('berikutnya')

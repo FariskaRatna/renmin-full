@@ -67,7 +67,6 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   const GET = [`${UKP}/bintara`, `${UKP}/bintara/rekap`, `${UKP}/berkas`, B(pama)]
   const jumlahBerkas = async () => (await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_ukp_berkas')).rows[0].n
 
-  // ---- 1. Guard ----
   for (const p of GET) {
     status(await anon.call('GET', p), 401, `anonim GET ${p}`)
     status(await sa.call('GET', p), 403, `Superadmin GET ${p}`)
@@ -83,7 +82,6 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   status(await put(penuh, pama, sah, true, { origin: 'https://evil.example' }), 403, 'PUT berkas Origin asing')
   equal(await jumlahBerkas(), 0, 'tidak ada checklist dari percobaan yang ditolak')
 
-  // ---- 2. Matriks R/U/E ----
   for (const p of GET) {
     status(await baca.call('GET', p), 200, `baca saja GET ${p}`)
     status(await ubah.call('GET', p), 403, `ubah saja (tanpa R) GET ${p}`)
@@ -112,14 +110,12 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   equal((await ekspor.call('GET', `${EKSPOR}/ukp-berkas?periode=${P}`)).text.includes('RAHASIA'), false, 'ekspor ukp-berkas tanpa catatan')
   status(await ekspor.call('GET', `${EKSPOR}/ukp-berkas?periode=2027-03-01`), 400, 'ekspor ukp-berkas periode 1 Mar → 400')
 
-  // ---- 3. Catatan tidak bocor ----
   const audit = (await env.pool.query("SELECT metadata::text AS m FROM sdl_audit_events WHERE event_key='subbagsumda.ukp.berkas'")).rows
   equal(audit.length === 2 && audit.every((a) => !/RAHASIA|catatan|Personel Uji/.test(a.m)), true, 'audit berkas tanpa catatan dan nama (K12)')
   const basi = await put(penuh, pama, { items: [{ kode: 'p02', status: 'ada', catatan: 'CATATAN-RAHASIA-BASI' }], version: 0 })
   status(basi, 409, 'versi basi → 409')
   equal(/RAHASIA|duplicate|constraint|violates|sdl_/.test(basi.text), false, '409 tanpa catatan/detail pg')
 
-  // ---- 4. Masukan jahat ----
   const v1 = 1
   for (const [label, body] of [
     ['kunci badan asing', { ...sah, version: v1, pangkat: 'KOMPOL' }],
@@ -148,7 +144,6 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   equal((await env.pool.query('SELECT version FROM sdl_sumda_ukp_berkas WHERE personel_id=$1::uuid', [pama.id])).rows[0].version, 1,
     'checklist PAMA tetap versi 1 setelah semua penolakan')
 
-  // ---- 4b. Perbaikan /review (S1, S2) dan batas tambahan ----
   const catatanPama = async (kode) => (await env.pool.query(
     `SELECT i.catatan FROM sdl_sumda_ukp_berkas_item i JOIN sdl_sumda_ukp_berkas b ON b.id = i.berkas_id
       WHERE b.personel_id = $1::uuid AND i.kode = $2`, [pama.id, kode])).rows[0]?.catatan
@@ -184,7 +179,6 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
     contains(await put(penuh, p, { items: [{ kode, status: 'ada' }], version: 0 }), 'bukan_calon_ukp', `${label} tanpa checklist → bukan_calon_ukp`)
     contains(await penuh.call('GET', B(p)), 'bukan_calon_ukp', `${label} GET detail → bukan_calon_ukp`)
   }
-  // Dua PUT version 0 serentak: tepat satu yang membuat checklist.
   const serentak = await personel('SERENTAK', { pangkat: 'BRIPTU', terakhir: '2020-01-01' })
   const dua = await Promise.all([0, 1].map(() => put(penuh, serentak, { items: [{ kode: 'b01', status: 'ada' }], version: 0 })))
   equal(dua.map((r) => r.status).sort().join(), '200,409', 'dua PUT version 0 serentak → satu 200, satu 409')
@@ -198,7 +192,6 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   const vPama = await versiPama()
   equal(vPama, 5, 'checklist PAMA versi 5 setelah uji 4b')
 
-  // ---- 5. Kolom Master lewat PATCH ----
   const form = await personel('FORM', { pangkat: 'BRIPTU', terakhir: '2020-01-01' })
   const dasar = { nrp: N('FORM'), nama: 'Personel Uji UKP FORM', jenis: 'Polri', pangkat: 'BRIPTU', status: 'Aktif', tanggalPensiun: '2060-01-01',
     jabatan: '', bagian: 'Bagian Uji' }
@@ -217,7 +210,6 @@ export async function verifyR5H42SumdaUkpLanjutan({ env }) {
   const k = await kolom()
   equal(k.dikum_status === 'Non Dinas' && k.dikum_akreditasi === 'A' && k.dikjur === 'DIKJUR UJI' && k.pi === true, true, 'kolom Master tersimpan')
 
-  // ---- 6. Pencabutan ----
   const id = users.penuh_r5h42.id
   const lagi = () => put(penuh, pama, { items: [{ kode: 'p03', status: 'ada' }], version: vPama })
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])

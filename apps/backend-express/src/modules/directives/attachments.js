@@ -136,7 +136,6 @@ export async function canReadSentFile(pool, actorId, directiveId) {
 
 const FILE_COLUMNS = 'SELECT id::text,filename,mime_type,size_bytes,created_at'
 
-/** GET /draft/attachments — endpoint 83. */
 export function listDraftFiles({ pool }) {
   return async (req, res) => {
     if (!(await draftPermission(res, pool, req.actor))) return
@@ -253,7 +252,6 @@ export function uploadDraftFile({ pool, config, files: store = createFileStore(c
   }
 }
 
-/** DELETE /draft/attachments/:fileID — endpoint 85. */
 export function deleteDraftFile({ pool }) {
   return async (req, res) => {
     if (!(await draftPermission(res, pool, req.actor))) return
@@ -300,7 +298,6 @@ export function deleteDraftFile({ pool }) {
   }
 }
 
-/** GET /:id/attachments — endpoint 92. */
 export function listSentFiles({ pool }) {
   return async (req, res) => {
     const id = req.params.id
@@ -334,7 +331,6 @@ export function listSentFiles({ pool }) {
   }
 }
 
-/** GET /attachments/:fileID/download — endpoint 86. */
 export function getDirectiveFile({ pool, config, files: store = createFileStore(config) }) {
   return async (req, res) => {
     const id = req.params.fileID

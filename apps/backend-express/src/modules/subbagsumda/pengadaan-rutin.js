@@ -101,8 +101,6 @@ async function bacaTahunan(pool, query) {
   })
 }
 
-/* ------------------------------------------------------------------------------------ router */
-
 export function createSumdaRutinRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
   const router = Router()

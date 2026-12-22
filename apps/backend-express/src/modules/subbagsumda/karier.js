@@ -409,8 +409,6 @@ export function createSumdaKarierRouter({ pool, config, files: store = createFil
     if (berubah.length) await audit(c, req.actor, 'subbagsumda.personel.update', 'subbagsumda.personel', p.id, { fields: berubah, version: p.version + 1 })
   }
 
-  /* ------------------------------------------------------------ Lampiran */
-
   async function cekTerbuka(c, id, lock) {
     const r = await c.query(`SELECT status,personel_id::text FROM sdl_sumda_karier WHERE id=$1::uuid${lock ? ' FOR UPDATE' : ''}`, [id])
     if (r.rowCount !== 1) throw new HttpError(404, 'not_found')

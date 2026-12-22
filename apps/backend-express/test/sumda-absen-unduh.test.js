@@ -55,7 +55,7 @@ test('R5H54 D4: unduhan kedua aktor yang sama dan unduhan di atas MAKS_UNDUH →
       assert.equal(kedua.headers.get('retry-after'), '5')
       assert.deepEqual(await kedua.json(), { error: 'try_later' })
 
-      const lain = sv.get(path, AKTOR[1]) // jatah ke-2 masih ada
+      const lain = sv.get(path, AKTOR[1])
       await tunggu(80)
       const ketiga = await sv.get(path, AKTOR[2])
       assert.equal(ketiga.status, 429, `${path}: di atas MAKS_UNDUH`)

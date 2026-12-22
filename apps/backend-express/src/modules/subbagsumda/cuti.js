@@ -284,7 +284,7 @@ export function createSumdaCutiRouter({ pool, config, files: store = createFileS
     const bulan = req.query.bulan === undefined || req.query.bulan === '' ? null : bulanParam(req.query.bulan)
     const { page, size } = halaman(req)
     const where = ['TRUE']
-    const args = [req.actor, await can(req.actor, P.approve)] // $1/$2: penyamaran catatan Sakit (S3)
+    const args = [req.actor, await can(req.actor, P.approve)]
     if (q !== '') {
       args.push(`%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`)
       where.push(`(p.nama ILIKE $${args.length} OR ${cariNomorSql('p', `$${args.length}`)})`)
@@ -454,8 +454,6 @@ export function createSumdaCutiRouter({ pool, config, files: store = createFileS
     })
     respond(res, 200, { item })
   }))
-
-  /* ------------------------------------------------------------ Lampiran */
 
   // K36: unggah selama Diajukan/Diproses/Disetujui/Selesai; hapus hanya sebelum Disetujui.
   const BOLEH_UNGGAH = ['Diajukan', 'Diproses', 'Disetujui', 'Selesai']

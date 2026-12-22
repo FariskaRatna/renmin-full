@@ -77,7 +77,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   const jalankan = (s, [, m, path, b]) => (m === 'UPLOAD' ? tambah(s, PNG) : m === 'UPLOADV' ? ganti(s, p0.id, pdf('x')) : s.call(m, path, b ?? null, m !== 'GET'))
   const singkat = (p) => p.slice(B.length).replace(/[0-9a-f-]{36}/g, ':id') || '/'
 
-  // ---- 1. Guard ----
   const g0 = await hitung(env)
   for (const e of semua().filter((x) => x[1] === 'GET')) status(await jalankan(anon, e), 401, `anonim ${singkat(e[2])}`)
   for (const e of semua()) status(await jalankan(sa, e), 403, `Superadmin ${e[1]} ${singkat(e[2])}`)
@@ -95,7 +94,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   }
   equal(await hitung(env), g0, 'penolakan guard tanpa jejak')
 
-  // ---- 2. Matriks ----
   contains(await baca.call('GET', `${B}/capabilities`), '"canRead":true,"canManage":false', 'capabilities baca')
   contains(await kelola.call('GET', `${B}/capabilities`), '"canRead":true,"canManage":true', 'capabilities kelola (manage memberi baca)')
   for (const e of semua()) status(await jalankan(baca, e), e[0] === 'R' ? 200 : 403, `baca saja ${e[1]} ${singkat(e[2])}`)
@@ -104,7 +102,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   status(await ganti(baca, p0.id, Buffer.alloc(11 << 20, 0x41)), 403, 'baca saja ganti 11 MB → 403 dahulu')
   equal(await hitung(env), m0, 'penolakan matriks tanpa jejak')
 
-  // ---- 3. Format sah, strict, berkas berbahaya ----
   for (const [label, data, filename] of [['JPG', JPG, 'a.jpg'], ['JPEG', JPG, 'a.jpeg'], ['WEBP lossy', WEBP, 'a.webp'], ['WEBP lossless', WEBPL, 'a.webp'], ['PDF', pdf('p'), 'a.pdf']]) {
     const r = await tambah(kelola, data, { filename, judul: `Peta ${label}` })
     status(r, 201, `format sah ${label}`)
@@ -124,7 +121,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   status(await tambah(kelola, Buffer.alloc(11 << 20, 0x41)), 413, 'kelola 11 MB → 413')
   const webpPalsu = (() => { const x = Buffer.from(WEBP); x.write('WAVE', 8, 'latin1'); return x })()
   const webpAnim = await sharp({ create: { width: 20, height: 20, channels: 3, background: '#123' } }).webp().toBuffer().then((w) => {
-    // VP8X dengan flag animasi di depan chunk gambar.
     const vp8 = w.subarray(12); const x = Buffer.alloc(18); x.write('VP8X', 0, 'latin1'); x.writeUInt32LE(10, 4); x[8] = 0x02; x.writeUIntLE(19, 12, 3); x.writeUIntLE(19, 15, 3)
     const isi = Buffer.concat([x, vp8]); const h = Buffer.alloc(12); h.write('RIFF', 0, 'latin1'); h.writeUInt32LE(4 + isi.length, 4); h.write('WEBP', 8, 'latin1')
     return Buffer.concat([h, isi])
@@ -170,7 +166,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   ]) { const r = await tambah(kelola, data, { filename }); status(r, 400, `berkas: ${label}`); contains(r, 'invalid_file_type', `berkas: ${label} kode`) }
   equal(await hitung(env), b0, 'penolakan bentuk/berkas tanpa jejak')
 
-  // ---- 4. Ganti berkas (format lain), unduh, IDOR ----
   const gv = json(await ganti(kelola, p0.id, pdf('v2'), { fields: { catatan: 'Revisi alur' } }))
   equal(gv.versi, 2, 'ganti berkas → v2'); equal(gv.item.berkas.tipe, 'pdf', 'format boleh berbeda (K6)')
   truthy((await baca.call('GET', `${P0}/versi/1/berkas`)).body.equals(PNG), 'v1 byte-identik')
@@ -188,7 +183,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   truthy(/^attachment/.test(u.headers.get('content-disposition') ?? ''), 'attachment')
   equal(/storage_key|"body"|sha256/.test((await baca.call('GET', P0)).text), false, 'detail tanpa kunci objek/isi')
 
-  // ---- 5. Batas + balapan ----
   await env.pool.query(`INSERT INTO sdl_binfung_peta_proses_versi(peta_id,versi,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by)
     SELECT peta_id,g,catatan,filename,tipe,size_bytes,sha256,body,storage_key,uploaded_by FROM sdl_binfung_peta_proses_versi, generate_series(2,19) g
      WHERE peta_id=$1::uuid AND versi=1`, [p1.id])
@@ -203,7 +197,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   // Isi batas dibuang lagi (baris sintetis tanpa versi) agar bagian berikutnya bisa menambah peta.
   await env.pool.query("DELETE FROM sdl_binfung_peta_proses WHERE judul LIKE 'Isi batas %'")
 
-  // ---- 6. Peta dihapus mengunci mutasi ----
   let d0 = item(await baca.call('GET', P0))
   status(await kelola.call('POST', `${P0}/hapus`, { alasan: 'Uji', version: d0.version }, true), 200, 'hapus peta')
   d0 = item(await baca.call('GET', P0))
@@ -215,7 +208,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   equal(await hitung(env), h0, 'mutasi peta dihapus tanpa jejak')
   status(await baca.call('GET', `${P0}/versi/2/berkas`), 200, 'berkas peta dihapus tetap terunduh')
 
-  // ---- 7. CHECK DB ----
   const c = await env.pool.connect()
   try {
     for (const [label, q, args] of [
@@ -231,7 +223,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
     }
   } finally { c.release() }
 
-  // ---- 8. Kunci evidence kosong ----
   const tk = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tk.base).bootstrap()
@@ -241,7 +232,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
     status(await b.call('GET', `${B}/${p1.id}/versi/1/berkas`), 503, 'unduh tanpa kunci evidence')
   } finally { await tk.close() }
 
-  // ---- 9. Mode s3 ----
   const s3 = s3Cfg({ bucket: 'sdl-sec-r5h49' })
   await buatBucket(s3)
   const appS = await appS3(env, s3, randomBytes(32))
@@ -265,7 +255,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   equal(detectFileType(WEBP), '', '/unit-work (detectFileType) tidak mengenali WEBP')
   equal(await tipeBerkasDariIsi(WEBP, 'png'), '', 'WEBP tidak lolos sebagai PNG di menu lain')
 
-  // ---- 12. Beranda (R5H49b): baca-saja untuk semua akun operasional; bukan perluasan hak Subbagbinfung ----
   const BR = '/api/v1/beranda/peta-proses'
   await env.createRole('br_r5h49_urmin', 'br_r5h49_urmin')
   const uUr = await env.createUser('urmin_r5h49'); await env.attachUnit(uUr.id, 'urmin')
@@ -369,7 +358,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   await env.revokeGrants(uUr.id, 'br_r5h49_urmin')
   status(await sUr.call('GET', `${BR}/`), 403, 'beranda: grant dicabut')
 
-  // ---- 11. Pencabutan ----
   const id = users.kelola_r5h49.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await kelola.call('GET', `${B}/`), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }

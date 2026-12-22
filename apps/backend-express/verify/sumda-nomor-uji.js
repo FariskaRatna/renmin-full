@@ -8,9 +8,7 @@ import { createHash } from 'node:crypto'
  */
 export const awalanUji = (rilis) => `9927${rilis}`
 const angka = (label, digit) => String(BigInt(`0x${createHash('sha256').update(String(label).toLowerCase()).digest('hex').slice(0, 16)}`) % (10n ** BigInt(digit))).padStart(digit, '0')
-/** NRP uji: awalan (6) + 8 digit = 14 digit (lolos format NRP baru 8–18 angka). */
 export const nrpUji = (awalan, label) => awalan + angka(label, 8)
-/** NIP uji: awalan (6) + 12 digit = 18 digit. */
 export const nipUji = (awalan, label) => awalan + angka(`nip:${label}`, 12)
 /** Potongan WHERE pembersihan: personel ber-NRP ATAU ber-NIP dengan awalan (tanpa parameter; awalan hanya angka). */
 export const sqlNomorUji = (awalan, alias = '') => {

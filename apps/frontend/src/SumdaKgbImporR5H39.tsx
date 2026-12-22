@@ -5,13 +5,6 @@ import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 import './SumdaR5H34.css'
 
-/**
- * R5H39 (K13): impor register KGB dari berkas RAKAP (sheet bawaan "2025-2026"). Tiga langkah seperti impor Animo (R5H34),
- * tetapi TIDAK ganti utuh: kunci (personel, TMT) → baru / berubah / sama; sel kosong tidak menghapus; tidak ada baris yang
- * dihapus. Master Personel tidak disentuh. Hak: kgb.read DAN kgb.impor. Backend: POST /kgb/impor, GET /kgb/impor/contoh.
- * Gaji tampil di daftar perubahan (R14) — layar ini hanya untuk pemegang hak impor.
- */
-
 type Galat = { baris: number; nrp?: string; nomorJenis?: string; kode: string; kolom?: string; barisLain?: number[]; barisLainJumlah?: number }
 type Ringkasan = { baris: number; baru: number; berubah: number; sama: number; galat: number; peringatan: number }
 type Pratinjau = {

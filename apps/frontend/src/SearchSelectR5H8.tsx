@@ -1,17 +1,6 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import './SearchSelectR5H8.css'
 
-/**
- * R5H8: dropdown yang bisa dicari, untuk pilihan yang isinya dari Master Data.
- *
- * Dibuka -> kotak cari di paling atas (langsung fokus), daftar yang bisa
- * di-scroll di bawahnya. Keyboard: panah atas/bawah, Enter memilih, Esc menutup.
- *
- * Komponen ini sering diletakkan di dalam <label> formulir. Klik di dalam
- * panel karena itu di-preventDefault: tanpa itu, peramban meneruskan klik ke
- * elemen pertama yang bisa diberi label (tombol pemicu) dan panel langsung
- * tertutup lagi.
- */
 export type SearchOption = { value: string; label: string }
 
 const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLocaleLowerCase('id-ID')
@@ -33,8 +22,6 @@ export function SearchSelect({ value, options, onChange, placeholder = 'Pilih...
   const list = useRef<HTMLUListElement>(null)
   const listId = useId()
 
-  // Nilai tersimpan yang tidak ada di daftar (nama lama di Master Data) tetap
-  // bisa tampil dan dipilih, supaya data lama tidak terlihat kosong.
   const all = useMemo(() => value && !options.some(o => o.value === value)
     ? [...options, { value, label: `${value} (nilai lama)` }]
     : options, [options, value])

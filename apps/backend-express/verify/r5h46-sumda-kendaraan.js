@@ -277,7 +277,6 @@ async function main() {
       (await servis(op, g)).status === 409 && (await serah(op, g)).status === 409 && (await unggah(op, g, 'STNK')).status === 409)
     const pakaiUlang = await call(op, 'POST', V, isi({ nomorRangka: g.nomorRangka, nopolDinas: g.nopolDinas, nomorMesin: g.nomorMesin }))
     check('identitas kendaraan Dihapus boleh dipakai ulang', pakaiUlang.status === 201, short(pakaiUlang))
-    // Pengusul memutus / pengubah sejak usulan.
     let h = await buat(ka)
     h = (await aksi(ka, h, 'usulkan_hapus', { catatan: 'Usulan oleh Kasubbag' })).body.item
     await unggah(op, h, 'SK_PENGHAPUSAN')
@@ -322,7 +321,6 @@ async function main() {
     const kode = (b) => p.galat.filter((x) => x.baris === b).map((x) => x.kode).join(',')
     const warn = (b) => p.peringatan.filter((x) => x.baris === b).map((x) => x.kode).join(',')
     check('ringkasan: 3 baru (1, 5, 6), 1 berubah (2)', p.ringkasan.baru === 3 && p.ringkasan.berubah === 1, JSON.stringify(p.ringkasan))
-    // Baris lembar = nomor data + 3 (dua baris judul + baris penomoran).
     check('galat: kondisi_ganda (6), nomor_rangka_kosong (7), rangka ganda dalam berkas (10, 11), jenis_kosong (12), kondisi_kosong (13)',
       kode(6) === 'kondisi_ganda' && kode(7) === 'nomor_rangka_kosong' && kode(10) === 'nomor_rangka_ganda' && kode(11) === 'nomor_rangka_ganda' &&
       kode(12) === 'jenis_kosong' && kode(13) === 'kondisi_kosong', JSON.stringify(p.galat))

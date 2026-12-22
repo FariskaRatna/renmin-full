@@ -4,11 +4,6 @@ import { ERRORS_ABSEN } from './SumdaAbsenGalat'
 import { showToast } from './UIFeedback'
 import './SumdaR5H53.css'
 
-/**
- * R5H53: tab Rekap Absen (arah A). Lima rekap dari GET /absen/rekap — hari ini (dihitung server) atau arsip tutup buku
- * (rekap tersimpan, tidak dihitung ulang). DSP golongan bisa diubah di tab Per pangkat oleh akun berhak kelola.
- */
-
 const api = makeApi(ERRORS_ABSEN, 'Rekap Absen tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
 type Jenis = 'perbagian' | 'perpangkat' | 'detail' | 'jabatan' | 'polwan'
@@ -41,7 +36,7 @@ async function unduh(periode: string, versi: number | null) {
 
 export default function SumdaAbsenRekapR5H53({ kelola, periodeAwal, onLost }: { kelola: boolean; periodeAwal: string; onLost: () => void }) {
   const [arsip, setArsip] = useState<Arsip[]>([])
-  const [pilihan, setPilihan] = useState(periodeAwal) // '' = hari ini; 'YYYY-MM' (aktif) atau 'YYYY-MM@v'
+  const [pilihan, setPilihan] = useState(periodeAwal)
   const [jenis, setJenis] = useState<Jenis>('perbagian')
   const [res, setRes] = useState<Respons<unknown> | null>(null)
   const [error, setError] = useState('')
@@ -108,8 +103,6 @@ const CATATAN: Record<Jenis, ReactNode> = {
   polwan: <>Sumber: tanda Polwan / PNS wanita di Master Personel.</>,
 }
 
-/* ------------------------------------------------------------- Per bagian */
-
 type ItemPB = { bagianId: string; nama: string; kelompok: string; jumlah: number; dspResmi: number | null; selisih: number | null
   pinjamDalam: number | null; pinjamLuar: number | null; ril: number | null; slotFormasi: number | null; lowong: number | null }
 type DPerBagian = { items: ItemPB[]; tanpaFormasi: { jumlah: number }; total: Omit<ItemPB, 'bagianId' | 'nama' | 'kelompok'> & { dspKosong: number }
@@ -145,8 +138,6 @@ function PerBagian({ d }: { d: DPerBagian }) {
     </div>}
   </>
 }
-
-/* ------------------------------------------------------------- Per pangkat */
 
 type BarisPP = Kol & { kode: string; label: string; golongan: string; ril: number }
 type GolPP = { kode: string; label: string; pangkat: string[]; dsp: number | null; ril: number; selisih: number | null; persen: number | null }
@@ -223,8 +214,6 @@ function DspGolongan({ kelola, onLost, onSaved }: { kelola: boolean; onLost: () 
   </section>
 }
 
-/* ------------------------------------------------------------- Detail */
-
 type IsiDetail = { n: Record<string, number>; subtotal: Record<string, number>; polri: number; pns: number; lainPolri: number; lainPns: number; tanpaPangkat: number; total: number }
 type DDetail = { kolom: { kode: string; label: string; kelompok: string }[]; items: (IsiDetail & { bagianId: string; nama: string })[]; tanpaFormasi: IsiDetail; total: IsiDetail }
 const SUB_POLRI = [['TAMTAMA', 'Tamtama'], ['BINTARA', 'Bintara'], ['PAMA', 'Pama'], ['PAMEN', 'Pamen'], ['PATI', 'Pati']]
@@ -251,8 +240,6 @@ function Detail({ d }: { d: DDetail }) {
     </Tabel>
   </>
 }
-
-/* ------------------------------------------------------------- Jabatan */
 
 type TSP = { tersedia: number; sisa: number; pinjam?: number }
 type DJabatan = { nivelering: string[]; grup: { label: string; nivelering: string[] }[]; pinjamMulai: string
@@ -282,8 +269,6 @@ function Jabatan({ d }: { d: DJabatan }) {
     <p className="sdl-rekap__legenda">T = tersedia · S = sisa (lowong) · P = pinjam jabatan (mulai {d.pinjamMulai})</p>
   </>
 }
-
-/* ------------------------------------------------------------- Polwan */
 
 type DPolwan = { pangkat: (Kol & { kode: string; label: string; jumlah: number })[]; lain: Kol & { jumlah: number }
   items: { bagianId: string | null; nama: string; kelompok: string | null; polwan: number; pnsWanita: number; jumlah: number }[]; total: { polwan: number; pnsWanita: number; jumlah: number } }

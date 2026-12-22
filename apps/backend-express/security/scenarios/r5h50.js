@@ -79,11 +79,9 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
       (SELECT count(*) FROM sdl_audit_events WHERE subject_type='subbagsumda.pengadaan.rutin')::int AS a`)).rows[0]
   const pratinjau = (s, data, csrf = true, q = `tahun=${TAHUN}`) => s.upload(`${P}/impor/pratinjau?${q}`, { filename: 'rpd.xlsx', data, csrf })
 
-  // Data awal milik akun sah (dipakai sebagai target serangan).
   const a = item(await penuh.call('POST', P, isi({ uraian: '=HYPERLINK("http://contoh.invalid")' }), true))
   const awal = await jejak()
 
-  // ---- 1. Guard tanpa jejak ----
   const rute = [['GET', `${P}/opsi`], ['GET', P], ['GET', `${P}/ringkasan`], ['GET', `${P}/ekspor.csv`], ['GET', `${P}/${a.id}`],
     ['GET', `${P}/${a.id}/kontrak`], ['POST', P, isi({ uraian: 'ATK PENYUSUP' })], ['PATCH', `${P}/${a.id}`, { ...isi(), version: 1 }],
     ['PUT', `${P}/${a.id}/bulan`, { version: 1, bulan: b12({ 1: 5 }) }], ['DELETE', `${P}/${a.id}?version=1`], ['DELETE', `${P}/${a.id}/kontrak`]]
@@ -110,7 +108,6 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
   }
   equal(JSON.stringify(await jejak()), JSON.stringify(awal), 'penolakan guard tidak meninggalkan jejak (item, bulan, audit)')
 
-  // ---- 2. Matriks hak ----
   for (const [m, path, b] of rute.slice(6)) status(await baca.call(m, path, b ?? null, true), 403, `baca saja ${m} ${path.replace(P, '')}`)
   // Hak diperiksa sebelum body dibaca: berkas di atas batas dari akun baca → 403, bukan 413.
   status(await baca.upload(`${P}/${a.id}/kontrak`, { filename: 'besar.pdf', data: Buffer.alloc(6 << 20, 0x41) }), 403, 'baca saja unggah kontrak > 5 MB → 403 dahulu')
@@ -121,13 +118,11 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
   contains(await baca.call('GET', `${P}/opsi`), '"canRead":true,"canManage":false,"canExport":true', 'opsi baca')
   status(await kelola.call('GET', `${P}?tahun=${TAHUN}`), 200, 'kelola saja boleh membaca (K16)')
 
-  // ---- 3. Rute: /rutin tidak jatuh ke /:id paket ----
   contains(await baca.call('GET', P), '"items"', 'GET /pengadaan/rutin = daftar rutin')
   status(await penuh.call('PATCH', P, { nama: 'x' }, true), 404, 'PATCH /pengadaan/rutin → 404 (bukan PATCH /:id paket)')
   status(await baca.call('GET', `${P}/a/b/c`), 404, 'path rutin tak dikenal → 404')
   contains(await baca.call('GET', `${PAKET}/capabilities`), '"jenisDokumen"', 'capabilities paket tetap')
 
-  // ---- 4. CSRF / Origin / bentuk ----
   status(await penuh.call('POST', P, isi({ uraian: 'ATK CSRF' }), false), 403, 'tambah tanpa CSRF')
   status(await penuh.call('POST', P, isi({ uraian: 'ATK ORIGIN' }), true, { origin: 'https://evil.example' }), 403, 'tambah Origin asing')
   status(await penuh.call('PUT', `${P}/${a.id}/bulan`, { version: a.version, bulan: b12() }, false), 403, 'bulan tanpa CSRF')
@@ -144,7 +139,6 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
   for (const path of [P, `${P}/${a.id}`, `${P}/ringkasan`, `${P}/ekspor.csv`, `${P}/opsi`]) equal((await baca.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path.replace(P, '') || '/'}`)
   contains(await baca.call('GET', `${P}/ekspor.csv?tahun=${TAHUN}`), `"'=HYPERLINK(""http://contoh.invalid"")"`, 'ekspor CSV menetralkan formula')
 
-  // ---- 5. Impor berbahaya, tanpa jejak ----
   const sebelumImpor = await jejak()
   contains(await pratinjau(penuh, Buffer.from('bukan zip sama sekali')), 'bukan_xlsx', 'bukan zip → 400')
   const utuh = zip([...wb('worksheets/sheet1.xml', 'RPD'), { name: 'xl/worksheets/sheet1.xml', text: lembar('I. BELANJA RUTIN') }])
@@ -170,7 +164,6 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
   status(await pratinjau(penuh, rpd([{ uraian: 'ATK X' }]), true, `tahun=${TAHUN}&mode=simpan`), 400, 'kueri impor asing → 400')
   equal(JSON.stringify(await jejak()), JSON.stringify(sebelumImpor), 'impor berbahaya tidak meninggalkan jejak')
 
-  // ---- 6. Integritas impor ----
   const berkas = rpd([{ uraian: 'ATK IMPOR SATU', pagu: 5000 }, { uraian: 'SEWA IMPOR DUA', pagu: 7000 }])
   const pv = JSON.parse((await pratinjau(penuh, berkas)).text)
   const terapkan = (s, p, fields = {}) => s.upload(`${P}/impor/terapkan?tahun=${TAHUN}&sidik=${p.sidik}&harap=${encodeURIComponent(p.harap)}`, { filename: 'rpd.xlsx', data: berkas, fields })
@@ -187,7 +180,6 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
   const rz = (await env.pool.query('SELECT realisasi::text FROM sdl_sumda_rutin_bulan WHERE item_id=$1 ORDER BY bulan', [imp.id])).rows.map((r) => r.realisasi)
   equal(rz.join(','), '777,0,0,0,0,0,0,0,0,0,0,0', 'impor ulang tidak menimpa realisasi (K9)')
 
-  // ---- 7. K13 + K14 di bawah balapan ----
   for (let i = 0; i < 20; i++) {
     const x = item(await penuh.call('POST', P, isi({ uraian: `ATK BALAPAN ${i}` }), true))
     await Promise.all([
@@ -204,7 +196,6 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
   const ber = (await env.pool.query("SELECT i.id::text, i.version FROM sdl_sumda_rutin_item i WHERE i.id=$1", [imp.id])).rows[0]
   contains(await penuh.call('DELETE', `${P}/${ber.id}?version=${ber.version}`, null, true), 'ada_realisasi', 'hapus item berealisasi → 409')
 
-  // ---- 8. Kontrak PDF ----
   status(await kelola.upload(`${P}/${a.id}/kontrak`, { filename: 'a.pdf', data: raw('bukan pdf sama sekali') }), 400, 'bukan PDF')
   status(await kelola.upload(`${P}/${a.id}/kontrak`, { filename: 'a.pdf', data: Buffer.concat([raw('MZ'), PDF]) }), 400, 'polyglot berawalan MZ')
   for (const nama of ['a"b.pdf', 'a\r\nb.pdf', 'a‮fdp.exe.pdf', 'a.exe']) {
@@ -237,7 +228,6 @@ export async function verifyR5H50SumdaBelanjaRutin({ env }) {
     status(await b.call('GET', `${P}/${a.id}/kontrak`), 503, 'unduh tanpa kunci evidence (fail-closed)')
   } finally { await tanpaKunci.close() }
 
-  // ---- 9. Pencabutan ----
   const id = users.penuh_r5h50.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
   try { status(await penuh.call('GET', P), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }

@@ -1,5 +1,3 @@
-/* R5H7: jendela Tanda Tangani & Setujui (Kabagrenmin). Layar penuh, di atas
- * dialog Proses (.sumda-dialog-backdrop z-index 200). */
 .ttd-r5h7{--t-bg:#f4f6fa;--t-card:#fff;--t-ink:#17304f;--t-muted:#6f8199;--t-line:#dbe3ee;--t-accent:#2f6fc4;--t-gold:#b99058;
   position:fixed;inset:0;z-index:300;display:flex;flex-direction:column;background:var(--t-bg);color:var(--t-ink);font-size:13px}
 [data-theme=dark] .ttd-r5h7,.sdl-shell[data-theme="dark"] .ttd-r5h7{--t-bg:#0f1c2e;--t-card:#182a42;--t-ink:#eef3fa;--t-muted:#a9b9cd;--t-line:#2f4562;--t-accent:#5f9be6}

@@ -37,7 +37,6 @@ for (const [rot, a, ua, b, ub] of cases) {
     `${JSON.stringify(p)} ${JSON.stringify(q)}`)
 }
 
-// 2. Validasi penempatan.
 check('placement sah', cleanPlacement({ page: 1, x: 0.5, y: 0.7, w: 0.3, h: 0.1 }) !== null)
 for (const [label, bad] of [
   ['kunci asing', { page: 1, x: 0, y: 0, w: 0.3, h: 0.1, z: 1 }],
@@ -82,7 +81,6 @@ try {
   check('penandatanganan PDF contoh', false, String(error))
 }
 
-// 4. Penolakan.
 async function rejects(name, bytes, plc, expected) {
   try {
     await signPdf(bytes, signature, plc, label)
@@ -100,8 +98,6 @@ await rejects('PDF terenkripsi ditolak', encrypted, [cleanPlacement(placements[0
 const outDir = process.argv[2]
 if (outDir && output) {
   mkdirSync(outDir, { recursive: true })
-  // Versi rujukan: kotak merah di posisi yang sama, digambar dengan
-  // pemetaan yang sama, untuk dibandingkan dengan tanda tangannya.
   writeFileSync(join(outDir, 'r5h7-asli.pdf'), input)
   writeFileSync(join(outDir, 'r5h7-ttd.pdf'), output)
   console.log(`PDF ditulis ke ${outDir}`)

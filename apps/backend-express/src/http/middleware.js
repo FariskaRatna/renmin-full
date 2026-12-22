@@ -15,7 +15,6 @@ export function securityHeaders(req, res, next) {
   next()
 }
 
-/** Padanan chi middleware.RequestID. */
 export function requestId(req, res, next) {
   req.requestId = req.get('X-Request-Id') || randomUUID()
   next()

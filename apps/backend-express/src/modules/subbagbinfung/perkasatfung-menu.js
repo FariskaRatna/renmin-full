@@ -9,7 +9,6 @@
  * bind di SETIAP query (L5); objek menu dibekukan dan hanya tiga objek di bawah ini yang diterima `cekMenu`.
  */
 
-/** Label hierarki untuk respons (`hierarkiLabel`) dan formulir. */
 export const HIERARKI = Object.freeze({ perkadensus: 'Perkadensus', perkap: 'Perkap', sop: 'SOP' })
 
 function menuDokumen({ kunci, hierarki, label, teksBuat }) {
@@ -19,7 +18,6 @@ function menuDokumen({ kunci, hierarki, label, teksBuat }) {
   })
   return Object.freeze({
     kunci, hierarki, label, hierarkiLabel: HIERARKI[hierarki], teksBuat, P, SUBJEK: `subbagbinfung.${kunci}`,
-    /** Argumen `hakBaca`: [id aktor teks, [read, manage]]. */
     argHak: (actor) => [String(actor), [P.read, P.manage]],
   })
 }

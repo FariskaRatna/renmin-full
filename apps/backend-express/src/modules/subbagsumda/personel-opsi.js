@@ -39,7 +39,6 @@ export const SET_PILIHAN = Object.freeze({
 /** Agama dan Pangkat pertama tambahan diurutkan `seq` (urutan Superadmin); Dik* menurut abjad. */
 const URUT_SEQ = new Set(['sumda-agama', 'sumda-pangkat-pertama'])
 
-/** Kode deterministik dari nama (sama dengan isi awal 075): prefix + 12 hex md5(lower(nama)). */
 export const kodeOpsi = (prefix, nama) => `${prefix}${createHash('md5').update(nama.toLowerCase()).digest('hex').slice(0, 12).toUpperCase()}`
 export const namaRapat = (s) => s.split(/\s+/).filter(Boolean).join(' ')
 

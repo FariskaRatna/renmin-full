@@ -7,13 +7,6 @@ import './SumdaPersonelR5H27.css'
 import './SumdaKarierR5H28.css'
 import './SumdaDiklatR5H29.css'
 
-/**
- * R5H29: Subbagsumda — Diklat & Kompetensi (menggantikan menu "Pendidikan & Pengembangan SDM").
- * Tab Kegiatan: kegiatan diklat, peserta dari Master Personel, hasil saat Selesai, lampiran PDF.
- * Tab Kompetensi: sertifikat/kompetensi per personel + alert H-60/H-30/Kedaluwarsa (dihitung server, WIB).
- * Backend: /api/v1/subbagsumda/{diklat,kompetensi} (Express saja, migrasi 070). Tanpa persetujuan (K3).
- */
-
 type StatusK = 'Terjadwal' | 'Berjalan' | 'Selesai' | 'Dibatalkan'
 type Hasil = 'Belum' | 'Lulus' | 'Tidak lulus' | 'Tidak hadir'
 type Tahap = 'H-60' | 'H-30' | 'KEDALUWARSA'
@@ -54,7 +47,6 @@ const ERRORS: Record<string, string> = {
 }
 const api = makeApi(ERRORS, 'Diklat & Kompetensi tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
-// R5H57: Jenis Diklat dan Kategori Kompetensi = daftar Master Data Superadmin.
 const useJenis = () => useDaftar(() => api<{ jenis: string[] }>('/diklat/opsi').then(r => r.jenis), [] as string[])
 const useKategori = () => useDaftar(() => api<{ kategori: string[] }>('/kompetensi/opsi').then(r => r.kategori), [] as string[])
 
@@ -74,7 +66,6 @@ function usePager(total: number, size: number, page: number, setSize: (n: number
   return useMemo(() => ({ total, size, page, pageCount: Math.max(1, Math.ceil(total / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [total, size, page, setSize, setPage])
 }
 
-/** Pencarian personel (nama/NRP) untuk peserta atau pemegang kompetensi. */
 function CariPersonel({ onPilih, statusAktif, multi = false, terpilih = [] }: { onPilih: (p: PersonelCari) => void; statusAktif: boolean; multi?: boolean; terpilih?: string[] }) {
   const [cari, setCari] = useState('')
   const [hasil, setHasil] = useState<PersonelCari[]>([])
@@ -116,8 +107,6 @@ export default function SumdaDiklatR5H29({ tab, onTab, initialID, userId, legacy
       : <KompetensiView initialID={initialID} userId={userId} onLost={lost} />}
   </section>
 }
-
-/* ------------------------------------------------------------- Kegiatan */
 
 function KegiatanView({ initialID, userId, onLost, onKompetensi }: { initialID?: string; userId: string; onLost: () => void; onKompetensi: () => void }) {
   const caps = useCaps('/diklat/capabilities', onLost)
@@ -355,8 +344,6 @@ function HasilPeserta({ k, p, caps, userId, onClose }: { k: Kegiatan; p: Peserta
     </form>
   </Shade>
 }
-
-/* ----------------------------------------------------------- Kompetensi */
 
 function FormKompetensi({ item, dari, onClose, onSaved }: { item?: Kompetensi; dari?: { peserta: Peserta; kegiatan: Kegiatan }; onClose: () => void; onSaved: (k: Kompetensi) => void }) {
   const KATEGORI = useKategori()

@@ -167,14 +167,12 @@ export function createDirectivesRouter({ pool, config, files }) {
     }
   }
 
-  // ---- 78. GET /meta ----
   router.get('/meta', handle(async (req, res) => {
     const check = await kabagOrFail(res, req.actor)
     if (!check.ok) return
     respond(res, 200, { canIssue: check.kabag })
   }))
 
-  // ---- 79. GET /candidates ----
   router.get('/candidates', handle(async (req, res) => {
     const check = await kabagOrFail(res, req.actor)
     if (!check.ok) return
@@ -195,7 +193,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, { items: rows.map(mapRecipient) })
   }))
 
-  // ---- 153. GET /sections (R5H1) ----
   router.get('/sections', handle(async (req, res) => {
     const check = await kabagOrFail(res, req.actor)
     if (!check.ok) return
@@ -213,7 +210,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, { items })
   }))
 
-  // ---- 154. GET /letters (R5H1) ----
   router.get('/letters', handle(async (req, res) => {
     const check = await kabagOrFail(res, req.actor)
     if (!check.ok) return
@@ -255,7 +251,6 @@ export function createDirectivesRouter({ pool, config, files }) {
   router.put('/draft', json, handle(putDraft({ pool, config })))
   router.delete('/draft', smallJson, handle(deleteDraft({ pool, config })))
 
-  // ---- 87. GET /inbox ----
   router.get('/inbox', handle(async (req, res) => {
     let items
     try {
@@ -294,7 +289,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, { items })
   }))
 
-  // ---- 88. GET /sent ----
   router.get('/sent', handle(async (req, res) => {
     const check = await kabagOrFail(res, req.actor)
     if (!check.ok) return
@@ -326,7 +320,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, { items })
   }))
 
-  // ---- 89. GET /notifications ----
   router.get('/notifications', handle(async (req, res) => {
     let unread
     try {
@@ -368,7 +361,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     })
   }))
 
-  // ---- 90. POST / ----
   router.post('/', json, handle(async (req, res) => {
     const check = await kabagOrFail(res, req.actor)
     if (!check.ok) return
@@ -660,14 +652,12 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, { updated: outcome.changed })
   })
 
-  // ---- 93. POST /:id/read ----
   router.post('/:id/read', handle(event('read')))
 
   // ---- 94. POST /:id/acknowledge ----
   // event_key yang ditulis adalah 'acknowledged', bukan 'acknowledge'.
   router.post('/:id/acknowledge', handle(event('acknowledged')))
 
-  // ---- 95. POST /:id/ack-seen ----
   router.post('/:id/ack-seen', handle(async (req, res) => {
     const id = req.params.id
     if (!UUID_RE.test(id)) {

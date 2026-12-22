@@ -14,14 +14,6 @@ import './SumdaR5H36.css'
 import './BinfungR5H38.css'
 import './BinfungSpipR5H47.css'
 
-/**
- * R5H47 — SPIP Subbagbinfung (/api/v1/subbagbinfung/spip, migrasi 090). Menggantikan menu "Reformasi Birokrasi & SPIP"
- * (S1). Alur: Tahun → Organisasi → Uraian (1.1) → Butir (1, 2, 3) → Kegiatan (nama + klasifikasi) → berkas berversi.
- * Alamat: /subbagbinfung/spip/<tahun>?id=<organisasi> ; tab master: /subbagbinfung/spip/master.
- * Otorisasi diputus server; `canManage`/`canMaster` hanya menyembunyikan tombol. Tanpa alur persetujuan (S9); hapus
- * kegiatan/berkas = disembunyikan, berkas tetap tersimpan.
- */
-
 type Opsi = { kode: string; label: string }
 type Caps = {
   canRead: boolean; canManage: boolean; canMaster: boolean; klasifikasi: Opsi[]; jenisOrganisasi: Opsi[]; tipe: string[]
@@ -106,8 +98,6 @@ export default function BinfungSpipR5H47({ tab, initialID, onNavigate }: { tab?:
   </section>
 }
 
-/* ------------------------------------------------------------------------------- data dukung */
-
 function TabDataDukung({ caps, tahun, orgId, onNavigate, onLost }: { caps: Caps; tahun: number; orgId?: string; onNavigate: NavSpip; onLost: () => void }) {
   const [orgs, setOrgs] = useState<Org[] | null>(null)
   const [tahunAda, setTahunAda] = useState<number[]>([])
@@ -125,7 +115,6 @@ function TabDataDukung({ caps, tahun, orgId, onNavigate, onLost }: { caps: Caps;
     try { setRing(await api<Ringkasan>(`/ringkasan?tahun=${tahun}&organisasi=${enc(org.id)}`)); setError('') } catch (e) { gagalMuat(e) }
   }, [org, tahun, gagalMuat])
   useEffect(() => { setRing(null); void muatRingkasan() }, [muatRingkasan])
-  // Pilihan butir dipertahankan setelah ringkasan dimuat ulang (jumlah diperbarui), dilepas bila tahun/organisasi berganti.
   useEffect(() => {
     setPilih(p => {
       if (!p || !ring) return p
@@ -286,13 +275,6 @@ function BerkasKegiatan({ g, onPreview }: { g: Kegiatan; onPreview: (x: Pratinja
   })}</ul>
 }
 
-/* ------------------------------------------------------------------------------- formulir kegiatan */
-
-/**
- * Satu form untuk kegiatan DAN berkasnya (pola R5H38b/R5H41). Baru: catat kegiatan, lalu unggah berkas satu per satu
- * (R1: tidak atomik; kegagalan per berkas dilaporkan, yang sudah tersimpan tetap tersimpan). Edit: nama, klasifikasi,
- * pindah tahun/organisasi/butir (D3), serta hapus → ganti versi → tambah berkas.
- */
 function FormKegiatan({ caps, ring, pilih, id, onClose, onSaved, onGagal }: {
   caps: Caps; ring: Ringkasan; pilih: Pilihan; id: string | null; onClose: () => void; onSaved: (id: string) => void; onGagal: (e: unknown) => void
 }) {
@@ -309,10 +291,8 @@ function FormKegiatan({ caps, ring, pilih, id, onClose, onSaved, onGagal }: {
     api<Detail>(`/kegiatan/${enc(id)}?ditarik=1`).then(r => {
       setAwal(r); setV({ nama: r.item.nama, klasifikasi: r.item.klasifikasi, tahun: String(r.item.tahun), organisasiId: r.item.organisasiId, butirId: r.item.butirId })
     }).catch(e => { if (MUAT_ULANG.includes(kode(e))) onGagal(e); else setError((e as Error).message) })
-    // Pilihan pindah (D3): hanya master aktif, ditambah posisi saat ini.
     api<{ items: Org[] }>('/organisasi').then(r => setOrgs(r.items)).catch(() => undefined)
     api<{ items: Uraian[] }>('/uraian').then(r => setUraian(r.items)).catch(() => undefined)
-    // onGagal dibuat ulang tiap render induk; cukup muat sekali per kegiatan.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
@@ -415,7 +395,6 @@ function FormKegiatan({ caps, ring, pilih, id, onClose, onSaved, onGagal }: {
   }
 
   const judul = id ? 'Edit kegiatan' : 'Unggah data dukung'
-  // Pilihan pindah: master aktif + posisi saat ini (walau nonaktif), dikelompokkan per uraian.
   const opsiButir = uraian.flatMap(u => u.butir.map(b => ({ id: b.id, label: `${labelButir(u.kode, b.nomor)} — ${b.teks}` })))
   if (awal && !opsiButir.some(o => o.id === awal.item.butirId)) opsiButir.unshift({ id: awal.item.butirId, label: labelButir(awal.item.uraianKode, awal.item.butirNomor) })
   const opsiOrg = orgs.map(o => ({ id: o.id, label: o.nama }))
@@ -456,8 +435,6 @@ function FormKegiatan({ caps, ring, pilih, id, onClose, onSaved, onGagal }: {
     </form>
   </Shade>
 }
-
-/* ---------------------------------------------------------------------------------- riwayat */
 
 function RiwayatKegiatan({ g, onClose, onPreview }: { g: Kegiatan; onClose: () => void; onPreview: (x: Pratinjau) => void }) {
   const [berkas, setBerkas] = useState<BerkasK[] | null>(null)
@@ -511,8 +488,6 @@ function RiwayatKegiatan({ g, onClose, onPreview }: { g: Kegiatan; onClose: () =
     </div>
   </Shade>
 }
-
-/* ------------------------------------------------------------------------------- tab master */
 
 type DefField = { k: string; label: string; jenis: 'teks' | 'panjang' | 'angka' | 'pilih'; opsi?: Opsi[]; wajib?: boolean; min?: number; max?: number; hint?: string }
 type DialogMaster =
@@ -610,7 +585,6 @@ function TabMaster({ caps, onLost }: { caps: Caps; onLost: () => void }) {
   </>
 }
 
-/** Form master kecil. Hanya kunci yang berubah dikirim saat mengubah; angka dikirim sebagai number. */
 function DialogIsian({ judul, fields, awal, kirim, onClose, onSaved, onGagal }: {
   judul: string; fields: DefField[]; awal: Record<string, string>; kirim: (x: Record<string, unknown>) => Promise<unknown>
   onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void

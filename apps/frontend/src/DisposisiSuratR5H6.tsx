@@ -4,26 +4,6 @@ import './DirectivesR5F23.css'
 import { ChipPicker } from './DirectivesR5F23'
 import { TindakLanjutR5H23 } from './TindakLanjutR5H23'
 
-/**
- * R5H6: disposisi Kabagrenmin langsung dari detail Surat Masuk.
- *
- * Sebelumnya Kabagrenmin membuka surat, pindah ke menu Arahan, menekan
- * "Buat Arahan", lalu memilih surat yang sama lagi. Pemilik meminta alurnya
- * tetap di Surat Masuk: buka detail → tentukan Kepada, Disposisi, Disposisi
- * lainnya, Klasifikasi dan Derajat → kirim.
- *
- * Backend TIDAK berubah. Yang dikirim tetap POST /leadership/directives dengan
- * incomingId + sections + sheet — jalur yang sama persis dengan layar Arahan,
- * termasuk penyerahan surat dan lampirannya ke bagian tujuan (handOverLetter).
- * Judul dan isi arahan wajib di server (3 dan 8 huruf); keduanya diisi dari
- * surat dan pilihan disposisi, jadi Kabagrenmin tidak perlu mengetik apa pun.
- * draftRevision sengaja tidak dikirim: draft Arahan milik Kabagrenmin tidak
- * disentuh.
- *
- * Penerima melihat lembar yang sama di detail surat dan mengonfirmasi
- * penerimaannya di sini juga.
- */
-
 type Letter={id:string;letterNumber:string;sender:string;letterDate:string;subject:string;classification:'biasa'|'penting';derajat:'biasa'|'kilat'}
 type Sheet={letterFrom:string;letterNumber:string;directiveDate:string;letterDate:string;subject:string;classification:string;derajat:string;dispositions:string[];dispositionNote:string;agendaNo?:number|null}
 type Option={code:string;name:string}
@@ -49,8 +29,6 @@ async function call<T>(path:string,method:'GET'|'POST'='GET',body?:unknown):Prom
  return r.json() as Promise<T>
 }
 
-// Isi arahan wajib minimal 8 huruf di server. Disusun dari pilihan disposisi
-// supaya daftar Arahan (yang hanya menampilkan judul & isi) tetap bermakna.
 function bodyOf(letter:Letter,names:string[],note:string){
  const parts=[`Disposisi Kabagrenmin atas surat ${letter.letterNumber} dari ${letter.sender}.`]
  if(names.length)parts.push(`Disposisi: ${names.join('; ')}.`)
@@ -82,16 +60,11 @@ export function DisposisiSuratR5H6({letter,onChanged}:{letter:Letter;onChanged?:
     setLinkable((letters.items||[]).some(l=>l.id===letter.id))
     setSections(secs.items||[])
     const mine=(out.items||[]).filter(d=>d.incomingId===letter.id)
-    // Detail memuat daftar penerima per orang; /sent hanya hitungan.
     setSent(await Promise.all(mine.map(d=>call<Directive>('/'+d.id).catch(()=>d))))
-    // Disposisi tidak lagi tampil di menu Arahan, jadi di sinilah Kabag
-    // melihat konfirmasi penerima. Tanpa ack-seen, angka notifikasi Arahan
-    // (ackUnseen) tidak akan pernah turun.
     const seen=mine.filter(d=>d.acknowledged>0)
     if(seen.length){await Promise.all(seen.map(d=>call('/'+d.id+'/ack-seen','POST').catch(()=>null)));window.dispatchEvent(new Event('sdl:inbox-changed'))}
    }else{
     const inbox=await call<{items:Directive[]}>('/inbox')
-    // Detail (bukan ringkasan /inbox) supaya No. Agenda surat keluar ikut terbaca.
     const mine=(inbox.items||[]).filter(d=>d.incomingId===letter.id)
     setReceived(await Promise.all(mine.map(d=>call<Directive>('/'+d.id).then(full=>({...d,...full})).catch(()=>d))))
    }
@@ -101,8 +74,6 @@ export function DisposisiSuratR5H6({letter,onChanged}:{letter:Letter;onChanged?:
  },[letter.id])
  useEffect(()=>{void load()},[load])
 
- // Penerima: membuka surat = membaca disposisinya, sama seperti membuka
- // detail di menu Arahan. Konfirmasi "diterima" tetap tindakan sendiri.
  useEffect(()=>{
   const unread=received.filter(d=>!d.myReadAt)
   if(!unread.length)return
@@ -139,15 +110,9 @@ export function DisposisiSuratR5H6({letter,onChanged}:{letter:Letter;onChanged?:
 
  if(loading&&!sent.length&&!received.length)return null
  if(!error&&!canIssue&&received.length===0)return null
- // R5H6: satu surat hanya didisposisikan SEKALI (keputusan pemilik). Begitu ada
- // disposisi terkirim, form tidak ditampilkan lagi. Penguncian ini di layar;
- // backend belum menolak disposisi kedua.
  const canSend=canIssue&&linkable&&sent.length===0
  if(!error&&canIssue&&!linkable&&sent.length===0)return null
 
- // R5H6 (rev.): lembar yang sudah terkirim memakai gaya grid data surat
- // (.sm-details) supaya terbaca sebagai bagian dari detail surat yang sama,
- // dan status penerima berupa tabel biasa.
  const dateOnly=(v?:string)=>v?new Date(`${v.slice(0,10)}T12:00:00Z`).toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric',timeZone:'UTC'}):'—'
  const sectionsOf=(d:Directive)=>[...new Set((d.recipients||[]).map(r=>r.section).filter((x):x is string=>Boolean(x)))].map(x=>sectionLabel[x]||x).join(', ')
  const sheetView=(d:Directive,who:{label:string;value:string})=><dl className="sm-details sm-dispo__details">
@@ -169,7 +134,6 @@ export function DisposisiSuratR5H6({letter,onChanged}:{letter:Letter;onChanged?:
    <div className="sm-dispo__meta"><span>Dikirim {fmt(d.createdAt)}</span><span className={`sm-badge tone-${d.total>0&&d.acknowledged===d.total?'ok':'info'}`}>{d.acknowledged} dari {d.total} diterima</span></div>
    {sheetView(d,{label:'Kepada',value:sectionsOf(d)||`${d.total} staf`})}
    {d.recipients&&d.recipients.length>0&&<div className="table-scroll"><table className="data-table sm-dispo__table"><thead><tr><th>Penerima</th><th>Status</th><th>Waktu</th></tr></thead><tbody>{d.recipients.map(r=>{const st=stateOf(r);return <tr key={r.id}><td>{r.name}</td><td><span className={`sm-badge tone-${st.tone}`}>{st.text}</span></td><td>{st.at?fmt(st.at):'—'}</td></tr>})}</tbody></table></div>}
-   {/* R5H23: tindak lanjut para penerima. */}
    <TindakLanjutR5H23 directiveId={d.id}/>
   </div>)}
 
@@ -177,7 +141,6 @@ export function DisposisiSuratR5H6({letter,onChanged}:{letter:Letter;onChanged?:
    <div className="sm-dispo__meta"><span>Dikirim {fmt(d.createdAt)}</span>{d.myAcknowledgedAt&&<span className="sm-badge tone-ok">Diterima {fmt(d.myAcknowledgedAt)}</span>}</div>
    {sheetView(d,{label:'Dari',value:d.issuerName})}
    {!d.myAcknowledgedAt&&<div className="sm-dispo__actions"><button type="button" className="btn primary" disabled={busy} onClick={()=>void accept(d.id)}>{busy?'Memproses…':'Terima Disposisi'}</button></div>}
-   {/* R5H23: setelah diterima, penerima menulis tindak lanjut di sini. */}
    <TindakLanjutR5H23 key={`${d.id}:${d.myAcknowledgedAt??''}`} directiveId={d.id}/>
   </div>)}
 

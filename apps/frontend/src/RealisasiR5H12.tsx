@@ -7,21 +7,6 @@ import { RpdDialog } from './DalgarR5H19'
 import { BULAN } from './DokumenTahapR5H16'
 import './ProgarR5H11.css'
 
-/**
- * R5H18 (2026-11-17): Realisasi Anggaran memotong "Anggaran (estimasi)" setiap
- * DOKUMEN FINAL (pos anggaran), bukan lagi pagu kegiatan R5H11/R5H12.
- *
- * Alur tetap: Operator mencatat realisasi pada pos, mengunggah satu bukti bayar
- * (PDF/JPG/PNG <= 5 MB, terenkripsi), lalu Kasubbagren memverifikasi atau
- * menolak. Hanya realisasi terverifikasi yang mengurangi sisa; server menolak
- * verifikasi yang melampaui anggaran dokumen. Data pagu/realisasi lama tidak
- * ditampilkan lagi (keputusan pemilik), tetapi tetap tersimpan.
- *
- * R5H19 (2026-11-18): setiap pos punya RPD (rencana penarikan dana) 12 bulan.
- * RPD awal diisi di sini; perubahan berikutnya lewat Revisi RPD (DALGAR > Revisi
- * Anggaran). Rencana dibandingkan dengan realisasi terverifikasi per bulan.
- */
-
 type Bukti = { filename: string; mimeType: string; size: number }
 type Real = { id: string; tanggal: string; uraian: string; nomorBukti: string; jumlah: string; status: 'draft' | 'terverifikasi' | 'ditolak'; version: number; createdBy: string; createdByName: string; createdAt: string; reviewedByName: string | null; reviewedAt: string | null; reviewNote: string; bukti: Bukti | null }
 type Item = { dokumenId: string; anggaran: string; terverifikasi: string; menunggu: string; sisa: string; aktif: boolean; digantikan: boolean; hibah: boolean; rpd: string[] | null; dokumen: { jenis: string; judul: string; nomor: string }; realisasi: Real[] }
@@ -94,7 +79,6 @@ export default function RealisasiR5H12({ userId, onOpenDokumen }: { userId: stri
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [uploading, setUploading] = useState('')
   const [rpdPos, setRpdPos] = useState<Item | null>(null)
-  // Bukti dibuka di jendela pratinjau (bukan diunduh) supaya pemeriksa cukup melihat.
   const [preview, setPreview] = useState<{ url: string; name: string; mime: string } | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const uploadTarget = useRef<Real | null>(null)
@@ -231,7 +215,6 @@ export default function RealisasiR5H12({ userId, onOpenDokumen }: { userId: stri
   </div>
 }
 
-/** RPD satu pos: rencana vs realisasi terverifikasi per bulan (dilipat supaya halaman tetap ringkas). */
 function RpdRingkas({ it, canManage, onIsi }: { it: Item; canManage: boolean; onIsi: () => void }) {
   if (!it.rpd) return <div className="sdl-progar__pos-rpd"><p><span className="sdl-progar__muted">RPD (rencana penarikan dana) belum diisi.</span>
     {canManage && it.aktif && it.anggaran !== '0' && <button type="button" className="sdl-progar__mini" onClick={onIsi}>Isi RPD</button>}</p></div>

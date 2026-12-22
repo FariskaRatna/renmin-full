@@ -40,7 +40,6 @@ export function volume(v) {
   return s.replace(/^0+(?=\d)/, '')
 }
 
-/** Satuan: teks pendek (huruf, angka, spasi, titik, garis miring, ²/³), disimpan huruf besar. */
 export function satuan(v) {
   const t = teks(v, 0, 20).toUpperCase()
   if (!SATUAN_RE.test(t)) throw new HttpError(400, 'invalid_input')
@@ -93,7 +92,6 @@ export function nilaiItem(b) {
   }
 }
 
-/** Isi PUT /:id/bulan: tepat 12 entri, bulan 1–12 unik, rencana/realisasi rupiah. Hasil berurut bulan. */
 export function nilaiBulan(list) {
   if (!Array.isArray(list) || list.length !== 12) throw new HttpError(400, 'invalid_input')
   const out = new Array(12)
@@ -106,8 +104,6 @@ export function nilaiBulan(list) {
   }
   return out
 }
-
-/* ------------------------------------------------------------------ impor: tafsir sel Excel (fungsi murni) */
 
 /**
  * K11: volume dari sel teks seperti "18.540 M2", "2.191 PUCUK", "1.0 TAHUN", "1.000 ORG", "2,5 OH".
@@ -176,8 +172,6 @@ export function tebakKategori(uraian) {
   return null
 }
 
-/* ------------------------------------------------------------------ SQL */
-
 /**
  * Kolom item + rumus K6. Satu sumber untuk daftar, detail, dan ekspor. Bulan diagregasi di LATERAL (selalu 12 baris
  * per item, invarian 093); rupiah dikirim sebagai teks (pg mengembalikan numeric sebagai string, T14).
@@ -212,10 +206,6 @@ export function mapItem(r) {
   }
 }
 
-/**
- * Subtotal per kolom untuk sekumpulan item (`where`/`args` sama dengan daftar), seluruhnya di SQL.
- * Hasil: {jumlah, pagu, nilaiKontrak, bulan[12], totalRpd, totalRealisasi, sisaPagu, penyerapan, melebihiPagu}.
- */
 export const subtotalSql = (where) => `WITH it AS (SELECT i.id,i.pagu,i.nilai_kontrak FROM sdl_sumda_rutin_item i WHERE ${where}),
   bt AS (SELECT x.item_id, sum(x.rencana) AS r FROM sdl_sumda_rutin_bulan x JOIN it ON it.id=x.item_id GROUP BY x.item_id),
   bl AS (SELECT x.bulan, sum(x.rencana) AS r, sum(x.realisasi) AS z FROM sdl_sumda_rutin_bulan x JOIN it ON it.id=x.item_id GROUP BY x.bulan),

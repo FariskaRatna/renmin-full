@@ -186,7 +186,6 @@ export function uraiSheet(x, { paksa = false } = {}) {
       if (b !== '' && [...b].length < 2) { g('bagian_tidak_sah', 'BAGIAN'); continue }
       const u = urutanSel(ambil(sel, 'urutanBagian'))
       if (u === undefined) w('urutan_bagian_tidak_sah', 'URUTAN BAGIAN')
-      // Nomor + dua isian Master.
       let nomor = null
       let nomorSah = true
       try { nomor = nomorSel(ambil(sel, 'nomor'), 'nomor_tidak_sah', 'NRP') } catch (e) {
@@ -210,7 +209,7 @@ export function uraiSheet(x, { paksa = false } = {}) {
         for (const kode of s.peringatan) w(kode, 'NO SURAT')
         if (s.sprin.length) {
           if (!nomor || !nomorSah) w('sprin_nomor_tidak_dikenal', 'NRP')
-          else for (const sp of s.sprin) sprin.push({ ...sp, sheet: d.sheet, baris: r, nomorPersonel: nomor, kunciNomor: nomor.trim().toLowerCase() }) // sp.nomor = nomor Sprin
+          else for (const sp of s.sprin) sprin.push({ ...sp, sheet: d.sheet, baris: r, nomorPersonel: nomor, kunciNomor: nomor.trim().toLowerCase() })
           if (sprin.length > MAKS_SPRIN_BERKAS) throw new HttpError(413, 'terlalu_banyak')
         }
       }

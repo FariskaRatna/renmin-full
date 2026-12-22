@@ -85,7 +85,6 @@ test('config: SDL_FILE_KEY wajib berbeda dari dua kunci lain', () => {
   assert.throws(() => loadConfig({ ...BASE_ENV, SDL_FILE_KEY: 'B'.repeat(64) }), /must differ/)
 })
 
-/** Klien S3 palsu dalam memori. `down` mensimulasikan RustFS mati. */
 function fakeClient() {
   const objects = new Map()
   return {

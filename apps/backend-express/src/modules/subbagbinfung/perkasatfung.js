@@ -83,8 +83,6 @@ export const handle = makeHandle({
   sdl_binfung_perkasatfung_rujukan_perkap_uq: 'rujukan_ganda',
 })
 
-/* -------------------------------------------------------------------------------- bantuan */
-
 const KOLOM = `p.id::text,p.hierarki,p.nomor,p.tahun,p.tentang,p.status,p.disahkan_at,du.display_name AS disahkan_name,
   p.version,p.created_at,cu.display_name AS created_name,p.updated_at,uu.display_name AS updated_name,
   (SELECT count(*)::int FROM sdl_binfung_perkasatfung_tahap t WHERE t.perkasatfung_id=p.id AND t.ditarik_at IS NULL) AS jumlah_tahapan,
@@ -213,8 +211,6 @@ const FIELD_POST = ['tentang', 'nomor', 'tahun', 'rujukan']
 const FIELD_PATCH = ['tentang', 'nomor', 'tahun']
 /** `rujukan` tetap untuk menampilkan riwayat ubah identitas sebelum R5H44. */
 const LABEL_FIELD = { tentang: 'Tentang', nomor: 'Nomor', tahun: 'Tahun', rujukan: 'Rujukan' }
-
-/* ------------------------------------------------------------------------------------ router */
 
 /** R5H45: router satu menu (Perkap, Perkasatfung, atau SOP). `M` wajib salah satu objek MENU. */
 export function createDokumenRouter(M, { pool, config, files: store = createFileStore(config) }) {
@@ -433,8 +429,6 @@ export function createDokumenRouter(M, { pool, config, files: store = createFile
     })
     respond(res, 200, { item })
   }))
-
-  /* ------------------------------------------------------------------------------- tahapan */
 
   router.post('/:id/tahapan', json, handle(async (req, res) => {
     await need(req, P.manage)

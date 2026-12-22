@@ -151,7 +151,7 @@ async function main() {
     check('diklat: huruf kecil disimpan kanonik', d1.jenis === `${UJI} Jenis`, d1.jenis)
     const d2 = item(await diklat({ jenis: `${UJI} Jenis`, catatan: `${UJI} Jenis` }), 'diklat 2')
     await sql.query('UPDATE sdl_sumda_diklat SET deleted_at=now() WHERE id=$1::uuid', [d2.id]) // terarsip tetap ikut (K10)
-    await sql.query('UPDATE sdl_sumda_diklat SET jenis=upper(jenis) WHERE id=$1::uuid', [d2.id]) // varian huruf ikut kanonik
+    await sql.query('UPDATE sdl_sumda_diklat SET jenis=upper(jenis) WHERE id=$1::uuid', [d2.id])
     const sidik = async (id) => (await sql.query('SELECT nama, catatan, updated_by, updated_at, version, jenis FROM sdl_sumda_diklat WHERE id=$1::uuid', [id])).rows[0]
     const s1 = await sidik(d1.id); const s2 = await sidik(d2.id)
     const g = await gantiNama('sumda-jenis-diklat', kJD, `${UJI} Jenis Baru`)
@@ -165,13 +165,11 @@ async function main() {
     const g0 = await gantiNama('sumda-jenis-diklat', kJD, `${UJI} Jenis Baru`)
     check('ganti ke nama sama → diperbarui 0', g0.status === 200 && g0.body?.diperbarui === 0, short(g0))
 
-    // Kondisi Aset: dua target (aset + riwayat pemeliharaan), aset Dihapus ikut.
     const kKN = await tambahPilihan('sumda-kondisi-aset', `${UJI} Kondisi`)
     const a1 = item(await aset({ kondisi: `${UJI} Kondisi` }), 'aset 1')
     const e1 = await call(op, 'POST', `${S}/aset/${a1.id}/pemeliharaan`, { tanggal: hari, jenis: 'PERBAIKAN', uraian: 'Uji R5H57', pelaksana: '', kondisi: `${UJI} Kondisi`, jadwalBerikutnya: '', version: a1.version })
     check('pemeliharaan dengan kondisi dari daftar → 201', e1.status === 201, short(e1))
     const a2 = item(await aset({ kondisi: `${UJI} Kondisi` }), 'aset 2')
-    // Aset Dihapus lewat SQL (maker-checker 072: pengusul op, pemutus kabag).
     await sql.query(`UPDATE sdl_sumda_aset SET status='Dihapus', status_sebelum='Aktif', usulan_by=$2, usulan_at=now(), decided_by=$3, decided_at=now()
       WHERE id=$1::uuid`, [a2.id, op.id, kabag.id])
     const gk = await gantiNama('sumda-kondisi-aset', kKN, `${UJI} Kondisi Baru`)
@@ -211,7 +209,6 @@ async function main() {
     const k1 = await call(op, 'POST', `${S}/kompetensi`, { personelId: pid, nama: `${UJI} Kompetensi`, kategori: 'kursus', nomor: '', penerbit: '', tanggalTerbit: '', berlakuSampai: '', catatan: '' })
     check('kompetensi huruf kecil → kanonik Kursus', k1.status === 201 && k1.body.item.kategori === 'Kursus', short(k1))
     check('kompetensi di luar daftar → 400', (await call(op, 'POST', `${S}/kompetensi`, { personelId: pid, nama: `${UJI} Kompetensi`, kategori: 'Liar', nomor: '', penerbit: '', tanggalTerbit: '', berlakuSampai: '', catatan: '' })).body?.error === 'pilihan_tidak_dikenal')
-    // Nilai lama di luar daftar dipertahankan pada PATCH.
     await sql.query("UPDATE sdl_sumda_kendaraan SET jenis='JENIS LAMA UJI' WHERE id=$1::uuid", [v1.id])
     const vd = (await call(op, 'GET', `${S}/kendaraan/${v1.id}`)).body.item
     const isiV = (o = {}) => ({ golongan: vd.golongan, jenis: vd.jenis, merekTipe: vd.merekTipe, nopolDinas: vd.nopolDinas, nomorMesin: vd.nomorMesin,

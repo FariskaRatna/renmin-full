@@ -66,7 +66,6 @@ async function main() {
   const A = {}
   for (const u of ['ka-urmin', 'op-urmin', 'kabagrenmin', 'kasubbagren', 'op-subbagren', 'staf-subbagsumda']) A[u] = await actorFor(u)
 
-  // ---------------------------------------------------------------- 1
   log('\n1. Seluruh Disposisi (register Surat Masuk)')
   const toKabag = new Set(['awaiting_kabag', 'read_kabag', 'directive_issued', 'dispatched', 'in_progress', 'awaiting_review'])
   // Hanya surat BIASA yang dibandingkan: op-urmin ber-classification_limit 'biasa', jadi surat 'penting'
@@ -82,7 +81,6 @@ async function main() {
   check('op-urmin membaca register', op.r.status === 200, short(op.r))
   check('op-urmin (scope unit) melihat surat ke Kabagrenmin sebanyak ka-urmin', op.n === ka.n && op.n > 3, `op-urmin ${op.n}, ka-urmin ${ka.n}`)
 
-  // ---------------------------------------------------------------- 2
   log('\n2. No. Agenda arahan dari surat keluar')
   const inbox = await call(A['ka-urmin'], 'GET', '/api/v1/leadership/directives/inbox')
   let directive = null
@@ -109,7 +107,6 @@ async function main() {
     check('rujukanArahanId bukan UUID ditolak 400', bad.status === 400, short(bad))
   }
 
-  // ---------------------------------------------------------------- 3
   log('\n3. Berkas pendukung surat keluar')
   const sk = sk1 ?? (await createSuratKeluar(A['ka-urmin'], `Uji pendukung ${tag}`)).body
   const reg = await call(A['ka-urmin'], 'GET', `/api/v1/urmin/registry/${sk.id}`)
@@ -145,7 +142,6 @@ async function main() {
   r = await upload(A['ka-urmin'], workId, 'bukti-kirim.pdf', 'pendukung')
   check('sesudah disetujui: pendukung tetap bisa ditambah', r.status === 201, short(r))
 
-  // ---------------------------------------------------------------- 4
   log('\n4. Rentang aktif disposisi ±15 hari (data uji: surat -10 dan -20 hari)')
   const dayOffset = (n) => { const d = new Date(); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
   const taskFor = async (offset) => {
@@ -192,7 +188,6 @@ async function main() {
     check('surat -20 hari tetap ada di window=all', inAll.has(far.id))
   }
 
-  // ---------------------------------------------------------------- 5
   log('\n5. Bukti tindak lanjut di arsip: pembaca arsip Urmin boleh membaca')
   if (!near.id || !far.id) log('  LEWAT  data uji bagian 4 tidak tersedia')
   else {

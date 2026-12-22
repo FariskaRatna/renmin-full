@@ -58,7 +58,6 @@ async function call(a, method, path, body, extra = {}) {
 }
 const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 240)}`
 
-/** Personel uji lewat SQL: TMT pangkat pertama (tmt_dinas), TMT MDS, dan kolom SL bebas diatur. */
 async function personel(label, actor, v = {}) {
   const x = { nrp: N(label), nip: null, jenis: 'Polri', pangkat: 'BRIPKA', status: 'Aktif', pensiun: th('2060-01-01'), dinas: null, mds: null,
     sl8: '', sl16: '', sl24: '', sl32: '', bagian: '', registry: false, ...v }
@@ -104,9 +103,9 @@ async function main() {
     P.juni = await personel('JUNI', op, { dinas: th('2022-06-30'), pangkat: 'AIPDA' })      // → calon
     P.tg = await personel('TG', op, { dinas: th('2021-07-01') })                            // T−9 tepat → tertunggak
     P.br = await personel('BR', op, { dinas: th('2021-07-02') })                            // → baru
-    P.mds = await personel('MDS', op, { dinas: th('2024-01-01'), mds: th('2021-03-01') })       // TMT MDS menang
-    P.dua = await personel('DUA', op, { dinas: th('2014-07-01') })                          // SL8 + SL16
-    P.kab = await personel('KAB', op, { dinas: th('2020-02-29') })                          // 29 Feb
+    P.mds = await personel('MDS', op, { dinas: th('2024-01-01'), mds: th('2021-03-01') })
+    P.dua = await personel('DUA', op, { dinas: th('2014-07-01') })
+    P.kab = await personel('KAB', op, { dinas: th('2020-02-29') })
     P.ada = await personel('ADA', op, { dinas: th('2014-07-01'), sl8: 'Ada', sl16: 'Sudah' })
     P.r7 = await personel('R7', op, { dinas: th('2014-07-01'), sl16: 'Ada' })               // SL16 ada, SL8 kosong → tanda
     P.pens = await personel('PENS', op, { dinas: th('2022-01-01'), pensiun: th('2030-06-30') })

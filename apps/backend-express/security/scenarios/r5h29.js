@@ -63,7 +63,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   const isiK = (extra = {}) => ({ nama: 'Pelatihan Uji Keamanan', jenis: 'Pelatihan', penyelenggara: '', lokasi: '', nomorSurat: '', tanggalMulai: '2026-11-01', tanggalSelesai: '', catatan: '', ...extra })
   const isiKo = (extra = {}) => ({ personelId: per.id, nama: 'Sertifikat Uji', kategori: 'Kursus', nomor: '', penerbit: '', tanggalTerbit: '', berlakuSampai: '', catatan: '', ...extra })
 
-  // ---- 1. Guard ----
   for (const path of [D, `${D}/capabilities`, KP, `${KP}/alert`]) status(await anon.call('GET', path), 401, `anonim GET ${path}`)
   for (const [m, path, b] of [['GET', D], ['POST', D, isiK()], ['GET', KP], ['POST', KP, isiKo()], ['POST', `${D}/${PALSU}/status`, { status: 'Berjalan', version: 1 }], ['DELETE', `${KP}/${PALSU}?version=1`]]) {
     status(await sa.call(m, path, b ?? null, m !== 'GET'), 403, `Superadmin ${m} ${path}`)
@@ -82,7 +81,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   contains(await sLuar.call('GET', `${KP}/capabilities`), '"canRead":false,"canManage":false,"canArchive":false', 'grant unit lain capabilities kosong')
   status(await sLuar.call('GET', D), 403, 'grant unit lain GET')
 
-  // ---- 2. Matriks ----
   status(await baca.call('POST', D, isiK(), true), 403, 'baca saja buat kegiatan')
   status(await baca.call('POST', KP, isiKo(), true), 403, 'baca saja buat kompetensi')
   let k = item(await op.call('POST', D, isiK(), true))
@@ -92,7 +90,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   const ko = item(await op.call('POST', KP, isiKo(), true))
   status(await op.call('DELETE', `${KP}/${ko.id}?version=${ko.version}`, null, true), 403, 'kelola tanpa arsip: arsip kompetensi')
 
-  // ---- 3. CSRF / Origin ----
   status(await op.call('POST', D, isiK(), false), 403, 'buat kegiatan tanpa CSRF')
   status(await op.call('POST', D, isiK(), true, { origin: 'https://evil.example' }), 403, 'buat kegiatan Origin asing')
   status(await op.call('PATCH', `${D}/${k.id}`, { ...isiK(), version: k.version }, false), 403, 'PATCH tanpa CSRF')
@@ -100,7 +97,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   status(await op.upload(`${D}/${k.id}/lampiran`, { filename: 'a.pdf', data: PDF, csrf: false }), 403, 'unggah tanpa CSRF')
   status(await op.call('PATCH', `${KP}/${ko.id}`, { ...isiKo(), personelId: undefined, version: ko.version }, false), 403, 'PATCH kompetensi tanpa CSRF')
 
-  // ---- 4. Lampiran ----
   const up = await op.upload(`${D}/${k.id}/lampiran`, { filename: 'sprin.pdf', data: PDF }); status(up, 201, 'unggah lampiran kegiatan')
   const lid = JSON.parse(up.text).id
   status(await op.upload(`${D}/${k.id}/lampiran`, { filename: 'a.pdf', data: raw('bukan pdf') }), 400, 'bukan PDF')
@@ -121,7 +117,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   status(dl, 200, 'baca saja unduh'); equal(dl.body.equals(PDF), true, 'unduhan byte-identik')
   for (const [h, want] of [['x-content-type-options', 'nosniff'], ['content-security-policy', 'sandbox'], ['cache-control', 'no-store']]) equal(dl.headers.get(h), want, `header ${h}`)
 
-  // ---- 4b. Review R5H29: PDF terenkripsi/rusak, rantai silang tiga pemilik, personel terarsip (K16) ----
   const PDF_ENC = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
     '3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\n4 0 obj <</Filter/Standard/V 1/R 2/O(x)/U(y)/P -4>> endobj\n' +
     'trailer <</Root 1 0 R/Encrypt 4 0 R>>\n%%EOF\n', 'latin1')
@@ -165,7 +160,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   status(arsipKo, 409, 'arsip kompetensi personel terarsip'); contains(arsipKo, 'personel_terarsip', 'kode arsip kompetensi terarsip')
   status(await baca.call('GET', `${D}/${k3.id}/peserta/${pid}/lampiran/${plid}`), 200, 'unduh sertifikat personel terarsip tetap boleh')
 
-  // ---- 5. Bentuk ----
   status(await op.call('POST', D, { ...isiK(), x: 1 }, true), 400, 'field asing kegiatan')
   status(await op.call('POST', D, raw('{"__proto__":{"polluted":1},"nama":"Proto Uji"}'), true), 400, 'kunci __proto__')
   status(await op.call('POST', D, isiK({ nama: 'Pela​tihan' }), true), 400, 'nama zero-width')
@@ -182,7 +176,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   equal(Object.getOwnPropertyNames(Object.prototype).filter((x) => !PROTO_ASLI.has(x)).join(','), '', 'prototipe Object tidak tercemar')
   for (const path of [D, `${D}/${k.id}`, KP, `${KP}/alert`]) equal((await op.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path}`)
 
-  // ---- 6. Pencabutan ----
   const opId = users.op_r5h29.id
   await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [opId])
   try { status(await op.call('GET', D), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [opId]) }
@@ -192,7 +185,6 @@ export async function verifyR5H29SumdaDiklat({ env }) {
   try { status(await op.call('POST', D, isiK(), true), 403, 'must_change_password POST') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [opId]) }
   status(await op.call('GET', D), 200, 'operator pulih')
 
-  // ---- 7. Kunci evidence kosong: fail-closed ----
   const tanpaKunci = await appLain(env, { evidenceKey: null })
   try {
     const b = await new Browser(tanpaKunci.base).bootstrap()

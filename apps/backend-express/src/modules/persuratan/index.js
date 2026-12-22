@@ -187,7 +187,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
     try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
     return { blob, filename, jenis, sealed, digest: createHash('sha256').update(blob).digest('hex') }
   }
-  // ---- R6C: lapisan penyimpanan (K11/K12). Galat dipetakan ke HttpError modul ini. ----
   const petakan = (error, integrityCode) => {
     const mapped = fileErrorResponse(error, integrityCode)
     return mapped ? new HttpError(mapped.status, mapped.code) : error
@@ -203,7 +202,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
   async function ambilBerkas(row) {
     try { return await store.ambil(BERKAS_TABLE, row.storage_key, row.body) } catch (error) { throw petakan(error, 'evidence_integrity_failure') }
   }
-  /** Isi POLOS berkas sumber dari Urmin (naskah unit-work atau hasil TTD). */
   async function ambilSumber(table, row) {
     try { return await store.ambil(table, row.storage_key, row.file_data) } catch (error) { throw petakan(error, 'evidence_integrity_failure') }
   }
@@ -242,7 +240,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
     respond(res, 200, { units, canApprove: await canApprove(req.actor) })
   }))
 
-  // ---------------- Surat keluar ----------------
   router.get('/:unit/keluar', handle(async (req, res) => {
     const unit = unitOf(req.params.unit)
     await need(req, 'persuratan.read', unit)
@@ -253,7 +250,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
   router.post('/:unit/keluar', json, handle(async (req, res) => {
     const unit = unitOf(req.params.unit)
     await need(req, 'persuratan.manage', unit)
-    // Urmin memakai Surat Keluar miliknya sendiri lalu "Kirim ke unit internal" (langkah 4).
     if (unit === 'urmin') throw new HttpError(409, 'pakai_surat_keluar_urmin')
     const v = body(req, ['perihal', 'tanggal', 'sifat', 'jenisSurat', 'kodeArsip', 'ringkasan', 'tujuanUnit', 'tujuanEksternal'])
     const perihal = text(v.perihal, 3, 240)
@@ -325,7 +321,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
       return withTransaction(pool, async (c) => {
       if (!bisaDiubah(await suratKeluar(c, unit, id))) throw new HttpError(409, 'surat_terkunci')
       if (peran === 'naskah') {
-        // Satu naskah per surat: unggahan baru menggantikan yang lama.
         await c.query("DELETE FROM sdl_surat_antar_berkas WHERE surat_id=$1::uuid AND peran='naskah'", [id])
       } else {
         const n = await c.query("SELECT count(*)::int AS n FROM sdl_surat_antar_berkas WHERE surat_id=$1::uuid AND peran='lampiran'", [id])
@@ -501,7 +496,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
     respond(res, 200, { ok: true, status: 'disetujui', signedFiles: out.signedFiles })
   }))
 
-  // ---------------- R5H21 langkah 4: surat keluar Urmin -> unit internal ----------------
   async function registryUrmin(c, actor, rid, action = 'read') {
     const r = await c.query(
       `SELECT s.id::text,s.title,s.fields,w.classification,w.created_by::text AS owner,s.work_record_id::text AS work_record_id,
@@ -607,7 +601,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
     respond(res, 200, { ok: true, status: 'dikirim' })
   }))
 
-  // ---------------- Surat masuk ----------------
   router.get('/:unit/masuk', handle(async (req, res) => {
     const unit = unitOf(req.params.unit)
     await need(req, 'persuratan.read', unit)

@@ -1,5 +1,3 @@
-/* R5H8: dropdown yang bisa dicari (SearchSelectR5H8.tsx). Tingginya mengikuti
- * input formulir sumda-field supaya sejajar dengan kolom lain. */
 .sdl-ss{position:relative;width:100%;font-weight:400}
 .sdl-ss__trigger{all:unset;box-sizing:border-box;width:100%;min-height:42px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border:1px solid var(--border,#d6e0ea);border-radius:10px;background:var(--card,#fff);color:var(--ink,#243f57);font-size:13px;cursor:pointer}
 .sdl-ss__trigger span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -24,15 +22,11 @@
 [data-theme=dark] .sdl-ss__list li.is-active{background:#21405a}
 [data-theme=dark] .sdl-ss__list li.is-selected{color:#8fe0d4}
 
-/* Kotak cari di atas pemilih banyak (Tembusan, Verifikator, Yang Menghadiri). */
 .sdl-multipick__search{display:flex;align-items:center;gap:8px;margin-bottom:8px;padding:7px 10px;border:1px solid var(--border,#d6e0ea);border-radius:9px;background:var(--subtle,#f5f8fa);color:var(--muted,#607184)}
 .sdl-multipick__search input{all:unset;flex:1;min-width:0;font-size:13px;color:var(--ink,#243f57)}
 [data-theme=dark] .sdl-multipick__search{background:#1b2a3c;border-color:#34506a}
 [data-theme=dark] .sdl-multipick__search input{color:#d6e2ee}
 
-/* Kotak cari berada di dalam label.sumda-field, sehingga aturan
- * `.sumda-r5b .sumda-field :is(input,...)` (dengan !important) ikut mengenainya
- * dan menggambar kotak di dalam kotak. Dinetralkan di sini. */
 .sumda-r5b .sumda-field .sdl-ss__search input,
 .sumda-r5b .sumda-field .sdl-multipick__search input,
 :root[data-theme=dark] .sumda-r5b .sumda-field .sdl-ss__search input,

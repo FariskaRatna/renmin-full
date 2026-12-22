@@ -124,7 +124,6 @@ function optDate(v) {
 export function createPerencanaanRouter({ pool, config, files: store = createFileStore(config) }) {
   const evidenceKey = config?.evidenceKey
 
-  // ---- R6C: lapisan penyimpanan (K8/K12). Galat dipetakan ke HttpError modul ini. ----
   const petakan = (error) => {
     const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
     return mapped ? new HttpError(mapped.status, mapped.code) : error
@@ -160,7 +159,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
   }
   const router = Router()
   const json = rawBody(BODY_LIMITS.USULAN)
-  // Butir Revisi RPD: hingga 40 pos x 12 bulan.
   const jsonBesar = rawBody(BODY_LIMITS.UNIT_WORK)
   const can = async (actor, p) => (await pool.query(PERMIT_SQL, [actor, p])).rows[0].ok === true
   const need = async (req, p) => { if (!(await can(req.actor, p))) throw new HttpError(403, 'access_denied') }
@@ -177,7 +175,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 200, katalog(await tahapNonaktif(pool)))
   }))
 
-  // ================= Dokumen Perencanaan =================
   router.get('/dokumen', handle(async (req, res) => {
     await need(req, 'subbagren.progar.read')
     const tahun = tahunOrSemua(req)
@@ -320,7 +317,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
       if (o.version !== ver) throw new HttpError(409, 'version_conflict')
       // Revisi harus tetap berjenis sama dengan dokumen yang digantikannya.
       if (o.pengganti_dari && d.jenis !== o.jenis) throw new HttpError(400, 'invalid_link')
-      // Tahap yang sudah dicatat mengikuti daftar pekerjaan jenisnya.
       if (d.jenis !== o.jenis && (await c.query('SELECT 1 FROM sdl_ren_dokumen_tahap WHERE dokumen_id=$1::uuid LIMIT 1', [did])).rowCount) {
         throw new HttpError(409, 'jenis_terkunci_tahap')
       }
@@ -548,7 +544,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
         await dipaTarget(c, o.dipa_id, o.tahun)
       }
       if (v.final && REVISI_JENIS[o.jenis]) await terapkanRevisi(c, o, req.actor)
-      // Laporan beranggaran: potret ringkasan saat Selesai, dihapus saat dibuka kembali.
       const ringkasan = v.final && RINGKASAN_JENIS.has(o.jenis) ? await hitungRingkasan(c, o) : null
       await c.query(
         `UPDATE sdl_ren_dokumen SET final_at=CASE WHEN $2 THEN now() END,final_by=CASE WHEN $2 THEN $3::uuid END,
@@ -558,7 +553,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 200, { ok: true, final: v.final })
   }))
 
-  // ================= DALGAR tersambung (R5H19) =================
   router.get('/dokumen/:id/ringkasan', handle(async (req, res) => {
     await need(req, 'subbagren.progar.read')
     const did = id(req.params.id)
@@ -881,7 +875,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     const t0 = await tahapOf(pool, did, tid)
     const s0 = slotOf(t0.pekerjaan, slot)
     if (!s0) throw new HttpError(400, 'invalid_input')
-    // Slot berjenis 'office' (mis. hasil unduhan myinterest): PDF, .xlsx, atau .docx sebagai lampiran biasa.
     const { blob, filename, sealed, digest } = s0.jenis === 'office' ? await readLampiranDokumen(req) : await readPdf(req)
     const row = await denganBatal('sdl_ren_dokumen_tahap_lampiran', sealed, (s) => withTransaction(pool, async (c) => {
       await c.query('SELECT 1 FROM sdl_ren_dokumen WHERE id=$1::uuid FOR UPDATE', [did])
@@ -939,7 +932,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     res.status(200).end(plain)
   }))
 
-  // ================= Monitoring Kinerja & LKIP =================
   async function kinerja(tahun) {
     const keg = (await pool.query(
       `SELECT k.id::text,k.kode,k.nama,pr.kode AS program_kode,pr.nama AS program_nama,

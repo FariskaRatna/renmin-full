@@ -85,7 +85,6 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   // main.go yang membuat `smtpMailer` sekali lalu menyerahkannya ke keduanya.
   const mailer = injectedMailer ?? new Mailer(config.smtp)
 
-  // ---- Di luar /api/v1 ----
   app.get('/healthz', (req, res) => {
     writeJson(res, 200, { status: 'alive' })
   })
@@ -99,7 +98,6 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
     writeJson(res, 200, { status: 'ready' })
   })
 
-  // ---- /api/v1 ----
   const v1 = express.Router()
   v1.use('/auth', createAuthRouter({ pool, config, mailer }))
 

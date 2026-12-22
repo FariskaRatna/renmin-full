@@ -2,12 +2,6 @@ import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import type { PagerState } from './PaginationR5H5'
 import { ApiError, Shade, tgl } from './SumdaBersama'
 
-/**
- * Komponen dan helper bersama halaman Subbagbinfung yang memakai lampiran berversi: Perkasatfung (R5H38) dan Dokumen
- * Hukum (R5H41). Dipindah murni dari BinfungPerkasatfungR5H38.tsx (R5H41 R2, preseden SumdaBersama.tsx); kelas CSS
- * `sdl-r5h38__*` tetap (BinfungR5H38.css). Teks khusus modul masuk lewat prop (`labelField`, `kodeMuatUlang`).
- */
-
 const kode = (e: unknown) => (e instanceof ApiError ? e.code : '')
 
 export type Versi = { versi: number; filename: string; tipe?: string; size: number; sha256?: string; catatan: string | null; uploadedAt: string; uploadedByName: string }
@@ -25,7 +19,6 @@ export const TIPE: Record<string, { label: string; ext: string[]; mime: string }
   docx: { label: 'Word', ext: ['.docx'], mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' },
   xlsx: { label: 'Excel', ext: ['.xlsx'], mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' },
   pptx: { label: 'PowerPoint', ext: ['.pptx'], mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' },
-  // R5H49: hanya dipakai menu yang capabilities-nya menyebut webp (Peta Proses Bisnis).
   webp: { label: 'WEBP', ext: ['.webp'], mime: 'image/webp' },
 }
 export const labelTipe = (tipe: string[]) => tipe.map(t => TIPE[t]?.label ?? t).join(', ')
@@ -55,9 +48,7 @@ export function nilai(k: string, v: unknown) {
   return String(v)
 }
 
-/** Ringkasan riwayat ditulis server ("… ditarik …"); di tampilan istilahnya "dihapus" (permintaan pemilik 2026-12-07). */
 export const istilah = (t: string) => t.replace(/\bditarik\b/g, 'dihapus').replace(/\bDitarik\b/g, 'Dihapus')
-/** `lipat`: kunci yang nilai lama → barunya dilipat (teks panjang, mis. materi pokok R5H41 R6). */
 export function DaftarPeristiwa({ items, labelField, lipat = [] }: { items: Peristiwa[]; labelField: Record<string, string>; lipat?: string[] }) {
   return <ol className="sdl-r5h38__riwayat">{items.map((h, i) => {
     const det = Object.entries(h.detail ?? {})
@@ -87,7 +78,6 @@ export function Kaki({ busy, onClose, label }: { busy: boolean; onClose: () => v
 export type BerkasBaru = { kunci: number; file: File; jenis: string }
 export type GantiBerkas = { file: File; catatan: string }
 let kunciBerkas = 0
-/** Tombol pilih berkas: input file asli tetap ada (tersembunyi visual, bisa difokus keyboard) di dalam label bergaya tombol. */
 export function PilihBerkas({ label, sr, accept, multiple, disabled, title, onPick }: {
   label: string; sr: string; accept: string; multiple?: boolean; disabled?: boolean; title?: string; onPick: (f: File[]) => void
 }) {
@@ -98,7 +88,6 @@ export function PilihBerkas({ label, sr, accept, multiple, disabled, title, onPi
 
 export const keBerkasBaru = (files: File[], jenis: string): BerkasBaru[] => files.map(file => ({ kunci: ++kunciBerkas, file, jenis }))
 
-/** Server membaca nama multipart sebagai Latin-1: karakter non-ASCII diganti '_' (pola Sumda). */
 export const namaAman = (f: File) => f.name.replace(/[^\x20-\x7e]/g, '_')
 
 export function BarisBerkasBaru({ b, setBaru }: { b: BerkasBaru; setBaru: (f: (s: BerkasBaru[]) => BerkasBaru[]) => void }) {
@@ -138,7 +127,6 @@ export function TarikDialog({ judul, nama, penjelasan, kirim, kodeMuatUlang, onC
   </Shade>
 }
 
-/** Pratinjau bawaan hanya untuk PDF; berkas lain langsung diunduh (pratinjau foto di luar cakupan K18). */
 export function bisaPratinjau(v: Versi) { return (v.tipe ?? 'pdf') === 'pdf' }
 
 export function BarisVersi({ v, url, onPreview }: { v: Versi; url: string; onPreview: (x: Pratinjau) => void }) {

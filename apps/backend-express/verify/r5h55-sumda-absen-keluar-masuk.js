@@ -124,7 +124,6 @@ async function main() {
   const arsipAsli = (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_absen_arsip')).rows[0].n
 
   try {
-    /* ------------------------------------------------------------------ A */
     log('\nA. Hak dan bentuk')
     for (const p of [`${V}/keluar-masuk`, `${V}/keluar-masuk/tindak-lanjut`, `${V}/luar-struktur`]) {
       check(`kabag GET ${p} → 200`, (await call(kabag, 'GET', p)).status === 200)
@@ -145,7 +144,6 @@ async function main() {
       check(`POST ${lbl} → 400`, r.status === 400, short(r))
     }
 
-    /* ------------------------------------------------------------------ B */
     log('\nB. CRUD Keluar-Masuk')
     const pA = await personel('a', op, { bagian: `${BG}BAGIAN X`, jabatan: 'PAMA' })
     let r = await call(op, 'POST', `${V}/keluar-masuk`, isi())
@@ -181,7 +179,6 @@ async function main() {
     const k3b = r.body.item
     check('PATCH :id acak → 404', (await call(op, 'PATCH', `${V}/keluar-masuk/${pA}`, { ...isi(), version: 1 })).status === 404)
 
-    /* ------------------------------------------------------------------ C */
     log('\nC. Tindak lanjut (kejadian terakhir per nomor)')
     const tl = async () => {
       const out = []
@@ -212,7 +209,6 @@ async function main() {
     check('KELUAR 2019 + MASUK 2024 (Aktif) → tidak ada yang ditandai', !t.items.some((x) => [kc1.id, kc2.id].includes(x.id)) && pC)
     check('tindak-lanjut?alasan=x → 400', (await call(op, 'GET', `${V}/keluar-masuk/tindak-lanjut?alasan=x`)).status === 400)
 
-    /* ------------------------------------------------------------------ D */
     log('\nD. Unduh')
     const auN = async () => (await sql.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE event_key='subbagsumda.absen.keluar_masuk.export' AND created_at >= $1", [mulai])).rows[0].n
     const au0 = await auN()
@@ -231,7 +227,6 @@ async function main() {
     check('audit keluar_masuk.export {bulan, jumlah}', (await auN()) === au0 + 1)
     check('kabag DELETE → 403', (await call(kabag, 'DELETE', `${V}/keluar-masuk/${kx.id}?version=1`)).status === 403)
 
-    /* ------------------------------------------------------------------ E */
     log('\nE. Luar Struktur + Sprin')
     const L = (await call(op, 'POST', `${V}/formasi/bagian`, { nama: LS, urutan: 9994, kelompok: 'Luar Struktur' })).body.item
     check('bagian uji berkelompok Luar Struktur', L?.kelompok === 'Luar Struktur')
@@ -286,7 +281,6 @@ async function main() {
     const semua = (await call(op, 'GET', `${V}/luar-struktur?size=5`)).body
     check('total Luar Struktur = Σ jumlah rekap perbagian kelompok Luar Struktur', semua.total === jLs, `${semua.total}/${jLs}`)
 
-    /* ------------------------------------------------------------------ F */
     log('\nF. Impor sheet KELUAR-MASUK + kolom Sprin')
     const pF = await personel('f1', op)
     const kmBaris = (n, nm, nrp, jenis, tmt, tr, jab = 'PAMA', ket = '') => [n, nm, 'AKP', nrp, jab, jenis, tmt, ket, tr]
@@ -300,7 +294,7 @@ async function main() {
     const km0 = [
       kmBaris(1, 'Uji KM i1', N('i1'), 'MASUK', tgl(`${bulanIni}-02`), `${TR}/i1`),
       kmBaris(2, 'Uji KM i2', N('i2'), 'KELUAR', tgl(`${bulanIni}-03`), `${TR}/i2`, 'PAMA POLDA BANTEN', KET),
-      kmBaris(3, 'Uji KM i2', N('i2'), 'KELUAR', tgl(`${bulanIni}-03`), `${TR}/i2`, 'PAMA POLDA BANTEN', KET), // kembar persis
+      kmBaris(3, 'Uji KM i2', N('i2'), 'KELUAR', tgl(`${bulanIni}-03`), `${TR}/i2`, 'PAMA POLDA BANTEN', KET),
       kmBaris(4, 'Uji KM i3', '', 'PENSIUN', '20 Februari 2026', `${TR}/i3`),
       kmBaris(5, 'Uji KM i4', N('i4'), 'MUTASI', tgl(`${bulanIni}-03`), `${TR}/i4`), // jenis tak dikenal
     ]
@@ -351,7 +345,6 @@ async function main() {
     check('unduhan diimpor ulang → kmBaru 0', pu.status === 200 && pu.body.ringkasan.kmBaru === 0 && pu.body.ringkasan.kmSudahAda === kmRows.length - 1,
       JSON.stringify(pu.body?.ringkasan))
 
-    /* ------------------------------------------------------------------ G */
     log('\nG. Tutup buku membekukan kejadian')
     if (arsipAsli > 0) {
       log(`  LEWAT  DB dev sudah punya ${arsipAsli} arsip — tutup buku via API tidak dijalankan.`)
@@ -384,7 +377,6 @@ async function main() {
       for (const m of ['PATCH', 'DELETE', 'POST']) check(`${m} arsip KM → 404`, (await call(op, m, `${V}/tutup-buku/${bulanIni}/keluar-masuk`, {})).status === 404)
     }
 
-    /* ------------------------------------------------------------------ K */
     log('\nK. Audit tanpa data pribadi')
     const meta = (await sql.query(`SELECT event_key, metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.absen' AND created_at >= $1`, [mulai])).rows
     const semuaMeta = meta.map((x) => x.m).join('\n')

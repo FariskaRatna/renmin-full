@@ -55,7 +55,6 @@ export function serahTerimaAdaSql(p = 'p') {
     OR EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_dokumen d WHERE d.paket_id=${p}.id AND d.jenis='SERAH_TERIMA' AND d.sha256 IS NOT NULL))`
 }
 
-/** Kelengkapan Pelaksanaan (SQL, alias paket `p`). */
 export function lengkapPelaksanaanSql(p = 'p') {
   const ada = (butir) => `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.rapat_id=r.id AND b.butir='${butir}' AND b.dihapus_at IS NULL)`
   const rapat = (jenis) => `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_rapat r WHERE r.paket_id=${p}.id AND r.jenis='${jenis}' AND r.dihapus_at IS NULL
@@ -66,7 +65,6 @@ export function lengkapPelaksanaanSql(p = 'p') {
     pengendalian: rapat('pengendalian'),
     bast: `(EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_termin t WHERE t.paket_id=${p}.id)
       AND NOT EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_termin t WHERE t.paket_id=${p}.id AND NOT ${bastAda}))`,
-    /** 0–10: bagian progres dari BAST, sebanding dengan termin yang sudah ber-BAST. */
     bastPoin: `coalesce((SELECT ((10*count(*) FILTER (WHERE ${bastAda}))/nullif(count(*),0))::int FROM sdl_sumda_pengadaan_termin t WHERE t.paket_id=${p}.id),0)`,
   }
 }
@@ -110,7 +108,6 @@ export async function muatPelaksanaan(q, id, item, termin) {
   const semua = rapat.map(peta)
   const kickoff = semua.find((r) => r.jenis === 'kickoff') ?? null
   const pengendalian = semua.filter((r) => r.jenis === 'pengendalian')
-  // Bagian G: BAST per termin dan BAST serah terima berupa daftar dokumen (bastDokumen/dokumen); `bast` = semua versi aktif (lama).
   const bastDari = (ke) => berkas.filter((b) => b.butir === 'bast' && b.termin_ke === ke)
   const daftarTermin = termin.map((t) => ({ ...t, bast: urutUlang(bastDari(t.ke).map(petaBerkas)), bastDokumen: kelompokDokumen(bastDari(t.ke), urut, petaBerkas) }))
   const lengkap = {
@@ -135,7 +132,6 @@ export async function muatPelaksanaan(q, id, item, termin) {
   }
 }
 
-/** Pasang rute Pelaksanaan. `d` = alat bersama milik pengadaan.js. */
 export function pasangPelaksanaan(router, d) {
   const { pool, store, evidenceKey, json, handle, need, kunci, naikVersi, riwayat, audit, versi, ambil, segarkanProgres } = d
 

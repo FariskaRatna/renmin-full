@@ -20,7 +20,6 @@ test('SET_PILIHAN selaras OPSI_DROPDOWN: kolom, nameMax = maks, dan tidak bisa d
     assert.equal(nameMaxSet(x.key), x.maks)
     assert.ok(!Object.values(SET_OPSI).some((s) => s.key === x.key), `${x.key} tidak boleh di SET_OPSI`)
   }
-  // Lebar kolom personel (075 + 105): pangkat_pertama 40, agama 40, dikpol 100, dikbang 100, dikum 60.
   assert.deepEqual(Object.fromEntries(Object.values(SET_PILIHAN).map((x) => [x.kolom, x.maks])),
     { pangkat_pertama: 40, agama: 40, dikpol_pertama: 100, dikbang_akhir: 100, dikum: 60 })
   assert.equal(nameMaxSet('sumda-jabatan'), 120)

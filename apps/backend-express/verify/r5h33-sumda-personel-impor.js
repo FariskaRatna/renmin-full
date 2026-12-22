@@ -208,7 +208,7 @@ async function main() {
     const id4 = (await sql.query(`SELECT id::text, version FROM sdl_sumda_personel WHERE nrp=$1`, [`${PREFIX}004`])).rows[0]
     await call(ka, 'DELETE', `${PER}/${id4.id}?version=${id4.version}`)
     const ubah = rows.slice(0, 5).map((r) => [...r])
-    ubah[2][JUDUL.indexOf('NIVELERING')] = 'IVA' // 003 berubah
+    ubah[2][JUDUL.indexOf('NIVELERING')] = 'IVA'
     ubah[2][JUDUL.indexOf('DIKUM')] = '' // sel kosong tidak menghapus
     const judulLahir = [...JUDUL, 'TANGGAL LAHIR']
     // 001 tidak pernah tersimpan (NRP ganda di berkas pertama) -> baru; 002 mendapat tanggal lahir -> berubah.

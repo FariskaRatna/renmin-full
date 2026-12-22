@@ -46,7 +46,6 @@ const HEX64_RE = /^[0-9a-f]{64}$/i
 const TOKEN43_RE = /^[A-Za-z0-9_-]{43}$/
 const TOKEN24_RE = /^[A-Za-z0-9_-]{24}$/
 
-/** Header yang direkam. Sisanya (Date, Content-Length, dll.) diabaikan. */
 const HEADER_ALLOWLIST = [
   'content-type',
   'content-disposition',

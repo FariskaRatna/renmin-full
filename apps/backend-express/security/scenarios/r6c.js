@@ -30,7 +30,6 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\
   '3 0 obj <</Type/Page/Parent 2 0 R/MediaBox[0 0 300 200]>> endobj\ntrailer <</Root 1 0 R>>\n%%EOF\n', 'latin1')
 const KUNCI_OBJEK = /\b(?:um|uw|ar|ds|ttd|ev|rb|rdb|dk|dtl|dl|sa|atl|(?:sd|bf)-[a-z]{2})\/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-/
 
-/** Konteks bersama x8–x11 (diisi x8). */
 const st = {}
 
 // R5H38: s3Cfg, buatBucket, appS3, sesiDi juga dipakai x17 (diekspor, perilaku tidak berubah).
@@ -70,7 +69,6 @@ export async function sesiDi(base, username) {
   return b
 }
 
-/** Dua respons identik (status + body byte demi byte). */
 function identik(a, b, label) {
   equal(a.status, b.status, `${label}: status`)
   truthy(a.body.equals(b.body), `${label}: body berbeda — ${a.text.slice(0, 120)} vs ${b.text.slice(0, 120)}`)
@@ -103,7 +101,6 @@ export async function verifyR6CS3Isolation({ env }) {
   const luarDb = await env.newSession('luar_r6c')
   st.ka = ka
 
-  // ---- Arsip Sumda Biasa + Terbatas, lampiran disimpan lewat app s3 ----
   const isi = (extra) => ({ nomor: 'SEC/R6C/1', jenis: 'SURAT_KEPUTUSAN', perihal: 'Arsip uji R6C', tanggal: '2026-11-01', asalTujuan: '', kodeKlasifikasi: '',
     lokasiSimpan: '', retensiSampai: '', kerahasiaan: 'BIASA', catatan: '', personelId: null, suratId: null, ...extra })
   const item = (r) => { const j = JSON.parse(r.text); if (!j.item) throw new Error(`tanpa item: HTTP ${r.status} ${r.text.slice(0, 160)}`); return j.item }
@@ -135,7 +132,6 @@ export async function verifyR6CS3Isolation({ env }) {
   identik(tB, await baca.call('GET', `${AR}/${PALSU}/lampiran/${lT}`), 'tanpa hak Terbatas vs id fiktif')
   identik(tB, await bacaDb.call('GET', `${AR}/${terbatas.id}/lampiran/${lT}`), 'tanpa hak Terbatas: app s3 vs app db')
 
-  // ---- Persuratan antar-unit: berkas surat keluar Sumda, diakses unit lain ----
   const draf = { perihal: 'Surat uji R6C', sifat: 'Biasa', jenisSurat: 'ND', kodeArsip: 'BIN.1.', ringkasan: '', tujuanUnit: ['subbagbinfung'], tujuanEksternal: '' }
   const ds = status(await ka.call('POST', `${PS}/subbagsumda/keluar`, draf, true), 201, 'buat surat keluar Sumda')
   const sid = JSON.parse(ds.text).id ?? JSON.parse(ds.text).item?.id

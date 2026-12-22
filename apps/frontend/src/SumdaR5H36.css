@@ -1,4 +1,3 @@
-/* R5H36: Pengadaan barang dan jasa. Memakai kelas sdl-sumda__* (R5H27–R5H32); hanya tambahan khusus pengadaan. */
 .sdl-r5h36__status{display:inline-block;font-size:11px;font-weight:750;padding:2px 8px;border-radius:6px;white-space:nowrap}
 .sdl-r5h36__status.is-persiapan{background:#fdf2dc;color:#8a5a06}
 .sdl-r5h36__status.is-berjalan{background:#e4eefa;color:#24548f}

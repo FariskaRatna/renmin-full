@@ -48,8 +48,6 @@ const SL_JENIS_SQL = (a, j) => `CASE ${j} WHEN 8 THEN ${a}.sl_8 WHEN 16 THEN ${a
 const LEBIH_TINGGI_SQL = (a, j) => `CASE ${j} WHEN 8 THEN (${a}.sl_16<>'' OR ${a}.sl_24<>'' OR ${a}.sl_32<>'')
   WHEN 16 THEN (${a}.sl_24<>'' OR ${a}.sl_32<>'') WHEN 24 THEN ${a}.sl_32<>'' ELSE FALSE END`
 
-/* ------------------------------------------------------------------------------------ calon (K5, K6, K10) */
-
 /**
  * SATU-SATUNYA rumus calon: dipakai daftar, rekap, dashboard, dan ekspor `satyalancana-calon`. `t` = ekspresi SQL
  * tahun T (parameter atau TAHUN_INI_SQL). CTE `c0` = personel Polri Aktif belum diarsip; CTE `c` = satu baris per
@@ -151,8 +149,6 @@ async function ringkasCalon(c, t, args = []) {
 const JUMLAH_CALON_SQL = `${calonWith(TAHUN_INI_SQL)} SELECT count(*)::int AS n FROM c`
 export const jumlahCalonSl = (pool) => bacaSaja(pool, async (c) => (await c.query(JUMLAH_CALON_SQL)).rows[0].n)
 
-/* ------------------------------------------------------------------------------------ register (K7, K11, K12) */
-
 const KOLOM = `r.id::text, r.personel_id::text AS personel_id, r.jenis, r.nama, r.nrp, r.nip, r.pangkat,
   coalesce(rm.short_name, r.pangkat) AS pangkat_label, r.bagian, r.kep_nomor, r.kep_tanggal::text AS kep_tanggal, r.keterangan,
   r.version, r.created_at, r.updated_at, cu.display_name AS created_name, uu.display_name AS updated_name`
@@ -223,8 +219,6 @@ async function cekKepMasaDepan(c, kepTanggal) {
  */
 const jawabTulis = (item, bolehBaca) => (bolehBaca ? item : { id: item.id, version: item.version })
 
-/* ------------------------------------------------------------------------------------ rekap (K13, R9) */
-
 export async function rekapSlData(db, tengah) {
   const tahun = [tengah - 1, tengah, tengah + 1]
   const per = (await db.query(
@@ -252,8 +246,6 @@ export async function rekapSlData(db, tengah) {
     registerTanpaMaster: Object.fromEntries(selisih.map((r) => [r.jenis, r.tanpa_master])),
   }
 }
-
-/* ------------------------------------------------------------------------------------ router */
 
 const halaman = (query) => {
   const page = query.page === undefined ? 1 : parseGoInt(String(query.page))
@@ -368,7 +360,6 @@ export function createSumdaSatyalancanaRouter({ pool }) {
       await auditSl(c, req.actor, 'subbagsumda.satyalancana.create', id, { jenis, masterDiisi })
       let master = null
       if (masterDiisi) {
-        // Event personel.update yang sama dengan formulir Master — nama field saja.
         await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
           [req.actor, 'subbagsumda.personel.update', 'subbagsumda.personel', p.id, { fields: [`sl${jenis}`], version: p.version + 1 }])
         const r = (await c.query(`SELECT ${kolom} AS sl, version FROM sdl_sumda_personel WHERE id=$1::uuid`, [p.id])).rows[0]

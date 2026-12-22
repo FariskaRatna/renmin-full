@@ -27,7 +27,6 @@ const MAKS_ADENDUM = 20
 const NILAI_RE = /^\d{1,15}$/
 const PERSEN_RE = /^\d{1,3}(\.\d{1,2})?$/
 
-/** Kelengkapan Kontrak (SQL, alias paket `p`). Termin lengkap = ada, total tepat 100%, semua bertanggal. */
 export function lengkapKontrakSql(p = 'p') {
   return {
     dokumen: `EXISTS(SELECT 1 FROM sdl_sumda_pengadaan_berkas b WHERE b.paket_id=${p}.id AND b.butir='kontrak' AND b.dihapus_at IS NULL)`,
@@ -67,7 +66,6 @@ const petaBerkas = (b) => ({
   id: b.id, versi: b.versi, filename: b.filename, size: b.size_bytes, uploadedAt: b.created_at, uploadedByName: b.display_name ?? '',
 })
 
-/** Isian Kontrak untuk detail paket. `item` = paket hasil mapPaket (nilai = pagu paket). */
 export async function muatKontrak(q, id, item) {
   const k = (await q.query(
     'SELECT nomor,tanggal::text AS tanggal,nilai::text AS nilai FROM sdl_sumda_pengadaan_kontrak WHERE paket_id=$1::uuid', [id])).rows[0]
@@ -82,7 +80,6 @@ export async function muatKontrak(q, id, item) {
       WHERE b.paket_id=$1::uuid AND b.butir IN ('kontrak','adendum') AND b.dihapus_at IS NULL ORDER BY b.versi DESC,b.created_at DESC`, [id])).rows
   // Versi PDF kontrak dinomori ulang dari yang aktif (setelah dihapus lalu diunggah lagi, mulai dari v1 lagi).
   const dokumen = berkas.filter((b) => b.butir === 'kontrak').map((b, j, all) => ({ ...petaBerkas(b), versi: all.length - j }))
-  // Bagian G: dokumen kontrak berupa daftar (bisa lebih dari satu), tiap dokumen berversi.
   const urut = new Map((await q.query(
     "SELECT id::text FROM sdl_sumda_pengadaan_berkas WHERE paket_id=$1::uuid AND butir='kontrak' AND dihapus_at IS NULL ORDER BY created_at,id", [id])).rows.map((r, i) => [r.id, i]))
   const daftarDokumen = kelompokDokumen(berkas.filter((b) => b.butir === 'kontrak'), urut, petaBerkas)
@@ -100,7 +97,6 @@ export async function muatKontrak(q, id, item) {
       nomor: k?.nomor ?? '', tanggal: k?.tanggal ?? null, nilai: k?.nilai ?? null, dokumen, daftarDokumen,
       nilaiBerlaku: berlaku, sisaPagu: berlaku === null ? null : String(BigInt(item.nilai) - BigInt(berlaku)),
       termin: t.termin, totalPersen: persenTeks(t.total),
-      // Nomor versi PDF addendum dihitung per addendum untuk tampilan (kolom versi di DB unik per paket+butir).
       adendum: adendum.map((a, i) => {
         const v = berkas.filter((b) => b.adendum_id === a.id)
         return { ...a, ke: i + 1, versi: v.map((b, j) => ({ ...petaBerkas(b), versi: v.length - j })) }
@@ -118,7 +114,6 @@ function nilaiOpsional(v) {
   return s.replace(/^0+(?=\d)/, '')
 }
 
-/** Pasang rute Kontrak. `d` = alat bersama milik pengadaan.js (+ segarkanProgres). */
 export function pasangKontrak(router, d) {
   const { pool, json, handle, need, kunci, naikVersi, riwayat, audit, versi, ambil, segarkanProgres } = d
 

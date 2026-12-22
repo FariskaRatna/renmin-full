@@ -4,21 +4,9 @@ import { ApiError, SUMDA_BASE, TidakTersedia, makeApi } from './SumdaBersama'
 import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 
-/**
- * R5H33: Impor Excel Master Personel (sheet "DATA KGB DAN SL"). Halaman sendiri di bawah Master Personel
- * (pilihan pemilik 2026-12-02), tiga langkah tertulis berurutan seperti formulir register:
- *   1. Berkas  — pilih .xlsx (+ sheet bila berkas punya beberapa).
- *   2. Pratinjau — server membaca berkas TANPA menulis apa pun: baru/berubah/sama/galat per baris.
- *   3. Simpan  — berkas yang SAMA dikirim ulang dengan `sidik` (SHA-256) + `harap` (hitungan pratinjau);
- *                server menolak bila berkas atau data berubah sejak pratinjau (409).
- * Hak: personel.create DAN personel.update (K1). Backend: POST /personel/impor, GET /personel/impor/contoh.
- */
-
 type Galat = { baris: number; nrp?: string; nomorJenis?: 'NRP' | 'NIP'; kode: string; kolom?: string; barisLain?: number[]; barisLainJumlah?: number }
 type Ringkasan = { baris: number; baru: number; berubah: number; sama: number; galat: number; peringatan?: number }
-// R5H56 K9/K13 (aditif): baris tetap disimpan, kolom yang diperingatkan dilewati. Tanpa nilai sel.
 type Peringatan = { baris: number; nrp?: string; nomorJenis?: 'NRP' | 'NIP'; kode: string; kolom?: string }
-/** R5H56: daftar pilihan yang otomatis bertambah (Dik* opsional: backend lama hanya jabatan/bagian). */
 type MasterBaru<T> = { jabatan: T; bagian: T; dikpol?: T; dikbang?: T; dikum?: T }
 const LABEL_MASTER: [keyof MasterBaru<unknown>, string][] = [['jabatan', 'Jabatan'], ['bagian', 'Bagian'], ['dikpol', 'Dikpol pertama'], ['dikbang', 'Dikbang akhir'], ['dikum', 'Dikum']]
 const PERINGATAN: Record<string, string> = {
@@ -77,7 +65,7 @@ const LABEL_KOLOM: Record<string, string> = {
   agama: 'Agama', dikpolPertama: 'Dikpol pertama', dikbangAkhir: 'Dikbang akhir', dikum: 'Dikum', kgb: 'KGB', tandaKehormatan: 'Tanda kehormatan',
   sl8: 'SL 8', sl16: 'SL 16', sl24: 'SL 24', sl25: 'SL 25', sl32: 'SL 32', statusPernikahan: 'Status pernikahan', tanggalLahir: 'Tanggal lahir',
   tmtPangkatTerakhir: 'TMT pangkat terakhir', tmtMds: 'TMT MDS', tmtPangkatPerwira: 'TMT pangkat perwira', tmtKgb: 'TMT KGB',
-  dikumStatus: 'Status dikum', dikumAkreditasi: 'Akreditasi', dikjur: 'Dikjur', // R5H42
+  dikumStatus: 'Status dikum', dikumAkreditasi: 'Akreditasi', dikjur: 'Dikjur',
 }
 const angka = (n: number) => n.toLocaleString('id-ID')
 const MAKS = 5 * 1024 * 1024

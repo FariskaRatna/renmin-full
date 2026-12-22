@@ -102,7 +102,6 @@ export function createRolesRouter({ pool }) {
     }
   }
 
-  // ---- GET /permissions ----
   router.get('/permissions', handle(async (req, res) => {
     try {
       const { rows } = await pool.query(
@@ -116,7 +115,6 @@ export function createRolesRouter({ pool }) {
     }
   }))
 
-  // ---- GET /roles ----
   router.get('/roles', handle(async (req, res) => {
     try {
       const { rows } = await pool.query(
@@ -143,7 +141,6 @@ export function createRolesRouter({ pool }) {
     }
   }))
 
-  // ---- POST /roles ----
   router.post('/roles', json, handle(async (req, res) => {
     const payload = parsePayload(req, PAYLOAD_FIELDS)
     if (!payload.ok) {
@@ -208,7 +205,6 @@ export function createRolesRouter({ pool }) {
     writeJson(res, 201, { key: roleKey, version: 1 })
   }))
 
-  // ---- PUT /roles/:roleKey ----
   router.put('/roles/:roleKey', json, handle(async (req, res) => {
     const key = req.params.roleKey
     if (!ROLE_KEY_PATTERN.test(key)) {

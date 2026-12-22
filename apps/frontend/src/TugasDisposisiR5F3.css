@@ -1,4 +1,3 @@
-/* R5F3: scope styling to Tugas Disposisi; inherit existing portal tokens. */
 .sdl-tasks-r5f3{display:grid;gap:18px;min-width:0}
 .sdl-tasks-r5f3__summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
 .sdl-tasks-r5f3__summary>div{background:var(--card);border:1px solid var(--border);border-radius:14px;padding:18px 20px;min-width:0}
@@ -10,9 +9,6 @@
 .sdl-tasks-r5f3__heading p{color:var(--muted);font-size:12px;margin:0;line-height:1.6}
 .sdl-tasks-r5f3__heading .btn{flex-shrink:0}
 .sdl-tasks-r5f3__limit{background:var(--subtle);border:1px solid var(--border);border-radius:9px;padding:11px 13px;color:var(--muted);font-size:12px;line-height:1.5}
-/* R5G3: filternya bertambah dari 3 menjadi sampai 7 kontrol (rentang tanggal,
-   hapus rentang, jumlah per halaman). Grid tiga kolom tetap akan memadatkannya
-   sampai tidak terbaca, jadi dibuat membungkus dengan lebar minimum. */
 .sdl-tasks-r5f3__filters{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:15px}
 .sdl-tasks-r5f3__filters>label:first-child{flex:1 1 240px;min-width:0}
 .sdl-tasks-r5f3__filters>label{flex:0 1 175px;min-width:0}
@@ -47,7 +43,6 @@
 @media(max-width:500px){.sdl-tasks-r5f3__summary{grid-template-columns:repeat(2,minmax(0,1fr))}.sdl-tasks-r5f3__summary>div:last-child{grid-column:1/-1}.sdl-tasks-r5f3__facts,.sdl-tasks-r5f3__forward{grid-template-columns:1fr}.sdl-tasks-r5f3__heading{flex-wrap:wrap}.sdl-tasks-r5f3__filters{grid-template-columns:1fr}.sdl-tasks-r5f3__filters label:first-child{grid-column:auto}.sdl-tasks-r5f3__forward .sdl-tasks-r5f3__wide{grid-column:auto}}
 [data-theme="dark"] .sdl-tasks-r5f3__filters input,[data-theme="dark"] .sdl-tasks-r5f3__filters select{background:var(--card);color:var(--ink);border-color:var(--border)}
 
-/* R5F11 — URMIN Disposisi compact list + detail modal. */
 .sdl-tasks-r5f11__overview{display:flex;flex-wrap:wrap;align-items:center;gap:8px 22px;padding:12px 18px;border:1px solid var(--border);border-radius:12px;background:var(--card);color:var(--muted);font-size:12px}
 .sdl-tasks-r5f11__overview span{display:inline-flex;align-items:center;gap:7px}
 .sdl-tasks-r5f11__overview strong{font-weight:800;color:var(--ink);font-size:15px}
@@ -73,7 +68,6 @@
 @media(max-width:650px){.sdl-tasks-r5f11__backdrop{padding:9px}.sdl-tasks-r5f11__dialog{max-height:96dvh;border-radius:12px}.sdl-tasks-r5f11__modal-head{padding:15px}.sdl-tasks-r5f11__modal-body{padding:15px}.sdl-tasks-r5f3__filters label:not(:first-child){flex:1 1 140px}.sdl-tasks-r5f11__overview{gap:7px 14px}}
 @media(max-width:430px){.sdl-tasks-r5f3__facts{grid-template-columns:1fr}.sdl-tasks-r5f3__filters label:first-child{min-width:100%}.sdl-tasks-r5f11__modal-head h2{font-size:16px}}
 
-/* R5G6: daftar lampiran bukti hasil tindak lanjut. */
 .sdl-tasks-r5f3__files{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:9px}
 .sdl-tasks-r5f3__files li{display:flex;flex-direction:column;gap:3px;padding:10px 12px;border:1px solid var(--border);border-radius:9px;background:var(--subtle)}
 .sdl-tasks-r5f3__files a{color:var(--ink);font-size:12px;font-weight:800;text-decoration:none;overflow-wrap:anywhere}

@@ -65,7 +65,6 @@ function slug(path) {
   )
 }
 
-/** Perkalian kartesian untuk param enumerasi seperti {unit}. */
 function expandLiterals(path, expand) {
   if (!expand) return [path]
   let variants = [path]
@@ -79,7 +78,6 @@ function expandLiterals(path, expand) {
   return variants
 }
 
-/** Kasus untuk satu entri registry (atau satu varian), seluruh aktor dan ekspansi. */
 function casesForEndpoint(endpoint, fixtures, actors, config, cases, skipped) {
   const safety = classify(endpoint)
   // Anonim selalu ikut pada entri dasar: ia memetakan gerbang autentikasi untuk
@@ -99,7 +97,6 @@ function casesForEndpoint(endpoint, fixtures, actors, config, cases, skipped) {
         ...(endpoint.variant ? [`v-${endpoint.variant}`] : []),
       ].join(CASE_ID_SEPARATOR)
 
-      // Isi path param dari fixture. Anonim boleh memakai nilai sintetis.
       let resolved = literalPath
       let missingFixture
       let synthetic = false

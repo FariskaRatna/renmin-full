@@ -5,17 +5,6 @@ import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 import './MyinterestR5H20.css'
 
-/**
- * R5H20 (2026-11-18): data RESMI myinterest "Realisasi Belanja per Jenis Kegiatan".
- *
- *  - Menu DALGAR "Data myinterest": Operator mengimpor file Excel unduhan
- *    myinterest (langsung berlaku). Setiap impor = potret per tanggal data;
- *    impor ulang tanggal yang sama menggantikan potret lama. LRA di menu Laporan
- *    membaca potret ini (keputusan pemilik 2026-11-18, kembali ke bentuk ini).
- *  - LraChart: grafik serapan per kegiatan + realisasi per bulan, dipakai di
- *    halaman ini, Beranda Subbagren, dan Dashboard pimpinan.
- */
-
 type Impor = { id: string; tanggalAwal: string; tanggalAkhir: string; waktuUnduh: string; filename: string; totalPagu: string; totalRealisasi: string; importedAt: string; importedByName: string }
 type Kegiatan = { kode: string; nama: string; pagu: string; realisasi: string; jenis: Record<string, { pagu: string; realisasi: string }> }
 type Bulanan = { bulan: number; tanggalAkhir: string; pagu: string; kumulatif: string; bulanIni: string | null }
@@ -63,14 +52,12 @@ const big = (s: string | null | undefined) => BigInt(s || '0')
 const pct = (a: string, b: string) => { const B = big(b); return B > 0n ? Number((big(a) * 10000n) / B) / 100 : 0 }
 const pctText = (n: number) => `${n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`
 const tgl = (iso: string) => new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' })
-/** "16-11-2026 12:34:02 WIB (+0700 GMT)" -> "16 Nov 2026 pukul 12.34 WIB" (format lain dikembalikan apa adanya). */
 export function fmtUnduh(s: string): string {
   const m = s.match(/^(?:(\d{2})-(\d{2})-(\d{4})|(\d{4})-(\d{2})-(\d{2}))\s+(\d{2}):(\d{2})(?::\d{2})?(?:\s+([A-Z]{3,4}))?/)
   if (!m) return s
   const iso = m[1] ? `${m[3]}-${m[2]}-${m[1]}` : `${m[4]}-${m[5]}-${m[6]}`
   return `${tgl(iso)} pukul ${m[7]}.${m[8]}${m[9] ? ` ${m[9]}` : ''}`
 }
-/** Rupiah ringkas untuk label grafik: 1,40 T / 383,35 M / 185,5 jt. */
 export function ringkas(digits: string): string {
   const n = Number(big(digits))
   const f = (v: number, d: number) => v.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d })
@@ -80,12 +67,6 @@ export function ringkas(digits: string): string {
   return rupiah(digits)
 }
 
-/**
- * Grafik LRA dari data myinterest. `variant`:
- *   'page' (menu Data myinterest), 'dash' (Beranda Subbagren), 'exec' (Dashboard pimpinan).
- * Di dashboard, akun tanpa akses atau tanpa data membuat komponen ini tidak tampil sama sekali
- * kecuali `showEmpty`.
- */
 export function LraChart({ tahun, variant = 'page', data: given, onOpen, wrap }: { tahun?: number; variant?: 'page' | 'dash' | 'exec'; data?: Data | null; onOpen?: () => void; wrap?: (chart: ReactNode) => ReactNode }) {
   const [own, setOwn] = useState<Data | null>(null)
   const [hidden, setHidden] = useState(false)
@@ -136,7 +117,6 @@ export function LraChart({ tahun, variant = 'page', data: given, onOpen, wrap }:
   return wrap ? <>{wrap(chart)}</> : chart
 }
 
-/** Menu DALGAR "Data myinterest". */
 export default function MyinterestR5H20({ onOpenLaporan }: { onOpenLaporan?: () => void }) {
   const [canImport, setCanImport] = useState(false)
   useEffect(() => { call<{ canRecordRealisasi: boolean }>('/capabilities').then(c => setCanImport(Boolean(c.canRecordRealisasi))).catch(() => setCanImport(false)) }, [])
@@ -180,9 +160,7 @@ export default function MyinterestR5H20({ onOpenLaporan }: { onOpenLaporan?: () 
     </div>
     <p className="sdl-progar__hint">Unduh <strong>Realisasi Belanja per Jenis Kegiatan</strong> dari myinterest dengan rentang <strong>1 Januari s.d. akhir bulan</strong>, lalu impor di sini setiap awal bulan. Angka ini menjadi acuan resmi LRA dan dashboard; realisasi per bulan dihitung dari selisih potret akhir bulan.{onOpenLaporan && <> <button type="button" className="sdl-progar__link" onClick={onOpenLaporan}>Buka menu Laporan →</button></>}</p>
     {error && <p className="sdl-progar__error" role="alert">{error}</p>}
-    {/* R5H24: tampilan dashboard mengikuti referensi pemilik (dashboad_ren.jpg). */}
     {data?.terbaru ? <LraDashboardR5H24 data={data} /> : <section className="panel sdl-progar__program"><LraChart variant="page" data={data} /></section>}
-    {/* Rincian per kegiatan & jenis belanja kini di LraDashboardR5H24 (2026-11-22). */}
     {data && data.impor.length > 0 && <section className="panel sdl-progar__program" aria-label="Riwayat impor">
       <h3 className="sdl-lra__h3">Riwayat impor TA {data.tahun}</h3>
       <div className="table-scroll"><table className="data-table sdl-progar__table sdl-progar__register">

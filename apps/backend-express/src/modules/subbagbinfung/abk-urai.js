@@ -39,8 +39,6 @@ const KENDALI = /[\u0000-\u001F\u007F\p{Cf}]/gu
 const spasi = (s) => String(s ?? '').replace(KENDALI, ' ').replace(/\s+/g, ' ').trim()
 const kunciKesatuan = (s) => spasi(s).toLowerCase()
 
-/* ------------------------------------------------------------------------------- buku */
-
 /**
  * Pilih sheet dan baca barisnya. `sheet` (opsional) memaksa satu sheet. Mengembalikan {sheets, sheet, rows, judul}
  * dengan `judul` = hasil cariJudul. Galat baca -> HttpError 400 kode pembaca; terlalu banyak baris -> 413.
@@ -85,8 +83,6 @@ export function bacaBukuAbk(buf, { sheet = '' } = {}) {
   throw new HttpError(400, 'kolom_wajib_hilang')
 }
 
-/* ------------------------------------------------------------------------------- angka */
-
 /**
  * Sel angka -> {nilai: Number, teks: string kanonik untuk ::numeric} atau {galat: kode}. Sel angka Excel diterima apa
  * adanya (termasuk eksponen); teks hanya `123`, `123.45`, `123,45`; pola ribuan (1.234.567) ambigu -> galat.
@@ -114,8 +110,6 @@ export function angkaDari(sel, { bulat = false, persen = false } = {}) {
   return { nilai: n, teks: s }
 }
 
-/* ------------------------------------------------------------------------------- periode */
-
 const akhirBulan = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate()
 const tgl = (y, m, d) => `${String(y).padStart(4, '0')}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`
 
@@ -134,8 +128,6 @@ export function periodeDari(teks) {
   return { teks: t.replace(/\s*-\s*/, ' - '), awal, akhir, tahun: y2 }
 }
 
-/* ------------------------------------------------------------------------------- urai */
-
 /**
  * Urai baris sheet terpilih. `rows` = Map(baris -> Map(kolom -> {v, num, galat})) (bentuk xlsx-baca), `judul` = hasil
  * cariJudul ({barisJudul, peta}). Mengembalikan {judul, periode, total, kelompok, baris, galat, peringatan}.
@@ -149,7 +141,6 @@ export function uraiAbk(rows, judul) {
   // Kolom tanpa judul tepat di kanan NO = nomor dalam kelompok (opsional).
   const kolomNomor = kolomNo !== undefined && !judulBaris.has(kolomNo + 1) && !judul.peta.has(kolomNo + 1) ? kolomNo + 1 : undefined
 
-  // Judul laporan: sel teks pertama di atas baris header.
   let teksJudul = ''
   for (const r of [...rows.keys()].filter((n) => n < judul.barisJudul).sort((a, b) => a - b)) {
     const sel = [...rows.get(r).values()].find((x) => !x.num && x.v)
@@ -240,7 +231,6 @@ export function uraiAbk(rows, judul) {
   if (baris.length === 0) galat.push({ kode: 'tidak_ada_baris' })
   if (!total) galat.push({ kode: 'total_tidak_ada' })
 
-  // Kesatuan ganda (huruf besar/spasi diabaikan).
   const lihat = new Map()
   for (const b of baris) {
     const k = kunciKesatuan(b.kesatuan)
@@ -267,7 +257,6 @@ export function uraiAbk(rows, judul) {
   // Persentase: skala 0–100 tidak ditebak (K3); kosong dihitung; cocokkan dengan input ÷ DSP (K2).
   const hitung = (x) => (x.nilai.dsp && x.nilai.dsp.nilai > 0 && x.nilai.jumlahInput ? x.nilai.jumlahInput.nilai / x.nilai.dsp.nilai : null)
   const sah = [...baris, ...(total ? [total] : [])].filter((x) => !x.rusak)
-  // Diperiksa atas baris kesatuan saja (baris total bisa ditulis dengan skala lain).
   const berpersen = sah.filter((x) => x !== total && x.persen && x.persen !== 'kosong' && hitung(x) !== null)
   if (berpersen.length > 0 && berpersen.every((x) => Math.abs(x.persen.nilai - 100 * hitung(x)) <= 0.5 && Math.abs(x.persen.nilai - hitung(x)) > TOL_PERSEN)) {
     galat.push({ kolom: 'persentase', kode: 'skala_persentase' })

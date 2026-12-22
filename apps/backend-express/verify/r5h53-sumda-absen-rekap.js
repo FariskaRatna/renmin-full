@@ -62,7 +62,6 @@ async function personel(label, actor, v = {}) {
     [N(label), `Uji Rekap ${label}`, x.jenis, x.pangkat, x.bagian, x.jabatan, x.tanda, x.sp, actor.id])).rows[0].id
 }
 
-/** Sheet xlsx mentah (cek <f>). */
 function sheetMentah(bytes) {
   const out = []
   let i = 0
@@ -110,7 +109,6 @@ async function main() {
   const arsipAsli = (await sql.query('SELECT count(*)::int AS n FROM sdl_sumda_absen_arsip')).rows[0].n
 
   try {
-    /* ------------------------------------------------------------------ A */
     log('\nA. Hak dan bentuk')
     const GET_RUTE = [`${V}/rekap?jenis=perbagian`, `${V}/dsp-golongan`, `${V}/tutup-buku`]
     for (const p of GET_RUTE) {
@@ -136,7 +134,6 @@ async function main() {
     const pp0 = (await rk('perpangkat')).data
     const pw0 = (await rk('polwan')).data
 
-    /* ------------------------------------------------------------------ B */
     log('\nB. Isian bagian')
     const pos = async (p, b) => { const r = await call(op, 'POST', `${V}/formasi/${p}`, b); if (r.status !== 201) throw new Error(`${p}: ${short(r)}`); return r.body.item }
     const A = await pos('bagian', { nama: `${BG}BAGIAN A`, namaSingkat: 'UJIA53', urutan: 9990, dspResmi: 5, alias: ['spri uji53'] })
@@ -170,7 +167,6 @@ async function main() {
     r = await call(op, 'POST', `${V}/formasi/bagian`, { nama: 'Spri Uji53' })
     check('nama bagian baru = alias bagian lain → 409 alias_ganda', r.status === 409 && r.body?.error === 'alias_ganda', short(r))
 
-    /* ------------------------------------------------------------------ C */
     log('\nC. Lima rekap (hitungan tangan)')
     const jab = (b, jabatan, nivelering, dsp) => pos('jabatan', { bagianId: b.id, jabatan, nivelering, dsp })
     await jab(A, 'KASUBBAG', 'III A 1', 1)
@@ -245,7 +241,6 @@ async function main() {
     check('K5: status_penugasan diubah → kelima rekap identik', isDeepStrictEqual(await semua(), sebelumK5))
     await sql.query(`UPDATE sdl_sumda_personel SET status_penugasan='' WHERE ${sqlNomorUji(NOMOR)}`)
 
-    /* ------------------------------------------------------------------ D */
     log('\nD. DSP golongan')
     let dg = (await call(op, 'GET', `${V}/dsp-golongan`)).body.items
     check('GET 13 butir urut', dg.length === 13 && dg[0].golongan === 'IRJEN' && dg[12].golongan === 'PNS_I' && dg[6].label === 'IPTU / IPDA')
@@ -270,7 +265,6 @@ async function main() {
     check('audit dsp_golongan.update tanpa angka', auD.length === 2 && Object.keys(auD[0].metadata).sort().join() === 'golongan,jumlah'
       && auD[0].metadata.golongan.join() === 'BINTARA,AKP' && auD[0].metadata.jumlah === 2, JSON.stringify(auD))
 
-    /* ------------------------------------------------------------------ E */
     log('\nE. Tutup buku')
     if (arsipAsli > 0) {
       log(`  LEWAT  DB dev sudah punya ${arsipAsli} arsip — tutup buku via API tidak dijalankan (tidak menyentuh arsip asli).`)
@@ -309,7 +303,6 @@ async function main() {
       check('GET /rekap?periode → sumber arsip, versi 1, parameter beku', ra.sumber === 'arsip' && ra.versi === 1 && ra.rumusVersi === 1
         && ra.parameter.bagian.some((b) => b.id === A.id && b.dspResmi === 5 && b.alias[0] === 'spri uji53') && ra.parameter.dspGolongan.BINTARA === 4)
 
-      /* ------------------------------------------------------------------ F */
       log('\nF. Nominatif arsip')
       const nomArsip = async (q) => (await call(op, 'GET', `${V}/tutup-buku/${tb.bulanIni}?${q}`)).body
       const nomHidup = async (q) => (await call(op, 'GET', `${V}?${q}`)).body
@@ -324,7 +317,6 @@ async function main() {
         && (await call(op, 'GET', `${V}/tutup-buku/${tb.bulanIni}?versi=0`)).status === 400
         && (await call(op, 'GET', `${V}/tutup-buku/${tb.bulanIni}?versi=2`)).body?.error === 'arsip_tidak_ada')
 
-      /* ------------------------------------------------------------------ G */
       log('\nG. Unduh')
       const auSebelum = (await sql.query("SELECT count(*)::int AS n FROM sdl_audit_events WHERE event_key LIKE 'subbagsumda.absen.%export' AND created_at >= $1", [mulai])).rows[0].n
       r = await call(op, 'HEAD', `${V}/rekap/unduh`)
@@ -347,7 +339,6 @@ async function main() {
       check('round-trip: unduhan arsip dipratinjau impor → REKAP diabaikan, formasi tidak berubah', pr.status === 200 && pr.body.sheets.diabaikan.includes('REKAP PERBAGIAN')
         && pr.body.ringkasan.formasiBaru === 0 && pr.body.ringkasan.formasiBerubah === 0, short(pr))
 
-      /* ------------------------------------------------------------------ E (lanjut): kekekalan + tutup ulang */
       log('\nE2. Kekekalan dan tutup ulang')
       const nomSebelum = JSON.stringify(await nomArsip(`bagian=${A.id}&size=100`))
       await sql.query(`UPDATE sdl_sumda_personel SET pangkat='AKBP', tanda='' WHERE nrp=$1`, [N('a1')])
@@ -383,7 +374,6 @@ async function main() {
         && !JSON.stringify(auT).includes('PENANDA'), JSON.stringify(auT))
     }
 
-    /* ------------------------------------------------------------------ K */
     log('\nK. Audit tanpa data pribadi')
     const meta = (await sql.query(`SELECT metadata::text AS m FROM sdl_audit_events WHERE subject_type='subbagsumda.absen' AND created_at >= $1`, [mulai])).rows.map((x) => x.m).join('\n')
     check('metadata tanpa alasan, nama uji, NRP uji, nama bagian, jabatan, alias', !/PENANDA|Uji Rekap|UJI-R5H53|9927530|KASUBBAG|spri uji53|spri lain53/i.test(meta))

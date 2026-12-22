@@ -21,10 +21,6 @@ export const ACTOR_USERNAMES = {
 
 export const ALL_ACTORS = ['anon', 'superadmin', ...Object.keys(ACTOR_USERNAMES)]
 
-/**
- * Mengembalikan Map<actorKey, {key, client, available, reason}>.
- * available=false berarti endpoint milik aktor itu dilewati dengan alasan tercatat.
- */
 export async function buildActors(config, db, wanted) {
   const actors = new Map()
 

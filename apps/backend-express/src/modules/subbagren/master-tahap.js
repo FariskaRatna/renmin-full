@@ -39,7 +39,6 @@ function saringNonaktif(rows) {
   return out
 }
 
-/** Pasangan nonaktif yang berlaku: { jenis: [tahap…] } (urut sesuai katalog). */
 export async function tahapNonaktif(runner) {
   return saringNonaktif((await runner.query('SELECT jenis,pekerjaan FROM sdl_ren_tahap_nonaktif')).rows)
 }

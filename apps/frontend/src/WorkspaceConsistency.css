@@ -1,4 +1,3 @@
-/* R5E UX04B — Consistent workspace, unit file register and incoming distribution inbox. */
 .sdl-consistent-heading{margin-bottom:21px}
 .sdl-consistent-heading h1{margin-top:5px}
 .sdl-sr-only{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;margin:-1px!important;overflow:hidden!important;clip:rect(0,0,0,0)!important;white-space:nowrap!important;border:0!important}
@@ -48,7 +47,6 @@
 [data-theme="dark"] .sdl-work-empty__icon,[data-theme="dark"] .sdl-inbox__empty-icon,[data-theme="dark"] .sdl-work-record__icon{background:var(--subtle);color:var(--ink)}
 [data-theme="dark"] .sdl-inbox__status.is-pending{background:#4b3622;color:#ffd79c}[data-theme="dark"] .sdl-inbox__status.is-received{background:#1e443a;color:#a4ead2}
 
-/* R5F2: Inbox Distribusi UX, strictly scoped to this module. */
 .sdl-inbox-r5f2 .sdl-inbox__table{min-width:850px}
 .sdl-inbox-r5f2__limit{font-size:12px;color:var(--muted);background:var(--subtle);border:1px solid var(--border);border-radius:10px;padding:11px 14px;margin:14px 0 0;line-height:1.6}
 .sdl-inbox-r5f2__facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}

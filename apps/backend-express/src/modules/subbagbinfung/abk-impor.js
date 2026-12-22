@@ -32,7 +32,6 @@ export function pasangImporAbk(router, d) {
   const KUOTA_SQL = 'SELECT count(*) FILTER (WHERE ditarik_at IS NULL)::int AS aktif, count(*)::int AS semua FROM sdl_binfung_abk_impor'
   const penuh = (q) => q.aktif >= MAKS_SNAPSHOT || q.semua >= MAKS_SNAPSHOT_TOTAL
 
-  /** Konteks DB pratinjau/simpan: duplikat aktif, pembanding (snapshot aktif terbaru) + kesatuannya, periode sama. */
   async function konteks(c, actor, sidik, periodeTeks) {
     const args = [...argHak(actor)]
     const dup = (await c.query(

@@ -17,7 +17,7 @@ function dbTiruan(bagian) {
   return {
     async query(sql) {
       if (sql.includes('FROM sdl_sumda_absen_bagian')) return { rows: bagian }
-      return { rows: [] } // formasi, kecocokan Master, personel
+      return { rows: [] }
     },
   }
 }

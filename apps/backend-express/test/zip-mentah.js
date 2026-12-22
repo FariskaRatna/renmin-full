@@ -3,7 +3,6 @@ import { crc32, deflateRawSync } from 'node:zlib'
 /** Review R5H52: salinan pembuat zip mentah dari security/xlsx-uji.js — folder security/ tidak ikut image (stage verify). */
 export function zip(files) {
   const lokal = []; const pusat = []; let off = 0
-  // `usize` = ukuran asli yang DIAKUI header (bom yang berbohong); `flags` 0x1 = terenkripsi.
   for (const { name, text, deflate = false, raw, usize, flags = 0 } of files) {
     const plain = raw ?? Buffer.from(text, 'utf8')
     const data = deflate ? deflateRawSync(plain) : plain

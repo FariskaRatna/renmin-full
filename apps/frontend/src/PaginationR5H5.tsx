@@ -1,19 +1,6 @@
 import { useEffect, useState } from 'react'
 import './PaginationR5H5.css'
 
-/**
- * R5H5: paginasi bersama untuk semua daftar, meniru paginasi menu Disposisi
- * (TugasDisposisiR5F3): ukuran halaman 5/10/50/100, "Menampilkan x–y dari z",
- * Sebelumnya / Halaman n dari m / Berikutnya.
- *
- * Paginasi dilakukan DI SINI, atas data yang sudah lolos otorisasi server dan
- * sudah disaring di layar. Server menyaring izin per baris sesudah LIMIT, jadi
- * paginasi di server akan menghasilkan halaman yang jumlahnya tidak tetap.
- *
- * `resetKeys`: setiap kali salah satunya berubah (pencarian, filter, tab),
- * kembali ke halaman 1 — kalau tidak, menyaring 80 baris menjadi 6 selagi di
- * halaman 4 menghasilkan layar kosong yang terbaca seperti "tidak ada data".
- */
 export const PAGE_SIZES = [5, 10, 50, 100] as const
 
 export function usePaged<T>(items: T[], resetKeys: unknown[] = [], initialSize = 10) {
@@ -33,7 +20,6 @@ export function usePaged<T>(items: T[], resetKeys: unknown[] = [], initialSize =
 
 export type PagerState = ReturnType<typeof usePaged>['pager']
 
-/** `sizes` (R5H38, aditif): pilihan ukuran halaman bila server hanya menerima ukuran tertentu (paginasi server). */
 export function Pager({ pager, label = 'data', sizes = PAGE_SIZES }: { pager: PagerState; label?: string; sizes?: readonly number[] }) {
   const { total, size, page, pageCount, start, setSize, setPage } = pager
   if (total === 0) return null

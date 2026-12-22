@@ -47,7 +47,6 @@ const unggah = (a, id, butir, { sphId, bytes = pdf(butir), filename = `${butir}.
     { name: 'butir', value: butir }, ...(sphId ? [{ name: 'sphId', value: sphId }] : []), ...extra,
     { name: 'file', filename, contentType: 'application/pdf', bytes }] })
 
-// Bagian E: berkas Pelaksanaan (PDF/gambar/Office). PNG 1×1 sah.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 const unggahPel = (a, id, fields, { bytes = pdf('pel'), filename = 'paparan.pdf', contentType = 'application/pdf' } = {}) =>
   call(a, 'POST', `${B}/${id}/pelaksanaan/berkas`, undefined, { multipart: [
