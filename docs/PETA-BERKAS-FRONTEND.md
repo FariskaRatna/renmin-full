@@ -28,7 +28,19 @@ Sejak 2026-12-22 `apps/frontend/src/` dikelompokkan per unit dan nama berkas tid
 - Berkas baru masuk ke folder unitnya; komponen yang dipakai beberapa unit masuk `umum/` atau `lintas-unit/`.
 - Nama menjelaskan isi, tanpa kode rilis. Kode rilis cukup di dokumen dan pesan commit.
 - Berkas di `subbagsumda/` dan `subbagbinfung/` berawalan `Sumda`/`Binfung`.
-- Urutan `import` CSS memengaruhi tampilan; jangan diurutkan ulang tanpa diperiksa.
+- Urutan CSS memengaruhi tampilan dan dikunci di `app/urutan-gaya.ts`. Berkas CSS baru ditambahkan di akhir daftar itu.
+
+## Isi folder `app/`
+
+| Berkas | Isi |
+|---|---|
+| `App.tsx` | State, sesi, navigasi, dan susunan halaman |
+| `menu.ts` | Daftar unit, modul, ruang kerja, dan tab |
+| `tipe.ts` | Tipe bersama; `Kerja` = data yang diterima layar unit |
+| `konten/` | Pemilihan layar per unit; tambahkan layar baru di berkas unitnya |
+| `HeaderAplikasi`, `MenuSeluler`, `SidebarKerja`, `KepalaKerja` | Header, menu seluler, menu samping, judul dan tab |
+| `PilihRuangKerja`, `HalamanKewenangan` | Pilihan ruang kerja dan halaman Kewenangan |
+| `Icon.tsx`, `KomponenKecil.tsx` | Ikon dan komponen kecil |
 
 ## Nama lama ke nama baru
 
