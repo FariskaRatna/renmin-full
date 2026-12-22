@@ -20,7 +20,9 @@
     "verify:r5h1": "node verify/r5h1-flow.js",
     "verify:r5h2": "node verify/r5h2-sheet-parity.js",
     "verify:r6c": "node verify/r6c-object-storage.js",
-    "verify": "npm run verify:crypto && npm run verify:gojson && npm run verify:email"
+    "verify": "npm run verify:crypto && npm run verify:gojson && npm run verify:email",
+    "format": "prettier --write src harness security test verify --ignore-path ../../.prettierignore",
+    "format:check": "prettier --check src harness security test verify --ignore-path ../../.prettierignore"
   },
   "author": "",
   "license": "ISC",
@@ -32,5 +34,8 @@
     "pdf-lib": "1.17.1",
     "pg": "^8.13.1",
     "sharp": "^0.35.5"
+  },
+  "devDependencies": {
+    "prettier": "3.10.3"
   }
 }
