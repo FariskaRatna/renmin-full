@@ -1,11 +1,3 @@
-/**
- * Helper respons, padanan write()/problem() di internal/auth/service.go:79-86
- * dan writeJSON() di internal/httpapi/router.go:276.
- *
- * Go memakai json.NewEncoder(w).Encode(), yang SELALU menambahkan newline di
- * akhir. Direplikasi di sini supaya byte-nya identik, bukan sekadar JSON yang
- * setara.
- */
 export function writeJson(res, status, body) {
   res.status(status)
   res.set('Content-Type', 'application/json; charset=utf-8')

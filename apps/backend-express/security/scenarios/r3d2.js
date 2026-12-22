@@ -1,17 +1,6 @@
 import { contains, field, notContains, status, truthy } from '../assert.js'
 import { dueInDays } from './r3c.js'
 
-/**
- * R3D2 — rantai disposisi berjenjang induk-anak.
- * Port dari `r3d2_integration_test.go`.
- *
- * Empat aturan rantai yang diuji, dan tidak satu pun bisa dilihat harness
- * karena semuanya butuh urutan:
- *   · tugas yang masih `pending` tidak bisa diteruskan — terima dulu;
- *   · penerusan tidak boleh berbalik ke atas (ke penerbit);
- *   · kedalaman berhenti di 2;
- *   · induk tidak bisa diselesaikan selama anaknya belum ditelaah.
- */
 export async function verifyR3D2Hierarchy({ env, op, sa }) {
   truthy(op && sa, 'sesi op/SA belum ada')
 
@@ -267,8 +256,6 @@ export async function verifyR3D2Hierarchy({ env, op, sa }) {
   status(await junior.browser.call('GET', `${leafURL}/history`), 200, 'riwayat cucu oleh induknya')
   status(await trainee.browser.call('GET', `/api/v1/urmin/surat-masuk/${letterID}`), 404, 'trainee buka registri')
 
-  // Mencabut grant LEWAT TENGAH rantai memutus akses cucu, bukan hanya akses
-  // orang yang dicabut: rantai divalidasi ulang dari akar setiap kali.
   await env.revokeGrants(junior.id)
   status(await trainee.browser.call('GET', `${leafURL}/history`), 404, 'pencabutan leluhur memutus rantai')
 }

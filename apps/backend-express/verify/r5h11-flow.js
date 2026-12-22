@@ -1,14 +1,3 @@
-/**
- * R5H11: uji alur Program Anggaran -> Kegiatan -> Pagu (migrasi 049).
- *
- * Dijalankan di jaringan Docker (image harness), terhadap Express:
- *   docker compose --env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml \
- *     -f infra/compose.harness.yaml run --rm --build -e SDL_HARNESS_API_BASE=http://api-express:8080 \
- *     --entrypoint node harness verify/r5h11-flow.js
- *
- * Memakai tahun 2099 supaya tidak bercampur dengan data uji coba manual, dan
- * menghapus data ujinya sendiri di akhir (database pengembangan saja).
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

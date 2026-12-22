@@ -1,15 +1,4 @@
 #!/usr/bin/env node
-/**
- * Membuktikan marshalGo() menghasilkan byte yang identik dengan json.Marshal Go.
- *
- * Ini bukan kerapian kosmetik. outgoingContentHash menyimpan SHA-256 dari
- * hasil serialisasi sebagai sidik jari dokumen surat keluar. Selama transisi,
- * surat bisa di-submit lewat Go dan disetujui lewat Express — kalau byte-nya
- * berbeda sedikit saja, setiap surat semacam itu ditolak dengan
- * 409 document_integrity_changed padahal tidak ada yang berubah.
- *
- * Jalankan: node verify/go-json-parity.js
- */
 import { execFileSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -62,9 +51,6 @@ function runGo(commands) {
       '-e', 'GOFLAGS=-mod=mod',
       GO_IMAGE,
       'sh', '-ec',
-      // Shim ikut disalin walaupun kasus "notif" bukan urusan berkas ini:
-      // crosscheck.go satu-satunya dan ia memanggil auth.ExportNotificationEmail,
-      // jadi tanpa shim seluruh program gagal kompilasi (lih. email-parity.js).
       'cp -r /src /build && mkdir -p /build/cmd/crosscheck && cp /work/crosscheck.go /build/cmd/crosscheck/ && cp /work/notification-shim.go /build/internal/auth/ && cd /build && go run ./cmd/crosscheck',
     ],
     {
@@ -84,8 +70,6 @@ function runGo(commands) {
 process.stdout.write('Paritas serialisasi JSON Node <-> Go\n\n')
 process.stdout.write('Menjalankan json.Marshal Go di container...\n\n')
 
-// Nilai dikirim sebagai JSON mentah; Go mem-parse-nya ke any lalu
-// me-marshal ulang — persis perlakuan yang dialami kolom fields jsonb.
 const replies = runGo(CASES.map((testCase) => ['gojson', JSON.stringify(testCase.value)]))
 
 let failed = 0

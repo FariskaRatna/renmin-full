@@ -23,27 +23,6 @@ import {
   validReason,
 } from './shared.js'
 
-/**
- * Pagu, realisasi, dan bukti keuangan Subbagren — port dari budget.go dan
- * evidence.go.
- *
- * Polanya maker-checker: yang mencatat tidak boleh yang memverifikasi, dan
- * angka keuangan HANYA berasal dari record berstatus 'verified'. Tiga aturan
- * yang menopang itu dan tidak boleh dilonggarkan:
- *
- *   1. Setiap endpoint memeriksa TIGA izin berurutan (budgetAuth): usulan.read,
- *      anggaran.read, lalu izin spesifik. Gagal di mana pun menjadi 404 yang
- *      sama, supaya keberadaan record tidak bocor lewat selisih status code.
- *   2. Verifikasi realisasi menuntut bukti ber-status 'approved' yang lolos
- *      pemeriksaan integritas AES-GCM + SHA-256 — dicek ulang saat verifikasi,
- *      bukan dipercaya dari saat unggah.
- *   3. Urutan penguncian selalu pagu -> realisasi -> bukti. Dibalik, dua
- *      reviewer yang berjalan bersamaan bisa saling menunggu.
- *
- * Kunci bukti yang tidak ada atau tidak valid membuat operasi berkas
- * fail-closed; tidak pernah ada fallback plaintext.
- */
-
 const MAX_EVIDENCE_BYTES = 5 << 20
 
 /** Padanan safeEvidenceName (evidence.go:29). */
@@ -132,14 +111,6 @@ function sha256Hex(buffer) {
   return createHash('sha256').update(buffer).digest('hex')
 }
 
-/**
- * Padanan validateEvidence (evidence.go:46). Tipe ditentukan dari magic bytes,
- * BUKAN dari Content-Type kiriman klien, dan ekstensi nama berkas harus cocok
- * dengan tipe sebenarnya — berkas .pdf yang isinya JPEG ditolak.
- *
- * @returns {Promise<string|undefined>} media type kalau sah
- */
-// R5H12: dipakai ulang oleh progar.js untuk bukti realisasi per kegiatan.
 export async function validateEvidence(rawName, blob) {
   const filename = rawName.trim()
   if (!SAFE_EVIDENCE_NAME.test(filename) || blob.length === 0 || blob.length > MAX_EVIDENCE_BYTES) {
@@ -162,8 +133,6 @@ export async function validateEvidence(rawName, blob) {
   if (!isPng && !isJpeg) return undefined
 
   try {
-    // Padanan image.DecodeConfig: hanya header yang dibaca, bukan seluruh
-    // piksel. Batas 20 juta piksel mencegah decompression bomb.
     const meta = await sharp(blob).metadata()
     if (!(meta.width > 0 && meta.height > 0)) return undefined
     if (meta.width * meta.height > 20000000) return undefined
@@ -183,11 +152,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
   const json = rawBody(BODY_LIMITS.USULAN)
   const evidenceKey = config?.evidenceKey
 
-  /**
-   * R6C review W2: isi bukti yang ada di RustFS diambil SEBELUM transaksi (setelah evidenceAuth, K15), supaya
-   * I/O object storage tidak menahan koneksi pool dan kunci baris. Galat objek DISIMPAN, bukan dilempar, agar
-   * dilaporkan di titik yang sama seperti sebelum R6C (urutan outcome tidak berubah). null = isi di kolom lama.
-   */
   async function praAmbilBukti(sql, params) {
     const key = (await pool.query(sql, params)).rows[0]?.storage_key
     if (!key) return null
@@ -199,10 +163,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
       throw error
     }
   }
-  /**
-   * Isi tersegel untuk pemeriksaan DI DALAM transaksi, tanpa I/O object storage. Mengembalikan { data } atau
-   * outcome { kind: 'integrity' } (kontrak lama) / { kind: 'storage' } / { kind: 'conflict' } (isi berganti di sela).
-   */
   function isiDalamTransaksi(row, pra) {
     if (!row.storage_key) return { data: row.body }
     if (pra?.storage_key !== row.storage_key) return { kind: 'conflict' }
@@ -219,10 +179,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     }
   }
 
-  /**
-   * Padanan budgetAuth (budget.go:119). Tiga izin berurutan; satu pun gagal
-   * berarti 404 — bukan 403. Lihat catatan modul.
-   */
   async function budgetAuth(user, permission, proposal) {
     for (const key of ['subbagren.usulan.read', 'subbagren.anggaran.read', permission]) {
       if (!(await permitted(user, key, proposal))) return false
@@ -264,13 +220,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     )
   }
 
-  /**
-   * Padanan evidenceAuth (evidence.go:79): menelusuri realisasi -> pagu ->
-   * usulan, lalu memeriksa izin terhadap usulannya. Melindungi record keuangan
-   * dan identitas berkas sekaligus dari penyisiran.
-   *
-   * @returns {Promise<{ok: true, item: object} | {ok: false, status: number, code: string}>}
-   */
   async function evidenceAuth(user, permission, realisasiId) {
     const found = await pool.query(`${REALISASI_COLUMNS} WHERE t.id::text=$1`, [realisasiId])
     if (found.rows.length === 0) return { ok: false, status: 404, code: 'not_found' }
@@ -301,9 +250,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     return year
   }
 
-  // ---- 63. GET /capabilities ----
-  // Kunci disisipkan terurut alfabetis: Go menserialkan map dengan kunci
-  // terurut, sedangkan JSON.stringify memakai urutan penyisipan.
   const CAPABILITY_KEYS = [
     ['read', 'subbagren.anggaran.read'],
     ['readEvidence', 'subbagren.anggaran.bukti.read'],
@@ -442,8 +388,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     const user = req.actor
 
     try {
-      // Gagal tertutup bahkan saat tidak ada record: dasbor kosong tidak boleh
-      // jadi cara menyimpulkan apa pun bagi aktor yang tidak berhak.
       const sentinel = { createdBy: user, classification: 'biasa', status: 'submitted' }
       if (!(await permitted(user, 'subbagren.anggaran.read', sentinel))) {
         fail(res, 403, 'access_denied')
@@ -580,8 +524,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
             [proposal.id, input.amount, input.authorizationNumber.trim(),
               input.authorizationIssuer.trim(), input.authorizationDate, user],
           )
-          // ON CONFLICT DO NOTHING tidak mengembalikan baris: satu usulan hanya
-          // boleh punya satu pagu.
           if (inserted.rows.length === 0) return { kind: 'duplicate' }
 
           const id = inserted.rows[0].id
@@ -768,8 +710,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     const id = req.params.id
     const user = req.actor
 
-    // R6C review W2: bukti disetujui diambil sebelum transaksi, HANYA bila aktor berhak (K15). Hak tetap
-    // diputus otoritatif di dalam transaksi seperti sebelumnya; tanpa hak di sini, tidak ada objek diambil.
     let pra = null
     if (input.decision === 'verified') {
       try {
@@ -792,8 +732,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
         if (parent.rows.length === 0) return { kind: 'not_found' }
         const paguId = parent.rows[0].pagu_id
 
-        // Pagu dikunci LEBIH DULU. Reviewer yang berjalan bersamaan menyerialkan
-        // diri pada baris itu, dan urutan ini sama dengan evidenceReview.
         const paguRow = await client.query(
           'SELECT proposal_id::text AS proposal_id,status,amount FROM sdl_subbagren_pagu WHERE id::text=$1 FOR UPDATE',
           [paguId],
@@ -822,8 +760,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
         if (paguStatus !== 'verified') return { kind: 'pagu_unverified' }
 
         if (input.decision === 'verified') {
-          // Bukti yang disetujui secara independen wajib ada. Transaksi yang
-          // sudah terverifikasi sebelumnya tidak pernah diubah surut.
           const approved = await client.query(
             "SELECT body,sha256,storage_key FROM sdl_subbagren_evidence WHERE realisasi_id=$1 AND status='approved'",
             [id],
@@ -909,8 +845,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
            FROM sdl_subbagren_evidence WHERE realisasi_id=$1 ORDER BY created_at DESC,id DESC LIMIT 11`,
         [id],
       )
-      // Go mengembalikan ke-11 baris apa adanya dan hanya MENANDAI bahwa
-      // daftarnya terpotong; ia tidak memangkas ke 10.
       const items = rows.map(mapEvidence)
       respond(res, 200, { items, limited: items.length > 10 })
     } catch (error) {
@@ -1209,8 +1143,6 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
         const row = locked.rows[0]
         const version = Number(row.version)
 
-        // Pengunggah bukti DAN pencatat realisasinya sama-sama tidak boleh
-        // menjadi pemeriksa.
         if (row.uploaded_by === user || realisasi.rows[0].created_by === user) return { kind: 'self' }
         if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
 

@@ -7,18 +7,6 @@ import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 import { wb, zip } from '../xlsx-uji.js'
 
-/**
- * R5H50 — Subbagsumda Pengadaan: Belanja Rutin (RPD per item, migrasi 093). EXPRESS SAJA: `x29_`, sesudah x28.
- *
- * Yang dibuktikan: guard tanpa jejak di semua rute (anonim 401, Superadmin 403 termasuk workspace demo, grant unit lain /
- * tanpa keanggotaan unit / dicabut / kedaluwarsa / role nonaktif / must_change_password → 403, jumlah baris item, bulan,
- * dan audit tidak berubah) · matriks read/manage (manage saja cukup membaca, K16) · 403 dijawab SEBELUM body unggahan/impor
- * dibaca · CSRF/Origin JSON + multipart · bentuk strict · impor berbahaya (bukan zip, terpotong, terenkripsi, zip bom jujur
- * dan berbohong, entity, titik kode, relasi keluar folder, terlalu banyak baris, kolom judul berlebih) tanpa jejak ·
- * integritas impor (harap usang 409, realisasi tidak pernah ditimpa) · K13 di bawah balapan PUT bulan ‖ DELETE ·
- * kontrak PDF (palsu, nama jahat, 404 tanpa object storage, HEAD 405 tanpa audit, kunci evidence kosong fail-closed) ·
- * CSV menetralkan formula · rute /rutin tidak pernah jatuh ke `/:id` paket.
- */
 const P = '/api/v1/subbagsumda/pengadaan/rutin'
 const PAKET = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')

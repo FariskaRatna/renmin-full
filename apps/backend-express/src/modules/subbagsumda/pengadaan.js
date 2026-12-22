@@ -12,35 +12,6 @@ import { muatPersiapan, pasangPersiapan, progresSql, segarkanProgres } from './p
 import { SET_TAHAP2, cariPilihan, daftarPilihan, filterPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HARI_INI, HttpError, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
-/**
- * R5H36: Subbagsumda — Pengadaan barang dan jasa (ruang kerja Pengadaan, R5H35). Migrasi 076. EXPRESS SAJA.
- * Dokumen: docs/R5H36-SUMDA-PENGADAAN.md. Alur dan aturan mengikuti mockup pemilik docs/reference/sumda-pengadaan.html
- * (keputusan pemilik 2026-12-04 "sesuai mockup"): tanpa persetujuan Kasubbag, tanpa penguncian paket.
- *
- *   GET    /api/v1/subbagsumda/pengadaan/capabilities
- *   GET    /api/v1/subbagsumda/pengadaan/ringkasan
- *   GET    /api/v1/subbagsumda/pengadaan/dokumen?q=&jenis=&page=&size=          register dokumen lintas paket
- *   GET    /api/v1/subbagsumda/pengadaan/ekspor.csv?<filter daftar>
- *   GET    /api/v1/subbagsumda/pengadaan?q=&status=&jenis=&tahap=&bulan=&perhatian=&page=&size=
- *   POST   /api/v1/subbagsumda/pengadaan
- *   GET    /api/v1/subbagsumda/pengadaan/:id
- *   PATCH  /api/v1/subbagsumda/pengadaan/:id
- *   POST   /api/v1/subbagsumda/pengadaan/:id/progres
- *   POST   /api/v1/subbagsumda/pengadaan/:id/serah-terima
- *   POST   /api/v1/subbagsumda/pengadaan/:id/dokumen                         metadata (JSON)
- *   POST · GET  /api/v1/subbagsumda/pengadaan/:id/dokumen/:dokId/berkas       PDF (multipart / unduh)
- *   DELETE /api/v1/subbagsumda/pengadaan/:id/dokumen/:dokId
- *   R5H51: rute isian Persiapan + tahap-selesai di pengadaan-persiapan.js (dipasang di router ini).
- *
- * OTORISASI: bukan Engine A/B — PERMIT_SQL Subbagsumda (umum.js), diputus seluruhnya di SQL. Baca = pengadaan.read
- * ATAU pengadaan.manage. Satu unit pemilik, tanpa visibilitas per baris: bila kelak ada, predikatnya WAJIB masuk
- * WHERE di SQL, tidak pernah disaring di JS setelah SELECT.
- *
- * KUNCI: selalu paket (FOR UPDATE) lebih dulu, baru dokumen — serah terima dan hapus BAST terserialisasi.
- * Object storage (R6C): objek disimpan SEBELUM transaksi dan diambil SETELAH baris lolos query; tidak ada I/O
- * object storage di dalam transaksi.
- */
-
 // R5H57: Jenis Paket = daftar `sumda-jenis-paket` dikelola Superadmin (migrasi 106), bukan konstanta.
 const SET_JENIS = SET_TAHAP2.jenisPaket.key
 export const TAHAP = Object.freeze(['Persiapan', 'Pemilihan / Proses', 'Kontrak / Pesanan', 'Pelaksanaan', 'Serah Terima'])
@@ -140,11 +111,6 @@ function opsional(v, min, max) {
   return t
 }
 
-/**
- * Isian paket: nama, jenis, nilai, target wajib; mulai dan catatan opsional.
- * R5H51 (pemilik 2026-12-10): referensi REN opsional; penanggung jawab dan penyedia tidak lagi diisi dari UI. Keduanya
- * tetap diterima (klien lama); bila kuncinya TIDAK dikirim, nilainya null = buat '' / ubah: pertahankan isi lama.
- */
 function nilaiPaket(b) {
   const mulai = tanggal(b.tanggalMulai, 2000, 2100)
   const target = tanggal(b.targetSelesai, 2000, 2100)
@@ -426,11 +392,6 @@ export function createSumdaPengadaanRouter({ pool, config, files: store = create
     respond(res, 200, { item })
   }))
 
-  /**
-   * Update progres (R5H51 K-P10): hanya status + keterangan. Tahap maju lewat /tahap-selesai, progres dihitung (K-P7).
-   * "Selesai" hanya lewat serah terima; Dibatalkan wajib alasan. Meninggalkan Selesai (koreksi) mengosongkan tanggal
-   * serah terima; tahap tetap (Serah Terima aktif, progres 80%).
-   */
   router.post('/:id/progres', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)

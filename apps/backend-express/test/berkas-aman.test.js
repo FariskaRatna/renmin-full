@@ -1,7 +1,3 @@
-/**
- * R5H48 (pemilik 2026-12-09): officeAman mengizinkan bagian pengaturan printer bawaan Office
- * (`xl|word|ppt/printerSettings/printerSettingsN.bin`) — ada di ekspor Excel SI ABK asli — tanpa melonggarkan larangan lain.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { crc32 } from 'node:zlib'

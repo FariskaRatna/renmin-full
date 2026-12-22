@@ -1,12 +1,3 @@
-/**
- * R5H47 SPIP — lapis kedua hak baca (pola binfung-peraturan-hak.test.js, temuan uji mutasi M1 R5H41).
- *
- * Setiap rute baca memeriksa hak dua kali: `needRead` di awal, lalu `hakBaca` di WHERE query yang mengambil baris.
- * x26 tidak bisa menangkap hilangnya lapis kedua karena `needRead` selalu menolak lebih dulu. Test ini menjalankan
- * router sungguhan dengan pool tiruan (tanpa database): `needRead` dibuat lolos, lalu query yang dikirim diperiksa.
- * Kalau predikat hak atau argumennya hilang dari WHERE, test ini merah. Juga: rute master hanya lolos dengan
- * `spip.master`, dan rute kegiatan/berkas hanya dengan `spip.manage` — tanpa query data apa pun sebelum 403.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

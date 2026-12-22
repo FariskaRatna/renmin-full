@@ -15,35 +15,6 @@ import { cleanSignatureImage, jakartaStamp, loadSavedSignature, signedName, stor
 import { MAX_PLACEMENTS_PER_FILE, PdfUnreadableError, cleanPlacement, signPdf } from '../unitwork/pdf-sign.js'
 import { permit } from '../unitwork/permit.js'
 
-/**
- * R5H21 (migrasi 064): persuratan antar-unit. EXPRESS SAJA.
- * Dipasang di /api/v1/persuratan. Tidak menyentuh endpoint Urmin yang ada (kontrak beku).
- *
- * Izin per unit lewat grant: role ber-izin `persuratan.read|manage` DI unit X membaca/
- * mengelola persuratan unit X. `persuratan.approve` (Kabagrenmin) menyetujui semua unit.
- *
- *   GET    /capabilities                         izin per unit + canApprove
- *   GET    /:unit/keluar                         surat keluar unit (read)
- *   POST   /:unit/keluar                         buat draf + nomor surat (manage; bukan urmin)
- *   PUT    /:unit/keluar/:id                     ubah draf/ditolak {perihal,tanggal,ringkasan,tujuanUnit[],tujuanEksternal,version}
- *   DELETE /:unit/keluar/:id                     hapus draf yang belum pernah diajukan
- *   POST   /:unit/keluar/:id/berkas?peran=naskah|lampiran   multipart `file` (naskah PDF; lampiran PDF/.xlsx/.docx)
- *   DELETE /:unit/keluar/:id/berkas/:bid
- *   GET    /:unit/keluar/:id/berkas/:bid         unduh (read unit pengirim)
- *   POST   /:unit/keluar/:id/ajukan              {version} butuh naskah + minimal satu tujuan
- *   GET    /persetujuan                          antrean diajukan (approve)
- *   POST   /keluar/:id/ttd-setujui               {version,note,image|useSaved,saveAsMine,placements} tanda tangan +
- *          setujui dalam SATU transaksi (pakai ulang R5H7: pdf-sign, tanda tangan tersimpan)  (approve)
- *   POST   /keluar/:id/tolak                     {catatan,version}  (approve)
- *   GET    /dari-urmin/:registryId               status kiriman internal surat keluar Urmin (read urmin)
- *   POST   /dari-urmin/:registryId               {tujuanUnit[]} surat keluar Urmin yang sudah DISETUJUI dikirim ke
- *          Surat Masuk subbag; naskah (bertanda tangan bila ada) disalin. Akses registry tetap lewat permit() Urmin.
- *   POST   /:unit/keluar/:id/kirim               {version} disetujui -> dikirim (manage)
- *   GET    /:unit/masuk                          surat dikirim ke unit ini (read)
- *   POST   /:unit/masuk/:id/terima               tandai diterima untuk unit ini (manage)
- *   GET    /:unit/masuk/:id/berkas/:bid          unduh (read unit penerima)
- */
-
 const UNITS = ['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung']
 const UNIT_LABEL = { urmin: 'Urmin', subbagren: 'Subbagren', subbagsumda: 'Subbagsumda', subbagbinfung: 'Subbagbinfung' }
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -453,8 +424,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
       if (plan.size !== naskah.length || naskah.some((n) => !plan.has(n.id))) throw new HttpError(400, 'placements_mismatch')
       return naskah
     }
-    // R6C review W2: unduh naskah, tanda tangan, segel, dan unggah hasil terjadi di LUAR transaksi; transaksi
-    // memeriksa ulang keadaan dan memastikan naskah tidak berubah (id + sha256 + kunci) sebelum menulis.
     const praNaskah = await cekTtd(pool, false)
     const out = await denganBatal(async (tersimpan) => {
       const when = jakartaStamp(new Date())
@@ -474,8 +443,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
         try { sealed = sealEvidence(evidenceKey, signed) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
         hasil.push({ n, signed, sealed })
       }
-      // Semua naskah ditandatangani di memori dulu, lalu diunggah; baris baru ditulis di transaksi (tidak ada
-      // hasil setengah jadi).
       for (const h of hasil) h.s = await simpanBerkas(h.sealed, tersimpan)
       return withTransaction(pool, async (c) => {
         const naskah = await cekTtd(c, true)
@@ -525,10 +492,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
     const v = body(req, ['tujuanUnit'])
     const tujuan = tujuanUnit(v.tujuanUnit, 'urmin')
     if (tujuan.length === 0) throw new HttpError(400, 'tujuan_belum_ada')
-    /**
-     * Pemeriksaan keadaan (urutan kode galat seperti sebelum R6C): hak 'edit' Engine B, disetujui, bukan
-     * Rahasia, belum dikirim, naskah ada. kunci=true di dalam transaksi (otoritatif).
-     */
     async function cekDariUrmin(runner, kunci) {
       // Mengirim atas nama Urmin = mengelola surat itu: butuh hak 'edit' (pemilik atau scope unit).
       const x = await registryUrmin(runner, req.actor, rid, 'edit')
@@ -546,8 +509,6 @@ export function createPersuratanRouter({ pool, config, files: store = createFile
       if (naskah.length === 0) throw new HttpError(409, 'naskah_belum_ada')
       return { x, ttd: signed.length > 0, sumber, naskah }
     }
-    // R6C review W2: naskah sumber diunduh, disegel, dan diunggah di LUAR transaksi (setelah pemeriksaan hak);
-    // transaksi memeriksa ulang dan memastikan naskah tidak berubah sebelum menulis.
     const pra = await cekDariUrmin(pool, false)
     const row = await denganBatal(async (tersimpan) => {
       const siap = []

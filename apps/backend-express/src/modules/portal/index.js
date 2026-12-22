@@ -5,17 +5,6 @@ import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { writeJson } from '../../http/respond.js'
 import { authorizeOperational, authorizeRoleEditor } from '../../auth/guards.js'
 
-/**
- * Portal publikasi, port dari apps/backend/internal/portal/api.go.
- *
- * Guard-nya UNIK dan tidak memakai salah satu dari dua engine: router mencoba
- * AuthorizeOperational dulu; kalau gagal DAN method-nya GET, ia mencoba
- * AuthorizeRoleEditor. Artinya Superadmin boleh MEMBACA publikasi yang sudah
- * terbit, tapi tidak pernah menulis.
- *
- * Hak menulis terpisah lagi: hanya pemegang grant Subbagbinfung yang aktif.
- */
-
 const VALID_KINDS = new Set(['berita', 'pengumuman', 'sop', 'peraturan', 'agenda'])
 const VALID_UNITS = new Set(['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung'])
 
@@ -90,10 +79,6 @@ function toPost(row) {
   }
 }
 
-/**
- * Hak sunting: hanya pemegang grant Subbagbinfung yang masih aktif.
- * Superadmin selalu dikecualikan, termasuk di mode demo lokal.
- */
 async function isEditor(pool, actorId) {
   try {
     const { rows } = await pool.query(
@@ -114,10 +99,6 @@ async function isEditor(pool, actorId) {
   }
 }
 
-/**
- * Guard ad-hoc portal, padanan portalAuth (router.go:155).
- * Dipasang sebagai middleware karena ia menentukan req.actor untuk handler.
- */
 function portalGuard(pool, config) {
   return async (req, res, next) => {
     let result

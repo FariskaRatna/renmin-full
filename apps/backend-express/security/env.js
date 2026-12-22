@@ -17,24 +17,6 @@ import {
   TEST_DATABASE,
 } from './constants.js'
 
-/**
- * Lingkungan uji keamanan, padanan `setup()` di Go.
- *
- * EMPAT PENJAGA sebelum satu baris pun ditulis. Semuanya ada di Go dan
- * semuanya dipertahankan — suite ini membuat user, memberi grant, lalu
- * MENCABUTNYA, dan menjalankannya terhadap database yang keliru akan merusak
- * akun sungguhan:
- *
- *   1. `SDL_SECURITY_TEST_CONFIRM` harus persis `R2D5_EPHEMERAL_ONLY`
- *   2. DSN wajib ada
- *   3. `current_database()` harus persis `sdl_security_test`
- *   4. database harus BENAR-BENAR KOSONG — nol tabel berawalan `sdl_`
- *
- * Penjaga keempat yang paling penting dan paling mudah tergoda untuk
- * dilonggarkan: ia memastikan skema dibangun dari nol setiap kali, sehingga
- * tidak ada sisa data dari run sebelumnya yang membuat sebuah pemeriksaan
- * lulus karena alasan yang salah.
- */
 export class SecurityEnv {
   pool
   server
@@ -68,9 +50,6 @@ export class SecurityEnv {
 
     this.secret = Buffer.from(AUTH_SECRET_HEX, 'hex')
 
-    // Lima akun dengan kombinasi yang berbeda. `sa_r2d5` sengaja dibuat dengan
-    // otp_enabled=FALSE: itulah yang membuktikan OTP Superadmin WAJIB tanpa
-    // peduli nilai di database (mustUseOTP = isSuperadmin || enabled).
     for (const [name, otp, active, superadmin] of [
       ['sa_r2d5', false, true, true],
       ['op_r2d5', false, true, false],
@@ -93,9 +72,6 @@ export class SecurityEnv {
     await this.grant(op.id, 'operator', 'urmin', 'own')
     await this.grant(outsider.id, 'operator', 'subbagren', 'unit')
 
-    // Konfigurasi dibangun lewat loadConfig() yang sama dengan produksi, bukan
-    // objek karangan: kalau suatu saat loadConfig menambah penjaga baru, suite
-    // ini ikut tunduk padanya alih-alih melewatinya diam-diam.
     const config = loadConfig({
       DATABASE_URL: dsn,
       SDL_AUTH_SECRET: AUTH_SECRET_HEX,
@@ -104,13 +80,8 @@ export class SecurityEnv {
       SDL_ALLOWED_ORIGINS: ORIGIN,
     })
 
-    // Mailer tanpa SMTP. Go memakai `auth.Mailer{}` kosong, yang Ready()-nya
-    // false. Inilah yang membuat login OTP dan Superadmin jatuh ke 503
-    // email_delivery_unavailable — perilaku fail-closed yang diuji kasus 06.
     const mailer = new Mailer({ host: '', port: 587, username: '', password: '', from: '' })
 
-    // Disimpan supaya skenario bisa menyalakan app kedua dengan satu flag berbeda
-    // (R5H27: workspace demo Superadmin), tanpa merakit konfigurasi karangan.
     this.config = config
     const app = createApp({ pool: this.pool, config, mailer })
     this.server = createServer(app)
@@ -195,14 +166,6 @@ export class SecurityEnv {
     return b
   }
 
-  /**
-   * Menyuntik tantangan OTP langsung ke database, padanan setOTPChallenge().
-   *
-   * Diperlukan karena tidak ada SMTP: alur normal mengirim kode lewat email,
-   * dan tanpa mailer tidak ada cara sah mendapatkannya. Baris disuntik dengan
-   * HMAC yang dihitung memakai secret yang sama, sehingga yang diuji tetap
-   * verifikasi sungguhan — bukan jalan pintas yang melewati pemeriksaan.
-   */
   async setOTPChallenge(user, { expired = false } = {}) {
     const challenge = Buffer.alloc(32, 0x77).toString('base64url')
     const code = '123456'

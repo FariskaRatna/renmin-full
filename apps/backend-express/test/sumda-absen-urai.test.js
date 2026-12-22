@@ -1,6 +1,3 @@
-/**
- * R5H52 — pengurai berkas Absen (murni, tanpa DB). Berkas dibuat dengan buildXlsx meniru format DESEMBER (T1).
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

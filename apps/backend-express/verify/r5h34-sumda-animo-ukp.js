@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H34: Animo SIP (impor terpisah, ganti utuh) + Prediksi & Rekap UKP + DSP (migrasi 077). EXPRESS SAJA:
- *
- *   E="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.rustfs.yaml"
- *   docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --build --entrypoint node \
- *     -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h34-sumda-animo-ukp.js
- *
- * 0 aturan murni (13 cabang UKP, pembulatan, limpahan DATE, animo, normDikum, rekap ±) · 1 pembaca Animo ·
- * 2 hak · 3 alur impor (pratinjau tanpa tulis, simpan = pratinjau, sama, hilang, tertahan, 0 sah, sidik/harap,
- * atomik, kecocokan, master tidak tersentuh) · 4 prediksi API · 5 rekap UKP + DSP · 6 rekap animo · 7 dashboard ·
- * 8 ekspor · 9 audit tanpa PII.
- *
- * MENULIS KE DATABASE. Animo adalah GANTI UTUH: seluruh isi sdl_sumda_animo dan sdl_sumda_dsp DISALIN di awal dan
- * DIKEMBALIKAN di akhir (finally). Personel uji berawalan NRP R5H34-, dihapus di awal dan akhir.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'
@@ -57,8 +42,6 @@ const pratinjau = (a, bytes) => kirim(a, 'mode=pratinjau', bytes)
 const simpan = (a, bytes, p) => kirim(a, `mode=simpan&sidik=${p.sidik}&harap=${p.harap}`, bytes)
 const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 240)}`
 
-// Tata letak berkas asli: A NO · B NAMA · C PANGKAT · D NRP · E JABATAN · F TMT PANGKAT · G DIKUM AKHIR · H (kosong) ·
-// I DIKUM + kolom tanpa judul di kanannya (riwayat) · AA (27) tabel ringkasan berjudul PANGKAT (T1).
 const JUDUL = ['NO', 'NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'TMT PANGKAT', 'DIKUM AKHIR', '', 'DIKUM']
 const RINGKAS = 27
 function baris(no, nrp, { nama = `Uji Animo ${nrp}`, pangkat = 'BRIGPOL', jabatan = 'BANIT UJI', tmt = 44562, dikum = 'SMA', riwayat = ['SD', 'SMP', 'SMA'], ringkas = null } = {}) {

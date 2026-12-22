@@ -1,13 +1,3 @@
-/**
- * Verifikasi R5H7 dari ujung ke ujung: tanda tangan Kabagrenmin pada naskah
- * surat keluar. EXPRESS SAJA (tidak ada padanan Go):
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h7-flow.js
- *
- * MENULIS KE DATABASE (surat keluar uji, berkas kecil, tanda tangan tersimpan
- * kabagrenmin). Hanya untuk database pengembangan, bukan produksi.
- */
 import pg from 'pg'
 import { PDFDocument, StandardFonts } from 'pdf-lib'
 import sharp from 'sharp'
@@ -186,8 +176,6 @@ async function main() {
   const pLagi = await call(staf, 'POST', '/api/v1/urmin/registry/nomor-urut', {})
   check('pesan nomor → 200 dengan urut', p1.status === 200 && Number.isInteger(p1.body?.urut), short(p1))
   check('Tambah lagi tanpa memakai → nomor SAMA (tidak membakar deret)', pLagi.body?.urut === p1.body?.urut && pLagi.body?.id === p1.body?.id, `${p1.body?.urut} vs ${pLagi.body?.urut}`)
-  // Izinnya SAMA dengan membuat surat keluar (Engine B 'create' di urmin);
-  // akun tanpa grant Urmin ditolak.
   const luar = await actorFor('staf-subbagsumda')
   r = await call(luar, 'POST', '/api/v1/urmin/registry/nomor-urut', {})
   check('akun tanpa akses Urmin ditolak 403', r.status === 403, short(r))

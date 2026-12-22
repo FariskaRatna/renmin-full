@@ -8,17 +8,6 @@ import { Browser } from '../browser.js'
 import { awalanUji, nipUji, nrpUji } from '../nomor-uji.js'
 import { wb, zip } from '../xlsx-uji.js'
 
-/**
- * R5H39 — Subbagsumda KGB: jadwal, register KGB selesai, rekap, impor RAKAP (migrasi 081). EXPRESS SAJA: `x18_`
- * (x17 = R5H38 Binfung, branch terpisah).
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk GET/impor dan workspace demo, must_change_password,
- * CSRF/Origin) · grant unit lain / tanpa keanggotaan unit → capabilities kosong + 403 · matriks read/manage/impor:
- * impor butuh read DAN impor, diputus SEBELUM berkas dibaca (berkas > 5 MB dan multipart rusak tetap 403) · manage
- * tanpa personel.update memajukan HANYA tmt_kgb/kgb Master (kunci lain di perbaruiMaster → 400; nama/status tetap) ·
- * pencabutan · gaji, nomor SK, keterangan TIDAK masuk audit/riwayat/galat · masukan jahat (formula CSV dinetralkan,
- * zip bom/entitas, zero-width, U+202E, `q` wildcard, UUID palsu) · Karier POST jenis KGB → 400 jenis_ditutup.
- */
 const KGB = '/api/v1/subbagsumda/kgb'
 const IMPOR = `${KGB}/impor`
 const KARIER = '/api/v1/subbagsumda/karier'

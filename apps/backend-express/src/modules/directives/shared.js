@@ -2,14 +2,6 @@ import { parsePayload } from '../../http/payload.js'
 import { writeJson } from '../../http/respond.js'
 import { decodeSheetInput } from './sheet.js'
 
-/**
- * Helper bersama paket directives, port dari apps/backend/internal/directives/.
- * Di Go api.go, draft.go, dan attachments.go satu package sehingga helper-nya
- * dipakai bersama begitu saja; di sini berkasnya terpisah, jadi bagian bersama
- * dikumpulkan di satu tempat — terutama isKabag(), yang menentukan lolos atau
- * tidaknya 10 dari 18 endpoint dan tidak boleh punya dua salinan.
- */
-
 export const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
 export function respond(res, status, body) {
@@ -17,16 +9,6 @@ export function respond(res, status, body) {
   writeJson(res, status, body)
 }
 
-/**
- * Padanan deny() (api.go:63). Kode error dipetakan dari status lewat map
- * literal, dan **peta itu tidak memuat 413**.
- *
- * Di Go, kunci yang tidak ada mengembalikan zero value, jadi `deny(w, 413)`
- * pada unggahan berkas yang kebesaran menghasilkan body `{"error":""}` —
- * error string kosong, bukan "payload_too_large". Itu terlihat seperti
- * kelalaian, tapi ia bagian kontrak yang sedang beku. Direplikasi apa adanya;
- * catat di DEVIATIONS.md, jangan diperbaiki di sini.
- */
 const DENY_CODES = {
   400: 'invalid_request',
   403: 'access_denied',
@@ -43,12 +25,6 @@ export function draftConflict(res) {
   respond(res, 409, { error: 'draft_conflict' })
 }
 
-/**
- * Padanan validText (api.go:85). Perhatikan ketidaksimetrisannya, dan ia
- * disengaja: batas BAWAH dihitung dari string yang sudah di-trim, batas ATAS
- * dari string aslinya. Judul berisi 200 spasi lalu "abc" karena itu ditolak
- * oleh batas atas, bukan lolos karena trim-nya pendek.
- */
 export function validText(value, min, max) {
   if (typeof value !== 'string') return false
   return [...value.trim()].length >= min && [...value].length <= max
@@ -65,11 +41,6 @@ export function validPriority(value) {
   return PRIORITIES.includes(value)
 }
 
-/**
- * Padanan uniqueRecipients (api.go:88): 1–10 UUID, tanpa duplikat, dibanding
- * setelah di-lowercase sehingga UUID yang sama dengan beda kapitalisasi tetap
- * terhitung ganda.
- */
 export function uniqueRecipients(ids) {
   if (!Array.isArray(ids) || ids.length < 1 || ids.length > 10) return false
   const seen = new Set()
@@ -95,15 +66,6 @@ export function uniqueDraftRecipients(ids) {
   return true
 }
 
-/**
- * SQL isKabag (api.go:125), disalin verbatim.
- *
- * Ia TIDAK memakai Engine A maupun Engine B — ini pemeriksaan ad-hoc ketiga,
- * dan satu-satunya di seluruh codebase yang menuntut grant `br_kabagrenmin`
- * aktif secara langsung. Superadmin dikecualikan secara eksplisit di baris
- * terakhir, jadi ia tidak pernah mewarisi wewenang menerbitkan arahan bahkan
- * dalam mode demo.
- */
 const IS_KABAG_SQL = `SELECT EXISTS(
   SELECT 1 FROM sdl_users u
     JOIN sdl_access_grants g ON g.user_id=u.id AND g.role_key='br_kabagrenmin'
@@ -115,11 +77,6 @@ const IS_KABAG_SQL = `SELECT EXISTS(
      AND NOT EXISTS(SELECT 1 FROM sdl_user_roles sa WHERE sa.user_id=u.id AND sa.role_key='superadmin')
 ) AS yes`
 
-/**
- * Kegagalan memeriksa wewenang tidak pernah menjadi "boleh". Dilempar supaya
- * pemanggil memetakannya ke 503, bukan ke 403 yang akan terbaca sebagai
- * keputusan kebijakan.
- */
 export class KabagUnavailable extends Error {}
 
 export async function isKabag(runner, userId) {
@@ -131,19 +88,6 @@ export async function isKabag(runner, userId) {
   }
 }
 
-/**
- * SQL letterLinkAllowed (api.go), disalin verbatim.
- *
- * Sebuah arahan boleh menyebut surat masuk yang memicunya, tapi hanya surat
- * yang memang dirutekan ke Kabagrenmin ini DAN sudah ia terima. Dua fakta itu
- * sama persis dengan yang menjaga penerusan di distributionAllowed, sehingga
- * "boleh meneruskan surat ini" dan "boleh menulis arahannya" tidak pernah bisa
- * berbeda jawaban.
- *
- * Surat tanpa baris intake (sebelum R5F7) SENGAJA tidak bisa ditautkan: di sana
- * tidak ada penerima tercatat untuk dicocokkan, jadi menerimanya berarti
- * Kabagrenmin mana pun boleh mengaku atas id surat mana pun.
- */
 export const LETTER_LINK_SQL = `SELECT EXISTS(
   SELECT 1 FROM sdl_urmin_incoming_intake it
     JOIN sdl_urmin_distributions d ON d.incoming_id=it.incoming_id
@@ -152,10 +96,6 @@ export const LETTER_LINK_SQL = `SELECT EXISTS(
      AND it.route_status='awaiting_kabag'
 ) AS ok`
 
-/**
- * Padanan draftPermission (draft.go:70): 503 kalau pemeriksaan gagal,
- * 403 kalau bukan Kabagrenmin. Mengembalikan false saat respons sudah ditulis.
- */
 export async function draftPermission(res, runner, userId) {
   let allowed
   try {
@@ -171,24 +111,6 @@ export async function draftPermission(res, runner, userId) {
   return true
 }
 
-/**
- * Decode body JSON bertipe untuk directives.
- *
- * typedDecode milik subbagren hanya mengenal 'string' dan 'int'; directives
- * butuh array, pointer yang boleh null, dan time.Time RFC3339. Spesifikasi
- * kind yang didukung di sini:
- *
- *   string    wajib string; absen/null -> ''
- *   int       wajib bilangan bulat; absen/null -> 0
- *   int?      pointer *int64; absen/null -> undefined
- *   time?     pointer *time.Time; absen/null -> undefined, selain itu RFC3339
- *   string[]  []string; absen/null -> undefined (Go membiarkannya nil)
- *   sheet     *sheet (R5H2); lihat decodeSheetInput di sheet.js
- *
- * Tipe yang tidak cocok mengembalikan {ok:false}, padanan error decode Go.
- * Keduanya bermuara ke 400 invalid_request, jadi perbedaan jalurnya tidak
- * terlihat dari luar — tapi tetap dibedakan supaya alasannya terbaca di sini.
- */
 export function decodeTyped(req, schema) {
   const payload = parsePayload(req, Object.keys(schema))
   if (!payload.ok) return { ok: false }
@@ -204,9 +126,6 @@ export function decodeTyped(req, schema) {
       out[field] = raw
       continue
     }
-    // Padanan *string di Go: absen DAN null sama-sama menjadi undefined,
-    // dibedakan dari 'string' yang memadatkan keduanya menjadi ''. Dibutuhkan
-    // incomingId, yang harus bisa mengatakan "tidak ada surat asal".
     if (kind === 'string?') {
       if (absent) { out[field] = undefined; continue }
       if (typeof raw !== 'string') return { ok: false }
@@ -250,11 +169,6 @@ export function decodeTyped(req, schema) {
   return { ok: true, value: out }
 }
 
-/**
- * Padanan time.Time.UnmarshalJSON, yang menuntut RFC3339 — bukan sembarang
- * tanggal yang bisa dicerna Date.parse(). Tanpa pemeriksaan pola ini,
- * `"dueAt":"besok pagi"` akan lolos decode di Node dan ditolak di Go.
- */
 export function parseRfc3339(value) {
   if (!/^\d{4}-\d{2}-\d{2}[Tt]\d{2}:\d{2}:\d{2}(\.\d+)?([Zz]|[+-]\d{2}:\d{2})$/.test(value)) {
     return undefined
@@ -271,16 +185,6 @@ export const LIST_SQL = `SELECT d.id::text,d.title,d.body,d.kind,d.priority,d.is
   d.sheet
  FROM sdl_leadership_directives d JOIN sdl_users u ON u.id=d.issuer_id`
 
-/**
- * Padanan struct summary (api.go:38).
- *
- * myReadAt, myAcknowledgedAt, dan recipients bertanda `omitempty` di Go dan
- * karena itu **hilang sama sekali** dari respons saat kosong — bukan muncul
- * sebagai null. Ketiganya sengaja TIDAK diisi di sini; pemanggil yang
- * menambahkannya hanya kalau memang ada nilainya.
- *
- * incomingId (R5G2) SENGAJA tidak ditulis di sini — lihat appendIncomingId().
- */
 export function mapSummary(row) {
   return {
     id: row.id,
@@ -298,24 +202,6 @@ export function mapSummary(row) {
   }
 }
 
-/**
- * Menambahkan incomingId (R5G2) sebagai kunci TERAKHIR, dan itu bukan selera.
- *
- * Di struct summary Go, IncomingID dideklarasikan SESUDAH MyReadAt,
- * MyAcknowledgedAt, dan Recipients — dan Go menserialisasi mengikuti urutan
- * deklarasi. Jadi pada endpoint 91 Go menulis `...,"recipients":[...],
- * "incomingId":"..."`, bukan sebaliknya.
- *
- * Sampai 2026-11-04 fungsi ini tidak ada: mapSummary menulis incomingId tepat
- * sesudah `acknowledged`, sehingga endpoint 87 dan 91 berbeda urutan kunci dari
- * Go setiap kali arahan punya surat asal. Golden file sedang basi sejak R5G
- * sehingga tidak menangkapnya; yang menangkapnya adalah tahap 7
- * verify/r5h1-flow.js. Panggil ini SETELAH my* dan recipients terisi, tidak
- * pernah sebelumnya.
- *
- * Bersyarat, bukan `?? null`: arahan tanpa surat asal harus terserialisasi
- * persis seperti sebelum R5G2.
- */
 export function appendIncomingId(item, row) {
   if (row.incoming_id !== null && row.incoming_id !== undefined) {
     item.incomingId = row.incoming_id
@@ -323,15 +209,6 @@ export function appendIncomingId(item, row) {
   return item
 }
 
-/**
- * Padanan struct recipient (api.go:31); readAt/acknowledgedAt tanpa omitempty.
- *
- * `section` (R5H1) SEBALIKNYA ber-omitempty, dan urutannya di antara `unit` dan
- * `readAt` mengikuti urutan deklarasi struct Go. Karena itu ia ditulis
- * bersyarat di tengah objek dan bukan `?? null` di akhir: /candidates memakai
- * pemeta yang sama tanpa kolom section_key, dan responsnya harus tetap
- * byte-identik seperti sebelum R5H1.
- */
 export function mapRecipient(row) {
   const out = { id: row.id, name: row.name, unit: row.unit }
   if (row.section_key !== null && row.section_key !== undefined && row.section_key !== '') {

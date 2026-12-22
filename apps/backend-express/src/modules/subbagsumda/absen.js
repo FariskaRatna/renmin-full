@@ -18,29 +18,6 @@ import { namaRapat } from './personel-opsi.js'
 import { bacaTerkunci } from './ukp.js'
 import { HttpError, UUID_RE, body, idParam, makeHandle, permit, teks } from './umum.js'
 
-/**
- * R5H52: Subbagsumda — Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan). Migrasi 102. EXPRESS SAJA.
- * Dokumen: docs/R5H52-SUMDA-ABSEN.md (K1–K13, T1–T34, R1–R23).
- *
- *   GET    /api/v1/subbagsumda/absen/capabilities
- *   GET    /api/v1/subbagsumda/absen/bagian                         R  ringkasan per bagian + kelompok tanpa formasi
- *   GET    /api/v1/subbagsumda/absen?bagian=&pangkat=&keadaan=&tanda=&status=&q=&page=&size=   R  nominatif
- *   HEAD   /api/v1/subbagsumda/absen/unduh                          405 tanpa query/audit
- *   GET    /api/v1/subbagsumda/absen/unduh[?bagian=]                R  .xlsx (11 kolom Excel + KEADAAN, R3)
- *   GET    /api/v1/subbagsumda/absen/formasi[?bagian=]              R  bagian + jabatan + saran
- *   POST · PATCH · DELETE /api/v1/subbagsumda/absen/formasi/bagian[/:id]    M
- *   POST · PATCH · DELETE /api/v1/subbagsumda/absen/formasi/jabatan[/:id]   M
- *   POST   /api/v1/subbagsumda/absen/formasi/urutan                 M  {bagianId?, ids}
- *   POST   /api/v1/subbagsumda/absen/impor?mode=…                   absen-impor.js (R+M; simpan +U)
- *   /rekap*, /dsp-golongan, /tutup-buku*                              absen-arsip.js (R5H53)
- *   /keluar-masuk*                                                    absen-km.js (R5H55)
- *   /luar-struktur*                                                   absen-sprin.js (R5H55)
- *
- * OTORISASI: bukan Engine A dan bukan Engine B. Guard operasional + PERMIT_SQL Sumda (umum.js), diputus di SQL sebelum
- * data atau body dibaca. K4: tanpa scope/klasifikasi; tidak ada predikat visibilitas per baris (lihat absen-tempat.js).
- * Semua saringan, hitungan, dan paginasi di SQL; JS hanya memetakan baris.
- */
-
 export const P = Object.freeze({
   read: 'subbagsumda.absen.read',
   manage: 'subbagsumda.absen.manage',
@@ -96,10 +73,6 @@ function aliasSah(v) {
   if (new Set(out.map(kunciNama)).size !== out.length) throw new HttpError(400, 'invalid_input')
   return out
 }
-/**
- * R2: alias bagian ini tidak boleh sama dengan nama/nama singkat/alias bagian LAIN, dan nama/nama singkat bagian ini tidak boleh
- * sama dengan alias bagian lain (tanpa peka huruf). Dijalankan di dalam kunci formasi. Bentrok nama↔nama sudah dijaga indeks 102.
- */
 async function cekAlias(c, id, { nama, namaSingkat, alias }) {
   const lain = (await c.query('SELECT nama, nama_singkat, alias FROM sdl_sumda_absen_bagian WHERE id IS DISTINCT FROM $1::uuid', [id])).rows
   const kunciLain = new Set(lain.flatMap((b) => [b.nama, b.nama_singkat, ...b.alias]).map(kunciNama).filter(Boolean))

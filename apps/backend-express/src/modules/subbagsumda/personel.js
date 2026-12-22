@@ -21,41 +21,6 @@ import { RINGKAS_JADWAL_SQL } from './kgb.js'
 import { jumlahCalonSl } from './satyalancana.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, USIA_PENSIUN, UUID_RE, hariDari, body, cekPangkat, idParam, makeHandle, pensiunDariLahir, permit, pilihan, tanggal, teks, NRP_BARU_RE, NIP_RE, cariNomorSql } from './umum.js'
 
-/**
- * R5H27: Subbagsumda — Master Personel, Monitoring Pensiun, Dashboard.
- * Migrasi 068. EXPRESS SAJA; Go tidak mengenal tabel ini.
- * Dokumen: docs/R5H27-SUMDA-PERSONEL-PENSIUN.md (K1–K21).
- *
- *   GET    /api/v1/subbagsumda/personel/capabilities
- *   GET    /api/v1/subbagsumda/personel?q=&status=&unitKerja=&page=&size=
- *   POST   /api/v1/subbagsumda/personel                {nrp|nip,nama,jenis,pangkat,…} (R5H37: tepat satu nomor)
- *   GET    /api/v1/subbagsumda/personel/:id
- *   PATCH  /api/v1/subbagsumda/personel/:id            badan penuh + version (K18)
- *   DELETE /api/v1/subbagsumda/personel/:id?version=   arsip (soft delete)
- *   GET    /api/v1/subbagsumda/pensiun/alert?tahap=
- *   POST   /api/v1/subbagsumda/pensiun/alert/tinjau    {items:[{personelId,tahap,tanggalPensiun}]}
- *   GET    /api/v1/subbagsumda/dashboard
- *
- * OTORISASI: bukan Engine A dan bukan Engine B. Pola R5H11 (subbagren/progar.js:71):
- * grant aktif di unit 'subbagsumda' + permission role, diputuskan seluruhnya di SQL.
- * Scope dan classification_limit sengaja TIDAK dipakai (K2: semua pemegang grant
- * Sumda melihat seluruh master; master personel bukan berkas yang didisposisikan).
- *
- *   read    subbagsumda.personel.read      op, staf, kasubbag, kabagrenmin
- *   create  subbagsumda.personel.create    op, staf, kasubbag
- *   update  subbagsumda.personel.update    op, staf, kasubbag
- *   archive subbagsumda.personel.archive   kasubbag
- *   review  subbagsumda.pensiun.review     op, staf, kasubbag
- *
- * TANGGAL: pool Express memaksa sesi UTC (db.js:45), jadi CURRENT_DATE adalah
- * tanggal UTC dan meleset sehari pukul 00:00–06:59 WIB. "Hari ini" SELALU
- * HARI_INI di bawah. Kolom DATE dibaca sebagai ::text supaya `pg` tidak
- * mengubahnya menjadi Date lokal.
- */
-
-// R5H37 K4: nomor BARU wajib NRP_BARU_RE/NIP_RE (umum.js). Nomor lama yang sudah tersimpan (mis. salinan registry,
-// NIP lama hasil migrasi 078) boleh dipertahankan selama tidak diubah.
-
 // R5H33 K2 (migrasi 075): Aktif / Tidak aktif murni. MPP -> Aktif, Pensiun/Nonaktif -> Tidak aktif (satu arah).
 export const STATUS = Object.freeze(['Aktif', 'Tidak aktif'])
 export const STATUS_DIPANTAU = Object.freeze(['Aktif']) // K7 R5H27
@@ -75,11 +40,6 @@ const MAKS_TINJAU = 200
 // HARI_INI/hariDari kini tinggal di umum.js (R5H29); di-re-export supaya verify R5H27 tetap utuh.
 export { HARI_INI, hariDari }
 
-/**
- * SATU-SATUNYA rumus tahap (K6/K7): dipakai daftar, alert, dashboard, dan tinjau.
- * H-60 (31–60 hari) · H-30 (15–30) · H-14 (8–14) · H-7 (1–7) · JATUH_TEMPO (≤ 0).
- * Hanya status Aktif bertanggal pensiun (R5H33 K2); selainnya NULL.
- */
 export function tahapSql(alias = 'p', hari = HARI_INI) {
   const sisa = `(${alias}.tanggal_pensiun - ${hari})`
   return `CASE WHEN ${alias}.status='Aktif' AND ${alias}.tanggal_pensiun IS NOT NULL THEN
@@ -88,10 +48,6 @@ export function tahapSql(alias = 'p', hari = HARI_INI) {
 }
 export const sisaSql = (alias = 'p', hari = HARI_INI) => `(${alias}.tanggal_pensiun - ${hari})`
 
-/**
- * K19 R5H27 / K37 R5H32: proyeksi pensiun per bulan mulai bulan berjalan (WIB). Dashboard memakai 6 bulan,
- * Laporan & Analitik 12 bulan. Sejak R5H33 hanya personel berstatus Aktif.
- */
 export const proyeksiPensiunSql = (bulan, hari = HARI_INI) => `
       SELECT to_char(b.m,'YYYY-MM') AS bulan, count(p.id)::int AS jumlah
         FROM generate_series(date_trunc('month', ${hari}), date_trunc('month', ${hari}) + interval '${bulan - 1} months', interval '1 month') AS b(m)
@@ -109,8 +65,6 @@ const P = {
 
 const handle = makeHandle({ sdl_sumda_personel_nrp_aktif_idx: 'duplicate_nrp', sdl_sumda_personel_nip_aktif_idx: 'duplicate_nip' })
 
-// R5H33: isian notulen (K12). `unitKerja`/`tmtDinas`/`catatan` tidak lagi diterima (400 invalid_body, K15/K25).
-// Kolom DB tetap (K24): bagian -> unit_kerja, tmtPangkatPertama -> tmt_dinas.
 const FIELD_TANGGAL = ['tanggalLahir', 'tmtPangkatTerakhir', 'tmtMds', 'tmtPangkatPerwira', 'tmtKgb']
 const FIELD_INPUT = ['nrp', 'nip', 'nama', 'jenis', 'pangkat', 'jabatan', 'nivelering', 'bagian', 'tmtPangkatPertama', 'tanggalPensiun', 'status',
   'pangkatPertama', 'tanda', 'agama', 'dikpolPertama', 'dikbangAkhir', 'dikum', 'kgb', 'tandaKehormatan',
@@ -129,15 +83,7 @@ export const KOLOM_ISIAN = Object.freeze({
   tmtPangkatPerwira: 'tmt_pangkat_perwira', tmtKgb: 'tmt_kgb',
   dikumStatus: 'dikum_status', dikumAkreditasi: 'dikum_akreditasi', dikjur: 'dikjur', // R5H42 K2/K4 (085)
 })
-/**
- * R5H42 R13: penanda percepatan bintara (BOOLEAN) sengaja DI LUAR KOLOM_ISIAN — impor menulis KOLOM_ISIAN lewat
- * unnest(text[]) dan tidak pernah menyentuh penanda (K10). Hanya formulir (POST/PATCH).
- */
 const KOLOM_PENANDA = Object.freeze({ percepatanDikjurDipakai: 'percepatan_dikjur_dipakai', percepatanIjazahDipakai: 'percepatan_ijazah_dipakai' })
-/**
- * R5H52 T18: dua kolom Absen sengaja DI LUAR KOLOM_ISIAN — impor Master R5H33 menulis KOLOM_ISIAN dan judul STATUS di sana
- * berarti status pernikahan (T11), jadi impor R5H33 tidak pernah menyentuh kolom ini. Diisi formulir dan impor Absen.
- */
 const KOLOM_ABSEN = Object.freeze({ statusPenugasan: 'status_penugasan', jabatanLama: 'jabatan_lama' })
 const KOLOM_TULIS = Object.freeze({ ...KOLOM_ISIAN, ...KOLOM_PENANDA, ...KOLOM_ABSEN })
 /** R12: kunci R5H42 yang absen -> nilai lama (PATCH) atau bawaan kolom (POST). */
@@ -147,10 +93,6 @@ const FIELD_R5H52 = Object.freeze({ statusPenugasan: '', jabatanLama: '' })
 export const BATAS_ABSEN = Object.freeze({ statusPenugasan: 30, jabatanLama: 200 })
 const KOLOM_TANGGAL_DB = new Set(['tmt_dinas', 'tanggal_pensiun', 'tanggal_lahir', 'tmt_pangkat_terakhir', 'tmt_mds', 'tmt_pangkat_perwira', 'tmt_kgb'])
 
-/**
- * K28: Jabatan/Bagian wajib nama dari master (`sumda-jabatan`/`sumda-bagian`), kecuali kosong atau SAMA dengan nilai
- * lama (data salinan/lama boleh dipertahankan). Mengembalikan nama kanonik dari master.
- */
 export async function namaMaster(c, set, nilai, lama = null) {
   if (nilai === '' || nilai === lama) return nilai
   const rapat = nilai.split(/\s+/).filter(Boolean).join(' ')
@@ -160,11 +102,6 @@ export async function namaMaster(c, set, nilai, lama = null) {
   return r.name
 }
 
-/**
- * Validasi badan penuh (POST dan PATCH, K18). `lama` = baris yang sudah tersimpan (PATCH):
- * NRP/NIP lama di luar format baru (R5H37 K4) boleh dipertahankan, begitu pula pangkat lama yang sudah tidak aktif
- * atau tidak dikenal — tetapi pangkat hanya selama `jenis` tidak diganti.
- */
 async function validasi(c, b, lama = null, id = null) {
   const v = {
     nrp: teks(b.nrp, 0, 64),
@@ -214,8 +151,6 @@ async function validasi(c, b, lama = null, id = null) {
   for (const x of [SET_PILIHAN.agama, SET_PILIHAN.dikpol, SET_PILIHAN.dikbang, SET_PILIHAN.dikum]) {
     v[x.isian] = await namaMaster(c, x.key, v[x.isian], lama?.[x.isian] ?? null)
   }
-  // K32 (pemilik 2026-12-03): tanggal pensiun kosong + tanggal lahir ada -> lahir + 60 tahun. Nilai yang dikirim
-  // (koreksi manual, mis. sesuai SK) selalu dihormati.
   if (!v.tanggalPensiun && v.tanggalLahir) v.tanggalPensiun = pensiunDariLahir(v.tanggalLahir)
   // K1: tanggal pensiun wajib bagi personel yang masih dipantau.
   if (STATUS_DIPANTAU.includes(v.status) && !v.tanggalPensiun) throw new HttpError(400, 'invalid_input')
@@ -225,8 +160,6 @@ async function validasi(c, b, lama = null, id = null) {
   if (v.nip !== '' && !NIP_RE.test(v.nip) && v.nip !== lama?.nip) throw new HttpError(400, 'invalid_input')
   v.nrp = v.nrp || null // CHECK 078: kolom yang tidak dipakai = NULL
   v.nip = v.nip || null
-  // R5H37 (pemilik 2026-12-06, review D1): nomor yang sama tersimpan di KOLOM LAIN milik personel aktif lain -> 409,
-  // selaras dengan galat impor `nomor_beda_kolom` (R7). Tanpa indeks DB (R5 tetap): dua permintaan serentak masih bisa lolos.
   const bentrok = await c.query(
     `SELECT 1 FROM sdl_sumda_personel WHERE deleted_at IS NULL AND id IS DISTINCT FROM $1::uuid
         AND (lower(btrim(nip)) = lower(btrim($2::text)) OR lower(btrim(nrp)) = lower(btrim($3::text))) LIMIT 1`,
@@ -251,10 +184,6 @@ const KOLOM = `p.id::text,p.nrp,p.nip,p.nama,p.jenis,p.pangkat,coalesce(rm.short
   p.jabatan,p.nivelering,p.unit_kerja,p.tmt_dinas::text AS tmt_dinas,p.tanggal_pensiun::text AS tanggal_pensiun,
   p.status,p.version,p.source_registry_id IS NOT NULL AS salinan,p.created_at,p.updated_at,
   ${sisaSql()} AS sisa_hari,${tahapSql()} AS tahap`
-/**
- * K12/K40: kolom kepegawaian lengkap HANYA untuk detail (GET /:id dan respons tulis). Tanggal lahir, agama, dan status
- * pernikahan tidak pernah dipilih di daftar, pencarian, alert, atau ekspor.
- */
 const KOLOM_DETAIL = `${KOLOM},p.tanggal_lahir::text AS tanggal_lahir,p.tanda,p.agama,p.pangkat_pertama,
   coalesce(rp.short_name,p.pangkat_pertama) AS pangkat_pertama_label,p.tmt_pangkat_terakhir::text AS tmt_pangkat_terakhir,
   p.tmt_mds::text AS tmt_mds,p.tmt_pangkat_perwira::text AS tmt_pangkat_perwira,p.dikpol_pertama,p.dikbang_akhir,p.dikum,
@@ -586,8 +515,6 @@ export function createSumdaDashboardRouter({ pool }) {
         LEFT JOIN sdl_sumda_personel p ON p.id::text=e.subject_id AND p.deleted_at IS NULL
        WHERE e.subject_type='subbagsumda.personel' AND e.event_key = ANY($1::text[])
        ORDER BY e.created_at DESC, e.id DESC LIMIT 5`, [AKTIVITAS_EVENT])).rows
-    // R5H42 R22: prediksi UKP perwira + calon berkas dibaca sekali dalam transaksi READ ONLY bertimeout (dulu di luar
-    // transaksi). Angka berkas = ringkasan.belum tab Berkas untuk periode berikutnya.
     const ukp = await bacaTerkunci(pool, async (c) => {
       const tahunDepan = (await prediksiDaftar(c)).filter((x) => x.keterangan === 'ok' && x.tahunBerikutnya === tahunIni + 1).length
       const berkas = await calonBerkas(c, await periodeIni(c))
@@ -603,16 +530,12 @@ export function createSumdaDashboardRouter({ pool }) {
         kompetensiKedaluwarsa60: (await pool.query(KOMPETENSI_60_SQL)).rows[0].n, // R5H29 K18/K31 (aditif)
         cutiHariIni: (await pool.query(CUTI_HARI_INI_SQL)).rows[0].n, // R5H30 K21/K40 (aditif)
         layananMenunggu: Number((await pool.query(LAYANAN_MENUNGGU_SQL)).rows[0].n),
-        // R5H31 K33 + review S1: angka ini bisa dikorelasikan dengan perubahan status ringkas (menebak siapa Perlu
-        // Pembinaan), jadi hanya untuk pemegang kinerja.read; lainnya null.
         pembinaanLewatTenggat: (await can(req.actor, 'subbagsumda.kinerja.read')) ? (await pool.query(PEMBINAAN_LEWAT_TENGGAT_SQL)).rows[0].n : null,
         // R5H31 K47: angka aset hanya bagi pemegang inventaris.read (dashboard sendiri memakai personel.read).
         pemeliharaanJatuhTempo14: (await can(req.actor, 'subbagsumda.inventaris.read')) ? (await pool.query(PEMELIHARAAN_14_SQL)).rows[0].n : null,
         // R5H32 K25/K36: dihitung atas arsip TERLIHAT (Terbatas milik orang lain tidak menggerakkan angka); null tanpa arsip.read.
         arsipRetensi30: (await can(req.actor, 'subbagsumda.arsip.read'))
           ? (await pool.query(arsipRetensi30Sql(), [req.actor, await can(req.actor, 'subbagsumda.arsip.restricted')])).rows[0].n : null,
-        // R5H34 K23/K40 (aditif): hak tetap P.read (di atas). UKP = perwira dengan TMT berikutnya di tahun depan;
-        // animo = kolom pertama rekap tahun depan (kumulatif seperti Excel).
         ukpTahunDepan: ukp.tahunDepan,
         ukpBerkasBelumLengkap: ukp.berkasBelum, // R5H42 K9 (aditif); hak P.read, sama dengan tab Berkas
         animoTahunDepan: (await rekapAnimoData(pool, tahunIni + 1)).total.perTahun[0],

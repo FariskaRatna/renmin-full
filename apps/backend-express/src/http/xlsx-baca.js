@@ -2,19 +2,6 @@ import { inflateRawSync } from 'node:zlib'
 
 import { atribut, elemen, pertama, tanpa } from './xml-pindai.js'
 
-/**
- * R5H33 (K40a): pembaca XLSX umum tanpa dependensi, untuk impor Master Personel.
- * Diturunkan dari pembaca myinterest (modules/subbagren/myinterest-xlsx.js), yang TIDAK diubah, dengan tambahan:
- *  - sheet dipilih berdasarkan NAMA (myinterest hanya membaca sheet pertama, T3);
- *  - shared string `<si/>` kosong tidak menggeser indeks (T4), teks kaya `<r><t>`, fonetik `<rPh>` dibuang;
- *  - tipe sel s / inlineStr / str (nilai cache rumus — rumus TIDAK pernah dievaluasi) / n / b / e (galat Excel);
- *  - workbook `date1904`.
- * Keamanan: tidak ada DTD/entity kustom yang diekspansi (hanya lima entity bawaan + numerik; titik kode tidak sah
- * -> bukan_xlsx), setiap entri setelah inflate <= 16 MB dan total <= 40 MB (anti zip bomb), target relasi sheet
- * dibatasi ke xl/worksheets/*.xml (tidak ada path traversal). Elemen dipindai LINEAR lewat xml-pindai.js (review
- * R5H36 W1): tag yang tidak ditutup tidak lagi membuat waktu proses kuadratik.
- */
-
 const MAX_ENTRY = 16 << 20
 const MAX_TOTAL = 40 << 20
 /** R5H55: anggaran inflate baru, untuk dibagi beberapa panggilan dalam SATU permintaan (mis. nominatif + sheet KELUAR-MASUK). */
@@ -109,10 +96,6 @@ function colIndex(letters) {
   return n
 }
 
-/**
- * R5H48 review W1/D1: daftar sheet {name, target} dari workbook.xml + rels SAJA (sharedStrings dan sheet tidak di-inflate).
- * Target dinormalkan ke `xl/worksheets/<nama>.xml`; target lain -> null. `budget` dibagi dengan bacaXlsx berikutnya.
- */
 export function daftarSheet(buf, { budget = { sisa: MAX_TOTAL } } = {}) {
   const z = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels']), budget)
   const wb = z.get('xl/workbook.xml') ?? fail('bukan_xlsx')
@@ -121,14 +104,7 @@ export function daftarSheet(buf, { budget = { sisa: MAX_TOTAL } } = {}) {
   return daftar.map((d) => ({ name: d.name, target: targetSheet(peta, d.rid) }))
 }
 
-/**
- * Baca satu sheet berdasarkan nama. Hasil: `{sheets, sheet, date1904, rows}` dengan rows = Map(nomorBaris ->
- * Map(nomorKolom -> {v: string, num: boolean, galat: boolean})). Nilai teks di-trim; sel kosong tidak dimasukkan.
- * Sheet tidak ada -> BacaError('sheet_tidak_ditemukan', {sheets}).
- */
 export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity, budget = { sisa: MAX_TOTAL } } = {}) {
-  // R5H48 review W1: `budget` boleh dibagi beberapa panggilan dalam SATU permintaan (pembaca beberapa sheet), sehingga
-  // total inflate dibatasi per permintaan, bukan per panggilan. Bawaan = perilaku lama (40 MB per panggilan).
   const first = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']), budget)
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
   const pr = pertama(wb, 'workbookPr')
@@ -176,13 +152,6 @@ function barisSheet(xml, shared, maxBaris, hitung = { n: 0 }) {
   return rows
 }
 
-/**
- * R5H52 T13 (aditif): baca BANYAK sheet sekaligus. workbook.xml, rels, dan sharedStrings dibaca dan di-inflate SEKALI
- * (bacaXlsx per sheet meng-inflate sharedStrings di setiap panggilan — 50 sheet bisa menghabiskan anggaran 40 MB).
- * `pilih(nama, indeks)` memilih sheet; target sheet harus xl/worksheets/*.xml (lainnya dilewati dan dilaporkan),
- * target yang sama dibaca sekali. `maxBarisTotal` = batas baris berisi untuk SEMUA sheet terpilih bersama.
- * Hasil: `{sheets: [nama…], date1904, dibaca: [{sheet, rows}], ditolak: [nama…]}` menurut urutan workbook.
- */
 export function bacaXlsxBanyak(buf, { pilih = () => true, maxSheet = 100, maxBarisTotal = Infinity, budget = { sisa: MAX_TOTAL } } = {}) {
   const first = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']), budget)
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')

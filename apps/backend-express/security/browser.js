@@ -1,24 +1,6 @@
 import { solveCaptcha } from '../harness/captcha.js'
 import { FIXTURE_PASSWORD, ORIGIN } from './constants.js'
 
-/**
- * Klien HTTP untuk suite keamanan, padanan tipe `browser` di
- * `internal/securitytest/security_integration_test.go:48`.
- *
- * SENGAJA tidak memakai `harness/client.js`. Klien harness selalu mengirim
- * header `Origin` dan mengambil token CSRF sendiri — perilaku yang benar untuk
- * mengukur bentuk respons, tapi justru menghapus hal yang diuji di sini.
- * Separuh suite ini membuktikan permintaan DITOLAK ketika Origin hilang, ketika
- * Origin berasal dari domain asing, atau ketika header CSRF tidak dikirim.
- * Klien yang "membantu" melengkapinya akan membuat seluruh pemeriksaan itu
- * lulus tanpa menguji apa pun.
- *
- * Karena itu `mutation` di sini adalah saklar eksplisit, sama seperti parameter
- * `mutation bool` di Go:
- *
- *   mutation=true   kirim Origin + X-CSRF-Token
- *   mutation=false  JANGAN kirim keduanya
- */
 export class Browser {
   #cookies = new Map()
   #base
@@ -50,39 +32,17 @@ export class Browser {
     }
   }
 
-  /**
-   * Padanan browser.call().
-   *
-   * Satu detail yang kelihatan seperti cacat tapi WAJIB direplikasi: Go
-   * menyetel `Content-Type: application/json` untuk SETIAP payload bukan-nil,
-   * termasuk saat payload berupa byte mentah PNG pada unggah avatar
-   * (security_integration_test.go:180 dan :443). Endpoint avatar menyimpulkan
-   * tipe dari magic byte dan mengabaikan header itu. Kalau di sini
-   * Content-Type-nya "dibetulkan" menjadi image/png, yang diuji bukan lagi
-   * jalur kode yang sama.
-   *
-   * @param {string} method
-   * @param {string} path
-   * @param {object|Buffer|null} payload  Buffer dikirim mentah; objek di-JSON
-   * @param {boolean} mutation            sertakan Origin + X-CSRF-Token
-   * @param {{origin?: string}} [options] origin palsu untuk uji lintas situs
-   */
   async call(method, path, payload = null, mutation = false, options = {}) {
     const headers = {}
     let body
     if (payload !== null && payload !== undefined) {
       body = Buffer.isBuffer(payload) ? payload : Buffer.from(JSON.stringify(payload), 'utf8')
-      // `contentType: null` menghilangkan header sepenuhnya. Dibutuhkan kasus
-      // 03, yang di Go merakit requestnya sendiri dan karena itu TIDAK
-      // menyetel Content-Type sama sekali.
       if (options.contentType !== null) headers['Content-Type'] = options.contentType ?? 'application/json'
     }
     if (mutation) {
       headers.Origin = options.origin ?? ORIGIN
       headers['X-CSRF-Token'] = this.token
     } else if (options.origin !== undefined) {
-      // Dipakai kasus 03: Origin asing DIKIRIM, token CSRF tetap benar — yang
-      // diuji penolakan berdasarkan allowlist Origin, bukan berdasarkan token.
       headers.Origin = options.origin
       if (options.csrf !== false) headers['X-CSRF-Token'] = this.token
     }
@@ -122,9 +82,6 @@ export class Browser {
       Buffer.from(String(value), 'utf8'),
     ])
 
-    // Urutan bagian ikut diuji: sebagian handler membaca berkas sebelum field
-    // teks, jadi kiriman yang salah di dua tempat menghasilkan kode error dari
-    // pemeriksaan yang lebih dulu dijalankan.
     if (fieldsFirst) for (const [h, v] of fieldParts) push(h, v)
     push(fileHead, data)
     if (!fieldsFirst) for (const [h, v] of fieldParts) push(h, v)

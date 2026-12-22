@@ -1,19 +1,3 @@
-/**
- * Verifikasi R5H45: Subbagbinfung — menu Perkap dan SOP (migrasi 088). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h45-binfung-perkap-sop.js
- *
- * Migrasi 088 tidak mengubah data lama · capabilities dan hak per menu · alur penuh Perkap dan SOP (buat → tahapan →
- * lampiran berversi + unduh → nomor/tahun → sahkan Kasubbag → terkunci) · hapus Konsep · nomor unik per jenis · daftar
- * hanya jenisnya · id lintas menu → 404 · cari Rujukan: Perkap Sah muncul, Konsep/SOP/Perkadensus tidak · rujukan Perkap
- * dari Perkasatfung, SOP, dan Perkap lain · Perkap tidak merujuk dirinya (L8) · ganda · kunci `hierarki` → 400 · riwayat
- * dan audit per menu.
- *
- * MENULIS KE DATABASE (dokumen bertentang berawalan UJI-R5H45-, dihapus di awal dan di akhir beserta butir rujukan,
- * tahapan, lampiran, versi, riwayat, dan auditnya). Hanya untuk database pengembangan.
- * Pemisahan hak lintas role (role tanpa hak menu, role SOP lama, CSRF, dsb.) diuji di skenario keamanan x24.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'
@@ -205,8 +189,6 @@ async function main() {
   }
   const pk2 = (await buat(MENU.perkap, op, { tentang: `${PREFIX}Perkap merujuk Perkap`, rujukan: [{ sumber: 'perkap', id: idPerkap }] }))
   check('Perkap Konsep merujuk Perkap Sah lain → 201', pk2.status === 201 && pk2.body.item.rujukan[0]?.tautan?.id === idPerkap, short(pk2))
-  // L8 lewat API hanya bisa diuji pada Perkap yang Sah sekaligus masih bisa diubah — keadaan itu tidak ada (Sah mengunci);
-  // jalur yang tersisa: Perkap Konsep memilih dirinya → bukan Sah → 400, dan CHECK di DB (diuji x24).
   const diri = await call(op, 'PUT', `${MENU.perkap.B}/${pkKonsep.id}/rujukan`, { rujukan: [{ sumber: 'perkap', id: pkKonsep.id }], version: pkKonsep.version })
   check('Perkap memilih dirinya → 400 rujukan_tidak_ditemukan (L8)', diri.status === 400 && diri.body?.error === 'rujukan_tidak_ditemukan', short(diri))
   const sahPut = await call(op, 'PUT', `${MENU.perkap.B}/${idPerkap}/rujukan`, { rujukan: [], version: sah.Perkap.version })

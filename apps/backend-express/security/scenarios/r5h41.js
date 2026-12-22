@@ -11,22 +11,6 @@ import { Browser } from '../browser.js'
 import { appS3, buatBucket, s3Cfg, sesiDi } from './r6c.js'
 import { zip } from '../xlsx-uji.js'
 
-/**
- * R5H41 — Subbagbinfung Dokumen Hukum (migrasi 084). EXPRESS SAJA: `x20_`, sesudah x19.
- *
- * DB uji tidak punya role br_*, jadi role diuji dibuat di sini. Yang dibuktikan: guard (anonim 401, Superadmin 403
- * termasuk workspace demo) · grant unit lain / tanpa keanggotaan unit → capabilities kosong + 403 di SEMUA endpoint ·
- * matriks read/manage · 403 dijawab SEBELUM body unggahan dibaca, 409 batas sebelum 413 · CSRF/Origin JSON + multipart
- * · bentuk strict (field asing JSON dan multipart, __proto__, query asing) · IDOR lampiran/versi lintas dokumen → 404 ·
- * berkas berbahaya (polyglot, bom ObjStm, Office bermakro/OLE/tautan eksternal/template jarak jauh, JPG) ditolak tanpa
- * jejak · nama berkas berbahaya · dokumen dihapus mengunci semua jalur mutasi tanpa jejak · kunci evidence kosong
- * fail-closed · mode s3: kunci objek bf-dh, tanpa kebocoran, tanpa GET objek untuk yang tak berhak, versi berkas yang
- * dihapus selamat dari pembersih objek yatim · pencabutan grant/role/password.
- *
- * R5H43 — Perpol memakai cetakan yang sama (peraturan.js), jadi seluruh skenario di atas dijalankan ulang untuk Perpol
- * sebagai `x22_` (ujiPeraturan), ditambah PEMISAHAN HAK: permission Dokumen Hukum tidak membuka Perpol dan sebaliknya,
- * dan id dokumen satu menu tidak terbaca lewat jalur menu lain (tabel terpisah).
- */
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))
 const pdf = (tag) => Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +
@@ -339,8 +323,6 @@ export async function verifyR5H43BinfungPerpol({ env }) {
     status(await sesi.call('POST', bukan.P, { judul: 'Menyusup ke menu lain', tentang: 'Uji' }, true), 403, `${nama}: tambah di menu lain`)
     status(await sesi.upload(`${bukan.P}/${idBukan}/lampiran`, { filename: 'x.pdf', data: pdf('x') }), 403, `${nama}: unggah di menu lain`)
   }
-  // Tabel terpisah (review R5H43 S1): id dan berkas menu lain tidak ditemukan di SEMUA jalur, walau pemanggil berhak penuh
-  // di jalur itu — termasuk mutasi. Kedua menu tidak berubah sedikit pun (baris, version, audit).
   const lDh = JSON.parse((await dh.upload(`${DOKUMEN_HUKUM.P}/${dDh.id}/lampiran`, { filename: 'dh.pdf', data: pdf('dh') })).text)
   const lPp = JSON.parse((await pp.upload(`${PERPOL.P}/${dPp.id}/lampiran`, { filename: 'pp.pdf', data: pdf('pp') })).text)
   const vDh = item(await dh.call('GET', `${DOKUMEN_HUKUM.P}/${dDh.id}`)).version

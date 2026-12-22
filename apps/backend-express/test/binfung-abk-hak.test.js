@@ -1,8 +1,3 @@
-/**
- * R5H48 ABK — lapis kedua hak baca (pola binfung-spip-hak.test.js). Router sungguhan + pool tiruan tanpa database:
- * `need` dibuat lolos, lalu query yang dikirim diperiksa memuat hakBaca dengan aktor dan [abk.read]. Juga: impor/hapus
- * tanpa hak -> 403 tanpa query data dan tanpa membaca body.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

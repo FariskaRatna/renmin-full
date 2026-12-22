@@ -12,14 +12,6 @@ import { Browser } from '../browser.js'
 import { appS3, buatBucket, s3Cfg, sesiDi } from './r6c.js'
 import { zip } from '../xlsx-uji.js'
 
-/**
- * R5H49 — Subbagbinfung Peta Proses Bisnis (migrasi 092). EXPRESS SAJA: `x28_`, sesudah x27.
- *
- * Guard tanpa jejak · read vs manage (403 sebelum body) · CSRF/Origin · strict (field ganda/asing, __proto__, query) · berkas
- * berbahaya (SVG, HTML, polyglot, WEBP palsu/animasi/ZIP tempelan, PNG+ZIP, nama bidi) · WEBP sah · ganti berkas berformat lain ·
- * IDOR versi lintas peta 404 tanpa audit unduh · header unduh · batas versi/peta + balapan · peta dihapus mengunci mutasi ·
- * CHECK DB · kunci evidence kosong · s3 bf-pb + pembersih · pencabutan · regresi: menu lain dan /unit-work tetap menolak WEBP.
- */
 const raw = (s) => Buffer.from(s, 'utf8')
 const PALSU = '00000000-0000-4000-8000-000000000000'
 const B = '/api/v1/subbagbinfung/peta-proses'
@@ -248,8 +240,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
     truthy((await bS.call('GET', `${B}/${idS}/versi/1/berkas`)).body.equals(WEBP), 's3: selamat dari pembersih')
   } finally { await appS.close() }
 
-  // ---- 10. Regresi: menu lain dan /unit-work tetap menolak WEBP ----
-  // Dokumen Hukum (cetakan peraturan) menolak ekstensi .webp lewat regex nama — dibuktikan tanpa hak (403) tidak cukup, jadi lewat pemeriksa isi.
   const { tipeBerkasDariIsi } = await import('../../src/modules/subbagbinfung/berkas-aman.js')
   const { detectFileType } = await import('../../src/http/multipart.js')
   equal(detectFileType(WEBP), '', '/unit-work (detectFileType) tidak mengenali WEBP')
@@ -299,8 +289,6 @@ export async function verifyR5H49BinfungPetaProses({ env }) {
   try { status(await sUr.call('GET', `${BR}/`), 403, 'beranda: must_change_password') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [uUr.id]) }
   await env.pool.query('UPDATE sdl_roles SET is_active=FALSE WHERE role_key=$1', ['br_r5h49_urmin'])
   try { status(await sUr.call('GET', `${BR}/`), 403, 'beranda: role nonaktif') } finally { await env.pool.query('UPDATE sdl_roles SET is_active=TRUE WHERE role_key=$1', ['br_r5h49_urmin']) }
-  // Review R5H49b D6: HEAD, pencarian/paginasi, versi terbaru, klausul Superadmin predikat, grant role superadmin, kedaluwarsa,
-  // akun nonaktif, unit nonaktif.
   const aH = await auditBeranda()
   const hd = await sUr.call('HEAD', `${BR}/${p1.id}/berkas`, null, true)
   status(hd, 405, 'beranda: HEAD unduh → 405'); equal(await auditBeranda(), aH, 'beranda: HEAD tanpa audit')

@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H44: Subbagbinfung — Rujukan Perkasatfung multi-entri (migrasi 087). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h44-perkasatfung-rujukan.js
- *
- * Data lama 087 konsisten · hak & capabilities · cari lintas sumber (per kata, label, terhapus tidak ikut) · buat dengan
- * daftar campuran · PUT (urutkan, tambah/hapus, tanpa perubahan) · riwayat satu baris per simpan · salinan tetap + "berubah" + pilih
- * ulang · sumber dihapus · butir lama panjang dipertahankan (R2) · batas, ganda, IDOR butir · version/Sah · bentuk lama
- * ditolak · kolom teks lama (J12) · hapus Konsep dengan butir · audit tanpa teks bebas.
- *
- * MENULIS KE DATABASE (Perkasatfung bertentang dan Perpol/Dokumen Hukum berjudul awalan UJI-R5H44-, dihapus di awal dan
- * di akhir beserta butir, riwayat, dan auditnya). Hanya untuk database pengembangan.
- * Pemisahan hak (pengisi/pembaca tanpa hak menu sumber) diuji di skenario keamanan x23 (database sekali pakai).
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

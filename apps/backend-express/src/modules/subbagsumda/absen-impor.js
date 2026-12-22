@@ -10,20 +10,6 @@ import { MAKS_SPRIN_PERSONEL, kunciSprin, ringkasKejadian } from './absen-tahap3
 import { MAKS_BAGIAN, MAKS_BERKAS, MAKS_FORMASI, MAKS_SLOT, kunciNama, uraiBerkas } from './absen-urai.js'
 import { HttpError, teks } from './umum.js'
 
-/**
- * R5H52 K5–K9, K11: impor Excel nominatif Absen (pola R5H46 kendaraan-impor.js).
- *
- *   POST /api/v1/subbagsumda/absen/impor?mode=pratinjau[&sheet=]                R+M  multipart `file` (TIDAK menulis DB)
- *   POST /api/v1/subbagsumda/absen/impor?mode=simpan&sidik=&harap=[&sheet=]     R+M+U berkas yang sama, satu transaksi
- *
- * - Formasi (bagian/jabatan/DSP) dibentuk dari berkas: baru/berubah/sama. Yang tidak ada di berkas DILAPORKAN, tidak dihapus (R8).
- * - Master: HANYA status_penugasan dan jabatan_lama yang ditulis (K3); sel kosong tidak menghapus (R7). Bagian/jabatan/
- *   nivelering berkas yang berbeda dari Master dilaporkan sebagai selisih, Master tidak ditimpa (K2).
- * - Simpan selalu menuntut personel.update (R5), diperiksa SEBELUM body dibaca; berkas bergalat tidak bisa disimpan (R6).
- * - Satu impor/mutasi formasi pada satu waktu: advisory lock `sdl_sumda_absen_formasi` (K11).
- * - Audit tanpa nama, NRP/NIP, nama bagian/jabatan, atau nilai isian (K12).
- */
-
 const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.xlsx$/iu
 const KUERI = new Set(['mode', 'sheet', 'sidik', 'harap'])
 const MAKS_DAFTAR = 1000
@@ -37,10 +23,6 @@ const harapDari = (r) => [r.bagianBaru, r.bagianBerubah, r.formasiBaru, r.formas
   r.personelSama, r.peringatan, r.galat, r.kmBaru, r.kmSudahAda, r.sprinBaru, r.sprinSudahAda].join('.')
 export const HARAP_RE = /^\d{1,5}(\.\d{1,5}){12}$/
 
-/**
- * Bandingkan hasil urai dengan DB. `lock`: bagian FOR UPDATE → formasi FOR UPDATE → personel FOR UPDATE ORDER BY id.
- * Mengembalikan {bagian[], formasiBaru[], formasiUbah[], personel[], ringkasan, galat, peringatan, selisih, …}.
- */
 export async function klasifikasi(db, h, { lock = false } = {}) {
   const kunci = lock ? ' ORDER BY id FOR UPDATE' : ''
   const dbBagian = (await db.query(`SELECT id::text, nama, nama_singkat, urutan, version, alias FROM sdl_sumda_absen_bagian${kunci}`)).rows
@@ -51,9 +33,6 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
 
   const bagianDb = new Map(dbBagian.map((b) => [kunciNama(b.nama), b]))
   const singkatDipakai = new Map(dbBagian.filter((b) => b.nama_singkat).map((b) => [b.nama_singkat.toLowerCase(), b.id]))
-  // R5H54 D3 (review R5H53): bentrok alias R2 di jalur impor DILAPORKAN, impor tetap bisa disimpan (pemilik 2026-12-15: "impor excel
-  // yang sekarang tuh bisa masuk"). Bagian baru bernama alias bagian lain → peringatan `nama_bagian_alias` (bagian tetap dibuat;
-  // rekap memasukkan tujuan ganda ke `tujuanGanda`, tidak dipetakan diam-diam); nama singkat = alias → tidak dipakai + peringatan.
   const aliasMilik = new Map()
   for (const b of dbBagian) for (const al of b.alias ?? []) aliasMilik.set(kunciNama(al), b.id)
   // R9: urutan bagian baru tanpa nomor = sesudah nomor terbesar (berkas + DB), menurut urutan kemunculan.
@@ -75,8 +54,6 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
     return { ...b, ada, urutan, namaSingkat, status }
   })
 
-  // Formasi per bagian. Urutan jabatan: bila urutan relatif jabatan lama sama dan jabatan baru ada di belakang,
-  // urutan tersimpan dipertahankan; selain itu seluruh jabatan bagian itu dinomori ulang (ke × 10).
   const formasiBaru = []
   const formasiUbah = []
   const formasiTidakAdaDiBerkas = []
@@ -150,8 +127,6 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
     if (cocokP.length === 0) { w('nomor_tidak_dikenal'); continue }
     if (cocokP.length > 1) { w('nomor_ambigu'); continue }
     const p = cocokP[0]
-    // Review R5H52 D2: personel tidak Aktif dijawab SAMA dengan nomor tak dikenal, dan TANPA selisih kolom Master — pratinjau
-    // hanya menuntut hak Absen, dan nominatif sengaja hanya memuat personel Aktif (T33). Tidak bisa dipakai menebak NRP.
     if (p.status !== 'Aktif') { w('nomor_tidak_dikenal'); continue }
     // K2: selisih bagian/jabatan/nivelering berkas ↔ Master (dilaporkan, Master tidak ditimpa).
     for (const o of rows) {
@@ -192,13 +167,6 @@ export async function klasifikasi(db, h, { lock = false } = {}) {
     kmBaru: tahap3.kmBaru, sprinBaru: tahap3.sprinBaru }
 }
 
-/**
- * R5H55: kejadian Keluar-Masuk dan Sprin Luar Struktur dari berkas ↔ DB. Semua masalah = peringatan (R5H54 K1).
- * - Kejadian: kunci aktif → sudah ada (isi beda → peringatan, TIDAK ditimpa, R13); kunci hanya pada baris terhapus → tidak
- *   dibangkitkan (R2); selainnya baru.
- * - Sprin: nomor personel → personel Aktif yang unik (R8; tidak Aktif dijawab sama dengan tak dikenal, T19); kunci per personel.
- * Dipanggil di bawah KUNCI_FORMASI saat simpan (R16), jadi indeks unik parsial cukup sebagai jaring terakhir.
- */
 async function klasifikasiTahap3(db, h, peringatan, { lock }) {
   const km = h.keluarMasuk ?? { kejadian: [], peringatan: [], hitung: { baris: 0, dilewati: 0, gandaDiBerkas: 0 } }
   peringatan.push(...km.peringatan)

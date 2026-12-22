@@ -11,26 +11,6 @@ import { namaRapat } from './personel-opsi.js'
 import { bacaTerkunci } from './ukp.js'
 import { HARI_INI, HttpError, body, idParam, makeHandle, pilihan, tanggal, teks } from './umum.js'
 
-/**
- * R5H55 K1, K2: register Keluar-Masuk (kejadian MASUK/KELUAR/PENSIUN/MENINGGAL/PTDH per bulan menurut TMT). Migrasi 104.
- * EXPRESS SAJA. Dokumen: docs/R5H55-SUMDA-ABSEN-KELUAR-MASUK.md § Rencana Implementasi (R1, R2, R6, R7, R16, R19).
- *
- *   GET    /api/v1/subbagsumda/absen/keluar-masuk?bulan=&jenis=&q=&page=&size=     R
- *   GET    /api/v1/subbagsumda/absen/keluar-masuk/tindak-lanjut?alasan=&page=&size= R  lintas bulan
- *   POST   /api/v1/subbagsumda/absen/keluar-masuk                                  M  (hak sebelum body)
- *   PATCH  /api/v1/subbagsumda/absen/keluar-masuk/:id                              M  (hak sebelum body)
- *   DELETE /api/v1/subbagsumda/absen/keluar-masuk/:id?version=                     M  hapus lunak
- *   HEAD   /api/v1/subbagsumda/absen/keluar-masuk/unduh                            405 tanpa query/audit
- *   GET    /api/v1/subbagsumda/absen/keluar-masuk/unduh?bulan=                     R  .xlsx (jatah unduhan R5H54)
- *
- * Master TIDAK pernah diubah (K1). Kecocokan Master dihitung saat dibaca (R6): hanya personel Aktif yang belum diarsipkan;
- * personel Tidak aktif dijawab `tidak_ada` (T19, review D2 R5H52). "Perlu tindak lanjut" = kejadian TERAKHIR per nomor (R7).
- *
- * OTORISASI: bukan Engine A dan bukan Engine B. Guard operasional + PERMIT_SQL Sumda (umum.js), diputus sebelum data atau
- * body dibaca. Tanpa predikat visibilitas per baris (K4). Saringan, hitungan, dan paginasi di SQL.
- * Audit: id, nama field, versi, angka — TANPA nama, nomor, keterangan, no. TR, jabatan (K4).
- */
-
 const handle = makeHandle({ sdl_sumda_absen_mutasi_kunci_uq: 'kejadian_ganda' })
 
 /** Pencocokan Master satu kejadian (alias `m`): jumlah personel Aktif bernomor sama + id-nya (bila tepat satu). */

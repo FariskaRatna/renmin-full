@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H33: Master Personel versi notulen + impor Excel "DATA KGB DAN SL" (migrasi 075). EXPRESS SAJA:
- *
- *   E="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.rustfs.yaml"
- *   docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --build --entrypoint node \
- *     -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h33-sumda-personel-impor.js
- *
- * 0 normalisasi (pangkat Polri/PNS, tanggal K18/K37, NRP K8/K33, enumerasi K35) · 1 pembaca XLSX (sheet per nama,
- * <si/>, str, date1904, judul di baris 3) · 2 hak (K1) · 3 pratinjau tidak menulis DB · 4 simpan = pratinjau,
- * idempoten · 5 baru/berubah/sama/terarsip/ganda, K30 sel kosong, K19 status tidak disentuh · 6 master baru (K11) ·
- * 7 sidik/harap (K6/K38) · 8 batas (K7) · 9 detail/daftar/ekspor (K12/K40) · 10 /opsi (K27) · 11 konversi 075 ·
- * 12 audit tanpa PII (K20/K39).
- *
- * MENULIS KE DATABASE (personel NRP/NIP berawalan 992733 — angka sintetis berbulan 27, R5H37 —, master bernama "R5H33 …", dihapus di awal dan akhir).
- */
 import { crc32 } from 'node:zlib'
 import pg from 'pg'
 

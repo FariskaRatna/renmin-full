@@ -1,13 +1,3 @@
-/**
- * Pemeriksaan untuk suite keamanan, padanan `status()` dan pola
- * `bytes.Contains` di Go.
- *
- * Setiap kegagalan MENYERTAKAN body respons. Di suite keamanan selisih antara
- * 403 dan 404 sering disengaja (404 dipakai supaya keberadaan record milik
- * unit lain tidak bocor lewat selisih status code), jadi "HTTP 404 diharapkan
- * 403" tanpa body adalah petunjuk yang hampir tidak berguna.
- */
-
 export class SecurityAssertionError extends Error {}
 
 function short(text, limit = 400) {

@@ -10,24 +10,6 @@ import { namaRapat } from './personel-opsi.js'
 import { bacaTerkunci } from './ukp.js'
 import { HARI_INI, HttpError, UUID_RE, body, cariNomorSql, idParam, makeHandle, tanggal, teks } from './umum.js'
 
-/**
- * R5H55 K3: Luar Struktur — riwayat Sprin per personel (no. Sprin, instansi, TMT mulai/berakhir), tanpa lampiran. Migrasi 104.
- * EXPRESS SAJA. Dokumen: docs/R5H55-SUMDA-ABSEN-KELUAR-MASUK.md § Rencana Implementasi (R3, R4, R5, R8, R9, R14).
- *
- *   GET    /api/v1/subbagsumda/absen/luar-struktur?status=&q=&page=&size=   R  personel di bagian berkelompok Luar Struktur
- *   GET    /api/v1/subbagsumda/absen/luar-struktur/:personelId/sprin        R  riwayat (personel Aktif saja, T19)
- *   POST   /api/v1/subbagsumda/absen/luar-struktur/sprin                    M  (hak sebelum body)
- *   PATCH  /api/v1/subbagsumda/absen/luar-struktur/sprin/:id                M  (hak sebelum body)
- *   DELETE /api/v1/subbagsumda/absen/luar-struktur/sprin/:id?version=       M  hapus lunak
- *
- * R4: daftar = personel Aktif yang PENEMPATAN-nya (absen-tempat.js, satu rumus dengan rekap R5H53) jatuh ke bagian berkelompok
- * efektif Luar Struktur. Kelompok efektif hanya ada di JS (T21): pemanggil mengirim id bagian (data konfigurasi, bukan data
- * orang) sebagai parameter; personel tetap disaring di SQL. Status Sprin dihitung di SQL (STATUS_SPRIN_SQL ≡ statusSprin).
- *
- * OTORISASI: bukan Engine A dan bukan Engine B. Guard operasional + PERMIT_SQL Sumda (umum.js), diputus sebelum data atau
- * body dibaca. Tanpa predikat visibilitas per baris (K4). Audit tanpa nomor Sprin, instansi, atau tanggal.
- */
-
 const handle = makeHandle({ sdl_sumda_absen_sprin_kunci_uq: 'sprin_ganda' })
 
 export const STATUS_SPRIN_SQL = (s) => `CASE WHEN ${s}.id IS NULL THEN 'tanpa_sprin'
@@ -40,10 +22,6 @@ export const STATUS_SPRIN_SQL = (s) => `CASE WHEN ${s}.id IS NULL THEN 'tanpa_sp
 /** Urutan tampil: yang perlu perhatian dulu. */
 const PRIORITAS = `array_position(ARRAY['berakhir','segera_berakhir','periksa','tanpa_sprin','belum_mulai','berlaku']::text[], status)`
 
-/**
- * Sprin "terkini" satu personel: yang SUDAH mulai dengan TMT mulai terbaru; bila belum ada yang mulai, yang akan datang.
- * (Sprin perpanjangan yang belum mulai tidak menutupi Sprin yang sedang berjalan.)
- */
 const SPRIN_TERKINI = (p) => `LEFT JOIN LATERAL (
    SELECT x.id, x.nomor, x.instansi, x.tmt_mulai, x.tmt_berakhir FROM sdl_sumda_absen_sprin x
     WHERE x.personel_id = ${p} AND x.dihapus_at IS NULL

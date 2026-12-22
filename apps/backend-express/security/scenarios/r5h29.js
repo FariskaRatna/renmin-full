@@ -9,15 +9,6 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 const N = (label) => nrpUji(awalanUji('99'), label)
 
 
-/**
- * R5H29 — Subbagsumda Diklat & Kompetensi (migrasi 070). EXPRESS SAJA: `x4_`, setelah x3.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk workspace demo; UUID fiktif 403) · matriks
- * baca saja / kelola tanpa arsip · pencabutan hak · CSRF/Origin JSON + multipart · lampiran tiga pemilik
- * (bukan PDF, nama berbahaya, > 5 MB, dua berkas, id silang, header unduhan, nama non-ASCII tanpa 503) ·
- * bentuk (field asing, __proto__, Cf, personelIds tidak sah, tanggalSelesai pada status lain) · kunci
- * evidence kosong fail-closed.
- */
 const D = '/api/v1/subbagsumda/diklat'
 const KP = '/api/v1/subbagsumda/kompetensi'
 const PER = '/api/v1/subbagsumda/personel'

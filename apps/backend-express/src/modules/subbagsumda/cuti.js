@@ -7,30 +7,6 @@ import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernah
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
-/**
- * R5H30: Subbagsumda — Cuti & Perizinan. Migrasi 071. EXPRESS SAJA.
- * Dokumen: docs/R5H30-SUMDA-CUTI-KESEJAHTERAAN.md (K1–K43; K25–K42 sementara untuk paparan).
- *
- *   GET    /api/v1/subbagsumda/cuti/capabilities
- *   GET    /api/v1/subbagsumda/cuti?q=&status=&jenis=&bulan=&personelId=&page=&size=
- *   GET    /api/v1/subbagsumda/cuti/kalender?bulan=YYYY-MM                         (K18/K39)
- *   GET    /api/v1/subbagsumda/cuti/jatah?personelId=&tahun=                       (K2/K10)
- *   POST   /api/v1/subbagsumda/cuti        {personelId,jenis,tanggalMulai,tanggalSelesai,jumlahHari?,catatan}
- *   GET    /api/v1/subbagsumda/cuti/:id
- *   PATCH  /api/v1/subbagsumda/cuti/:id    {tanggalMulai,tanggalSelesai,jumlahHari?,catatan,version} (Diajukan, K29)
- *   POST   /api/v1/subbagsumda/cuti/:id/aksi  {aksi,catatan,version[,tanggalKembali,jumlahHari]}
- *   POST · GET · DELETE  /api/v1/subbagsumda/cuti/:id/lampiran[/:lid]
- *
- * Hak: R subbagsumda.personel.read · M subbagsumda.cuti.manage · A subbagsumda.cuti.approve.
- * Lampiran cuti SAKIT hanya untuk A dan pengunggahnya (K4), diputus di SQL.
- *
- * K43: aturan bisnis (Tahunan tidak lintas tahun, batas rentang, cuti bertumpuk) ada di sini, bukan di
- * migrasi. Cuti bertumpuk (K11) dijaga dengan mengunci baris personel FOR NO KEY UPDATE di POST/PATCH,
- * sehingga dua pengajuan untuk personel yang sama berjalan berurutan.
- * KUNCI: POST: personel. Route lain: cuti (FOR UPDATE) dulu, baru personel. Tidak ada jalur yang
- * mengunci personel lalu cuti lain, jadi tidak membentuk siklus.
- */
-
 export const JENIS_CUTI = Object.freeze(['TAHUNAN', 'SAKIT', 'ALASAN_PENTING', 'BESAR', 'LAINNYA'])
 export const STATUS_CUTI = Object.freeze(['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan'])
 export const JATAH_TAHUNAN = 12 // K2
@@ -112,10 +88,6 @@ const DARI = `FROM sdl_sumda_cuti c
   LEFT JOIN sdl_users cu ON cu.id=c.created_by
   LEFT JOIN sdl_users du ON du.id=c.decided_by`
 
-/**
- * Review R5H30 S3: catatan cuti SAKIT (bisa memuat keterangan medis) hanya untuk pencatat dan pemegang
- * approve; selain itu NULL dari SQL. `actor`/`approver` adalah nomor parameter SQL.
- */
 const kolom = (actor, approver) => `${KOLOM},CASE WHEN c.jenis<>'SAKIT' OR c.created_by=${actor}::uuid OR ${approver}::boolean THEN c.catatan END AS catatan`
 
 function mapCuti(r) {

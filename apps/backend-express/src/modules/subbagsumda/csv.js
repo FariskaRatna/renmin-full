@@ -1,18 +1,8 @@
 import { disposisi } from './lampiran.js'
 
-/**
- * R5H32 K20/K44: penulis CSV ekspor Subbagsumda, tanpa dependensi.
- * UTF-8 + BOM (dibuka benar oleh Excel), pemisah `;`, baris CRLF, SEMUA sel berkutip, `"` → `""`.
- * Penangkal formula/CSV injection: sel teks yang diawali `= + - @`, tab, CR — atau padanan lebar penuhnya — diberi
- * awalan `'` supaya Excel/LibreOffice tidak menjalankannya (=HYPERLINK, DDE). Bilangan dari kode tidak diberi awalan.
- * Tanpa baris `sep=` (memicu perilaku berbeda di tiap aplikasi).
- */
-
 export const BOM = Buffer.from([0xef, 0xbb, 0xbf])
 // eslint-disable-next-line no-control-regex
 const AWAL_FORMULA = /^[=+\-@\t\r\n＝＋－＠]/
-// Review S4: data lama (salinan registry/impor) tidak lewat teks() — spasi, NBSP, atau baris baru di depan, dan padanan
-// Unicode (﹦ U+FE66 dst.) dinormalisasi NFKC lalu diperiksa lagi.
 const berawalFormula = (s) => AWAL_FORMULA.test(s) || AWAL_FORMULA.test(s.normalize('NFKC').replace(/^[\s​﻿]+/u, ''))
 
 export function sel(v) {

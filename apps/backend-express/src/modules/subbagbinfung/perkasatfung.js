@@ -14,41 +14,6 @@ import { HttpError, body, idParam, makeHandle, permit, permitPredikat, tanggal, 
 
 export { HIERARKI }
 
-/**
- * R5H38: Subbagbinfung — Perkasatfung (Peraturan Satuan Fungsi), lingkup Densus (hierarki Perkadensus).
- * Migrasi 080. EXPRESS SAJA. Dokumen: docs/R5H38-BINFUNG-PERKASATFUNG.md.
- *
- *   GET    /api/v1/subbagbinfung/perkasatfung/capabilities
- *   GET    /api/v1/subbagbinfung/perkasatfung?q=&status=&tahun=&page=&size=
- *   POST   /api/v1/subbagbinfung/perkasatfung
- *   GET    /api/v1/subbagbinfung/perkasatfung/:id?ditarik=1
- *   GET    /api/v1/subbagbinfung/perkasatfung/:id/riwayat?page=&size=
- *   PATCH  /api/v1/subbagbinfung/perkasatfung/:id
- *   DELETE /api/v1/subbagbinfung/perkasatfung/:id?version=
- *   POST   /api/v1/subbagbinfung/perkasatfung/:id/sahkan
- *   POST   /api/v1/subbagbinfung/perkasatfung/:id/tahapan
- *   PATCH  /api/v1/subbagbinfung/perkasatfung/:id/tahapan/:tahapId
- *   POST   /api/v1/subbagbinfung/perkasatfung/:id/tahapan/:tahapId/tarik
- *   (lampiran berversi: perkasatfung-lampiran.js; rujukan multi-entri R5H44: perkasatfung-rujukan.js)
- *
- * R5H45: SATU CETAKAN, TIGA MENU (perkasatfung-menu.js): Perkap `/perkap` (hierarki perkap), Perkasatfung
- * `/perkasatfung` (perkadensus), SOP `/sop` (sop). Tabel sama; setiap query menyaring `hierarki` menu itu sebagai
- * parameter bind (L5), jadi id dokumen jenis lain → 404 di setiap rute. Permission dan subjek audit per menu (L6, L11).
- *
- * OTORISASI: PERMIT_SQL Binfung (umum.js), diputus di SQL. Baca = read ATAU manage menu itu; predikat yang sama diulang
- * di WHERE query baca (R5H45 R5). Sahkan = permission `…sahkan` menu itu (D2, hanya Kasubbagbinfung), diulang sebagai
- * EXISTS di WHERE UPDATE.
- *
- * KUNCI: selalu dokumen (FOR UPDATE) lebih dulu, lalu tahap, lalu lampiran; rujukan (R5H44): dokumen, lalu sumber arsip
- * (FOR SHARE). Status 'sah' diperiksa di bawah kunci
- * itu pada SETIAP mutasi, sehingga mutasi yang berpacu dengan sahkan terserialisasi (K6). Anak selalu dicari
- * dengan rantai kepemilikan di WHERE (tahap ∈ dokumen); rantai tak cocok = 404.
- *
- * TIDAK ADA YANG HILANG (K11): tahapan dan lampiran hanya ditarik; satu-satunya DELETE adalah dokumen Konsep
- * yang belum pernah punya tahapan (beserta butir rujukannya), dan daftar rujukan yang ditulis ulang setiap simpan
- * (isi lama tersimpan di riwayat, R5H44 J9).
- */
-
 /** Permission Perkasatfung (tetap diekspor untuk modul/test lama); menu lain: MENU.perkap.P, MENU.sop.P. */
 export const P = MENU.perkasatfung.P
 export const JENIS_TAHAPAN = Object.freeze({ rapat: 'Rapat Pembahasan', naskah: 'Penyusunan Naskah' })
@@ -65,8 +30,6 @@ export const TIPE_PER_JENIS = Object.freeze({
   sprin: DOKUMEN, undangan: DOKUMEN, absen: DOKUMEN, notulen: DOKUMEN, foto: DOKUMEN, materi: BEBAS, rujukan: BEBAS,
   umum: Object.freeze(['pdf', 'docx']),
 })
-/** K20: 10 MB per berkas; per tahapan 10 aktif dan 30 TERMASUK yang ditarik (review D1: siklus unggah-tarik; S4: pemilik
- * memilih tetap 10 lampiran aktif agar tidak terlalu banyak). */
 export const MAKS_BERKAS = 10 << 20
 export const MAKS_LAMPIRAN_AKTIF = 10
 export const MAKS_LAMPIRAN_TOTAL = 30
@@ -101,16 +64,8 @@ function mapDok(r) {
   }
 }
 
-/**
- * R5H45: alat dokumen yang terikat satu menu. Setiap query ke tabel induk memuat `hierarki=<menu>` (parameter bind),
- * sehingga id dokumen jenis lain tidak pernah ditemukan (404) dan tidak pernah dikunci, diubah, atau dihapus.
- */
 export function alatDokumen(M) {
   cekMenu(M)
-  /**
-   * Satu dokumen menu ini. `actor` wajib; `rujukan` ikut dimuat (R5H44) dengan tautan sesuai hak baca aktor. `hak`:
-   * hak baca menu diulang di WHERE (rute baca, R5H45 R5); rute tulis sudah lolos `need(manage|sahkan)`.
-   */
   async function ambilDok(c, id, actor, { rujukan = true, hak = false } = {}) {
     const args = [id, M.hierarki]
     let w = 'p.id=$1::uuid AND p.hierarki=$2'
@@ -122,8 +77,6 @@ export function alatDokumen(M) {
     return item
   }
 
-  /** Audit tanpa teks bebas (tentang, nomor, rujukan, catatan): hanya kunci daftar putih. subject_id dinormalkan huruf
-   * kecil: idParam menerima UUID huruf besar dari URL, penelusuran forensik mencari bentuk kanonik (review R5H38 D2). */
   async function audit(c, actor, event, subject, meta = {}) {
     const out = {}
     for (const k of ['status', 'jenis', 'versi', 'version', 'jumlah', 'sumber']) if (Object.hasOwn(meta, k)) out[k] = meta[k]
@@ -143,10 +96,6 @@ export function alatDokumen(M) {
     return d
   }
 
-  /**
-   * K5 + D4: status turunan (Konsep/Dalam Proses) dihitung ulang dari tahapan aktif, dan `version` dokumen naik
-   * pada setiap mutasi isi. Tidak pernah menyentuh dokumen Sah.
-   */
   async function segarkan(c, id, actor) {
     await c.query(
       `UPDATE sdl_binfung_perkasatfung

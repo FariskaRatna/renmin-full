@@ -1,20 +1,3 @@
-/**
- * Verifikasi R5H41: Subbagbinfung — Dokumen Hukum (migrasi 084). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h41-binfung-dokumen-hukum.js
- *
- * Hak & capabilities · buat/validasi (judul, tentang, materi pokok multi-baris) · daftar (cari, escape, paginasi, dihapus)
- * · ubah parsial + riwayat lama → baru · lampiran PDF/DOCX berversi (byte-identik, batas sebelum body, tipe dari isi) ·
- * hapus berkas/dokumen (soft, tetap terunduh, mutasi 409) · IDOR · balapan hapus ‖ unggah versi · audit daftar putih ·
- * regresi Perkasatfung sesudah pemindahan tipeBerkasDariIsi.
- *
- * R5H43: kode yang sama menguji menu Perpol lewat verify/r5h43-binfung-perpol.js (SDL_VERIFY_PERATURAN=perpol): cetakan
- * peraturan.js dipakai dua menu, jadi pemeriksaannya juga satu.
- *
- * MENULIS KE DATABASE (dokumen berjudul berawalan UJI-R5H41-, dihapus di awal dan di akhir beserta berkas, versi,
- * riwayat, dan auditnya). Hanya untuk database pengembangan.
- */
 import { crc32 } from 'node:zlib'
 
 import pg from 'pg'

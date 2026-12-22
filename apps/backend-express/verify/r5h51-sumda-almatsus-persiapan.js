@@ -1,16 +1,3 @@
-/**
- * Verifikasi R5H51 bagian B: isian tahap Persiapan Paket Almatsus (migrasi 095). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.rustfs.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node harness verify/r5h51-sumda-almatsus-persiapan.js
- *
- * SPH (tambah/ubah/hapus lunak, batas, IDOR) · versi berkas (naik, versi lama terunduh byte-identik, tersegel) · HPS ·
- * durasi · progres hitungan 0→5→…→20 % · tahap-selesai (belum lengkap + daftar kurang, tahap salah, versi usang,
- * balapan ganda) · edit setelah selesai boleh, U1 ditolak · paket Dibatalkan terkunci · paket lama (U2) · hak baca-saja ·
- * audit tanpa nama/nilai.
- *
- * MENULIS KE DATABASE (paket berawalan UJI-R5H51-, dihapus di awal dan di akhir). Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

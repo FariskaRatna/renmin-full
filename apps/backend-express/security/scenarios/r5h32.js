@@ -9,15 +9,6 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 const N = (label) => nrpUji(awalanUji('99'), label)
 
 
-/**
- * R5H32 — Subbagsumda Persuratan & Arsip + Laporan & Analitik (migrasi 073). EXPRESS SAJA: `x7_`, setelah x6.
- *
- * Yang dibuktikan: guard kedua prefix (anonim 401, Superadmin 403 termasuk workspace demo) · capabilities unit lain
- * kosong · matriks Ra/Ma/Xa/Ps/E/Ri/Rk · K29 ARSIP TERBATAS DIBATASI (daftar, cari, filter, hitungan, detail/lampiran/
- * mutasi 404 identik UUID fiktif, detail personel, dashboard, analitik, ekspor tanpa Xa) · EKSPOR HANYA E + hak modul ·
- * formula injection · batas 10.000 baris (413, tidak diaudit) · CSRF/Origin JSON + multipart · id silang antar-modul ·
- * bentuk + probe query · pencabutan · kunci evidence kosong fail-closed.
- */
 const AR = '/api/v1/subbagsumda/arsip'
 const LAP = '/api/v1/subbagsumda/laporan'
 const PER = '/api/v1/subbagsumda/personel'

@@ -1,23 +1,4 @@
 #!/usr/bin/env node
-/**
- * GERBANG TAHAP 1 — paritas kriptografi Node <-> Go.
- *
- * Membuktikan implementasi kripto Express identik dengan Go, DUA ARAH.
- * Satu arah saja tidak cukup: enkripsi dan dekripsi yang sama-sama salah akan
- * lolos uji round-trip sendiri sambil tetap tidak kompatibel dengan data lama.
- *
- * Yang diuji:
- *   1. argon2id  — Node hash -> Go verify, dan Go hash -> Node verify
- *   2. argon2id  — penolakan parameter di luar batas
- *   3. HMAC      — signature(purpose, value) dengan pemisah 0x00
- *   4. AES-GCM   — Node seal -> Go open, dan Go seal -> Node open
- *
- * Sisi Go dijalankan di container golang atas SALINAN source backend; tidak
- * ada berkas yang ditambahkan ke apps/backend.
- *
- * Jalankan: node verify/crypto-parity.js
- * Keluar dengan kode 1 kalau ada satu saja ketidakcocokan.
- */
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
 import { dirname, resolve } from 'node:path'
@@ -48,21 +29,11 @@ function runGo(commands) {
       'run', '--rm', '-i',
       '-v', `${GO_BACKEND}:/src:ro`,
       '-v', `${HERE}:/work:ro`,
-      // Cache modul Go. Tanpa ini setiap jalan mengunduh ulang seluruh
-      // dependensi, dan proxy.golang.org cukup sering memutusnya di tengah
-      // (`unexpected EOF`) sehingga alat ini gagal karena jaringan, bukan
-      // karena paritas. `email-parity.js` sudah memasangnya; di sini sempat
-      // terlewat.
       '-v', 'sdl_verify_gomodcache:/go/pkg/mod',
       '-e', 'GOTOOLCHAIN=local',
       '-e', 'GOFLAGS=-mod=mod',
       GO_IMAGE,
       'sh', '-ec',
-      // notification-shim.go WAJIB ikut: crosscheck.go memanggil
-      // `auth.ExportNotificationEmail` yang hanya ada lewat shim itu, jadi
-      // tanpa salinan ini SELURUH alat gagal kompilasi — bukan hanya
-      // perintah `notif`-nya. Alat ini sempat tidak bisa dijalankan sama
-      // sekali karena itu.
       'cp -r /src /build && mkdir -p /build/cmd/crosscheck' +
         ' && cp /work/crosscheck.go /build/cmd/crosscheck/' +
         ' && cp /work/notification-shim.go /build/internal/auth/' +
@@ -97,8 +68,6 @@ const SIGN_CASES = [
   ['otp', 'ABCdef123:654321'],
   ['challenge', 'Zm9vYmFyYmF6'],
   ['captcha-peer', '172.16.173.34'],
-  // Kasus yang membuktikan pemisah 0x00 benar-benar berpengaruh: tanpa pemisah,
-  // ("ab","c") dan ("a","bc") menghasilkan HMAC yang sama.
   ['ab', 'c'],
   ['a', 'bc'],
   ['', ''],

@@ -11,23 +11,6 @@ import { MAKS_PILIHAN_BARU } from './personel-impor.js'
 import { MAKS_DAFTAR_IMPOR, SET_TAHAP2, kodeBebas } from './pilihan-master.js'
 import { HttpError, teks } from './umum.js'
 
-/**
- * R5H46 K14: impor Excel format "DATA R4" ke Kendaraan Dinas (pola R5H33 personel-impor.js).
- *
- *   GET  /api/v1/subbagsumda/kendaraan/impor/contoh                                       Mv -> .xlsx judul DATA R4 + petunjuk
- *   POST /api/v1/subbagsumda/kendaraan/impor?mode=pratinjau&golongan=R2|R4[&sheet=]       Rv+Mv multipart `file` (TIDAK menulis DB)
- *   POST /api/v1/subbagsumda/kendaraan/impor?mode=simpan&golongan=&sidik=&harap=[&sheet=] Rv+Mv berkas yang sama, satu transaksi
- *
- * - Judul DUA baris dengan sel gabungan (T21): judul induk diisi-maju HANYA ke kolom yang punya sub-judul
- *   ("GOLONGAN KENDARAAN" → JENIS/MERK, "KEADAAN" → BB/RR/RB, "RANJEN" → PERTAMAX/SOLAR, "NO. POL." → DINAS).
- * - Golongan dipilih sekali per berkas (tidak ada kolomnya di DATA R4). Kunci cocok = nomor rangka ternormal.
- * - R9: kendaraan yang sudah ada diperbarui field datanya (sel kosong tidak menghapus); pemegang, subsatker, dan
- *   Luar Satker TIDAK PERNAH diubah impor (beda -> peringatan "catat lewat serah terima").
- * - R10: kendaraan baru -> PEMEGANG LAMA lalu PEMEGANG SEKARANG menjadi dua entri riwayat `impor` (tanpa BA). Kolom
- *   opsional NRP/NIP PEMEGANG menautkan personel hanya bila cocok TEPAT satu personel Aktif yang belum terarsip.
- * - R15: KEADAAN dua tanda -> galat; nol tanda pada kendaraan baru -> galat. RANJEN dua tanda -> galat, nol -> kosong.
- */
-
 export const SHEET_BAWAAN = 'Sheet1'
 const MAKS_BERKAS = 5 << 20
 const MAKS_BARIS = 2000
@@ -223,9 +206,6 @@ function urai(buf, namaSheet) {
 
 /** Klasifikasi baru/berubah/sama/galat/peringatan. `lock` = di dalam transaksi simpan (FOR UPDATE). */
 async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
-  // R5H57 K2/K13: Jenis dikanonikkan ke daftar `sumda-jenis-kendaraan`; jenis baru masuk daftar saat simpan (maks. 100 per impor,
-  // daftar maks. MAKS_DAFTAR_IMPOR). Review D1 (K17): saat simpan, daftar dikunci FOR SHARE PALING AWAL — sebelum baris
-  // kendaraan/personel — searah dengan ganti nama Master Data (pilihan FOR UPDATE -> UPDATE kendaraan), jadi tidak deadlock.
   const daftarJenis = new Map((await db.query(
     `SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY code${lock ? ' FOR SHARE' : ''}`, [SET_JENIS])).rows
     .map((r) => [r.name.toLowerCase(), r.name]))
@@ -257,8 +237,6 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
     `SELECT id::text, btrim(nrp) AS nrp, btrim(nip) AS nip FROM sdl_sumda_personel
       WHERE status='Aktif' AND deleted_at IS NULL AND (btrim(nrp) = ANY($1) OR btrim(nip) = ANY($1))
       ORDER BY id${lock ? ' FOR SHARE' : ''}`, [nomor])).rows) {
-    // Review R5H46 C2: saat simpan, personel yang ditautkan dikunci FOR SHARE (sesudah kendaraan, urutan T24 seperti cekPemegang)
-    // supaya tidak terarsip/nonaktif di tengah transaksi.
     for (const n of [r.nrp, r.nip]) if (n && nomor.includes(n)) personel.set(n, [...(personel.get(n) ?? []), r.id])
   }
 
@@ -306,8 +284,6 @@ async function klasifikasi(db, hasil, golongan, { lock = false } = {}) {
         gabung[f] = cur[f]
         if (usul[f] !== undefined && usul[f] !== (cur[f] ?? null)) { fields.push({ kolom: f, lama: cur[f] ?? '', baru: usul[f] }); gabung[f] = usul[f] }
       }
-      // R6 + R11 (keputusan pemilik /verifikasi 2026-12-08): kendaraan Usulan Penghapusan beku. Baris tanpa perubahan = "sama"
-      // (unduhan rekap tetap bisa diimpor ulang); baris yang akan mengubah data -> galat.
       if (cur.status === 'Usulan Penghapusan') {
         if (fields.length) galat('status_tidak_sesuai', 'NOMOR RANGKA')
         else out.sama++
@@ -356,8 +332,6 @@ async function simpan(c, k, golongan, actor) {
     await c.query(
       `INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1, x.code, x.name FROM unnest($2::text[], $3::text[]) AS x(code,name)
        ON CONFLICT DO NOTHING`, [SET_JENIS, await kodeBebas(c, SET_JENIS, 'JK', names), names])
-    // Review R5H57 D2: ON CONFLICT bisa melewati baris (Superadmin menambah nama/kode yang sama di sela impor). Baca balik
-    // dengan FOR SHARE: semua nama harus ada (dan terkunci sampai commit, jadi tidak bisa dihapus); nama kanonik dipakai.
     const ada = new Map((await c.query(
       `SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name) = ANY($2::text[]) ORDER BY code FOR SHARE`,
       [SET_JENIS, names.map((x) => x.toLowerCase())])).rows.map((r) => [r.name.toLowerCase(), r.name]))
@@ -407,10 +381,6 @@ const JUDUL_1 = ['NO', 'GOLONGAN KENDARAAN', '', 'NO. POL.', 'NOMOR MESIN', 'NOM
 const JUDUL_2 = ['', 'JENIS', 'MERK', 'DINAS', '', '', '', '', 'BB', 'RR', 'RB', 'PERTAMAX', 'SOLAR', '', '', '', '', '', '', '']
 const LEBAR = [5, 18, 26, 12, 18, 22, 7, 8, 5, 5, 5, 10, 8, 30, 30, 30, 13, 8, 12, 12]
 
-/**
- * R11: sheet berformat DATA R4 (judul dua baris + tanda X) yang bisa diimpor ulang dengan golongan yang sama.
- * `items` = objek mapKendaraan + `pemegangLama`. Tanpa NRP (R12).
- */
 export function sheetDaftar(name, items) {
   const x = (b) => (b ? 'X' : '')
   const rows = [JUDUL_1.map((v) => ({ v, bold: true })), JUDUL_2.map((v) => ({ v, bold: true }))]

@@ -1,17 +1,3 @@
-/**
- * Verifikasi R5H47: Subbagbinfung — SPIP (migrasi 090). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h47-binfung-spip.js
- *
- * A capabilities per akun · B master (organisasi, uraian, butir; ganda 409; urutan 1.2 < 1.10) · C alur lengkap
- * (kegiatan → PDF/JPG/XLSX → ganti versi byte-identik → tarik) · D ringkasan per tahun/organisasi tanpa yang ditarik ·
- * E master nonaktif · F master terpakai · G ubah & pindah + riwayat · H batas (403/409 sebelum 413) · I riwayat ·
- * J audit daftar putih · K Kabag baca saja · L berkas berbahaya & strict · M penyimpanan (body XOR storage_key bf-sp/).
- *
- * MENULIS KE DATABASE: organisasi/uraian berawalan UJI-R5H47- (kode uraian 9947.x) beserta butir, kegiatan, berkas,
- * versi, riwayat, dan auditnya; dihapus di awal dan di akhir. Hanya untuk database pengembangan.
- */
 import { createHash } from 'node:crypto'
 import { crc32 } from 'node:zlib'
 

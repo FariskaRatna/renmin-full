@@ -10,28 +10,9 @@ import { pasangImporAbk } from './abk-impor.js'
 import { cekQuery } from './peraturan.js'
 import { HttpError, body, idParam, makeHandle, permit, permitPredikat, teks } from './umum.js'
 
-/**
- * R5H48: Subbagbinfung — ABK (migrasi 091). Snapshot impor "Rekapitulasi SI ABK" per kesatuan. EXPRESS SAJA.
- * Dokumen: docs/R5H48-BINFUNG-ABK.md; kontrak: API-CONTRACT § R5H48. Dipasang di /api/v1/subbagbinfung/abk.
- *
- *   GET  /capabilities
- *   GET  /impor?tahun=&ditarik=1&page=&size=
- *   POST /impor?mode=pratinjau|simpan …        (abk-impor.js)
- *   GET  /impor/:id
- *   GET  /impor/:id/berkas
- *   POST /impor/:id/hapus
- *
- * OTORISASI: PERMIT_SQL Binfung (umum.js), diputus di SQL — bukan Engine A atau B. Baca = `abk.read`; predikat yang sama
- * DIULANG di WHERE setiap query baca (daftar, detail header + baris, unduh), tanpa penyaringan hak di JS. Impor dan hapus
- * = `abk.impor` (impor juga butuh read). Register lama kind=abk (Engine B, /subbagbinfung/registry) tidak disentuh (A10).
- * Snapshot tidak pernah diubah isinya; hapus = ditarik (soft), baris dan Excel asli tetap (A2, K10).
- */
-
 export const P = Object.freeze({ read: 'subbagbinfung.abk.read', impor: 'subbagbinfung.abk.impor' })
 export const SUBJEK = 'subbagbinfung.abk'
 export const TABEL_BERKAS = 'sdl_binfung_abk_impor'
-/** K11 + review D3: ≤ 300 snapshot AKTIF, dan ≤ 1000 total termasuk yang dihapus (batas disk; siklus impor→hapus tidak lagi
- * mengunci fitur setelah 300). */
 export const MAKS_SNAPSHOT = 300
 export const MAKS_SNAPSHOT_TOTAL = 1000
 

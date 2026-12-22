@@ -1,24 +1,3 @@
-/**
- * Verifikasi R6C: object storage RustFS untuk lampiran (migrasi 074). EXPRESS SAJA:
- *
- *   H="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $H run --rm --build --entrypoint node harness verify/r6c-object-storage.js
- *
- * Memakai RustFS UJI sekali pakai (`rustfs-uji`, tmpfs) — BUKAN bucket sdl-files — dan menyalakan EMPAT app Express
- * in-process terhadap database pengembangan, masing-masing lewat loadConfig() yang sama dengan produksi:
- *   s3     : SDL_FILE_STORAGE=s3, bucket uji                         (unggahan baru ke RustFS)
- *   db     : SDL_FILE_STORAGE=db, konfigurasi S3 tetap diisi         (rollback resmi, K5)
- *   dbNoS3 : SDL_FILE_STORAGE=db, tanpa konfigurasi S3               (rollback + .env S3 dikosongkan, K6)
- *   mati   : SDL_FILE_STORAGE=s3, endpoint tak terjangkau            (RustFS mati, K4)
- * Kunci SDL_FILE_KEY acak per run; SDL_EVIDENCE_KEY dari env (sama dengan api-express) agar baris lama terbaca.
- *
- * Butir rancangan: 1 unggah→storage_key, body NULL, unduh SHA-256 sama · 2 objek ber-amplop SDL1, kunci tanpa nama
- * berkas · 4 baris db terbaca di app s3 dan sebaliknya · 5 objek diubah 1 byte → kode integritas tabel · 6 RustFS mati
- * → 503 file_storage_unavailable tanpa baris/audit, unduhan lama tetap 200 · hasil non-sukses → objek dibatalkan.
- *
- * MENULIS KE DATABASE PENGEMBANGAN: surat berawalan UJI-R6C- (dibiarkan, pola data [UJI]); SEMUA baris lampiran milik
- * surat uji dihapus di akhir supaya tidak ada baris yang menunjuk ke bucket uji yang ikut lenyap bersama rustfs-uji.
- */
 import { createServer } from 'node:http'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import pg from 'pg'
@@ -108,9 +87,6 @@ const short = (r) => `HTTP ${r.status} ${r.text.replace(/\s+/g, ' ').slice(0, 90
 const hdr = (r) => ['content-type', 'content-disposition', 'content-security-policy', 'x-content-type-options', 'cache-control']
   .map((h) => `${h}=${r.headers.get(h)}`).join('|')
 
-// ---------------------------------------------------------------------------------------------------------------
-// #1 sdl_urmin_incoming_attachments (polos → disegel SDL_FILE_KEY di bucket)
-// ---------------------------------------------------------------------------------------------------------------
 const SM = '/api/v1/urmin/surat-masuk'
 const suratUji = []
 
@@ -140,9 +116,6 @@ async function ujiSuratMasuk(apps) {
   const [s3, dbA, noS3, mati] = await Promise.all([aktor(apps.s3, U), aktor(apps.db, U), aktor(apps.dbNoS3, U), aktor(apps.mati, U)])
   const objekAwal = (await semuaObjek('um/')).length
 
-  // Butir 1+2: intake multi-berkas (naskah + 2 lampiran) di mode s3.
-  // Isi dicocokkan lewat NAMA berkas: tiga baris intake ditulis dalam satu transaksi (created_at sama),
-  // jadi urutan baris tidak bermakna.
   const isi = { 'naskah-rahasia-UJI.pdf': pdf('naskah'), 'lampiran-1.pdf': pdf('lamp-1'), 'lampiran-2.pdf': pdf('lamp-2') }
   const { r: rIntake } = await intake(s3, [
     { field: 'surat', name: 'naskah-rahasia-UJI.pdf', bytes: isi['naskah-rahasia-UJI.pdf'] },
@@ -232,17 +205,6 @@ async function ujiSuratMasuk(apps) {
   log(`  info  objek um/ di bucket uji: ${objekAwal} → ${(await semuaObjek('um/')).length}`)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Uji generik per tabel. `t` memasok:
-//   judul, table, prefix, segel ('file'|'evidence'), integrity (kode galat integritas tabel), user (username)
-//   unggah(a, bytes)        -> respons HTTP unggah
-//   sukses(r)               -> true bila unggah berhasil
-//   idDari(r)               -> id baris dari respons unggah (atau null -> diambil baris terbaru)
-//   baris()                 -> [{ id, storage_key, body_null }] baris tabel milik fixture, terbaru terakhir
-//   unduh(a, id)            -> respons HTTP unduh (isi polos)
-//   penuhi(a)?              -> async; membuat permintaan unggah berikutnya berakhir NON-sukses setelah PUT
-//   nonSukses?              -> { status, code } yang diharapkan setelah penuhi()
-// ---------------------------------------------------------------------------------------------------------------
 async function ujiTabel(apps, t, kunci) {
   log(`\n${t.judul} (${t.table}) — ${t.segel === 'file' ? 'tabel polos, disegel SDL_FILE_KEY' : 'tersegel EVIDENCE_KEY, diunggah byte-identik'}`)
   const [s3, dbA, noS3, mati] = await Promise.all([aktor(apps.s3, t.user), aktor(apps.db, t.user), aktor(apps.dbNoS3, t.user), aktor(apps.mati, t.user)])
@@ -351,9 +313,6 @@ async function ujiDisposisi(apps, kunci) {
   }, kunci)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// #2 sdl_unit_work_files · #5 sdl_outgoing_signed_files · #12 sdl_surat_antar_berkas (+ salinan lintas modul K11)
-// ---------------------------------------------------------------------------------------------------------------
 const registriUji = []
 const suratAntarUji = []
 const BOX = [{ page: 1, x: 0.6, y: 0.7, w: 0.25, h: 0.1 }]
@@ -596,10 +555,6 @@ async function ujiArahan(apps, kunci) {
   }, kunci)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Subbagren: #9 dokumen berkas (UPSERT) · #11 dokumen lampiran · #7 bukti realisasi (UPSERT) + baca di dalam
-// transaksi (pengesahan dokumen, verifikasi realisasi). Tahun uji sendiri, dibersihkan cleanupRen().
-// ---------------------------------------------------------------------------------------------------------------
 const TAHUN_REN = 2096
 let renDipakai = false
 
@@ -613,10 +568,6 @@ async function bersihkanRen() {
   await cleanupRen(sql, TAHUN_REN)
 }
 
-/**
- * Uji tabel UPSERT (satu baris per induk, unggahan baru MENGGANTI isi). `t`: judul, table, prefix, user,
- * unggah(a, bytes), baris() -> { storage_key, body_null } | undefined, unduh(a).
- */
 async function ujiUpsert(apps, t, kunci) {
   log(`\n${t.judul} (${t.table}) — UPSERT, tersegel EVIDENCE_KEY, diunggah byte-identik`)
   const [s3, dbA, noS3, mati] = await Promise.all([aktor(apps.s3, t.user), aktor(apps.db, t.user), aktor(apps.dbNoS3, t.user), aktor(apps.mati, t.user)])
@@ -726,8 +677,6 @@ async function ujiSubbagren(apps, kunci) {
   const vOk = await call(ka.s3, 'POST', `${PRO}/realisasi/${rid}/review`, { body: { keputusan: 'terverifikasi', catatan: '', version: await verRz() } })
   check('verifikasi dengan bukti di RustFS → 200', vOk.status === 200, short(vOk))
 
-  // ---- #8 bukti realisasi per dokumen (UPSERT) + review di dalam transaksi ----
-  // Fixture pos aktif (posAktif: anggaran terisi + final_at) diset langsung lewat SQL pada dokumen uji yang sudah disahkan.
   await sql.query('UPDATE sdl_ren_dokumen SET anggaran=100000000, final_at=now() WHERE id=$1', [did])
   const rd = await call(op, 'POST', `${PRO}/realisasi-dokumen`, { body: { dokumenId: did, tanggal: `${TAHUN_REN}-04-10`, uraian: 'Belanja dokumen uji R6C', nomorBukti: `SPM-DOK-R6C-${TAG}`, jumlah: '1000000' } })
   if (rd.status !== 201) throw new Error(`catat realisasi dokumen: ${short(rd)}`)
@@ -773,9 +722,6 @@ async function ujiSubbagren(apps, kunci) {
   }, kunci)
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Sumda #20 arsip (lewat lampiran.js bersama #14-#19) + kerahasiaan TERBATAS untuk berkas di RustFS
-// ---------------------------------------------------------------------------------------------------------------
 const AR = '/api/v1/subbagsumda/arsip'
 let arsipDipakai = false
 const isiArsip = (extra = {}) => ({ nomor: `${PREFIX}${TAG}-${Math.floor(Math.random() * 1e6)}`, jenis: 'SURAT_KEPUTUSAN', perihal: `${PREFIX}Arsip uji ${TAG}`,
@@ -825,9 +771,6 @@ async function ujiSumda(apps, kunci) {
   check('Kasubbagsumda (berhak): unduh TERBATAS dari RustFS byte-identik', dKa.status === 200 && dKa.bytes.equals(isiT), short(dKa))
 }
 
-// ---------------------------------------------------------------------------------------------------------------
-// Butir 7 / K10: pembersih objek yatim. Dijalankan SEBELUM bersihkan() supaya baris uji masih merujuk objeknya.
-// ---------------------------------------------------------------------------------------------------------------
 async function ujiPembersih() {
   log('\nButir 7 · Pembersih objek yatim (K10)')
   const yatim = `um/${randomUUID()}`
@@ -859,8 +802,6 @@ async function ujiPembersih() {
   check('objek yang dirujuk baris TIDAK disapu', Boolean(dirujuk) && await ada(dirujuk), dirujuk)
   check('objek berkunci asing (di luar pola <prefix>/<uuid>) dibiarkan', await ada(asing))
   check('tidak ada prefix yang dilewati karena galat', r1.dilewati === 0, JSON.stringify(r1))
-  // Setiap objek BUCKET UJI yang dirujuk baris sebelum sapu harus masih ada sesudahnya. Baris yang objeknya di
-  // bucket lain (mis. sdl-files dari uji mode s3 sungguhan) bukan urusan bucket uji dan tidak dihitung.
   let hilang = 0
   for (const k of dirujukSebelum) if (!(await ada(k))) hilang++
   check(`setelah sapu, ${dirujukSebelum.length} objek bucket uji yang dirujuk baris tetap ada (K9)`, hilang === 0 && dirujukSebelum.length > 0, `${hilang} hilang`)

@@ -6,19 +6,6 @@ import { isUniqueViolation, withTransaction } from '../../db.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { problem, writeJson } from '../../http/respond.js'
 
-/**
- * Administrasi identitas, port dari apps/backend/internal/users/
- * (service.go + otp.go). Dipasang di bawah /api/v1/admin.
- *
- * Tiga aturan yang berulang di hampir setiap handler dan tidak boleh hilang:
- *
- *   1. Akun ber-role superadmin DILINDUNGI — tidak bisa diubah dari sini
- *      (403 protected_user).
- *   2. Admin tidak bisa mengubah akunnya sendiri (403 self_change_denied).
- *   3. Optimistic locking lewat kolom version; selisih versi menghasilkan
- *      409 user_changed_reload.
- */
-
 const USERNAME_PATTERN = /^[a-z][a-z0-9._-]{2,63}$/
 const ROLE_KEY_PATTERN = /^[a-z][a-z0-9_.-]{2,63}$/
 const EMAIL_PATTERN = /^[^\s@<>,;]+@[^\s@<>,;]+\.[^\s@<>,;]+$/
@@ -96,8 +83,6 @@ export function createUsersRouter({ pool }) {
            FROM sdl_users u ORDER BY u.created_at DESC LIMIT 500`,
       )
 
-      // Grant TIDAK PERNAH direpresentasikan sebagai role global. Yang
-      // dikembalikan adalah tuple role-unit-scope yang masih aktif.
       const users = []
       for (const row of rows) {
         const grants = await pool.query(
@@ -194,9 +179,6 @@ export function createUsersRouter({ pool }) {
       return
     }
 
-    // 27 byte acak -> 36 karakter base64url. Password sementara ini hanya
-    // dikembalikan sekali di respons ini, tidak pernah disimpan atau dicatat
-    // dalam bentuk plaintext.
     const temporary = randomBytes(27).toString('base64url')
     const passwordHash = await hashPassword(temporary)
 
@@ -357,8 +339,6 @@ export function createUsersRouter({ pool }) {
         const current = Number(rows[0].version)
         if (current !== version) return { kind: 'user_changed_reload' }
 
-        // Tidak ada kekuasaan administratif identity/audit yang boleh
-        // disebarkan lewat jalur ini.
         for (const grant of grants) {
           const safe = await client.query(
             `SELECT EXISTS(SELECT 1 FROM sdl_roles ro
@@ -444,9 +424,6 @@ export function createUsersRouter({ pool }) {
       return
     }
 
-    // Throttle di sini memakai sha256 polos, BUKAN HMAC seperti di auth —
-    // skemanya memang berbeda dan harus dipertahankan agar baris yang sudah
-    // ada di sdl_login_limits tetap cocok.
     const throttleKey = createHash('sha256').update(`otp-admin-confirm:${admin}`).digest('hex')
 
     try {
@@ -472,8 +449,6 @@ export function createUsersRouter({ pool }) {
         )
         if (adminRow.rows.length === 0) return { kind: 'access_denied' }
 
-        // Menonaktifkan MFA adalah perubahan akses sensitif, jadi admin wajib
-        // mengotentikasi ulang dengan password-nya sendiri.
         if (!(await verifyPassword(adminRow.rows[0].password_hash, confirmPassword))) {
           return { kind: 'reauthentication_failed' }
         }

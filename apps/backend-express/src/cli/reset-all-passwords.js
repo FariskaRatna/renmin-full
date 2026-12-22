@@ -1,35 +1,7 @@
 #!/usr/bin/env node
-/**
- * Rotasi paksa SELURUH password pengguna, port dari
- * `apps/backend/cmd/reset-all-passwords/main.go`.
- *
- * **Destruktif dan tidak bisa dipulihkan.** Batasan keras #6 di `CLAUDE.md`:
- * password lama tidak tersimpan di mana pun, jadi tidak ada jalan kembali.
- * Dijalankan lewat `scripts/reset-all-passwords.sh`, tidak pernah lewat HTTP.
- *
- * Empat penjaga, dan tidak satu pun boleh dilonggarkan:
- *   1. `SDL_ENV` harus `development`;
- *   2. `current_database()` harus persis `sdl_root_dev`;
- *   3. jumlah akun harus PERSIS seperti yang dikonfirmasi pemanggil — kalau
- *      berubah sejak konfirmasi, transaksinya dibatalkan;
- *   4. harus ada minimal satu Superadmin yang tersisa.
- *
- * Penjaga ketiga adalah yang paling mudah dianggap berlebihan. Ia mencegah
- * skenario nyata: operator mengonfirmasi "12 akun", lalu antara konfirmasi dan
- * eksekusi ada akun yang dibuat — dan tanpa pemeriksaan itu, akun yang tidak
- * pernah disetujui ikut terkunci.
- */
 import { hashPassword } from '../crypto/password.js'
 import { createPool } from '../db.js'
 
-/**
- * Dua baris: jumlah akun yang diharapkan, lalu password sementara.
- *
- * Go menuntut KEDUANYA diakhiri baris baru dan TIDAK ADA apa pun sesudahnya
- * (`reader.ReadByte()` harus mengembalikan EOF). Ketatnya disengaja: masukan
- * yang tergabung atau terpotong di pipa tidak boleh ditafsirkan sebagai
- * konfirmasi.
- */
 export function readInput(raw) {
   const limited = raw.slice(0, 1024)
   const firstBreak = limited.indexOf('\n')
@@ -66,8 +38,6 @@ export async function apply(pool, expected, password) {
 
     await client.query('SELECT pg_advisory_xact_lock(20261021, 51)')
 
-    // FOR UPDATE: barisnya dikunci sampai commit, jadi tidak ada akun yang
-    // bisa berubah di antara penghitungan dan penulisan.
     const { rows: users } = await client.query(
       'SELECT id::text AS id, username FROM sdl_users ORDER BY username FOR UPDATE',
     )
@@ -83,9 +53,6 @@ export async function apply(pool, expected, password) {
     )
     if (admins.rows[0].n < 1) throw new Error('REFUSED: no Superadmin found')
 
-    // Satu hash dengan salt acak SENDIRI per pengguna, walau password
-    // sementaranya sama. Salt bersama akan membuat seluruh baris identik dan
-    // satu hash yang pecah berarti semuanya pecah.
     for (const user of users) {
       const hash = await hashPassword(password)
       const updated = await client.query(
@@ -103,8 +70,6 @@ export async function apply(pool, expected, password) {
       )
     }
 
-    // Sesi dan tantangan OTP yang masih hidup ikut dimatikan: password baru
-    // tidak ada artinya kalau sesi lama tetap bisa dipakai.
     await client.query('UPDATE sdl_sessions SET revoked_at=NOW() WHERE revoked_at IS NULL')
     await client.query('UPDATE sdl_login_challenges SET consumed_at=NOW() WHERE consumed_at IS NULL')
 

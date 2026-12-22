@@ -1,13 +1,3 @@
-/**
- * Verifikasi R5H9: kategori Arsip "Dari Surat Keluar" (surat keluar disetujui
- * > 7 hari) dan penghentian pengarsipan disposisi. EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h9-flow.js
- *
- * Memundurkan approved_at satu surat keluar yang sudah disetujui selama uji,
- * lalu MENGEMBALIKANNYA. Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

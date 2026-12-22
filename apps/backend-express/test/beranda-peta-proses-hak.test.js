@@ -1,7 +1,3 @@
-/**
- * R5H49b Peta Proses Bisnis di beranda — gerbang hakBeranda + predikat yang sama DIULANG di WHERE setiap query; hanya peta aktif;
- * tanpa hak = 403 tanpa query data; respons tanpa nama pengunggah/alasan hapus. Router sungguhan + pool tiruan.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

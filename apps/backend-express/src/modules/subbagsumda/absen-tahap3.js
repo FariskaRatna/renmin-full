@@ -4,14 +4,6 @@ import { GalatBaris, cariJudul, nomorSel, normJudul, tanggalSel } from './person
 import { HttpError } from './umum.js'
 import { kunciNama, teksSel } from './absen-urai.js'
 
-/**
- * R5H55: Absen tahap 3 — bagian MURNI (tanpa DB) untuk register Keluar-Masuk (K1, K2) dan riwayat Sprin Luar Struktur (K3).
- * Diuji langsung (test/sumda-absen-tahap3.test.js). Dokumen: docs/R5H55-SUMDA-ABSEN-KELUAR-MASUK.md § Rencana Implementasi.
- *
- * Masalah data dari berkas TIDAK PERNAH menjadi galat (R5H54 K1: impor bulanan tidak boleh terblokir): baris bermasalah
- * dilewati dengan peringatan. Kunci kejadian/Sprin = sidik isi asal (R1, R19), dihitung sekali saat dibuat.
- */
-
 export const JENIS_KM = Object.freeze(['MASUK', 'KELUAR', 'PENSIUN', 'MENINGGAL', 'PTDH'])
 /** R5: ambang "segera berakhir" (hari), tetap. */
 export const AMBANG_SPRIN_HARI = 60
@@ -30,10 +22,6 @@ export const sheetKeluarMasuk = (nama) => /^KELUAR\s*-?\s*MASUK$/i.test(String(n
 
 const sidik = (bagian) => createHash('sha256').update(bagian.join('\u0000')).digest('hex')
 
-/**
- * R1: satu kejadian = jenis + TMT + nomor + no. TR (dinormalkan); nomor kosong → nama + pangkat. Jabatan dan keterangan TIDAK
- * masuk kunci (koreksi teks di sheet kumulatif bukan kejadian baru).
- */
 export function kunciKejadian({ jenis, tmt, nomor = '', noTr = '', nama = '', pangkat = '' }) {
   const orang = nomor ? `n:${kunciNama(nomor)}` : `a:${kunciNama(nama)}|${kunciNama(pangkat)}`
   return sidik(['km1', jenis, tmt, orang, kunciNama(noTr)])
@@ -44,10 +32,6 @@ export function kunciSprin({ personelId, nomor = '', tmtMulai = null }) {
   return sidik(['sp1', String(personelId).toLowerCase(), nomor ? `n:${kunciNama(nomor)}` : `m:${tmtMulai ?? ''}`])
 }
 
-/**
- * R9: instansi penugasan dari jabatan Master: `… (PENUGASAN PD BNPT)` → `BNPT`, `PADA SKK MIGAS` → `SKK MIGAS`.
- * Berbatas kata (`SPDAM` tidak cocok); tanpa pola → ''.
- */
 export function instansiDariJabatan(jabatan) {
   const t = kunciNama(jabatan).toUpperCase()
   const m = /(?:^|[\s(])(?:PENUGASAN\s+)?(?:PD|PADA)\.?\s+([^()]+?)\s*(?:\)|$)/.exec(t)
@@ -57,10 +41,6 @@ export function instansiDariJabatan(jabatan) {
 
 const hari = (s) => Date.UTC(Number(s.slice(0, 4)), Number(s.slice(5, 7)) - 1, Number(s.slice(8, 10))) / 86400000
 
-/**
- * Status Sprin (padanan uji untuk STATUS_SPRIN_SQL di absen-sprin.js): `periksa` (berakhir < mulai), `belum_mulai`,
- * `berlaku` (berakhir kosong atau > ambang), `segera_berakhir` (0–60 hari lagi), `berakhir` (sebelum hari ini).
- */
 export function statusSprin({ tmtMulai = null, tmtBerakhir = null }, hariIni) {
   if (tmtMulai && tmtBerakhir && tmtBerakhir < tmtMulai) return 'periksa'
   if (tmtMulai && tmtMulai > hariIni) return 'belum_mulai'
@@ -77,10 +57,6 @@ export const KOLOM_KM_XLSX = Object.freeze({
 const WAJIB_KM = ['jenis', 'tmt', 'nama']
 const kosong = (s) => s === '' || s === '-' || s === '–'
 
-/**
- * Urai sheet KM hasil bacaXlsxBanyak (`x.dibaca` = sheet KM saja). Keluaran: kejadian unik per kunci (baris pertama
- * dipakai), peringatan, hitung {baris, dilewati, gandaDiBerkas}. Judul tidak dikenali → peringatan, sheet dilewati.
- */
 export function uraiKeluarMasuk(x) {
   const kejadian = new Map()
   const peringatan = []
@@ -159,11 +135,6 @@ const RE_MULAI = /^TMT MULAI(?: \d{4})?$/
 const RE_AKHIR = /^TMT BERAKHIR(?: \d{4})?$/
 export const judulSprin = (j) => RE_NO.test(j) || RE_MULAI.test(j) || RE_AKHIR.test(j)
 
-/**
- * Kelompok kolom Sprin dari baris judul (T7): setiap `NO SURAT [yyyy]` membuka kelompok; `TMT MULAI`/`TMT BERAKHIR` sesudahnya
- * (sebelum `NO SURAT` berikutnya) masuk kelompok itu — dipasangkan menurut urutan kolom, karena tahun mulai/berakhir berbeda.
- * Kelompok tanpa NO SURAT (TMT MULAI di depan) juga diterima. Keluaran: [{nomor, mulai, berakhir}] (indeks kolom atau null).
- */
 export function kelompokSprin(judul) {
   const kelompok = []
   let cur = null
@@ -181,11 +152,6 @@ export function kelompokSprin(judul) {
   return kelompok
 }
 
-/**
- * Sprin satu baris nominatif. Keluaran {sprin: [{nomor, tmtMulai, tmtBerakhir, tanggalTerbalik}], peringatan: [kode…]}.
- * Kelompok kosong dilewati diam-diam; tanpa nomor dan tanpa TMT mulai → `sprin_tidak_lengkap`; tanggal tidak terbaca →
- * `sprin_tanggal_tidak_sah`; berakhir < mulai → disimpan dengan tanda (R3) + `sprin_tanggal_terbalik`.
- */
 export function sprinBaris(sel, kelompok, date1904) {
   const sprin = []
   const peringatan = []

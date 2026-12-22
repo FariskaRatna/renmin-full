@@ -2,11 +2,6 @@ import sharp from 'sharp'
 
 import { contains, status, truthy } from '../assert.js'
 
-/**
- * PNG kecil yang sah. Dibuat SEKALI lalu dipakai ulang: skenario ini
- * membandingkan byte hasil unduhan dengan byte yang diunggah, jadi keduanya
- * harus berasal dari buffer yang sama persis.
- */
 let cachedProof
 export async function proofPNG() {
   cachedProof ??= await sharp({
@@ -23,9 +18,6 @@ export async function proofUpload(browser, realisasiId, filename, data, csrf = t
     filename,
     data,
     csrf,
-    // Go menulis field `reason` LEBIH DULU, baru berkasnya (r4a3b:24-31) —
-    // kebalikan dari urutan di R3B. Diikuti apa adanya supaya jalur kode yang
-    // dijalankan sama.
     fieldsFirst: true,
     fields: { reason: 'Bukti transaksi harus ditelaah independen' },
   })
@@ -46,16 +38,6 @@ export async function approvedProof(maker, checker, realisasiId) {
   return id
 }
 
-/**
- * R4A3B — bukti keuangan privat dan rekonsiliasi.
- * Port dari `r4a3b_integration_test.go`. Berjalan SESUDAH 09h dan memakai
- * realisasi yang ditinggalkannya.
- *
- * Pemeriksaan terpenting ada di ekor: byte bukti diubah LANGSUNG DI DATABASE,
- * lalu unduhan harus 503 dan verifikasi realisasi harus 409. Itu membuktikan
- * sha256 benar-benar dicocokkan ulang saat dibaca, bukan hanya saat ditulis —
- * satu-satunya cara mengetahui amplop AES-GCM-nya memang dijaga.
- */
 export async function verifyR4A3BProof({ env, sa }) {
   const maker = await env.newSession('r4a3_maker')
   const outsider = await env.newSession('r4a3_outside')

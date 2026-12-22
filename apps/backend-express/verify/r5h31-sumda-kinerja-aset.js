@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H31: Subbagsumda Kinerja & Pembinaan + Inventaris/BMN (migrasi 072). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h31-sumda-kinerja-aset.js
- *
- * Kinerja: rumus tenggat WIB (K38) · hak & capabilities (K6) · K1/K31/K32 penyamaran di daftar/detail/filter/detail
- * personel · alur + kembalikan + Selesai otomatis non-PP (K10) · maker-checker "pernah mengubah" (K36) · satu penilaian
- * per periode + balapan (K8) · tindak lanjut (K35/K37/K38) · dashboard (K15/K33) · lampiran dibatasi (K13) · audit
- * tanpa kategori (K26/K48) · aditif R5H27 (K16).
- * Aset: lihat bagian kedua (irisan B).
- *
- * MENULIS KE DATABASE (personel/aset berawalan UJI-R5H31-, dihapus di awal dan di akhir beserta turunannya dan
- * auditnya). Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

@@ -2,26 +2,6 @@ import { withTransaction } from '../../db.js'
 import { respond } from '../subbagren/shared.js'
 import { HttpError, body, idParam, kelompokDokumen, tanggal, teks } from './umum.js'
 
-/**
- * R5H51 bagian D: isian tahap Kontrak / Pesanan Paket Almatsus (migrasi 098). EXPRESS SAJA.
- * Dokumen: docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md § Bagian D (K-D1–K-D8). Dipasang di router paket lewat pengadaan.js;
- * otorisasi sama dengan Persiapan (manage untuk mutasi, diputus di SQL sebelum data dibaca).
- *
- *   PUT    /:id/kontrak                 {nomor, tanggal, nilai, version}  (tanggal/nilai boleh kosong sampai Kontrak selesai)
- *   PUT    /:id/termin                  {termin:[{persen, tanggal}], version}  ganti seluruh termin (1–12), total ≤ 100%
- *   POST   /:id/adendum                 {nomor, tanggal, uraian, nilai}  (nilai = nilai kontrak baru, opsional)
- *   PATCH  /:id/adendum/:adendumId      {nomor, tanggal, uraian, nilai, version}
- *   DELETE /:id/adendum/:adendumId      hapus lunak; PDF-nya tetap tersimpan
- *   DELETE /:id/kontrak                 kosongkan nomor/tanggal/nilai kontrak (pemilik 2026-12-12)
- *   DELETE /:id/kontrak/dokumen         hapus lunak PDF kontrak (semua versinya); PDF tetap tersimpan untuk riwayat
- *   DELETE /:id/termin                  hapus seluruh termin pembayaran
- *   PDF kontrak/addendum lewat POST /:id/berkas (butir kontrak | adendum + adendumId) di pengadaan-persiapan.js.
- *
- * Semua rute hanya saat tahap ≥ 2 (Pemilihan sudah selesai) → selain itu 409 tahap_belum_dimulai.
- * K-D7: setelah Kontrak ditandai selesai, tanggal/nilai tidak boleh dikosongkan dan termin harus tetap lengkap → 409 kontrak_terkunci.
- *   Berlaku juga untuk ketiga rute hapus; yang belum pernah diisi → 404 not_found.
- */
-
 const MAKS_TERMIN = 12
 const MAKS_ADENDUM = 20
 const NILAI_RE = /^\d{1,15}$/

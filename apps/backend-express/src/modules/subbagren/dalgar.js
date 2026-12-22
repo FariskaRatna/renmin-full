@@ -1,15 +1,6 @@
 import { HttpError, audit } from './progar.js'
 import { kegiatanPotret, potretDalam } from './myinterest.js'
 
-/**
- * R5H19 (migrasi 060): sambungan menu DALGAR ke angka anggaran/realisasi.
- * EXPRESS SAJA. Dipakai perencanaan.js (ringkasan laporan, butir revisi,
- * penerapan revisi) dan progar.js (RPD awal per pos).
- *
- * Pos anggaran = dokumen Final/Selesai yang punya Anggaran (estimasi), belum
- * digantikan revisi (R5H18). Laporan/revisi DALGAR sendiri tidak pernah menjadi pos.
- */
-
 /** Laporan yang otomatis memuat realisasi terverifikasi (keputusan 2026-11-18). */
 export const RINGKASAN_JENIS = new Set(['lap_lra', 'lap_penggunaan_anggaran', 'lap_eka_pn', 'lap_hibah'])
 export const REVISI_JENIS = { revisi_pok: 'anggaran', revisi_rpd: 'rpd' }
@@ -40,16 +31,6 @@ export async function rpdMap(c, ids) {
   return out
 }
 
-/**
- * Ringkasan realisasi untuk satu laporan: per pos, anggaran, rencana (RPD) dan
- * realisasi terverifikasi pada periode laporan serta kumulatif s.d. akhir periode.
- * Laporan tanpa periode = setahun penuh. Laporan Hibah hanya pos bertanda hibah.
- */
-/**
- * R5H20: LRA memakai data RESMI myinterest (keputusan 2026-11-18), per kegiatan.
- * Kumulatif = potret terakhir di bulan laporan; realisasi bulan itu = selisih dengan
- * potret terakhir bulan sebelumnya (Januari: kumulatif itu sendiri).
- */
 async function hitungLraMyinterest(c, { tahun, periode }) {
   const [m1, m2] = rentangBulan(periode)
   const akhir = iso(tahun, m2, akhirBulan(tahun, m2))
@@ -161,11 +142,6 @@ export async function tulisRpd(c, dokumenId, rpd, actor) {
   }
 }
 
-/**
- * Terapkan butir revisi saat revisi ditandai Selesai. Pos dikunci berurutan id
- * (cegah deadlock). POK: anggaran baru >= realisasi terverifikasi. RPD: total
- * 12 bulan = anggaran pos saat itu. Nilai lama disimpan di butir untuk riwayat.
- */
 export async function terapkanRevisi(c, revisi, actor) {
   const mode = REVISI_JENIS[revisi.jenis]
   const items = (await c.query(

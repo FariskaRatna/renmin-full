@@ -3,15 +3,6 @@ import sharp from 'sharp'
 import { contains, equal, field, notContains, notSuccess, status, truthy } from '../assert.js'
 import { FIXTURE_PASSWORD } from '../constants.js'
 
-/**
- * Skenario 01–13, port dari `security_integration_test.go:264`.
- *
- * Semuanya menerima `ctx` bersama dan sebagian MENGISINYA untuk skenario
- * berikutnya — `op` dibuat di 05, `sa` di 07, `outsider` dan `docID` di 09.
- * Ketergantungan itu ada di Go juga dan disengaja: ia yang membuat 11 bisa
- * membuktikan sesi yang SEDANG HIDUP langsung mati saat kebijakan OTP diubah.
- */
-
 /** PNG kecil yang sah, dibuat sekali lalu dipakai ulang. */
 let avatarPng
 export async function avatarImage() {
@@ -43,9 +34,6 @@ export async function csrfOriginAndToken({ env }) {
   const b = await env.newBrowser()
   // Tanpa Origin dan tanpa header token sama sekali.
   status(await b.call('POST', '/api/v1/auth/logout', {}, false), 403, 'logout tanpa CSRF')
-  // Token CSRF BENAR, tapi Origin dari domain asing. Inilah inti double-submit:
-  // token saja tidak cukup, karena penyerang bisa memaksa browser korban
-  // mengirim cookie-nya. Content-Type sengaja tidak dikirim, meniru Go.
   const foreign = await b.call('POST', '/api/v1/auth/logout', Buffer.from('{}', 'utf8'), false, {
     origin: 'https://attacker.invalid',
     contentType: null,
@@ -63,9 +51,6 @@ export async function captchaInvalidReplayExpiry({ env }) {
   )
   status(invalid, 403, 'CAPTCHA tidak dikenal')
 
-  // CAPTCHA sah + password salah -> 401. Lalu KIRIMAN YANG SAMA PERSIS diulang:
-  // 403, karena tantangannya sekali pakai. Kalau yang kedua juga 401, CAPTCHA
-  // bisa diputar ulang dan seluruh pembatasan brute force kehilangan artinya.
   const challenge = await b.captcha()
   const payload = { username: 'op_r2d5', password: 'bad-password', captcha: challenge }
   status(await b.call('POST', '/api/v1/auth/login', payload, true), 401, 'password salah')
@@ -99,9 +84,6 @@ export async function passwordOnlyLogin(ctx) {
 }
 
 export async function otpFailClosedWithoutSmtp({ env }) {
-  // Tanpa SMTP, akun ber-OTP TIDAK boleh jatuh ke login password saja. Ia
-  // harus gagal tertutup — 503, bukan 200. Superadmin ikut diuji di sini
-  // walau otp_enabled-nya FALSE di database: kewajiban OTP-nya keras di kode.
   for (const name of ['otp_r2d5', 'sa_r2d5']) {
     const b = await env.newBrowser()
     await b.login(name, 503)
@@ -124,8 +106,6 @@ export async function otpExpiryAndSingleUse(ctx) {
   const fresh = await env.setOTPChallenge(sa)
   const payload = { challenge: fresh.challenge, code: fresh.code }
   status(await b.call('POST', '/api/v1/auth/verify-otp', payload, true), 200, 'OTP sah')
-  // Kiriman yang sama persis, langsung sesudahnya: harus 401. Kode OTP yang
-  // bisa dipakai dua kali sama berbahayanya dengan tidak ada OTP.
   status(await b.call('POST', '/api/v1/auth/verify-otp', payload, true), 401, 'OTP dipakai ulang')
   ctx.sa = b
 }
@@ -143,9 +123,6 @@ export async function superadminOperationalDenied({ env, sa }) {
     status(await sa.call('GET', path), 403, `SA ditolak di ${path}`)
   }
 
-  // Dan tetap ditolak SETELAH diberi unit plus grant penuh. Penolakan
-  // Superadmin dari endpoint operasional bukan akibat kurangnya hak akses —
-  // ia pemisahan peran yang tidak bisa dibeli dengan grant.
   const superUser = env.users.get('sa_r2d5')
   await env.attachUnit(superUser.id, 'urmin')
   await env.grant(superUser.id, 'operator', 'urmin', 'unit', {
@@ -187,8 +164,6 @@ export async function roleScopeAndCrossUnit(ctx) {
   status(created, 201, 'buat surat masuk')
   ctx.docID = field(created, 'item.id', 'id dokumen')
 
-  // 404, bukan 403: keberadaan dokumen milik unit lain tidak boleh bocor lewat
-  // selisih status code.
   status(await ctx.outsider.call('GET', `/api/v1/urmin/surat-masuk/${ctx.docID}`), 404, 'baca lintas unit')
   status(await op.call('GET', `/api/v1/urmin/surat-masuk/${ctx.docID}`), 200, 'baca milik sendiri')
 }
@@ -204,8 +179,6 @@ export async function profileAvatarAndValidation({ env, op, outsider }) {
     'perbarui profil',
   )
 
-  // Byte mentah bukan gambar: ditolak 400. Tipe disimpulkan dari isi berkas,
-  // bukan dari Content-Type — yang di sini justru application/json.
   status(
     await op.call('PUT', '/api/v1/auth/profile/avatar', Buffer.from('not an image', 'utf8'), true),
     400,
@@ -218,8 +191,6 @@ export async function profileAvatarAndValidation({ env, op, outsider }) {
   equal(got.headers.get('content-type'), 'image/jpeg', 'avatar dikodekan ulang menjadi JPEG')
   truthy(got.body.length > 0, 'body avatar kosong')
 
-  // Avatar bersifat pribadi: pengguna lain tidak melihat avatar siapa pun
-  // selain miliknya, dan yang muncul 404 — bukan avatar default.
   status(await outsider.call('GET', '/api/v1/auth/profile/avatar'), 404, 'avatar milik orang lain')
 }
 
@@ -235,8 +206,6 @@ export async function otpToggleAndSessionRevocation({ env, op, sa }) {
   }
   status(await sa.call('PATCH', `/api/v1/admin/users/${target.id}/otp`, body, true), 200, 'aktifkan OTP')
 
-  // Sesi yang SEDANG HIDUP harus mati seketika. Bukan saat permintaan
-  // berikutnya di-refresh, bukan saat token kedaluwarsa.
   status(await op.call('GET', '/api/v1/auth/me'), 401, 'sesi lama harus dicabut')
 
   // Dan login berikutnya kini menuntut OTP, yang tanpa SMTP berarti 503.
@@ -250,8 +219,6 @@ export async function otpToggleAndSessionRevocation({ env, op, sa }) {
   )
   equal(audit.rows[0].n, 1, 'jejak audit perubahan kebijakan OTP')
 
-  // Kebijakan OTP Superadmin tidak bisa diubah. Go menerima 403 MAUPUN 409 di
-  // sini — yang haram hanya 2xx.
   const protectedSA = await sa.call(
     'PATCH',
     `/api/v1/admin/users/${env.users.get('sa_r2d5').id}/otp`,
@@ -267,8 +234,6 @@ export async function logoutAndDisabledAccount({ env, outsider }) {
   status(await outsider.call('GET', '/api/v1/auth/me'), 401, 'sesi sesudah logout')
 
   const b = await env.newBrowser()
-  // Akun nonaktif ditolak 401 — sama dengan password salah, supaya status
-  // keaktifan akun tidak bisa disimpulkan dari responsnya.
   await b.login('disabled_r2d5', 401)
 }
 

@@ -5,16 +5,6 @@ import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 
-/**
- * R5H36 — Subbagsumda Pengadaan barang/jasa (migrasi 076). EXPRESS SAJA: `x15_`, setelah x13.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk workspace demo) · grant unit lain / tanpa keanggotaan unit
- * → capabilities kosong + 403 · matriks read/manage (manage saja cukup untuk membaca, K16) · 403 dijawab SEBELUM body
- * unggahan dibaca (berkas > 5 MB dari akun baca tetap 403, bukan 413) · CSRF/Origin JSON + multipart · bentuk strict
- * (field asing, __proto__, query asing) · IDOR dokumen antar-paket (unduh/hapus/unggah → 404) · serah terima hanya
- * dengan BAST ber-PDF · bukan PDF ditolak · CSV menetralkan formula · no-store · kunci evidence kosong fail-closed ·
- * pencabutan (grant kedaluwarsa, role nonaktif, must_change_password, grant dicabut).
- */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))

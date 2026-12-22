@@ -1,11 +1,3 @@
-/**
- * R5H45 — pemisahan menu Perkap / Perkasatfung / SOP di SQL (L5, L6; rencana § 4, § 7).
- *
- * Ketiga menu berbagi tabel Perkasatfung. Router sungguhan dijalankan dengan pool tiruan: dokumen uji ber-hierarki
- * `perkap`. Query yang membawa parameter hierarki lain tidak menemukan apa pun; query TANPA parameter hierarki
- * "menemukan" baris generik. Jadi rute yang lupa menyaring hierarki akan maju dan menulis/mengunduh — test ini merah.
- * Kontrol positif: rute yang sama lewat menu Perkap tidak 404.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 
@@ -37,8 +29,6 @@ function poolTiruan(asli = ASLI) {
     }
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql.trim())) return { rowCount: 0, rows: [] }
     tercatat.push({ sql, params })
-    // Parameter hierarki dihitung HANYA bila SQL memakainya dalam predikat `hierarki=$n`: parameter yang ikut dikirim
-    // tetapi tidak dipakai tidak menyaring apa pun (uji mutasi).
     const dipakai = (i) => sql.split(`hierarki=$${i + 1}`).slice(1).some((sisa) => !/^\d/.test(sisa))
     const h = params.filter((p, i) => typeof p === 'string' && HIERARKI.has(p) && dipakai(i))
     if (h.length > 0 && !h.every((x) => x === asli)) return { rowCount: 0, rows: [] }

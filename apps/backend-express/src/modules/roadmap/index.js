@@ -4,15 +4,6 @@ import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { writeJson } from '../../http/respond.js'
 
-/**
- * Dasbor roadmap proyek, port dari apps/backend/internal/roadmap/api.go.
- *
- * Dipasang di bawah /api/v1/admin, tapi TETAP memeriksa role Superadmin lagi
- * di dalam handler. Pemeriksaan ganda itu disengaja di Go dan dipertahankan:
- * guard router bisa saja dipindah suatu saat, dan endpoint ini tidak boleh
- * ikut terbuka karenanya.
- */
-
 const ID_PATTERN = /^SDL-[0-9]{3}$/
 
 const VALID_STATUSES = new Set([
@@ -153,8 +144,6 @@ export function createRoadmapRouter({ pool }) {
            VALUES($1,$2::uuid,$3,$4,$5)`,
           [id, actor, previous, status, note],
         )
-        // Snapshot harian dihitung ulang dari keadaan terkini, bukan
-        // ditambahkan secara inkremental — satu baris per hari waktu Jakarta.
         await client.query(
           `INSERT INTO sdl_project_roadmap_snapshots(day,completed,total)
            SELECT (now() AT TIME ZONE 'Asia/Jakarta')::date,

@@ -1,12 +1,5 @@
 import { buildXlsx } from '../../http/xlsx.js'
 
-/**
- * R5H48: pembuat workbook berbentuk ekspor "Rekapitulasi SI ABK" (sheet "Table 1") untuk test unit, verify r5h48, dan
- * skenario x27. Data sintetis: 46 kesatuan dalam 4 kelompok (12/5/15/14) seperti contoh DUMMY, angka deterministik.
- * Diletakkan di src/ karena hanya src yang ikut ketiga image (stage verify `npm test`, harness, security-test); tidak
- * dipasang di rute mana pun.
- */
-
 const KELOMPOK = [
   ['BAG DAN DIT', ['SI PROVOS', 'URKEU', 'TAUD', 'BAGOPS', 'BAGBANOPS', 'BAG RENMIN', 'BAGWASIDIK', 'DITINTEL', 'DITCEGAH', 'DITTINDAK', 'DITSIDIK', 'DITIDENSOS']],
   ['SATGASWIL TIPE A', ['SATGASWIL DKI JKT', 'SATGASWIL JATENG', 'SATGASWIL JABAR', 'SATGASWIL JATIM', 'SATGASWIL SULTENG']],

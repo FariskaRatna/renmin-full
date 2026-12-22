@@ -1,17 +1,6 @@
 import { contains, equal, field, status } from '../assert.js'
 import { approvedProof } from './r4a3b.js'
 
-/**
- * R4A3 — realisasi anggaran terverifikasi.
- * Port dari `r4a3_integration_test.go`.
- *
- * Rantai penuh usulan → telaah → pagu → realisasi → bukti → verifikasi, dengan
- * tiga pengaman yang hanya terlihat kalau dijalankan berurutan:
- *   · pagu menolak usulan yang telaah internalnya belum disetujui;
- *   · realisasi tidak bisa diverifikasi sebelum buktinya disetujui orang lain;
- *   · plafon dihitung dari realisasi TERVERIFIKASI, jadi 60jt+40jt > 90jt
- *     ditolak walau buktinya sudah lengkap.
- */
 export async function verifyR4A3Budget({ env, sa }) {
   const maker = await env.createUser('r4a3_maker')
   const checker = await env.createUser('r4a3_checker')

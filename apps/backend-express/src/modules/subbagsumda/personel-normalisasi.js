@@ -1,12 +1,6 @@
 import { normalKgb } from './kgb-aturan.js'
 import { GOLONGAN_PNS, HttpError, NIP_RE, NRP_BARU_RE, teks } from './umum.js'
 
-/**
- * R5H33: normalisasi baris Excel "DATA KGB DAN SL" menjadi isian Master Personel. Fungsi MURNI (tanpa DB):
- * daftar kode pangkat Polri yang aktif dikirim pemanggil. Tidak pernah menebak: nilai yang tidak dikenali menjadi
- * galat baris (K18, K33, K34, K35). Dipakai personel-impor.js dan diuji langsung oleh verify r5h33.
- */
-
 /** Judul kolom -> isian. Judul dinormalkan dengan `normJudul`. */
 export const KOLOM_IMPOR = Object.freeze({
   NAMA: 'nama', PANGKAT: 'pangkat', NRP: 'nrp', 'NRP/NIP': 'nomor', NIP: 'nip', JABATAN: 'jabatan', NIVELERING: 'nivelering',
@@ -29,12 +23,6 @@ const BATAS_TEKS = { jabatan: 120, bagian: 120, nivelering: 100, dikpolPertama: 
 
 export const normJudul = (s) => String(s ?? '').toUpperCase().replace(/\s+/g, ' ').replace(/\s*\/\s*/g, '/').replace(/\.+$/, '').trim()
 
-/**
- * K36: baris judul dicari di 10 baris pertama (harus memuat NAMA, PANGKAT, dan NRP/NIP — R5H37 K6). Mengembalikan
- * {barisJudul, peta: Map(kolom -> isian), dikenali, diabaikan, opsionalHilang}. Judul ganda -> kolom_ganda.
- * R5H34 K27: berparameter (Animo SIP memakai peta judulnya sendiri); nilai bawaan = perilaku R5H33 persis.
- * `kolomMaks`: judul di kanan kolom itu tidak dibaca (tabel ringkasan AA–AJ berkas Animo, T1).
- */
 export function cariJudul(rows, { kolom = KOLOM_IMPOR, wajib = ISIAN_WAJIB, diabaikan: judulDiabaikan = JUDUL_DIABAIKAN, kolomMaks = Infinity } = {}) {
   const urut = [...rows.keys()].sort((a, b) => a - b).slice(0, 10)
   for (const r of urut) {
@@ -101,22 +89,12 @@ export function nrpSel(sel) {
   return s
 }
 
-/**
- * R5H37 K6: cara membaca nomor dari peta kolom. `campur` = satu kolom (`NRP/NIP`, atau `NRP` tanpa `NIP`) yang dipilah
- * menurut jenis: PNS -> NIP, selainnya -> NRP. `pisah` = kolom `NIP` ada (dengan/tanpa `NRP`): nomor diambil apa adanya.
- * `NRP/NIP` bersama `NRP` atau `NIP` -> 400 kolom_ganda.
- */
 export function modeNomor(peta) {
   const ada = new Set(peta.values())
   if (ada.has('nomor') && (ada.has('nrp') || ada.has('nip'))) throw new HttpError(400, 'kolom_ganda')
   return ada.has('nip') ? 'pisah' : 'campur'
 }
 
-/**
- * R5H37: sel nomor -> string, atau null bila kosong. Sel ANGKA: bilangan bulat <= 15 digit dan >= 8 digit (T4: NIP 18
- * digit di sel angka sudah kehilangan presisi; nol depan hilang di bawah 8 digit) — tidak ditebak, galat `kode`.
- * Sel teks: ASCII sempit seperti R5H33 (nomor lama tersimpan bisa tidak standar); format BARU diperiksa terpisah.
- */
 export function nomorSel(sel, kode, kolom) {
   if (!sel || sel.v === '') return null
   let s = sel.v
@@ -185,11 +163,6 @@ export function teksSel(sel, maks, kolom, min = 0) {
   try { return teks(v, min, maks) } catch { throw new GalatBaris(kolom === 'NAMA' ? 'nama_tidak_sah' : 'teks_terlalu_panjang', kolom) }
 }
 
-/**
- * Satu baris -> `{nilai, ada, standar}` (ada = isian yang kolomnya ADA di berkas, untuk K30; standar = nomor memenuhi
- * format baru, R5H37) atau `{galat:{kode,kolom}}`. `nilai.nrp`/`nilai.nip`: tepat satu string, yang lain null.
- * `ctx` = {peta, judulKolom: Map(kolom -> judul), kodePolri:Set, date1904, modeNomor ('campur' bawaan)}.
- */
 export function normalisasiBaris(sel, ctx) {
   const ambil = (isian) => {
     for (const [c, f] of ctx.peta) if (f === isian) return sel.get(c) ?? null
@@ -244,15 +217,11 @@ export function normalisasiBaris(sel, ctx) {
       if (r === '') nilai.pangkatPertama = ''
       else {
         const p = nilai.jenis === 'Polri' ? pangkatPolri(r, ctx.kodePolri) : pangkatPns(r, judulDari('pangkatPertama'))
-        // R5H56 K9: tidak dikenal = bukan galat. Nilai mentah dicocokkan personel-impor dengan daftar Superadmin
-        // (`sumda-pangkat-pertama`, khusus PNS); tidak cocok -> peringatan, kolom tidak ditulis.
         if (p) nilai.pangkatPertama = p
         else mentah.pangkatPertama = rapatSel(r)
       }
     }
     for (const [f, maks] of Object.entries(BATAS_TEKS)) if (ada.has(f)) nilai[f] = teksSel(ambil(f), maks, judulDari(f)).split(/\s+/).filter(Boolean).join(' ')
-    // R5H39 R6: kgb dinormalkan (8 / "8 TAHUN" -> '8'; varian SUDAH MAKSIMAL -> kanonik). Nilai lain ditandai
-    // `kgbTidakSah`; personel-impor menjadikannya galat `kgb_tidak_sah` KECUALI sama dengan nilai tersimpan.
     let kgbTidakSah = false
     if (ada.has('kgb') && nilai.kgb !== '') {
       const k = normalKgb(nilai.kgb, { longgar: true })

@@ -1,8 +1,3 @@
-/**
- * R5H39: aturan murni KGB (tanpa DB), dipakai bersama oleh kgb.js, personel.js (K6), personel-normalisasi.js (R6),
- * kgb-normalisasi.js, dan ekspor.js. Berkas ini tidak mengimpor modul Sumda lain supaya tidak ada impor melingkar.
- */
-
 /** K6: nilai kanonik "batas MKG tercapai" di kolom `kgb` Master dan di register. */
 export const KGB_MAKS = 'SUDAH MAKSIMAL'
 /** K7: jadwal "Jatuh tempo" = TMT KGB berikutnya dalam 90 hari. */
@@ -18,10 +13,6 @@ export const TANDA_JADWAL = Object.freeze(['menjelang_pensiun', 'setelah_pensiun
 const MKG_RE = /^(?:[0-9]|[1-3][0-9]|40)$/
 const MKG_LONGGAR_RE = /^([0-9]{1,2})\s*(?:TAHUN|THN|TH)?\.?$/
 
-/**
- * K6: `kgb` Master -> nilai kanonik, atau null bila tidak sah. Ketat (formulir): '' , angka 0–40, atau SUDAH MAKSIMAL
- * (beda huruf/spasi diterima). Longgar (impor Excel, R6): juga "8 TAHUN" / "8 TH" / "8 THN".
- */
 export function normalKgb(v, { longgar = false } = {}) {
   if (v === undefined || v === null) return ''
   const t = String(v).trim().replace(/\s+/g, ' ').toUpperCase()

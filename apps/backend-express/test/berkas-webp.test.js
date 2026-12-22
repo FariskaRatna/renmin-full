@@ -1,7 +1,3 @@
-/**
- * R5H49 — pengenal WEBP (`webpSah`, cabang webp `tipeBerkasDariIsi`) dan `gambarAman`. WEBP dibuat sharp (lossy, lossless,
- * dengan alpha) lalu dirusak per byte. Regresi T2: `detectFileType` (dipakai /unit-work) TIDAK mengenali WEBP.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { crc32 } from 'node:zlib'

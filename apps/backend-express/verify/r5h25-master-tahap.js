@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H25: Master Data tahap pekerjaan aktif/nonaktif (migrasi 067).
- * EXPRESS SAJA (tidak ada padanan Go):
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h25-master-tahap.js
- *
- * Yang dijaga: hanya Superadmin (AuthorizeRoleEditor) yang membaca/mengubah saklar; alasan wajib,
- * field asing ditolak, versi basi ditolak; tahap terkunci dan "minimal satu aktif" ditegakkan server;
- * tahap nonaktif tidak bisa DITAMBAHKAN tetapi tahap lama tetap bisa diubah, dilampiri, dan dicek;
- * baris yatim/terkunci di database diabaikan; jejak audit; Superadmin tetap ditolak di menu kerja.
- *
- * MENULIS KE DATABASE (dokumen uji tahun 2093, dihapus di akhir). Pengaturan saklar yang ada
- * sebelum uji dipotret dan dipulihkan. Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

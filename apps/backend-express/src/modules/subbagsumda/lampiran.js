@@ -8,21 +8,10 @@ import { BODY_LIMITS } from '../../http/payload.js'
 import { fileErrorResponse } from '../../storage/files.js'
 import { HttpError } from './umum.js'
 
-/**
- * Lampiran PDF tersegel Subbagsumda (R5H28 Karier & Mutasi, R5H29 Diklat & Kompetensi).
- * Diekstrak dari karier.js tanpa mengubah perilaku, supaya logika segel/unduh — bagian paling
- * sensitif — hanya punya satu salinan. Termasuk perbaikan review R5H28 S1 (nama Unicode, header
- * sebelum audit). Otorisasi, status pemilik, dan audit tetap di modul pemanggil.
- */
-
 export const MAKS_PDF = 5 << 20
 export const MAKS_LAMPIRAN = 10
 export const SAFE_PDF_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.pdf$/iu
 
-/**
- * Content-Disposition aman untuk nama berkas Unicode (RFC 6266/5987): `filename` ASCII sebagai cadangan,
- * `filename*` UTF-8 untuk nama asli. Nama ASCII murni tetap memakai bentuk lama (contentDisposition).
- */
 export function disposisi(nama) {
   if (/^[\x20-\x7e]*$/.test(nama)) return contentDisposition('attachment', nama)
   const ascii = nama.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_')
@@ -58,10 +47,6 @@ function petakan(error) {
   return mapped ? new HttpError(mapped.status, mapped.code) : error
 }
 
-/**
- * R6C K8: simpan amplop SDL1 lampiran SEBELUM transaksi, jalankan fn(s) (transaksi INSERT memakai s.body dan
- * s.storageKey), dan batalkan objek bila fn melempar (semua hasil non-sukses Sumda berupa HttpError).
- */
 export async function simpanLampiran(store, table, sealed, fn) {
   let s
   try { s = await store.simpan(table, sealed) } catch (error) { throw petakan(error) }
@@ -73,10 +58,6 @@ export async function simpanLampiran(store, table, sealed, fn) {
   }
 }
 
-/**
- * R6C: ambil isi tersegel baris `{body, storage_key, sha256}` lewat lapisan penyimpanan (SETELAH baris lolos
- * penyaringan SQL, K15), lalu buka segel dan periksa keutuhannya seperti bukaPdf.
- */
 export async function bukaPdfDari(store, table, row, evidenceKey) {
   let tersegel
   try { tersegel = await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
@@ -91,10 +72,6 @@ export function bukaPdf(row, evidenceKey) {
   return plain
 }
 
-/**
- * Header unduhan aman. Dipasang LEBIH DULU (review R5H28 S1): nama non-Latin-1 tidak boleh membuat
- * setHeader melempar setelah audit unduhan terlanjur tercatat.
- */
 export function pasangHeaderUnduh(res, filename) {
   res.set('Content-Type', 'application/octet-stream')
   res.set('Content-Disposition', disposisi(filename))

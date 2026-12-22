@@ -1,29 +1,5 @@
 import busboy from 'busboy'
 
-/**
- * Pembacaan satu berkas dari body multipart, padanan r.FormFile() di Go.
- *
- * Go menerapkan DUA batas yang berbeda dan keduanya penting:
- *
- *   1. MaxBytesReader pada seluruh body (mis. 6 MiB di unitwork/work.go:579)
- *   2. io.LimitReader pada isi berkasnya saja (5 MiB + 1 byte), lalu menolak
- *      kalau hasilnya melewati 5 MiB
- *
- * Byte ekstra di batas kedua itu disengaja: ia membuat berkas yang tepat
- * melebihi batas tetap terbaca satu byte lebih banyak, sehingga bisa dikenali
- * sebagai "terlalu besar" alih-alih terpotong diam-diam.
- *
- * `fields` berisi field non-berkas, padanan r.FormValue(). `fileCount`
- * menghitung berapa berkas yang dikirim pada field sasaran — Go membedakan
- * "satu berkas" dari "dua berkas" (evidence.go:144), dan tanpa hitungan itu
- * kiriman kedua hanya terbuang diam-diam. Naikkan `maxFiles` ke 2 supaya
- * kelebihannya sampai ke busboy dan bisa dihitung; isinya tetap hanya berkas
- * pertama yang dibaca.
- *
- * @returns {Promise<{file?: {buffer: Buffer, filename: string}, fields: object,
- *                    fileCount: number, error?: string}>}
- *          error 'too_large' kalau melewati batas, 'missing' kalau tidak ada berkas
- */
 export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, maxFiles = 1 }) {
   return new Promise((resolve) => {
     let settled = false
@@ -44,10 +20,6 @@ export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, max
         },
       })
     } catch {
-      // Body yang sama sekali bukan multipart (tanpa boundary) setara dengan
-      // ParseMultipartForm yang gagal di Go — berbeda dari multipart yang sah
-      // tapi tidak memuat berkas, dan kode responsnya pun berbeda
-      // (413 invalid_attachment lawan 400 file_required, r3b.go:243).
       finish({ error: 'missing', unparsable: true })
       return
     }
@@ -55,17 +27,11 @@ export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, max
     let bodySize = 0
     req.on('data', (chunk) => {
       bodySize += chunk.length
-      // `bodyExceeded` membedakan batas body dari batas berkas. Go memisahkan
-      // keduanya: body yang kebesaran menggagalkan ParseMultipartForm, berkas
-      // yang kebesaran lolos parse lalu tertangkap io.LimitReader — dan kode
-      // errornya berbeda (evidence.go:132 vs :156).
       if (bodySize > maxBodyBytes) finish({ error: 'too_large', bodyExceeded: true })
     })
 
     const chunks = []
     const fields = {}
-    // R5H49 R3 (aditif): hitungan per nama field (Map, bukan objek — nama seperti `constructor` ikut terhitung), agar pemanggil
-    // bisa menolak field ganda/asing. Pemanggil lama tidak berubah.
     const jumlahField = new Map()
     let filename = ''
     let truncated = false
@@ -120,26 +86,6 @@ export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, max
   })
 }
 
-/**
- * Pembacaan form multipart BERBERKAS BANYAK, padanan r.ParseMultipartForm()
- * yang diikuti pembacaan r.MultipartForm.File[...] di Go.
- *
- * Dibutuhkan endpoint intake (urmin/r5f7.go), yang menerima satu field teks
- * `payload` plus sampai 10 berkas sekaligus dalam satu transaksi.
- * readSingleFile() tidak bisa dipakai: ia hanya membaca berkas pertama dan
- * membuang sisanya, sedangkan di sini SEMUA berkas ikut disimpan.
- *
- * `fieldValues` menyimpan SELURUH nilai per nama field, bukan hanya yang
- * pertama. Go membedakan `len(MultipartForm.Value["payload"]) != 1` dari
- * "payload ada" (r5f7.go:174), jadi kiriman dengan dua payload harus bisa
- * dikenali, bukan diam-diam memakai yang pertama.
- *
- * Batas `maxFiles` sengaja dilewati satu: Go menolak >10 berkas dengan 400
- * too_many_files, dan tanpa slot ke-11 kelebihannya tidak akan pernah terlihat.
- *
- * @returns {Promise<{files: Array<{filename: string, buffer: Buffer, truncated: boolean}>,
- *                    fields: object, fieldValues: object, error?: string, unparsable?: boolean}>}
- */
 export function readMultipartForm(req, { maxBodyBytes, maxFileBytes, maxFiles }) {
   return new Promise((resolve) => {
     let settled = false
@@ -197,10 +143,6 @@ export function readMultipartForm(req, { maxBodyBytes, maxFileBytes, maxFiles })
   })
 }
 
-/**
- * Padanan safeName (work.go:543): ambil basename, buang path, potong 180 byte,
- * dan jangan pernah kembalikan string kosong.
- */
 export function safeName(raw) {
   const normalized = String(raw ?? '').replaceAll('\\', '/')
   const segments = normalized.split('/')
@@ -210,10 +152,6 @@ export function safeName(raw) {
   return name
 }
 
-/**
- * Padanan fileType (work.go:556): deteksi tipe dari magic bytes, BUKAN dari
- * Content-Type yang dikirim klien. Hanya PDF, JPEG, dan PNG yang diterima.
- */
 export function detectFileType(buffer) {
   if (buffer.length >= 4 && buffer.subarray(0, 4).toString('latin1') === '%PDF') {
     return 'application/pdf'
@@ -228,11 +166,6 @@ export function detectFileType(buffer) {
   return ''
 }
 
-/**
- * Padanan mime.FormatMediaType untuk Content-Disposition.
- * Nama berkas ASCII sederhana ditulis apa adanya; selain itu dikutip dan
- * di-escape, sama seperti perilaku Go.
- */
 export function contentDisposition(kind, filename) {
   const safe = filename.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
   if (/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(filename)) {

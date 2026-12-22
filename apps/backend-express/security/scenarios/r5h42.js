@@ -2,18 +2,6 @@ import { contains, equal, status } from '../assert.js'
 import { awalanUji, nipUji, nrpUji } from '../nomor-uji.js'
 import { periodeBerikut } from '../../src/modules/subbagsumda/ukp-aturan.js'
 
-/**
- * R5H42 — Subbagsumda UKP lanjutan: UKP bintara, daftar periksa berkas per calon per periode, kolom Master pendidikan
- * (migrasi 085). EXPRESS SAJA: `x21_`.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk GET, must_change_password, CSRF/Origin, grant unit lain,
- * tanpa keanggotaan unit) · matriks R/U/E: GET butuh personel.read; PUT berkas butuh personel.update dan diperiksa
- * SEBELUM body dibaca (body 2 MB tanpa U → 403); pemegang U tanpa R hanya menerima {version} (R19); ekspor
- * ukp-bintara/ukp-berkas butuh laporan.export DAN personel.read · pencabutan (grant kedaluwarsa, role nonaktif, grant
- * dicabut) · catatan tidak masuk audit dan galat tanpa detail pg · masukan jahat (kunci asing, __proto__/constructor,
- * kode di luar daftar, zero-width/U+202E/NUL, periode salah, UUID palsu, versi basi) · kolom Master lewat PATCH hanya
- * dengan U; nilai di luar enum → 400; Superadmin → 403.
- */
 const UKP = '/api/v1/subbagsumda/ukp'
 const PER = '/api/v1/subbagsumda/personel'
 const EKSPOR = '/api/v1/subbagsumda/laporan/ekspor'

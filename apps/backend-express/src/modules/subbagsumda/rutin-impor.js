@@ -10,21 +10,6 @@ import {
 } from './rutin-nilai.js'
 import { HttpError, teks } from './umum.js'
 
-/**
- * R5H50 K8/K9: impor tabel I "BELANJA RUTIN" dari Excel RPD Pengadaan (acuan RPD_PENGADAAN_DENSUS_2027.xlsx).
- *
- *   POST /api/v1/subbagsumda/pengadaan/rutin/impor/pratinjau?tahun=&sheet=                 M  multipart `file` (TIDAK menulis DB)
- *   POST /api/v1/subbagsumda/pengadaan/rutin/impor/terapkan?tahun=&sheet=&sidik=&harap=    M  berkas yang sama + field `koreksi`
- *
- * - Tabel dicari lewat judul berawalan "I. BELANJA RUTIN"; kolom dipetakan menurut TEKS judul, bukan huruf kolom. Baris dibaca
- *   sampai SUBTOTAL/JUMLAH/TOTAL atau sampai judul "II." (tabel II Belanja Modal Almatsus tidak pernah dibaca).
- * - Kolom bulan Excel = RENCANA. Realisasi TIDAK PERNAH ditulis impor (K9): tidak ada di daftar SET mana pun di berkas ini.
- * - Cocok = (tahun, uraian ternormal) di SQL (uraian_norm = lower(uraian)). Item yang tidak ada di berkas tidak dihapus.
- * - K-R3: no kontrak / volume+satuan / nilai kontrak kosong tidak menghapus nilai tersimpan; bulan kosong = 0 dan menimpa
- *   rencana; pagu kosong = galat. K-R5: kategori dan urut item lama tidak diubah impor.
- * - Berkas Excel tidak disimpan; hanya sidiknya (SHA-256) yang masuk audit.
- */
-
 const MAKS_BERKAS = 5 << 20
 const MAKS_BARIS = 600
 const MAKS_KOLOM_JUDUL = 64
@@ -77,11 +62,6 @@ const isiPertama = (sel) => {
   return k.length ? sel.get(k[0]).v : ''
 }
 
-/**
- * Berkas -> {sheet, sheets, tahunJudul, kolom, baris[], peringatan[]}. Fungsi murni atas isi berkas; tidak menyentuh DB.
- * Setiap baris: {barisExcel, uraian, no, noKontrak, volume, satuan, volumeTeks, pagu, nilaiKontrak, rencana[12],
- * kategoriTebakan} atau {barisExcel, uraian, galat:{kode, kolom}}.
- */
 export function uraiRpd(buf, namaSheet) {
   const x = bacaBerkas(buf, namaSheet)
   const urut = [...x.rows.keys()].sort((a, b) => a - b)
@@ -192,10 +172,6 @@ function uraiBaris(r, sel, kol, peringatan) {
   }
 }
 
-/**
- * Bandingkan baris berkas dengan item tersimpan tahun itu. Pencocokan berwenang di SQL (uraian_norm = lower(uraian)).
- * `lock` = FOR UPDATE item yang cocok (saat terapkan). Hasil: {baris[], ringkasan, harap, ada}.
- */
 export async function klasifikasi(c, hasil, tahun, { lock = false } = {}) {
   const valid = hasil.baris.filter((b) => !b.galat)
   const hitung = new Map()

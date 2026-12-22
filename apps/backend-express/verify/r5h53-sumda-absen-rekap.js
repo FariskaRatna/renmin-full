@@ -1,17 +1,3 @@
-/**
- * Verifikasi R5H53: Subbagsumda — Absen tahap 2 (lima rekap, DSP golongan, tutup buku bulanan; migrasi 103). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h53-sumda-absen-rekap.js
- *
- * Rencana §7.1 (docs/R5H53-SUMDA-ABSEN-REKAP.md): A hak/bentuk · B isian bagian · C lima rekap (hitungan tangan) · D DSP golongan ·
- * E tutup buku · F nominatif arsip · G unduh + round-trip · K audit.
- *
- * MENULIS KE DATABASE: bagian bernama memuat "UJI-R5H53 " (SATGASWIL di depan untuk uji kelompok otomatis R1), personel ber-NRP sintetis awalanUji('53'). DB dev berisi Master sungguhan,
- * jadi angka rekap dibandingkan PER BAGIAN UJI, dan angka lintas bagian (per pangkat) sebagai SELISIH sebelum/sesudah data uji.
- * Tutup buku: HANYA dijalankan kalau DB belum punya arsip sama sekali; arsip yang dibuat run ini (ditutup_at >= mulai, oleh aktor
- * uji) dihapus lewat SQL di akhir — satu-satunya jalur hapus arsip, khusus database pengembangan. DSP golongan dikembalikan.
- */
 import { isDeepStrictEqual } from 'node:util'
 import { inflateRawSync } from 'node:zlib'
 
@@ -233,8 +219,6 @@ async function main() {
     const pwa = pw.items.find((x) => x.bagianId === A.id)
     check('polwan A: 1 Polwan + 1 PNS Wanita; total +3', pwa?.polwan === 1 && pwa?.pnsWanita === 1 && pw.total.jumlah - pw0.total.jumlah === 3, JSON.stringify(pwa))
 
-    // K5: status_penugasan tidak memengaruhi angka.
-    // JSONB mengurutkan ulang kunci objek → bandingkan struktur, bukan teks JSON.
     const semua = async () => Promise.all(['perbagian', 'perpangkat', 'detail', 'jabatan', 'polwan'].map(async (j) => (await rk(j)).data))
     const sebelumK5 = await semua()
     await sql.query(`UPDATE sdl_sumda_personel SET status_penugasan='NKRI' WHERE ${sqlNomorUji(NOMOR)}`)

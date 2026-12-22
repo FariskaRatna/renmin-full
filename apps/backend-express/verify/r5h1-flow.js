@@ -1,37 +1,3 @@
-/**
- * Verifikasi alur R5H1 dari ujung ke ujung, terhadap backend yang sedang hidup.
- *
- *   Staf Urmin mencatat surat yang butuh disposisi
- *     -> surat masuk ke Kabagrenmin
- *   Kabagrenmin menerima suratnya
- *     -> surat muncul di GET /leadership/directives/letters
- *   Kabagrenmin mengirim ARAHAN ke BAGIAN, menyebut surat itu
- *     -> penerima adalah pemegang jabatan, bukan orang yang dipilih namanya
- *     -> suratnya ikut diserahkan (sdl_urmin_distributions)
- *   Kasubbag melihat arahan di inbox-nya DAN suratnya di inbox distribusi
- *     -> dan rantai disposisi ke dalam unitnya punya distribution_id lagi
- *
- * Harness golden-file tidak bisa menggantikan ini: ia membandingkan BENTUK
- * respons antara dua backend, sedangkan yang diuji di sini adalah baris mana
- * yang tertulis di database dan siapa yang akhirnya bisa membaca surat. Dua
- * backend bisa sama-sama salah dengan cara yang identik dan tetap "paritas".
- *
- * Dijalankan di dalam network Docker karena service `api` tidak pernah
- * diekspos ke host:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.harness.yaml"
- *   docker compose $CLI run --rm --build --entrypoint node \
- *     -e SDL_HARNESS_API_BASE=http://api:8080 harness verify/r5h1-flow.js
- *
- * Isi SDL_HARNESS_PEER_BASE untuk sekalian membandingkan bentuk respons dua
- * backend (tahap 7) — berguna selama harness golden-file masih basi.
- *
- * MENULIS KE DATABASE: satu surat masuk, satu arahan, dan distribusi
- * turunannya. Semuanya baris baru; tidak ada yang diubah atau dihapus. Jalankan
- * terhadap database pengembangan, bukan produksi. Sesi yang dicetak dicabut
- * kembali saat selesai.
- */
-
 import { buildActors } from '../harness/actors.js'
 import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
@@ -70,8 +36,6 @@ async function main() {
   const sections = await json(kabag, 'GET', '/api/v1/leadership/directives/sections')
   check('Kabagrenmin boleh membaca daftar bagian', sections.status === 200, `status ${sections.status}`)
   const keys = (sections.body.items ?? []).map((s) => s.key)
-  // R5H4: sebelas pilihan -- empat jabatan R5H1 tetap di depan, lalu empat
-  // bagian penuh dan tiga Paur Subbagsumda (lihat verify/r5h4 di dokumen R5H4).
   check('sebelas pilihan, empat jabatan R5H1 di depan, urutannya tetap',
     JSON.stringify(keys) === JSON.stringify(['kasubbagren', 'kasubbagsumda', 'kasubbagbinfung', 'kasubbagurmin',
       'subbagren', 'subbagsumda', 'subbagbinfung', 'urmin', 'paur_sumda', 'paur_log', 'paur_ada']),
@@ -184,20 +148,11 @@ async function main() {
     check(`${label}: distribusi tercatat atas unitnya sendiri`,
       row?.unit === (label === 'Kasubbagren' ? 'subbagren' : 'subbagsumda'), row?.unit ?? '-')
 
-    // Dan karena ada baris distribusi, naskah surat beserta lampirannya
-    // terbuka: canAttachment() punya jalur cadangan recipientOf() yang berlaku
-    // justru bagi penerima distribusi yang TIDAK punya urmin.surat_masuk.read
-    // (r3b.go:103). Itulah jalur yang dipakai layar Inbox Distribusi.
     const files = await json(actor, 'GET', `/api/v1/urmin/surat-masuk/${incomingId}/attachments`)
     check(`${label}: boleh membuka naskah & lampiran surat`,
       files.status === 200 && files.body.canDownload === true,
       `status ${files.status}, canDownload ${files.body?.canDownload}`)
 
-    // Register surat masuk TETAP tertutup, dan itu bukan cacat R5H1: Kasubbag
-    // tidak punya urmin.surat_masuk.read, sehingga Engine A menolak. Surat ini
-    // sampai kepadanya sebagai kiriman, bukan sebagai entri register yang
-    // boleh ia telusuri bersama surat-surat lain. Diuji supaya perubahan peta
-    // permission yang diam-diam membuka register ikut ketahuan.
     const register = await json(actor, 'GET', `/api/v1/urmin/surat-masuk/${incomingId}`)
     check(`${label}: register surat masuk tetap tertutup (404, disengaja)`,
       register.status === 404, `status ${register.status}`)
@@ -212,21 +167,12 @@ async function main() {
   check('bagian yang tidak ditunjuk tidak menerima suratnya',
     !(outsiderDist.body.items ?? []).some((d) => d.incomingId === incomingId))
 
-  // --- 7. Paritas byte dua endpoint baru --------------------------------
-  //
-  // Hanya berjalan kalau SDL_HARNESS_PEER_BASE diisi. Harness golden-file
-  // sedang basi (lihat catatan R5G), jadi inilah satu-satunya alat yang
-  // membandingkan BENTUK respons /sections dan /letters antara dua backend.
-  // Keduanya dibaca dengan sesi yang sama, dalam detik yang sama.
   const peerBase = process.env.SDL_HARNESS_PEER_BASE?.trim()
   if (peerBase) {
     log(`\n7. Paritas respons terhadap ${peerBase}`)
     const peerActors = await buildActors({ ...config, apiBase: peerBase.replace(/\/+$/, '') }, db, ['kabagrenmin'])
     const peer = peerActors.get('kabagrenmin')
 
-    // Draf ditulis lebih dulu supaya GET /draft di bawah benar-benar membawa
-    // 'sections' terisi. Tanpa ini ia hanya membandingkan {"draft":null}, dan
-    // field barunya tidak pernah tersentuh.
     const saved = await json(kabag, 'PUT', '/api/v1/leadership/directives/draft', {
       withCsrf: true,
       body: {
@@ -248,14 +194,10 @@ async function main() {
       const there = await peer.client.request('GET', path)
       const a = Buffer.from(here.bytes).toString('utf8')
       const b = Buffer.from(there.bytes).toString('utf8')
-      // Dibandingkan sebagai STRING, bukan objek: urutan kunci adalah bagian
-      // kontrak di repo ini, dan JSON.parse menghapusnya.
       check(`${path} byte-identik`, here.status === there.status && a === b,
         here.status !== there.status ? `status ${here.status} vs ${there.status}`
           : `${a.slice(0, 120)}\n          vs ${b.slice(0, 120)}`)
     }
-    // Draf uji dibersihkan: ia milik akun nyata, dan meninggalkannya berarti
-    // Kabagrenmin menemukan draf yang tidak pernah ia tulis.
     const draft = await json(kabag, 'GET', '/api/v1/leadership/directives/draft')
     if (draft.body.revision) {
       await json(kabag, 'DELETE', '/api/v1/leadership/directives/draft',

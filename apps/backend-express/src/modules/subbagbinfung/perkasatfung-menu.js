@@ -1,14 +1,3 @@
-/**
- * R5H45: konfigurasi tiga menu dokumen bertahap Subbagbinfung yang berbagi tabel Perkasatfung (L3, L4):
- * Perkap (hierarki `perkap`), Perkasatfung (hierarki `perkadensus`), dan SOP (hierarki `sop`).
- *
- * Modul DAUN: tidak mengimpor router mana pun, sehingga perkasatfung.js, perkasatfung-lampiran.js, dan
- * perkasatfung-rujukan.js bisa memakainya saat modul dievaluasi tanpa impor melingkar (rencana temuan 4).
- *
- * Setiap menu punya permission sendiri (L6) dan subjek audit sendiri (L11). Hierarki menu dipakai sebagai parameter
- * bind di SETIAP query (L5); objek menu dibekukan dan hanya tiga objek di bawah ini yang diterima `cekMenu`.
- */
-
 export const HIERARKI = Object.freeze({ perkadensus: 'Perkadensus', perkap: 'Perkap', sop: 'SOP' })
 
 function menuDokumen({ kunci, hierarki, label, teksBuat }) {

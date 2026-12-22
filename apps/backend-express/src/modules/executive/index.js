@@ -4,31 +4,12 @@ import { authorizeOperational, authorizeRoleEditor } from '../../auth/guards.js'
 import { writeJson } from '../../http/respond.js'
 import { goTime } from '../../time.js'
 
-/**
- * Ringkasan keputusan eksekutif, port dari
- * apps/backend/internal/httpapi/executive_v2.go.
- *
- * SATU-SATUNYA tempat Superadmin boleh membaca data operasional — dan bahkan di
- * sini yang dikembalikan hanya angka agregat. Tidak pernah dokumen sumber,
- * nama orang, lampiran, atau bukti keuangan individual.
- *
- * Dua peran dilayani dengan kumpulan metrik yang sama sekali berbeda:
- *   admin  -> Superadmin, metrik identitas dan hak akses
- *   leader -> Kabagrenmin, metrik operasional lintas unit
- */
-
 const PERIOD_OFFSETS = Object.freeze({
   '30d': 30,
   '90d': 90,
   '365d': 365,
 })
 
-/**
- * Padanan executiveV2Number: query yang gagal mengembalikan null, BUKAN error.
- * Itu degradasi yang disengaja — satu metrik yang tidak bisa dihitung tidak
- * boleh menjatuhkan seluruh dasbor. Jumlah metrik yang berhasil dilaporkan
- * lewat sourcesAvailable.
- */
 async function countOrNull(pool, sql, params = []) {
   try {
     const { rows } = await pool.query(sql, params)
@@ -38,10 +19,6 @@ async function countOrNull(pool, sql, params = []) {
   }
 }
 
-/**
- * Padanan executiveV2Access. Mengembalikan 'admin', 'leader', atau '' (ditolak).
- * Sesi admin TIDAK BISA jatuh ke akses operasional.
- */
 async function resolveAccess(pool, req, config) {
   const asEditor = await authorizeRoleEditor(pool, req, config)
   if (asEditor.status === 200) {
@@ -58,8 +35,6 @@ async function resolveAccess(pool, req, config) {
   const asOperational = await authorizeOperational(pool, req, config)
   if (asOperational.status !== 200) return { kind: '' }
 
-  // Jalur pemimpin menuntut grant br_kabagrenmin ber-scope unit di urmin,
-  // DAN permission dashboard.cross_unit.read.
   const { rows } = await pool.query(
     `SELECT EXISTS(
        SELECT 1 FROM sdl_users u
@@ -257,8 +232,6 @@ export function createExecutiveRouter({ pool, config }) {
     }
 
     const collector = createCollector()
-    // trend tetap null untuk jalur admin — di Go ia slice nil, yang
-    // diserialkan sebagai null, bukan array kosong.
     let trendResult = { trend: null, trendAvailable: false }
 
     if (access.kind === 'admin') {

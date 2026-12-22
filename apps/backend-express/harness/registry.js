@@ -1,66 +1,7 @@
-/**
- * Registry 152 endpoint, bernomor sesuai docs/API-CONTRACT.md 5.
- *
- * Bentuk tiap entri:
- *   n        nomor di kontrak, 1..152
- *   mount    grup, menentukan subfolder golden
- *   method   GET | POST | PUT | PATCH | DELETE
- *   path     template; {name} diisi dari fixture atau daftar enumerasi
- *   params   {param} -> kunci fixture di HarnessDb.loadFixtures()
- *   expand   {param} -> daftar nilai literal; satu kasus per nilai
- *   actors   aktor bersesi yang menjalankan endpoint ini; anonim selalu ditambahkan
- *   body     body JSON; default untuk mutation adalah {} (probe validasi)
- *   safety   paksa kelas keamanan, kalau penggolongan otomatis tidak tepat
- *   variant  menandai entri sebagai kasus TAMBAHAN untuk endpoint yang sama;
- *            lihat "Varian jalur sukses" di bawah
- *   note     catatan yang ikut tersimpan di golden file
- *
- * Kelas keamanan menentukan kapan sebuah panggilan boleh dijalankan:
- *
- *   read     GET. Selalu aman, selalu dijalankan.
- *   probe    mutation pada path koleksi dengan body sengaja tidak valid.
- *            Tujuannya merekam bentuk respons validasi (400), bukan mengubah data.
- *   mutating mutation yang menyasar record nyata (punya path param) atau DELETE.
- *            Hanya berjalan kalau SDL_HARNESS_ALLOW_MUTATIONS=true.
- *
- * Aktor anonim dikecualikan: tanpa sesi, request selalu berhenti di gerbang
- * autentikasi sebelum menyentuh data, jadi aman untuk semua kelas.
- *
- * ## Varian jalur sukses
- *
- * Entri dasar di bawah memakai body `{}`, sehingga hampir semua POST/PATCH
- * berhenti di validasi (400). Itu disengaja dan tetap bernilai — bentuk respons
- * validasi ikut dikontrak — tapi akibatnya transisi status, optimistic locking,
- * dan maker-checker tidak pernah dijalankan sama sekali.
- *
- * Jalur sukses ditambahkan sebagai entri BARU dengan `n` yang sama plus
- * `variant`, bukan dengan mengganti body entri dasar. Dua alasan:
- *
- *   1. Mengganti body dasar membuang cakupan validasi 400 yang sudah ada.
- *   2. Mutasi yang berhasil mengubah data yang dibaca endpoint lain (hitungan
- *      di /executive/v2/overview, daftar, konsolidasi). Entri dasar yang
- *      berhasil akan menggeser golden file yang sudah terbukti cocok.
- *
- * Karena itu varian dijalankan di FASE TERAKHIR, sesudah seluruh kasus dasar
- * selesai (lihat buildCases di run.js). Golden file lama tidak tersentuh;
- * varian hanya menambah berkas baru.
- *
- * Varian selalu berkelas `mutating` dan tidak pernah dijalankan aktor anonim —
- * tanpa sesi hasilnya identik dengan entri dasar, jadi hanya duplikasi.
- *
- * Satu varian idealnya menyasar RECORD-nya sendiri yang ditanam
- * seed-documents.js pada state yang tepat. Berbagi record antar varian membuat
- * `version` di body bergantung pada urutan eksekusi — persis kerapuhan yang
- * ingin dihindari.
- */
-
 const UNITS = ['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung']
 
 export function classify(endpoint) {
   if (endpoint.safety) return endpoint.safety
-  // Varian jalur sukses selalu menulis, termasuk yang ber-method GET (dipakai
-  // untuk membaca ulang hasil mutasi di fase tulis). Digolongkan mutating
-  // supaya ikut terkunci di balik SDL_HARNESS_ALLOW_MUTATIONS.
   if (endpoint.variant) return 'mutating'
   if (endpoint.method === 'GET') return 'read'
   if (endpoint.method === 'DELETE') return 'mutating'
@@ -153,10 +94,6 @@ export const REGISTRY = [
   },
 
   { n: 32, mount: 'sumda', method: 'GET', path: '/api/v1/subbagsumda/registry/ranks', actors: ['kasubbagsumda'] },
-  // `?kind=` wajib: tanpanya handler berhenti di 400 invalid_kind dan seluruh
-  // daftar — pemetaan kolom, decode JSONB `fields`, penyaringan Engine B per
-  // baris — tidak pernah dijalankan. Keluarga yang sama dengan `?year=` pada
-  // endpoint 61/62/72.
   { n: 33, mount: 'sumda', method: 'GET', path: '/api/v1/subbagsumda/registry/?kind=personel', actors: ['kasubbagsumda'] },
   { n: 34, mount: 'sumda', method: 'POST', path: '/api/v1/subbagsumda/registry/', actors: ['kasubbagsumda'], safety: 'probe' },
   { n: 35, mount: 'sumda', method: 'GET', path: '/api/v1/subbagsumda/registry/{id}', params: { id: 'sumdaId' }, actors: ['kasubbagsumda'] },
@@ -190,9 +127,6 @@ export const REGISTRY = [
   { n: 60, mount: 'usulan', method: 'POST', path: '/api/v1/subbagren/usulan/{id}/resubmit', params: { id: 'proposalId' }, actors: ['kasubbagren'] },
   { n: 61, mount: 'usulan', method: 'GET', path: '/api/v1/subbagren/usulan/consolidation?year=2026', actors: ['kasubbagren'] },
 
-  // ---- 5.9 /api/v1/subbagren/budget (11) · engine A + AES-GCM ----
-  // `year` wajib: tanpa query ini handler berhenti di 400 invalid_year dan
-  // seluruh perhitungan pagu/realisasi tidak pernah dijalankan.
   { n: 62, mount: 'budget', method: 'GET', path: '/api/v1/subbagren/budget/?year=2026', actors: ['kasubbagren'] },
   { n: 63, mount: 'budget', method: 'GET', path: '/api/v1/subbagren/budget/capabilities', actors: ['kasubbagren'] },
   { n: 64, mount: 'budget', method: 'POST', path: '/api/v1/subbagren/budget/pagu', actors: ['kasubbagren'], safety: 'probe' },
@@ -289,34 +223,13 @@ export const REGISTRY = [
   { n: 115, mount: 'distribution-inbox', method: 'POST', path: '/api/v1/urmin/distribution-inbox/{distributionId}/dispositions', params: { distributionId: 'distributionId' }, actors: ['kaUrmin'] },
 
   { n: 116, mount: 'dispositions', method: 'GET', path: '/api/v1/urmin/dispositions/', actors: ['kaUrmin', 'opSubbagren'] },
-  // R5G3. Aktornya op-subbagren, BUKAN ka-urmin: op-subbagren adalah pihak
-  // disposisinya tapi grant-nya di unit subbagren, jadi Engine A menolak baca
-  // suratnya dan probe ini berhenti di 404 tanpa menulis apa pun. Memakai
-  // ka-urmin di sini akan membuat probe berhasil mengarsipkan, dan varian
-  // 'arsipkan-disposisi' di bawah tidak akan pernah melihat 201-nya.
   { n: 143, mount: 'dispositions', method: 'POST', path: '/api/v1/urmin/dispositions/{taskId}/archive', params: { taskId: 'dispositionTaskId' }, actors: ['opSubbagren'] },
-  // R5G6. Probe 144 memakai kasubbagren — PENERBIT tugasnya, jadi ia pihak
-  // tapi bukan pelaksana, dan jawabannya 403. Itu membedakan gerbang endpoint
-  // ini dari dua saudaranya tanpa menulis satu berkas pun.
   { n: 144, mount: 'dispositions', method: 'POST', path: '/api/v1/urmin/dispositions/{taskId}/attachments', params: { taskId: 'dispositionTaskId' }, actors: ['kasubbagren'] },
   { n: 145, mount: 'dispositions', method: 'GET', path: '/api/v1/urmin/dispositions/{taskId}/attachments', params: { taskId: 'dispositionTaskId' }, actors: ['kasubbagren', 'kaUrmin'] },
   { n: 146, mount: 'dispositions', method: 'GET', path: '/api/v1/urmin/dispositions/{taskId}/attachments/{fileId}/download', params: { taskId: 'dispositionTaskId', fileId: 'dispositionFileId' }, actors: ['kasubbagren'] },
-  // R5G10: master kode arsip. Data referensi, jadi aktornya sengaja operator
-  // biasa — endpoint ini memang tidak memakai Engine A maupun B.
   { n: 147, mount: 'kode-arsip', method: 'GET', path: '/api/v1/urmin/kode-arsip/', actors: ['opUrmin', 'kaUrmin'] },
   { n: 148, mount: 'jenis-surat', method: 'GET', path: '/api/v1/urmin/jenis-surat/', actors: ['opUrmin'] },
-  // ---- 149-152. Master data, guard Superadmin ----
-  //
-  // Aktornya DUA: superadmin yang berhak, dan kaUrmin yang tidak. Pasangan itu
-  // yang membuktikan master data benar-benar di balik guard Superadmin dan
-  // bukan sekadar guard operasional yang kebetulan lolos.
   { n: 149, mount: 'admin-master', method: 'GET', path: '/api/v1/admin/master/jenis-surat', actors: ['superadmin', 'kaUrmin'] },
-  // Ketiga probe ini menyasar kode yang SENGAJA tidak ada (`ZZ`), bukan ND.
-  // Probe pertama versi ini memakai fixture kode asli dan DELETE-nya berhasil —
-  // ia menghapus satu-satunya jenis surat yang ada, dan karena tabel master
-  // tidak ikut di-TRUNCATE seed-docs, data itu hilang permanen. Probe tidak
-  // boleh merusak; jalur suksesnya diuji variant di bawah yang bersih-bersih
-  // setelah dirinya sendiri.
   { n: 150, mount: 'admin-master', method: 'POST', path: '/api/v1/admin/master/jenis-surat', actors: ['superadmin'] },
   { n: 151, mount: 'admin-master', method: 'PATCH', path: '/api/v1/admin/master/jenis-surat/ZZ', actors: ['superadmin'] },
   { n: 152, mount: 'admin-master', method: 'DELETE', path: '/api/v1/admin/master/jenis-surat/ZZ', actors: ['superadmin'] },
@@ -354,10 +267,6 @@ export const REGISTRY = [
   { n: 135, mount: 'admin', method: 'GET', path: '/api/v1/admin/delegation-candidates', actors: ['superadmin'], safety: 'read' },
   {
     n: 136, mount: 'admin', method: 'GET', path: '/api/v1/admin/users', actors: ['superadmin', 'kaUrmin'],
-    // ORDER BY u.created_at DESC tanpa tiebreaker (users/service.go:136, disalin
-    // persis oleh Express). Ke-12 akun seed dibuat dalam satu transaksi sehingga
-    // created_at-nya identik, dan Postgres memutus seri sesukanya — urutannya
-    // berubah antar eksekusi pada backend yang sama sekalipun.
     unordered: ['users'],
   },
   { n: 137, mount: 'admin', method: 'POST', path: '/api/v1/admin/users', actors: ['superadmin'], safety: 'probe' },
@@ -366,10 +275,6 @@ export const REGISTRY = [
   { n: 140, mount: 'admin', method: 'GET', path: '/api/v1/admin/units', actors: ['superadmin'] },
   {
     n: 141, mount: 'admin', method: 'GET', path: '/api/v1/admin/audit', actors: ['superadmin'],
-    // Audit log append-only: kasus 016 (DELETE avatar) menulis satu event saat
-    // capture dan satu lagi saat compare, jadi daftarnya SELALU berbeda satu
-    // baris walau kedua backend benar. Dibanding bentuknya saja — rename field
-    // tetap tertangkap, isi dan urutannya tidak.
     appendOnly: ['events'],
   },
   {
@@ -379,30 +284,7 @@ export const REGISTRY = [
   },
 ]
 
-/**
- * Varian jalur sukses. Sengaja dipisah dari REGISTRY, bukan disisipkan ke
- * dalamnya: REGISTRY harus tetap berisi persis 152 entri yang memetakan
- * API-CONTRACT.md satu lawan satu, dan pemeriksaan itu adalah satu-satunya
- * pengaman bahwa tidak ada endpoint yang terlupakan.
- *
- * Bentuknya sama dengan entri REGISTRY, ditambah dua field wajib:
- *
- *   n        nomor endpoint yang sudah ada di REGISTRY
- *   variant  nama pendek kebab-case, menjelaskan APA yang dibuktikan kasus ini
- *            ('sunting-draf', 'ajukan', 'tolak-versi-basi'), bukan sekadar 'ok'
- *
- * `actors` di sini TIDAK otomatis ditambahi anonim.
- */
 export const VARIANTS = [
-  // ---- 5.8 usulan · maker-checker + optimistic locking ----
-  //
-  // Seluruhnya dijalankan kasubbagren. br_op_subbagren ber-scope 'assigned'
-  // sementara handler subbagren tidak pernah mengisi assignedUserIds, jadi ia
-  // tidak lolos Engine A untuk satu pun di antaranya — perilaku Go yang sah
-  // dan sudah terekam di kasus dasar.
-  //
-  // `version: 1` benar untuk semuanya karena tiap varian punya record sendiri
-  // (seed-documents.js) dan tidak ada yang menyentuhnya lebih dulu.
   {
     n: 56, variant: 'sunting-draf', mount: 'usulan', method: 'PATCH',
     path: '/api/v1/subbagren/usulan/{id}', params: { id: 'proposalUpdateId' },
@@ -461,17 +343,6 @@ export const VARIANTS = [
     note: 'menuntut has_revision=true; revisionCount 0 -> 1 dan reviewStatus kembali pending',
   },
 
-  // ---- 5.9 budget · maker-checker + plafon + integritas bukti ----
-  //
-  // URUTAN DEKLARASI DI BAWAH ADALAH URUTAN EKSEKUSI, dan di sini ia berarti.
-  // Berbeda dari usulan yang varian-variannya berdiri sendiri, anggaran
-  // BERANTAI: verifikasi realisasi (67) menolak 409 approved_evidence_required
-  // kalau buktinya belum disetujui (71). Karena itu 71 dideklarasikan SEBELUM
-  // 67, melanggar urutan nomor endpoint dengan sengaja.
-  //
-  // Pembagian aktor mengikuti maker-checker: kabagrenmin mencatat, kasubbagren
-  // memverifikasi. Ketiga handler verifikasi menolak 403
-  // 'self_verification_denied' kalau keduanya orang yang sama.
   {
     n: 64, variant: 'daftarkan-pagu', mount: 'budget', method: 'POST',
     path: '/api/v1/subbagren/budget/pagu',
@@ -552,18 +423,6 @@ export const VARIANTS = [
     note: 'baca ulang sesudah seluruh rantai: membuktikan verifiedRealization dan remaining benar-benar dihitung ulang, bukan sekadar dibaca dari kolom',
   },
 
-  // ---- 5.12 directives · draf ber-revisi + penerbitan ----
-  //
-  // Hanya tiga endpoint yang jalur suksesnya belum tersentuh. Endpoint 93, 94,
-  // dan 95 (read / acknowledge / ack-seen) sudah menjawab 200 SUNGGUHAN di
-  // kasus dasar, karena ketiganya tidak membaca body sama sekali — body `{}`
-  // lewat begitu saja ke handler. Menambah varian untuk ketiganya hanya akan
-  // menduplikasi kasus yang sudah ada.
-  //
-  // Berantai, dan terpaksa: draf UNIK per penerbit (UNIQUE issuer_id) dan
-  // hanya kabagrenmin yang punya grant Kabagrenmin, jadi keempatnya memakai
-  // satu draf yang sama secara bergiliran. Urutannya:
-  //   simpan (rev 0->1) -> terbitkan (menghabiskan draf) -> simpan lagi -> hapus
   {
     n: 81, variant: 'simpan-draf', mount: 'directives', method: 'PUT',
     path: '/api/v1/leadership/directives/draft',
@@ -574,8 +433,6 @@ export const VARIANTS = [
       body: 'Seluruh unit agar menyiapkan bahan evaluasi sesuai format yang berlaku.',
       kind: 'umum',
       priority: 'biasa',
-      // Format lokal tanpa zona waktu, pola sendiri di draft.go — berbeda dari
-      // dueAt pada endpoint 90 yang menuntut RFC3339 penuh.
       dueAt: '2030-01-15T09:00',
       revision: 0,
     },
@@ -591,8 +448,6 @@ export const VARIANTS = [
       body: 'Seluruh unit agar melaporkan hasil evaluasi triwulan paling lambat akhir bulan.',
       kind: 'umum',
       priority: 'penting',
-      // RFC3339 penuh, dan WAJIB di masa depan (api.go:116). Tahun 2030 dipilih
-      // supaya kasus ini tidak membusuk diam-diam saat kalender bergerak.
       dueAt: '2030-02-01T09:00:00Z',
       draftRevision: 1,
     },
@@ -621,23 +476,6 @@ export const VARIANTS = [
     note: 'revisi harus cocok; lampiran privat ikut terhapus di transaksi yang sama',
   },
 
-  // ---- R5G2: rantai arahan-dari-surat, urutannya WAJIB ----
-  //
-  // Ketiganya membaca dan menulis surat 017/UJI/2026 secara berurutan, dan
-  // justru urutan itulah yang diuji: satu-satunya bukti bahwa workflowStatus
-  // benar-benar BERGERAK, bukan kebetulan bernilai benar sejak awal.
-  //
-  //   1. 110 membacanya sebagai 'read_kabag'   — sudah diterima, belum dijawab
-  //   2. 90  menerbitkan arahan yang menautkannya
-  //   3. 110 membacanya lagi sebagai 'directive_issued'
-  //
-  // Menyisipkan varian lain di antara 2 dan 3 akan merusak rantai ini.
-  // ---- R5G3: rentang tanggal pada daftar disposisi ----
-  //
-  // Isi daftarnya diuji lewat from/to, BUKAN lewat window=active. Tanggal surat
-  // fixture tetap ('2026-09-20') sedangkan CURRENT_DATE bergerak, jadi golden
-  // yang bersandar pada window akan membusuk begitu kalender berjalan.
-  // from/to memakai SQL BETWEEN yang sama persis, dan rentangnya tetap.
   {
     n: 116, variant: 'rentang-tanggal-eksplisit', mount: 'dispositions', method: 'GET',
     path: '/api/v1/urmin/dispositions/?from=2026-09-01&to=2026-09-30',
@@ -680,8 +518,6 @@ export const VARIANTS = [
       kind: 'persuratan',
       priority: 'penting',
     },
-    // TANPA draftRevision: varian ini tidak boleh bergantung pada ada-tidaknya
-    // draf, karena varian 82 di atas baru saja menghapusnya.
     note: 'incomingId menautkan arahan ke suratnya; gerbangnya menuntut surat itu awaiting_kabag, milik aktor ini, dan sudah received',
   },
   {
@@ -692,22 +528,6 @@ export const VARIANTS = [
     note: 'workflowStatus directive_issued: turunannya bergerak tanpa route_status berubah sama sekali',
   },
 
-  // ---- 5.13 surat-masuk · Engine A, scope 'own' lawan 'unit' ----
-  //
-  // Tiga varian pertama dijalankan op-urmin, yang grant-nya ber-scope 'own'
-  // dan berbatas 'biasa'. Ia karena itu hanya lolos untuk surat MILIKNYA
-  // SENDIRI yang tidak berklasifikasi 'penting' — berbeda dari kasus usulan
-  // yang semuanya dijalankan pemegang scope 'unit'. Justru selisih itu yang
-  // ingin diuji di sini.
-  //
-  // Varian 108 dijalankan ka-urmin karena distribusi menuntut scope 'unit'
-  // atas surat milik orang lain.
-  //
-  // Varian 103 dan 109 adalah dua dari tiga jalur multipart di seluruh API
-  // (yang ketiga endpoint 69). Keduanya tetap dijalankan op-urmin: Engine A
-  // memeriksa `.attach` terhadap surat dengan status DIPAKSA 'registered'
-  // (r5f7.go:243), bukan terhadap status sebenarnya, dan grant 'own' op-urmin
-  // tetap menentukan karena surat sasarannya miliknya sendiri.
   {
     n: 98, variant: 'catat-surat', mount: 'surat-masuk', method: 'POST',
     path: '/api/v1/urmin/surat-masuk/',
@@ -774,13 +594,6 @@ export const VARIANTS = [
     multipart: [
       {
         name: 'payload',
-        // Satu field teks berisi JSON, bukan body JSON. `DisallowUnknownFields`
-        // tetap berlaku di dalamnya, jadi field asing di sini pun 400.
-        //
-        // mode 'submit' + needsDisposition FALSE dipilih dengan sengaja:
-        // needsDisposition true memanggil kabagForIntake(), yang menjawab 409
-        // kalau Kabagrenmin yang memenuhi syarat bukan tepat satu — hasilnya
-        // bergantung pada isi tabel user, bukan pada perbedaan backend.
         value: JSON.stringify({
           id: '',
           version: 0,
@@ -793,8 +606,6 @@ export const VARIANTS = [
           reason: 'Pencatatan undangan sekaligus pendaftaran lewat jalur intake.',
           letterKind: 'undangan',
           responseDue: '',
-          // letterKind 'undangan' pada mode 'submit' MEWAJIBKAN eventStart
-          // (validateFlexible, r5f7.go:96); tanpanya 400 invalid_intake.
           eventStart: '2026-10-05T09:00',
           eventEnd: '2026-10-05T12:00',
           eventLocation: 'Aula Bagrenmin',
@@ -809,12 +620,6 @@ export const VARIANTS = [
     note: 'endpoint gabungan terbesar: create + attach + register + metadata intake dalam satu transaksi. Nama field berkasnya `files` (jamak) dan boleh berulang sampai 10 kali — berbeda dari endpoint 69 dan 103 yang memakai `file` tunggal',
   },
 
-  // ---- 5.14 distribution-inbox · engsel menuju disposisi ----
-  //
-  // Berantai dan urutannya wajib: `currentIssuer()` menuntut distribusinya
-  // berstatus 'received', jadi varian 115 MUSTAHIL lolos sebelum varian 112
-  // menjalankannya. Itu bukan sekadar urutan UI — ia pemeriksaan sungguhan,
-  // dan rantai inilah yang membuktikannya.
   {
     n: 112, variant: 'terima-distribusi', mount: 'distribution-inbox', method: 'POST',
     path: '/api/v1/urmin/distribution-inbox/{distributionId}/receive',
@@ -831,32 +636,11 @@ export const VARIANTS = [
     bodyFixtures: { assigneeId: 'dispositionAssigneeId' },
     body: {
       instruction: 'Mohon siapkan bahan jawaban dan laporkan hasilnya kepada Kasubbagren.',
-      // `validDispositionDue` menolak tanggal di masa lalu DAN yang lebih dari
-      // setahun ke depan, jadi tanggal tetap di sini pasti membusuk suatu saat.
-      // Kalau varian ini tiba-tiba 400 invalid_input, inilah penyebabnya —
-      // bukan perubahan perilaku backend.
       dueDate: '2027-06-30',
     },
     note: 'menuntut distribusi sudah received (varian 112) + penerbit != pelaksana; menulis antrean email di transaksi yang sama',
   },
 
-  // ---- 5.15 dispositions · rantai berjenjang sampai persetujuan final ----
-  //
-  // Sasarannya BUKAN tugas yang dibuat varian 115, melainkan sembilan tugas
-  // yang ditanam `seed-documents.js` di atas lima distribusi 'received'
-  // tersendiri. Alasannya indeks `sdl_disposition_open_one_idx`: satu tugas
-  // terbuka per (distribusi, pelaksana), sementara pelaksananya op-subbagren
-  // untuk semuanya.
-  //
-  // Berbeda dari rantai `budget`, kesembilan varian tugas di sini BERDIRI
-  // SENDIRI: masing-masing punya record sendiri pada state yang dituntut
-  // handler, jadi `version: 1` selalu benar dan kegagalan satu varian tidak
-  // menjatuhkan yang lain. 125 dan 126 memakai akar berbeda justru karena itu
-  // — 126 punya baris pengajuan tertanam sendiri dan tidak menunggu 125.
-  //
-  // Satu-satunya yang benar-benar bergantung urutan adalah 123, dan ia
-  // sengaja ditaruh paling akhir: dasbor dibaca SESUDAH seluruh mutasi supaya
-  // yang terbukti bukan isi tabel, melainkan bahwa ia ikut bergerak.
   {
     n: 117, variant: 'riwayat-lengkap', mount: 'dispositions', method: 'GET',
     path: '/api/v1/urmin/dispositions/{taskId}/history', params: { taskId: 'dispositionHistoryId' },
@@ -902,9 +686,6 @@ export const VARIANTS = [
     bodyFixtures: { assigneeId: 'dispositionForwardTargetId' },
     body: {
       instruction: 'Mohon lanjutkan penyiapan bahan dan laporkan kepada saya.',
-      // Harus di masa depan, dalam satu tahun, DAN tidak melewati tenggat
-      // induk (2027-12-31) — tiga batas sekaligus. Kalau varian ini tiba-tiba
-      // 400 invalid_input, tanggal inilah yang membusuk, bukan backend-nya.
       dueDate: '2027-06-30',
       version: 1,
     },
@@ -947,20 +728,6 @@ export const VARIANTS = [
     note: 'sengaja PALING AKHIR: membuktikan dasbor memantulkan hasil 120/125/126, bukan sekadar membaca tabel',
   },
 
-  // ---- 5.4 unit-work · ENGINE B, mutasi pertama yang pernah berhasil ----
-  //
-  // Engine B menopang 33 endpoint di empat mount dan sampai sebelum varian ini
-  // **belum pernah dijalankan oleh satu pun mutasi yang berhasil**. Ia tidak
-  // memakai `permission_key` sama sekali: scope grant (`own`/`assigned`/`unit`)
-  // dicocokkan LANGSUNG dengan verb. Yang dibuktikan di bawah:
-  //
-  //   create/edit/delete/assign  → scope `unit` (ka-urmin) lolos atas berkas
-  //                                milik orang lain (op-urmin, scope `own`)
-  //   read                       → staf-urmin ber-scope `own` lolos atas berkas
-  //                                orang lain SEMATA karena ada tugas untuknya
-  //
-  // Cabang kedua itu yang paling mudah salah diporting: ia satu-satunya tempat
-  // Engine B melihat ke tabel LAIN (sdl_unit_work_tasks) sebelum memutuskan.
   {
     n: 21, variant: 'buat-berkas', mount: 'unit-work', method: 'POST',
     path: '/api/v1/unit-work/urmin/records',
@@ -979,8 +746,6 @@ export const VARIANTS = [
     actors: ['kaUrmin'],
     body: {
       category: 'Persuratan',
-      // Judul dan kategori SENGAJA tidak berubah: keduanya penanda fixture.
-      // Yang disunting hanya deskripsi.
       title: 'Berkas uji penyuntingan unit-work',
       description: 'Deskripsi sudah disunting lewat jalur tulis harness.',
       classification: 'biasa',
@@ -1036,15 +801,6 @@ export const VARIANTS = [
     note: 'dibatalkan PEMBERI tugas, bukan penerimanya — satu-satunya transisi yang menuntut who == from_user',
   },
 
-  // ---- 5.7 urmin-registry · surat keluar, dari draf sampai keputusan ----
-  //
-  // Rantai lengkapnya: buat → sunting → baca ulang → ajukan → baca workflow →
-  // setujui / tolak. Dua pasang bergantung urutan dan tidak boleh dibalik:
-  // 45 sesudah 46, dan 48/51 sesudah 49 yang bersangkutan.
-  //
-  // Catatan penting: `urminregisterOwned` menolak lewat `errUrminRegisterDenied`
-  // yang dipetakan ke 403, sedangkan register yang tidak ada menjadi 404 —
-  // dua jalur yang gampang tertukar saat memporting.
   {
     n: 44, variant: 'buat-register', mount: 'urmin-registry', method: 'POST',
     path: '/api/v1/urmin/registry/',
@@ -1055,8 +811,6 @@ export const VARIANTS = [
       title: 'Surat keluar baru hasil uji jalur tulis',
       classification: 'biasa',
       fields: {
-        // R5G13: `nomorSurat` SENGAJA tidak dikirim. Backend merakitnya sendiri
-        // saat draf dibuat, dan apa pun yang dikirim pemanggil akan ditimpa.
         tujuan: 'Kepala Bagian Perencanaan Polda',
         tanggalSurat: '2026-10-01',
         perihal: 'Permohonan data dukung perencanaan',
@@ -1076,9 +830,6 @@ export const VARIANTS = [
     actors: ['kaUrmin'],
     body: {
       kind: 'surat_keluar',
-      // Kode dan judul tidak berubah: `ref_code` adalah penanda fixture, dan
-      // mengubahnya akan membuat varian ini mencari baris yang salah di run
-      // berikutnya.
       code: 'SK-2026-911',
       title: 'Surat keluar uji penyuntingan',
       classification: 'biasa',
@@ -1142,15 +893,6 @@ export const VARIANTS = [
     note: 'penolakan menuntut catatan minimal 8 karakter; persetujuan tidak. Versi 2 karena varian 49 sudah menaikkannya dari 1',
   },
 
-  // ---- R5G6: lampiran bukti hasil tindak lanjut ----
-  //
-  // Dua varian baca saja. Unggah sungguhan (144) TIDAK diuji di sini: harness
-  // mengirim body JSON, sedangkan endpoint itu menerima multipart. Yang sudah
-  // dibuktikan tanpa mengunggah: berkas fixture bisa didaftar dan diunduh oleh
-  // KEDUA pihak, dan probe 144 memastikan penerbit ditolak 403.
-  // Dua varian ini menguji endpoint 144 TANPA multipart, dan itu bisa karena
-  // kedua penolakannya terjadi SEBELUM body diurai. Keduanya menutup cabang
-  // yang tidak terjangkau probe, yang fixture-nya sudah gagal di gerbang pihak.
   {
     n: 144, variant: 'penerbit-ditolak-unggah', mount: 'dispositions', method: 'POST',
     path: '/api/v1/urmin/dispositions/{taskId}/attachments', params: { taskId: 'dispositionHistoryId' },
@@ -1177,18 +919,6 @@ export const VARIANTS = [
     note: 'penerbit membuka bukti saat menelaah; sha256 diperiksa ulang sebelum dikirim',
   },
 
-  // ---- R5G3: arsip disposisi. SENGAJA PALING AKHIR ----
-  //
-  // Mengarsipkan menulis satu sdl_unit_work_records DAN satu sdl_urmin_registry
-  // ber-kind 'arsip'. Keduanya ikut terbaca varian register 44-47 di atas, jadi
-  // menaruh varian ini lebih awal akan menggeser golden mereka karena urutan,
-  // bukan karena perbedaan backend. Apa pun yang ditambahkan nanti, taruh
-  // SEBELUM blok ini.
-  //
-  // Aktornya ka-urmin: scope 'unit' di urmin, jadi ia lolos KEDUA gerbang —
-  // baca surat lewat Engine A, dan wewenang membuat register. kasubbagren yang
-  // merupakan pihak disposisinya justru TIDAK bisa; lihat catatan B9 di
-  // API-CONTRACT.md §5.15.
   {
     n: 143, variant: 'arsipkan-disposisi', mount: 'dispositions', method: 'POST',
     path: '/api/v1/urmin/dispositions/{taskId}/archive', params: { taskId: 'dispositionHistoryId' },
@@ -1202,11 +932,6 @@ export const VARIANTS = [
     note: 'ref_code deterministik membuat percobaan kedua bertabrakan di UNIQUE: 409 already_archived, bukan entri ganda',
   },
 
-  // ---- R5G7: dua kategori arsip. WAJIB sesudah blok arsip di atas ----
-  //
-  // Justru baris yang DIBUAT varian 143 itulah yang hendak dilihat di sini.
-  // Ketiganya read-only, jadi menaruhnya paling belakang tidak menggeser
-  // golden siapa pun.
   {
     n: 43, variant: 'arsip-dari-disposisi', mount: 'urmin-registry', method: 'GET',
     path: '/api/v1/urmin/registry/?kind=arsip&source=disposisi',
@@ -1226,11 +951,6 @@ export const VARIANTS = [
     note: 'nilai di luar manual/disposisi ditolak 400 invalid_source, bukan didiamkan jatuh ke semua',
   },
 
-  // ---- R5G13: nomor surat yang tidak dapat dirakit ----
-  //
-  // Empat bagian wajib, dan tiap kekurangannya punya kode errornya sendiri.
-  // Varian ini memastikan backend menolak di DEPAN, sebelum transaksi dibuka —
-  // kalau tidak, draf tanpa nomor akan tersimpan dan deret ikut terbakar.
   {
     n: 44, variant: 'nomor-tanpa-jenis-surat', mount: 'urmin-registry', method: 'POST',
     path: '/api/v1/urmin/registry/',
@@ -1258,12 +978,6 @@ export const VARIANTS = [
     note: '400 unit_nomor_required; akhiran unit hanya boleh Bagrenmin atau salah satu dari empat unit terdaftar',
   },
 
-  // ---- R5G12: siklus penuh master data, dan ia membersihkan dirinya ----
-  //
-  // Tambah -> sunting -> hapus atas kode buatan sendiri (`ZX`), sehingga tabel
-  // master kembali persis seperti semula begitu rangkaian ini selesai. Itu
-  // syaratnya: master data TIDAK ikut di-TRUNCATE seed-docs, jadi apa pun yang
-  // ditinggalkan di sini akan menumpuk antar-run.
   {
     n: 150, variant: 'tambah-jenis-surat', mount: 'admin-master', method: 'POST',
     path: '/api/v1/admin/master/jenis-surat',
@@ -1292,9 +1006,6 @@ export const VARIANTS = [
     note: 'menutup siklus; tabel master kembali seperti sebelum rangkaian ini',
   },
 
-  // ---- R5G10: pencarian master kode arsip ----
-  //
-  // Read-only sepenuhnya; data referensi tidak disentuh varian mana pun.
   {
     n: 147, variant: 'cari-nama-perkara', mount: 'kode-arsip', method: 'GET',
     path: '/api/v1/urmin/kode-arsip/?q=buku%20tamu',
@@ -1333,9 +1044,6 @@ export function assertRegistryComplete() {
     if (seen.has(endpoint.n)) throw new Error(`nomor endpoint ganda: ${endpoint.n}`)
     seen.add(endpoint.n)
   }
-  // 143 sejak R5G3 (arsip disposisi). Penomorannya MELANJUTKAN, bukan
-  // menyisip, supaya nomor yang sudah dirujuk golden file dan dokumen lain
-  // tidak bergeser.
   const TOTAL = 152
   const missing = []
   for (let n = 1; n <= TOTAL; n++) if (!seen.has(n)) missing.push(n)
@@ -1346,8 +1054,6 @@ export function assertRegistryComplete() {
     throw new Error(`registry berisi ${REGISTRY.length} entri, seharusnya ${TOTAL}`)
   }
 
-  // Varian: nomornya harus merujuk endpoint yang ada, namanya unik per endpoint,
-  // dan aktornya eksplisit — varian tanpa aktor bersesi tidak menulis apa pun.
   const seenVariants = new Set()
   for (const variant of VARIANTS) {
     if (!seen.has(variant.n)) {

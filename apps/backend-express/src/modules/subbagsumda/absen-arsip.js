@@ -15,25 +15,6 @@ import { GABUNGAN, namaSheetDari } from './absen-urai.js'
 import { bacaTerkunci } from './ukp.js'
 import { HARI_INI, HttpError, body, makeHandle, teks } from './umum.js'
 
-/**
- * R5H53: Subbagsumda — Absen tahap 2: lima rekap, DSP golongan, tutup buku bulanan. Migrasi 103. EXPRESS SAJA.
- * Dokumen: docs/R5H53-SUMDA-ABSEN-REKAP.md § 1.3–1.4 (K1–K11, T11–T29, R1–R25). Dipasang dari absen.js sebelum notFound.
- *
- *   GET    /api/v1/subbagsumda/absen/rekap?jenis=&periode=&versi=     R  satu dari lima rekap (hari ini / arsip)
- *   HEAD   /api/v1/subbagsumda/absen/rekap/unduh                      405 tanpa query/audit (T28)
- *   GET    /api/v1/subbagsumda/absen/rekap/unduh[?periode=&versi=]    R  .xlsx lima rekap (+ nominatif arsip)
- *   GET    /api/v1/subbagsumda/absen/dsp-golongan                     R
- *   PUT    /api/v1/subbagsumda/absen/dsp-golongan                     M  (hak sebelum body)
- *   GET    /api/v1/subbagsumda/absen/tutup-buku                       R  riwayat arsip
- *   POST   /api/v1/subbagsumda/absen/tutup-buku                       M  (hak sebelum body)
- *   GET    /api/v1/subbagsumda/absen/tutup-buku/:periode?versi=&…     R  nominatif beku (saringan = GET /absen)
- *   GET    /api/v1/subbagsumda/absen/tutup-buku/:periode/keluar-masuk R  R5H55: kejadian Keluar-Masuk beku bulan itu
- *
- * OTORISASI: bukan Engine A dan bukan Engine B. Guard operasional + PERMIT_SQL Sumda (umum.js), diputus sebelum data atau
- * body dibaca. Tanpa predikat visibilitas per baris (K4 R5H52): pemegang absen.read melihat seluruh nominatif, maka rekap
- * dan arsip pun utuh. Saringan dan paginasi nominatif arsip di SQL.
- */
-
 const handle = makeHandle({
   sdl_sumda_absen_arsip_aktif_uq: 'version_conflict',
   sdl_sumda_absen_arsip_versi_uq: 'version_conflict',

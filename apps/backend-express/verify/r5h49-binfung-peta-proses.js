@@ -1,15 +1,3 @@
-/**
- * Verifikasi R5H49: Subbagbinfung — Peta Proses Bisnis (migrasi 092). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h49-binfung-peta-proses.js
- *
- * A capabilities · B tambah 5 varian format · C validasi judul · D isi tidak cocok · E ganti berkas · F ubah judul + riwayat ·
- * G cari/urut/paginasi · H hapus soft · I batas versi sebelum body · J riwayat · K audit · L Kabag baca saja · M penyimpanan ·
- * N regresi WEBP di menu lain.
- *
- * MENULIS KE DATABASE: peta berjudul berawalan UJI-R5H49- beserta versi, riwayat, dan auditnya; dihapus di awal dan di akhir.
- */
 import { createHash } from 'node:crypto'
 
 import pg from 'pg'

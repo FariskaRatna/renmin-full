@@ -11,16 +11,6 @@ import { Browser } from '../browser.js'
 import { appS3, buatBucket, s3Cfg, sesiDi } from './r6c.js'
 import { zip } from '../xlsx-uji.js'
 
-/**
- * R5H48 — Subbagbinfung ABK (migrasi 091). EXPRESS SAJA: `x27_`, sesudah x26.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk demo) · grant unit lain / tanpa keanggotaan / permission
- * Binfung lain → capabilities kosong + 403 di semua endpoint tanpa jejak · read tanpa impor dan impor tanpa read → 403
- * SEBELUM body dibaca · CSRF/Origin · strict query/multipart/JSON · berkas berbahaya (bukan xlsx, polyglot, makro,
- * externalLinks, zip terenkripsi, DTD) ditolak tanpa jejak · teks `<script>` disimpan sebagai teks · pratinjau tanpa jejak ·
- * sidik/harap · duplikat · balapan dua simpan · id silang 404 tanpa audit unduh · CHECK DB · kunci evidence kosong
- * fail-closed · mode s3 bf-ab + pembersih · pencabutan.
- */
 const raw = (s) => Buffer.from(s, 'utf8')
 const PALSU = '00000000-0000-4000-8000-000000000000'
 const B = '/api/v1/subbagbinfung/abk'
@@ -162,8 +152,6 @@ export async function verifyR5H48BinfungAbk({ env }) {
   const dtd = zip([{ name: '[Content_Types].xml', text: CT },
     { name: 'xl/workbook.xml', text: '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaaaaaa"><!ENTITY b "&a;&a;&a;&a;&a;&a;">]><workbook><sheets><sheet name="A" r:id="rId1"/></sheets></workbook>' }])
   status(await pratinjau(penuh, dtd), 400, 'entitas/DTD tidak diekspansi')
-  // Pemilik 2026-12-09: printerSettings bawaan Office lolos pemeriksa paket (lalu gagal di pembaca karena workbook uji kosong),
-  // .bin lain di folder itu tetap invalid_file_type.
   const ps = await pratinjau(penuh, office('xl/printerSettings/printerSettings1.bin'))
   truthy(ps.status === 400 && !ps.text.includes('invalid_file_type'), `printerSettings bawaan tidak ditolak sebagai berkas berbahaya (${ps.text.slice(0, 80)})`)
   contains(await pratinjau(penuh, office('xl/printerSettings/evil.bin')), 'invalid_file_type', '.bin lain di printerSettings tetap ditolak')

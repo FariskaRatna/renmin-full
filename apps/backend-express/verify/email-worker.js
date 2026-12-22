@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * Menguji mesin keadaan outbox email: klaim, lease, backoff, dan batas enam
- * percobaan.
- *
- * SQL-nya disalin verbatim dari Go, jadi yang berisiko bukan query-nya
- * melainkan alur JavaScript di sekelilingnya — cabang mana yang permanen,
- * mana yang dijadwal ulang, dan kapan `attempts` dibaca. Itu yang diuji di
- * sini, dan harness tidak bisa menyentuhnya sama sekali karena worker tidak
- * punya endpoint.
- *
- * SELURUH pengujian berjalan di dalam SATU transaksi yang selalu di-ROLLBACK,
- * termasuk fixture-nya. Database tidak berubah sedikit pun, jadi alat ini aman
- * dijalankan di antara capture dan compare.
- *
- * Jalankan (butuh akses database):
- *   docker compose --env-file .env -f infra/compose.dev.yaml -f infra/compose.harness.yaml \
- *     run --rm --build --entrypoint node harness verify/email-worker.js
- */
 import pg from 'pg'
 
 import { deliverIntakeOne } from '../src/notifications/intake.js'
@@ -52,12 +34,6 @@ async function userId(client, username) {
   return rows[0].id
 }
 
-/**
- * Fixture minimum untuk kedua antrean. Unit WAJIB `urmin`: klausa
- * `t.unit_key='urmin'` di klaim disposisi dan `d.recipient_unit='urmin'` di
- * klaim intake menyaringnya, dan seluruh data seed harness ada di subbagren —
- * itu sebabnya outbox di database uji selalu kosong.
- */
 async function seedFixtures(client) {
   const issuer = await userId(client, 'ka-urmin')
   const assignee = await userId(client, 'staf-urmin')
@@ -110,11 +86,6 @@ async function main() {
     process.stdout.write('Mesin keadaan outbox email (semua di dalam transaksi yang di-ROLLBACK)\n\n')
     const { assignee, distributionId, taskId } = await seedFixtures(client)
 
-    // ---- 1. Alamat .invalid: gagal PERMANEN, bukan dijadwal ulang ----
-    //
-    // Ke-13 akun seed beralamat <username>@siera.invalid. Tanpa penjaga ini
-    // setiap deployment uji akan mencoba enam kali per notifikasi ke domain
-    // yang dijamin tidak ada.
     let id = await queueDisposition(client, taskId, assignee)
     await deliverOne(client, stubMailer('ok'))
     let state = await row(client, OUTBOX, id)
@@ -165,11 +136,6 @@ async function main() {
       state.status === 'failed' && state.attempts === 6 && state.error_code === 'smtp_delivery_failed',
       JSON.stringify(state))
 
-    // ---- 6. Pemulihan baris yang tersangkut di 'sending' ----
-    //
-    // Proses yang mati setelah percobaan terakhir meninggalkan lease yang
-    // kedaluwarsa. Tanpa pernyataan pemulihan di awal claim(), baris itu
-    // akan diklaim ulang selamanya oleh cabang lease.
     await client.query(
       `UPDATE ${OUTBOX} SET status='sending',attempts=6,lease_until=now()-interval '5 minutes',error_code=NULL
         WHERE id=$1::uuid`,

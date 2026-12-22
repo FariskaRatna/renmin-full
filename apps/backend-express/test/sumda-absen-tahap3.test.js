@@ -1,7 +1,3 @@
-/**
- * R5H55 — bagian murni Absen tahap 3: kunci kejadian/Sprin, instansi dari jabatan, status Sprin, pengurai sheet KELUAR-MASUK
- * dan kolom Sprin LUAR STRUKTUR. Berkas dibuat dengan buildXlsx (meniru T1/T7 dokumen R5H55).
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

@@ -13,15 +13,6 @@ import {
 import { uniqueDraftSections } from './sections.js'
 import { decodeSheet, normalizeSheet, sheetArg, validSheet } from './sheet.js'
 
-/**
- * Draf arahan pimpinan, port dari internal/directives/draft.go.
- *
- * Satu draf privat per akun Kabagrenmin (UNIQUE issuer_id). `revision` adalah
- * compare-and-swap: tab autosave yang basi tidak boleh menimpa draf yang lebih
- * baru secara diam-diam. Nilai yang tidak cocok selalu menjadi 409
- * draft_conflict, tidak pernah penulisan yang berhasil.
- */
-
 const DRAFT_SCHEMA = {
   title: 'string',
   body: 'string',
@@ -40,14 +31,6 @@ const DELETE_SCHEMA = { revision: 'int' }
 
 const LOCAL_DATETIME_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/
 
-/**
- * Padanan time.Parse("2006-01-02T15:04") plus pemeriksaan format ulang.
- *
- * Dua langkah itu di Go menolak hal yang berbeda: Parse menolak jam 25 dan
- * bulan 13, sedangkan perbandingan format ulang menolak tanggal yang bergulir
- * seperti 2026-02-31. Date milik JS justru MENERIMA keduanya dengan
- * menggulung ke bulan berikutnya, jadi komponennya diperiksa satu per satu.
- */
 function validLocalDateTime(value) {
   if (!LOCAL_DATETIME_RE.test(value)) return false
   const year = Number(value.slice(0, 4))
@@ -70,15 +53,8 @@ function validDraft(d) {
   if ([...d.body].length > 4000) return false
   if (!validKind(d.kind) || !validPriority(d.priority)) return false
   if (!uniqueDraftRecipients(d.recipients ?? [])) return false
-  // R5H1. Bentuk saja: kunci harus dikenal dan tidak berulang. Kombinasi
-  // 'sections' DAN 'recipients' terisi bersamaan DITERIMA di sini walau ditolak
-  // saat kirim — autosave tidak boleh mulai gagal saat penulisnya sedang
-  // berpindah dari satu cara menunjuk ke cara yang lain.
   if (!uniqueDraftSections(d.sections ?? [])) return false
   if (d.dueAt !== '' && !validLocalDateTime(d.dueAt)) return false
-  // Bentuk saja, SENGAJA bukan LETTER_LINK_SQL. Draf adalah kertas buram privat
-  // yang tidak pernah dikirim, dan autosave tidak boleh mulai gagal selagi
-  // penulisnya masih memilih. Gerbang sesungguhnya berjalan saat kirim.
   if (d.incomingId !== undefined && !UUID_RE.test(d.incomingId)) return false
   return validSheet(d.sheet)
 }
@@ -107,14 +83,7 @@ export function getDraft({ pool }) {
     }
 
     const row = rows[0]
-    // recipient_ids bertipe jsonb. node-postgres sudah mem-parse-nya menjadi
-    // nilai JS, sedangkan Go menerimanya sebagai []byte lalu json.Unmarshal.
-    // Keduanya harus menghasilkan array yang sama; bentuk lain berarti baris
-    // rusak, dan Go menjawab 503 untuk itu — bukan mengarang array kosong.
     const recipients = Array.isArray(row.recipient_ids) ? row.recipient_ids : undefined
-    // section_keys NOT NULL DEFAULT '[]' sejak migrasi 040, jadi tidak ada
-    // baris sah yang bisa memberi bentuk lain. Diperiksa dengan ukuran yang
-    // sama seperti recipient_ids: bentuk lain berarti baris rusak, dan itu 503.
     const sectionKeys = Array.isArray(row.section_keys) ? row.section_keys : undefined
     if (!recipients || !sectionKeys) {
       deny(res, 503)
@@ -136,15 +105,9 @@ export function getDraft({ pool }) {
       priority: row.priority,
       dueAt: row.due_at_local,
       recipients,
-      // Urutan kunci mengikuti urutan deklarasi struct directiveDraft di Go:
-      // sections DI ANTARA recipients dan incomingId, bukan di akhir.
       sections: sectionKeys,
-      // TANPA omitempty di Go, berbeda dari summary: field draf lainnya pun
-      // selalu hadir, jadi di sini null ditulis apa adanya.
       incomingId: row.incoming_id ?? null,
     }
-    // R5H2. omitempty, BERBEDA dengan incomingId: draf tanpa lembar (dan draf
-    // sebelum 041) harus tetap terbaca byte-identik. Kunci terakhir di struct.
     if (sheet !== undefined) draft.sheet = sheet
 
     respond(res, 200, {
@@ -165,13 +128,8 @@ export function putDraft({ pool }) {
       return
     }
     const d = decoded.value
-    // Go mengubah nil menjadi [] sebelum marshal, sehingga kolomnya tidak
-    // pernah berisi JSON null.
     const recipients = JSON.stringify(d.recipients ?? [])
     const sectionKeys = JSON.stringify(d.sections ?? [])
-    // R5H2: disimpan apa adanya (setelah normalisasi), TANPA memeriksa master
-    // disposisi -- kertas buram tidak boleh mulai gagal disimpan hanya karena
-    // Superadmin menghapus satu opsi. Gerbangnya ada saat kirim.
     const sheet = sheetArg(normalizeSheet(d.sheet))
 
     let rows
@@ -192,8 +150,6 @@ export function putDraft({ pool }) {
       return
     }
 
-    // Nol baris berarti klausa WHERE pada DO UPDATE tidak terpenuhi: draf sudah
-    // berpindah revisi sejak terakhir dibaca klien.
     if (rows.length === 0) {
       draftConflict(res)
       return
@@ -229,17 +185,10 @@ export function deleteDraft({ pool }) {
           if (current.rows.length === 0) return 'conflict'
           currentRevision = Number(current.rows[0].revision)
         } catch {
-          // Go memeriksa `rev != p.Revision` SEBELUM `err != nil` (draft.go:163).
-          // Saat query gagal, rev tertinggal 0, sehingga kegagalan database
-          // dengan revisi bukan-nol menjadi 409 draft_conflict — bukan 503.
-          // Terlihat keliru, tapi kontraknya beku; lihat DEVIATIONS.md.
           if (revision !== 0) return 'conflict'
           throw new Error('draft lookup failed')
         }
         if (currentRevision !== revision) return 'conflict'
-        // Unggahan privat ikut terhapus bersama draf — kalau tidak, berkas itu
-        // menjadi yatim: tidak terlihat di draf mana pun dan tidak pernah
-        // terkirim bersama arahan.
         await client.query(
           'DELETE FROM sdl_leadership_directive_files WHERE issuer_id=$1::uuid AND directive_id IS NULL',
           [req.actor],
@@ -268,9 +217,4 @@ export function deleteDraft({ pool }) {
   }
 }
 
-/**
- * Dilempar supaya transaksi ikut di-rollback saat baris draf lenyap di antara
- * SELECT FOR UPDATE dan DELETE. Go memakai `return` sesudah respond, dan
- * `defer tx.Rollback` yang membatalkannya; di sini rollback-nya dipicu lemparan.
- */
 class DraftVanished extends Error {}

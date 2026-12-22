@@ -1,8 +1,3 @@
-/**
- * R5H49 Peta Proses Bisnis — lapis kedua hak baca (pola binfung-spip-hak.test.js). Router sungguhan + pool tiruan: `need`
- * lolos, lalu query yang dikirim diperiksa memuat hakBaca dengan aktor dan [read, manage]. Mutasi tanpa manage -> 403 tanpa
- * query data dan tanpa membaca body.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

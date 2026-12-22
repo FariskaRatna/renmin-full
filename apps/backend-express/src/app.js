@@ -53,27 +53,11 @@ import { createSuratMasukRouter } from './modules/urmin/surat-masuk.js'
 import { createPersuratanRouter } from './modules/persuratan/index.js'
 import { createFileStore } from './storage/files.js'
 
-/**
- * Perakitan router, padanan NewRouterWithAuth (internal/httpapi/router.go:32).
- *
- * URUTAN PENDAFTARAN ADALAH KONTRAK. chi memakai radix tree sehingga segmen
- * statis selalu menang atas parameter, apa pun urutan deklarasinya. Express
- * mencocokkan BERURUTAN — route statis wajib didaftarkan sebelum `:param` yang
- * setara, kalau tidak ia tidak akan pernah tereksekusi.
- *
- * Tahap 2 baru memasang /api/v1/auth. Mount lain menyusul di Tahap 4.
- */
 export function createApp({ pool, config, mailer: injectedMailer, files: injectedFiles }) {
   const app = express()
 
-  // R6C: satu lapisan penyimpanan berkas per proses (K12), diteruskan ke router seperti `config`.
-  // Bawaan dibuat dari config (mode 'db' bila SDL_FILE_STORAGE kosong) sehingga pemanggil lama
-  // (suite keamanan, verify) tetap berperilaku seperti sebelum R6C.
   const files = injectedFiles ?? createFileStore(config)
 
-  // Go membaca RemoteAddr langsung dan SENGAJA tidak mempercayai header
-  // X-Forwarded-For. 'trust proxy' dibiarkan mati supaya req.socket.remoteAddress
-  // tetap jadi sumber IP, sama seperti remoteIP() di captcha.go:26.
   app.set('trust proxy', false)
   app.disable('x-powered-by')
   app.set('etag', false)
@@ -81,8 +65,6 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   app.use(requestId)
   app.use(securityHeaders)
 
-  // Satu Mailer dipakai bersama lapisan auth dan worker outbox, meniru
-  // main.go yang membuat `smtpMailer` sekali lalu menyerahkannya ke keduanya.
   const mailer = injectedMailer ?? new Mailer(config.smtp)
 
   app.get('/healthz', (req, res) => {
@@ -103,12 +85,6 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
 
   // Modul identitas: Superadmin + identity.roles.manage.
   v1.use('/admin', requireRoleEditor(pool, config), createAdminRouter({ pool, config, files }))
-  // R5G12: master data persuratan. Guard Superadmin yang sama dengan /admin
-  // lainnya — ini konfigurasi, bukan pekerjaan unit. Mount terpisah supaya
-  // /master/:set tidak bersaing dengan route ber-parameter di createAdminRouter.
-  // R5H25: tahap pekerjaan aktif/nonaktif. Dipasang di path-nya sendiri dan SEBELUM master data
-  // persuratan supaya /master/tahap-pekerjaan[/:jenis] tidak ditangkap /master/:set (404), dan
-  // supaya request /admin lainnya tidak menjalankan guard tambahan.
   v1.use('/admin/master/tahap-pekerjaan', requireRoleEditor(pool, config), createMasterTahapRouter({ pool }))
   v1.use('/admin', requireRoleEditor(pool, config), createMasterDataRouter({ pool }))
 
@@ -117,19 +93,12 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagsumda/registry', operational, createSumdaRouter({ pool, config, files }))
   v1.use('/subbagbinfung/registry', operational, createBinfungRouter({ pool, config, files }))
   v1.use('/urmin/registry', operational, createUrminRegisterRouter({ pool, config, files }))
-  // R5G10: master kode arsip. Mount sendiri, BUKAN sub-path /urmin/registry —
-  // di sana ia akan bersaing dengan /:id, dan Express mencocokkan route secara
-  // berurutan sehingga segmen statis tidak otomatis menang.
   v1.use('/urmin/kode-arsip', operational, createKodeArsipRouter({ pool }))
   v1.use('/urmin/jenis-surat', operational, createJenisSuratRouter({ pool }))
   v1.use('/urmin/surat-opsi', operational, createSuratOpsiRouter({ pool }))
-  // R5H8: pilihan dropdown umum per unit (migrasi 047, Express saja). Prefix
-  // per unit supaya ikut peralihan Caddy yang sudah ada (urmin, subbag*).
   v1.use('/urmin/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'urmin' }))
   v1.use('/subbagsumda/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'subbagsumda' }))
   v1.use('/subbagbinfung/opsi-dropdown', operational, createOpsiDropdownRouter({ pool, unit: 'subbagbinfung' }))
-  // R5H38: Perkasatfung (migrasi 080, Express saja). Mount spesifik, tidak bertabrakan dengan /subbagbinfung/registry.
-  // R5H45: Perkap dan SOP memakai cetakan yang sama atas tabel yang sama, dipisah oleh kolom hierarki (migrasi 088).
   v1.use('/subbagbinfung/perkap', operational, createPerkapRouter({ pool, config, files }))
   v1.use('/subbagbinfung/perkasatfung', operational, createPerkasatfungRouter({ pool, config, files }))
   v1.use('/subbagbinfung/sop', operational, createSopRouter({ pool, config, files }))
@@ -145,9 +114,6 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagbinfung/spip', operational, createSpipRouter({ pool, config, files }))
   // R5H48: ABK Subbagbinfung (migrasi 091, Express saja): snapshot impor SI ABK. Registry kind=abk tidak disentuh.
   v1.use('/subbagbinfung/abk', operational, createAbkRouter({ pool, config, files }))
-  // R5H27: Master Personel + Monitoring Pensiun + Dashboard Sumda (migrasi 068, Express saja).
-  // Tiga mount spesifik, bukan satu '/subbagsumda', supaya request registry/opsi-dropdown
-  // tidak menjalankan guard dua kali. Semuanya di bawah pola Caddy /api/v1/subbagsumda/*.
   v1.use('/subbagsumda/dashboard', operational, createSumdaDashboardRouter({ pool }))
   v1.use('/subbagsumda/personel', operational, createSumdaPersonelRouter({ pool }))
   v1.use('/subbagsumda/pensiun', operational, createSumdaPensiunRouter({ pool }))
@@ -171,8 +137,6 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   // R5H34: Animo SIP (impor terpisah, migrasi 077) + Prediksi & Rekap UKP dari Master Personel. Express saja.
   v1.use('/subbagsumda/animo', operational, createSumdaAnimoRouter({ pool }))
   v1.use('/subbagsumda/ukp', operational, createSumdaUkpRouter({ pool }))
-  // R5H50: Belanja Rutin Pengadaan (migrasi 093, Express saja). Mount spesifik SEBELUM paket R5H36; router diakhiri notFound,
-  // sehingga /pengadaan/rutin/... tidak pernah sampai ke `/:id` paket.
   v1.use('/subbagsumda/pengadaan/rutin', operational, createSumdaRutinRouter({ pool, config, files }))
   // R5H36: Pengadaan barang dan jasa (migrasi 076, Express saja).
   v1.use('/subbagsumda/pengadaan', operational, createSumdaPengadaanRouter({ pool, config, files }))
@@ -191,16 +155,12 @@ export function createApp({ pool, config, mailer: injectedMailer, files: injecte
   v1.use('/subbagren/progar', operational, createProgarRouter({ pool, config, files }))
   // R5H13: Dokumen Perencanaan + Monitoring Kinerja & LKIP (migrasi 051, Express saja).
   v1.use('/subbagren/perencanaan', operational, createPerencanaanRouter({ pool, config, files }))
-  // R5H21: persuratan antar-unit (migrasi 064, Express saja). Prefix baru: Caddy harus
-  // mengalihkan /api/v1/persuratan/* ke Express (SDL_EXPRESS_PATHS).
   v1.use('/persuratan', operational, createPersuratanRouter({ pool, config, files }))
   v1.use('/leadership/directives', operational, createDirectivesRouter({ pool, config, files }))
   v1.use('/urmin/surat-masuk', operational, createSuratMasukRouter({ pool, config, files }))
   v1.use('/urmin/distribution-inbox', operational, createDistributionInboxRouter({ pool, config, files }))
   v1.use('/urmin/dispositions', operational, createDispositionsRouter({ pool, config, files }))
 
-  // Guard ad-hoc, bukan salah satu dari dua engine. Keduanya memasang
-  // pemeriksanya sendiri di dalam router.
   v1.use('/portal/posts', createPortalRouter({ pool, config, files }))
   v1.use('/executive/v2', createExecutiveRouter({ pool, config, files }))
 

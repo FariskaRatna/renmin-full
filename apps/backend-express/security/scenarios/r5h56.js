@@ -2,19 +2,6 @@ import { buildXlsx } from '../../src/http/xlsx.js'
 import { contains, equal, status } from '../assert.js'
 import { awalanUji, nrpUji } from '../nomor-uji.js'
 
-/**
- * R5H56 — daftar pilihan Master Personel dikelola Superadmin (migrasi 105). EXPRESS SAJA: `x34_`, setelah x33.
- *
- * Yang dibuktikan, karena harness golden tidak bisa melihatnya:
- *   - lima set baru di /admin/master hanya lewat AuthorizeRoleEditor: anonim 401, akun Subbagsumda yang SAH (ber-U,
- *     bisa menambah Jabatan) 403, pemegang grant unit lain 403; Superadmin tanpa CSRF/Origin, must_change_password,
- *     role nonaktif, atau tanpa identity.roles.manage 403;
- *   - operator tidak bisa menulis lima set lewat jalur Jabatan/Bagian (`/personel/opsi/:set` → 400, tanpa baris);
- *   - validasi nama: karakter kendali, bidi, zero-width, surrogate tunggal, di atas batas kolom, kode tidak sah → 400;
- *   - hapus pilihan yang dipakai → 409; formulir menolak nilai di luar daftar;
- *   - impor tanpa hak lengkap 403 SEBELUM body dibaca; peringatan impor tanpa nilai sel;
- *   - audit master_data.* hanya {set, code}.
- */
 const M = '/api/v1/admin/master'
 const PER = '/api/v1/subbagsumda/personel'
 const LIMA = ['sumda-pangkat-pertama', 'sumda-agama', 'sumda-dikpol', 'sumda-dikbang', 'sumda-dikum']
@@ -41,8 +28,6 @@ export async function verifyR5H56SumdaMasterDataPersonel({ env }) {
   const tulis = (s, set, code, name, mutation = true, options = {}) => s.call('POST', `${M}/${set}`, { code, name }, mutation, options)
   const jumlah = async (q, p = []) => Number((await env.pool.query(q, p)).rows[0].n)
 
-  // ---- 1. Guard lima set ----
-  // Operator ini SAH di Master Personel (boleh menambah Jabatan): 403 di bawah murni dari guard admin.
   status(await op.call('POST', `${PER}/opsi/jabatan`, { name: 'Jabatan R5H56 Sah' }, true), 201, 'operator ber-U tambah Jabatan (jalur sah)')
   for (const set of LIMA) {
     status(await anon.call('GET', `${M}/${set}`), 401, `anonim baca ${set}`)

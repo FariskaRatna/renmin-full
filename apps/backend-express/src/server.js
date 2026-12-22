@@ -8,21 +8,6 @@ import { startEmailWorker } from './notifications/urmin.js'
 import { createFileStore } from './storage/files.js'
 import { startFileCleaner } from './storage/pembersih.js'
 
-/**
- * Bootstrap proses, padanan cmd/api/main.go.
- *
- * Flag CLI yang sama dan URUTAN YANG SAMA: `--healthcheck` lebih dulu (ia
- * tidak menyentuh database sama sekali), lalu `--migrate` yang berjalan
- * SEBELUM verifikasi skema, lalu verifikasi, baru `--bootstrap-superadmin`.
- *
- * Urutan itu bukan gaya. `--migrate` harus jalan sebelum verifikasi karena
- * database barulah yang paling butuh migrasi dan pasti gagal verifikasi;
- * sebaliknya bootstrap dijalankan SESUDAH verifikasi karena ia menulis ke
- * tabel yang skemanya baru saja dipastikan benar.
- *
- * Worker email outbox dijalankan dari sini, bukan dari createApp — meniru
- * main.go yang memulainya di samping server HTTP, bukan di dalam router.
- */
 function log(level, msg, extra = {}) {
   process.stdout.write(`${JSON.stringify({ time: new Date().toISOString(), level, msg, ...extra })}\n`)
 }
@@ -48,12 +33,6 @@ async function main() {
     return
   }
 
-  // SENGAJA hanya DATABASE_URL di sini, bukan loadConfig() penuh. Go membaca
-  // SDL_AUTH_SECRET SESUDAH cabang --migrate dan --bootstrap-superadmin
-  // (main.go:96), sehingga keduanya bisa dijalankan terhadap lingkungan yang
-  // belum punya secret sama sekali — justru keadaan database yang baru dibuat.
-  // Memanggil loadConfig() lebih dulu akan menuntut secret untuk pekerjaan
-  // yang tidak memerlukannya.
   const databaseUrl = (process.env.DATABASE_URL ?? '').trim()
   if (databaseUrl === '') {
     log('ERROR', 'DATABASE_URL is not configured')
@@ -68,9 +47,6 @@ async function main() {
     process.exit(1)
   }
 
-  // `--migrate` berhenti sesudah menerapkan skema, tidak melanjutkan ke
-  // server. Migrasi TIDAK PERNAH jalan otomatis saat start normal — itu
-  // disengaja di Go dan dipertahankan di sini.
   if (hasFlag(args, 'migrate')) {
     try {
       const { applied, skipped } = await runMigrations(pool)
@@ -83,11 +59,6 @@ async function main() {
     }
   }
 
-  // Verifikasi penuh, padanan migrations.Verify(): bukan sekadar "ledger ada",
-  // melainkan ke-33 berkas hadir DAN checksum-nya cocok. Backend yang menyala
-  // di atas skema yang bergeser lebih berbahaya daripada backend yang menolak
-  // menyala. 33 SQL-nya ikut di dalam image (lihat Dockerfile) — padanan
-  // `//go:embed` di Go.
   try {
     const n = await verifyMigrations(pool)
     log('INFO', 'schema verified', { migrations: n })
@@ -96,9 +67,6 @@ async function main() {
     process.exit(1)
   }
 
-  // Bootstrap SESUDAH verifikasi skema: ia menulis ke sdl_users dan
-  // sdl_user_roles, dan menulis ke skema yang belum dipastikan benar adalah
-  // cara membuat akun Superadmin yang setengah jadi.
   if (hasFlag(args, 'bootstrap-superadmin')) {
     try {
       await bootstrapSuperadmin(pool, process.stdin)
@@ -110,8 +78,6 @@ async function main() {
     }
   }
 
-  // Baru di sini konfigurasi penuh dibaca — termasuk SDL_AUTH_SECRET dan
-  // penjaga SDL_COOKIE_SECURE yang mematikan proses di luar development.
   let config
   try {
     config = loadConfig()
@@ -126,16 +92,12 @@ async function main() {
   const files = createFileStore(config)
   const app = createApp({ pool, config, mailer, files })
 
-  // R6C K19: status object storage HANYA dicatat, tidak menghalangi start dan tidak masuk
-  // /readyz maupun /system/status — RustFS mati tidak boleh membuat API dianggap mati.
   const s3Status = files.client
     ? files.client.headBucket(2000).then((ok) => (ok ? 'reachable' : 'unreachable'))
     : Promise.resolve(config.s3Issue || 'not_configured')
   void s3Status.then((s3) => log('INFO', 'file storage', { mode: files.mode, s3, ...(config.fileKeyIssue ? { fileKey: config.fileKeyIssue } : {}) }))
   const { host, port } = parseAddr(config.httpAddr)
 
-  // Worker outbox, padanan `go notifications.Run(...)` di main.go:139.
-  // Default MATI selama transisi — lihat aturan 7 di startEmailWorker.
   const stopEmailWorker = startEmailWorker({ pool, config, mailer, log })
   // R6C K10: pembersih objek yatim harian, hanya di mode s3.
   const stopFileCleaner = startFileCleaner({ pool, files, log })

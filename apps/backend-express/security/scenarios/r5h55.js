@@ -6,15 +6,6 @@ import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 
-/**
- * R5H55 — Subbagsumda Absen tahap 3 (register Keluar-Masuk, riwayat Sprin Luar Struktur; migrasi 104). EXPRESS SAJA: `x33_`, sesudah x32.
- *
- * Yang dibuktikan: guard tanpa jejak di 14 rute baru (anonim 401, Superadmin 403 termasuk GET dan app demo, grant unit lain / tanpa
- * keanggotaan unit / must_change_password → 403; tidak ada kejadian, Sprin, atau audit baru) · matriks R/M (R saja: mutasi 403;
- * M saja: GET 403; body 1 MB tanpa M → 403, bukan 413) · CSRF/Origin · masukan jahat · IDOR (`:id` acak/terhapus, personel acak/
- * Tidak aktif → tanpa membocorkan status) · kerahasiaan keterangan + no. TR + no. Sprin (tidak di audit/badan galat) · unduhan
- * (header, tanpa <f>, HEAD 405 tanpa audit) · arsip kejadian kekal · pencabutan seketika.
- */
 const V = '/api/v1/subbagsumda/absen'
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))

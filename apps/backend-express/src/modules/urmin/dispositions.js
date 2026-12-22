@@ -49,31 +49,6 @@ import {
   validDispositionDue,
 } from './tasks.js'
 
-/**
- * Mount disposisi, port dari internal/urmin/r3c.go (364–624), r3d.go,
- * r3d2.go, dan r3d3.go. Sebelas endpoint, domain terakhir dalam migrasi.
- *
- * Seluruh helper rantainya sudah hidup di `tasks.js` sejak porting
- * `surat-masuk` dan `distribution-inbox` — berkas ini hanya merangkai, tidak
- * memutuskan. Itu disengaja: `taskChainValid` menentukan hasil di tiga mount
- * sekaligus dan dua salinannya akan terpisah begitu aturan rantainya berubah.
- *
- * Tiga hal yang menentukan bentuk berkas ini:
- *
- * 1. **Tiga lapis otorisasi yang tidak saling menggantikan.** `taskParty`
- *    (pihak dalam tugas), `dispositionEligible` (permission per verb), dan
- *    `leadershipAllowed` (grant `br_kabagrenmin` hidup di unit DAN klasifikasi
- *    yang sama). Endpoint 125 menuntut dua permission sekaligus, dan 126
- *    menolak pimpinan yang pernah menyentuh rantainya sendiri.
- * 2. **Penolakan menjadi 404, bukan 403, saat yang gagal adalah kepemilikan.**
- *    Bukan hanya kerapian: 403 atas tugas orang lain membocorkan bahwa tugas
- *    itu ada. 403 disediakan untuk kasus "kamu pihaknya, tapi wewenangmu kurang".
- * 3. **Urutan pemeriksaan ikut kontrak.** Pada 118–122 UUID diperiksa SEBELUM
- *    body, jadi taskId sampah menjawab 404 walau body-nya juga cacat.
- *    Pada 125/126 sebaliknya: `rootForFinal` jalan lebih dulu, sehingga tugas
- *    anak menjawab 404 walau body-nya kosong.
- */
-
 const REASON_SCHEMA = { reason: 'string', version: 'int' }
 
 const REVIEW_SCHEMA = { decision: 'string', reason: 'string', version: 'int' }
@@ -87,11 +62,6 @@ const FORWARD_SCHEMA = {
 
 const LEADERSHIP_UNITS = ['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung']
 
-/**
- * Membungkus pemeriksaan izin supaya kegagalannya menjadi
- * 503 `authorization_unavailable`, bukan 503 `unavailable`. Go membedakan
- * keduanya di hampir setiap handler, dan perbedaannya ikut terekam golden file.
- */
 async function authz(fn) {
   try {
     return await fn()
@@ -110,30 +80,6 @@ async function data(fn) {
   }
 }
 
-/**
- * Padanan dispositionWindow (r3c.go:364), diperbarui R5G8.
- *
- * Yang memisahkan aktif dari arsip adalah STATUS, bukan umur surat. Sebuah
- * disposisi masuk arsip ketika pekerjaannya selesai DAN disahkan penerbit
- * (`rev.decision='approved'`). Rentang ±15 hari (R5H5; dulu ±30) tetap ada, tapi perannya
- * berubah: ia menjaga daftar aktif tidak membengkak, bukan menentukan
- * keanggotaan arsip.
- *
- *   active  = surat dalam ±15 hari DAN belum disahkan
- *   archive = sudah disahkan, tanpa memandang tanggal
- *   all     = perilaku sebelum R5G3
- *
- * Keduanya tetap saling melengkapi dalam arti yang penting: disposisi yang
- * sudah disahkan selalu terjangkau lewat 'archive' berapa pun umurnya, dan
- * yang belum selalu terjangkau lewat 'active' selama suratnya masih baru.
- * 'all' tetap menjadi jalan keluar yang menampilkan semuanya.
- *
- * Rentang from/to eksplisit menimpa `window` sepenuhnya. Keduanya wajib
- * berpasangan: rentang setengah terbuka terbaca sebagai "sejak tanggal ini
- * seterusnya" oleh pemanggil, padahal diam-diam tetap kena batas ±15 hari.
- *
- * @returns {{clause: string, args: string[]} | undefined} undefined = 400.
- */
 export function dispositionWindow(req) {
   const from = (req.query.from ?? '').toString().trim()
   const to = (req.query.to ?? '').toString().trim()
@@ -160,28 +106,6 @@ export function dispositionWindow(req) {
 
 const ARCHIVE_CODE_UNSAFE = /[^A-Za-z0-9]+/g
 
-/**
- * Padanan archiveRefCode (r5g3.go).
- *
- * Deterministik secara konstruksi, dan justru itu yang membuat pengarsipan
- * idempoten: `sdl_urmin_registry_active_code` adalah UNIQUE(kind, lower(ref_code))
- * atas baris yang belum dihapus, sehingga percobaan kedua bertabrakan alih-alih
- * membuat entri ganda. Tanpa kolom tambahan dan tanpa advisory lock.
- *
- * Dibatasi 64 karakter karena ref_code VARCHAR(64); yang dipangkas selalu nomor
- * suratnya, tidak pernah akhiran id tugas yang membuat kodenya unik.
- *
- * Akhirannya UUID tugas SELURUHNYA, bukan potongan depannya. Versi sebelumnya
- * mengambil 8 karakter pertama dan itu salah dua kali: UUID yang dialokasikan
- * dalam satu blok berbagi karakter awal, sehingga dua tugas berbeda pada surat
- * yang SAMA menghasilkan kode yang SAMA — dan karena kode ini adalah kunci
- * idempotensi, tugas kedua diam-diam dijawab "already_archived" lalu tidak
- * pernah terarsip sama sekali. Kunci yang dipotong tidak bisa mengerjakan
- * satu-satunya tugasnya.
- *
- * 9 (prefiks) + 32 (uuid) + 1 (pemisah) = 42, menyisakan 22 karakter untuk
- * nomor suratnya.
- */
 export function archiveRefCode(letterNumber, taskId) {
   let number = letterNumber.replace(ARCHIVE_CODE_UNSAFE, '-').replace(/^-+|-+$/g, '')
   const suffix = taskId.replace(/-/g, '')
@@ -192,11 +116,6 @@ export function archiveRefCode(letterNumber, taskId) {
   return `${prefix}${number}-${suffix}`.toUpperCase()
 }
 
-/**
- * Padanan archiveRegisterAllowed (r5g3.go), yang sendiri mencerminkan cabang
- * `action === 'create'` pada unitwork.permit() untuk unit 'urmin'. SQL-nya
- * disalin verbatim supaya ketiganya tidak bisa bergeser pada hal yang penting.
- */
 export async function archiveRegisterAllowed(pool, userId, classification) {
   if (await isDemoSuperadmin(pool, userId)) return false
   const { rows } = await pool.query(
@@ -215,19 +134,6 @@ export async function archiveRegisterAllowed(pool, userId, classification) {
   return rows[0].ok === true
 }
 
-/**
- * Padanan writeDispositionArchive (r5g3.go). Penulis entri arsip, dipakai DUA
- * jalur: telaah yang menyetujui (endpoint 120, otomatis) dan tombol Arsipkan
- * (endpoint 143, manual).
- *
- * Mengembalikan `existed: true` kalau kodenya sudah ada. Keberadaan itu
- * diperiksa LEBIH DULU, bukan diserahkan ke ON CONFLICT, karena baris register
- * selalu berpasangan dengan satu berkas kerja: menyisipkan berkas kerjanya dulu
- * lalu membiarkan register-nya bentrok akan meninggalkan berkas kerja yatim
- * pada transaksi yang tetap di-commit — dan transaksi telaah memang harus tetap
- * di-commit walau arsipnya dilewati.
- */
-/** R5H9: pengarsipan disposisi dihentikan; endpoint 143 menjawab 409. */
 const ARCHIVE_DISABLED = true
 
 export async function writeDispositionArchive(client, actor, task) {
@@ -257,8 +163,6 @@ export async function writeDispositionArchive(client, actor, task) {
     unit: task.unit,
   })
 
-  // Bentuk dua baris yang sama dengan endpoint 44: tiap entri register memiliki
-  // tepat satu berkas kerja (work_record_id NOT NULL UNIQUE).
   const work = await client.query(
     `INSERT INTO sdl_unit_work_records(unit_key,category,title,description,classification,created_by,updated_by)
      VALUES('urmin','Register Urmin arsip',$1,'',$2,$3::uuid,$3::uuid) RETURNING id::text AS id`,
@@ -280,8 +184,6 @@ const FILE_TABLE = 'sdl_urmin_disposition_files'
 export function createDispositionsRouter({ pool, config, files: store = createFileStore(config) }) {
   const router = Router()
   const json = rawBody(BODY_LIMITS.URMIN_INCOMING)
-  // Engine A atas surat, dipakai endpoint 143. Melempar AuthzUnavailable
-  // sendiri, jadi tidak perlu dibungkus authz().
   const decision = createDecision(pool)
 
   const handle = (fn) => async (req, res, next) => {
@@ -300,12 +202,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     }
   }
 
-  /**
-   * Padanan rootForFinal (r3d3.go:278). Mengembalikan undefined kalau sudah
-   * menjawab sendiri. Tugas ANAK menjawab 404, bukan 409: persetujuan final
-   * hanya dikenal pada akar, dan menjawab 409 akan mengonfirmasi keberadaan
-   * tugas yang pemanggilnya belum tentu berhak tahu.
-   */
   async function rootForFinal(req, res) {
     const id = req.params.taskId
     if (!UUID_RE.test(id)) {
@@ -324,15 +220,7 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     return task
   }
 
-  // ---- 123. GET /leadership ----
-  //
-  // Didaftarkan paling awal. chi mencocokkan rute statis lebih dulu tanpa
-  // peduli urutan pendaftaran; Express mencocokkan menurut urutan, jadi rute
-  // statis yang kalah cepat akan tertelan pola ber-parameter.
   router.get('/leadership', handle(async (req, res) => {
-    // Daftar akar diambil utuh lebih dulu lalu disaring per baris. Jumlah
-    // kasus global maupun daftar id surat tidak boleh bocor ke pemanggil yang
-    // tidak berwenang — itu sebabnya `items` kosong dan 403 dibedakan di bawah.
     const roots = await data(async () => {
       const { rows } = await pool.query(
         `${TASK_SELECT} WHERE t.parent_task_id IS NULL ORDER BY t.created_at DESC,t.id DESC LIMIT 151`,
@@ -353,8 +241,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       try {
         progress = await authz(() => taskProgress(pool, task, state.status))
       } catch (error) {
-        // Satu mata rantai yang grant-nya dicabut membuat kasusnya tidak bisa
-        // dilaporkan sama sekali; ia hilang dari dasbor, bukan menggagalkannya.
         if (error instanceof ChainInactive) continue
         throw error
       }
@@ -376,9 +262,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       })
     }
 
-    // Dasbor kosong karena tidak ada kasus harus terbaca berbeda dari dasbor
-    // kosong karena tidak berwenang. Tanpa pemeriksaan kedua ini, keduanya
-    // sama-sama `items: []` dan penolakan menjadi tak terlihat.
     let eligible = false
     for (const unit of LEADERSHIP_UNITS) {
       for (const classification of ['biasa', 'penting']) {
@@ -407,9 +290,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       overdue: late,
       approved,
       limited: roots.length === 151,
-      // r3d3.go:275 memakai time.Now().UTC(), yang diserialkan RFC3339Nano.
-      // `new Date()` begitu saja menghasilkan tiga desimal tetap — format yang
-      // berbeda, dan satu-satunya field jam-permintaan di mount ini.
       updatedAt: goTime(),
     })
   }))
@@ -423,9 +303,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
 
     const tasks = await data(async () => {
       const { rows } = await pool.query(
-        // Klausa pihak WAJIB tetap dalam kurung. Tanpa kurungnya, AND yang
-        // disusulkan mengikat ke `t.assigned_to=$1` saja, dan setiap tugas yang
-        // pemanggilnya hanya menerbitkan akan lolos dari saringan tanggal.
         `${TASK_SELECT} WHERE (t.issued_by=$1 OR t.assigned_to=$1)${window.clause}`
         + ' ORDER BY t.created_at DESC,t.id DESC LIMIT 200',
         [req.actor, ...window.args],
@@ -440,16 +317,12 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     for (const task of tasks) {
       if (!(await authz(() => taskParty(pool, req.actor, task)))) continue
       items.push(task)
-      // Hitungan hanya untuk tugas yang DIKERJAKAN pemanggil. Tugas yang ia
-      // terbitkan muncul di daftar tapi tidak pernah menambah bebannya.
       if (task.assigneeId === req.actor && task.status !== 'completed') {
         pending += 1
         if (task.dueDate < today) overdue += 1
       }
     }
 
-    // `limited` dihitung dari jumlah baris MENTAH, berbeda dari kotak masuk
-    // distribusi yang menghitungnya sesudah penyaringan. Disalin apa adanya.
     respond(res, 200, { items, pending, overdue, limited: tasks.length === 200 })
   }))
 
@@ -484,9 +357,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       }))
     })
 
-    // Telaah TIDAK disimpan sebagai event; ia baris tersendiri yang disusulkan
-    // di ekor riwayat. Akibatnya ia selalu muncul terakhir, bahkan kalau ada
-    // event yang dicatat sesudahnya.
     if (task.reviewedAt !== null && task.reviewReason !== null && task.reviewerName !== null) {
       events.push({
         action: task.reviewStatus,
@@ -528,8 +398,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       if (rows.length === 0) return { status: 404, code: 'not_found' }
       const task = mapTask(rows[0])
 
-      // Hanya pelaksana yang menggerakkan tugasnya. Penerbit yang mencoba
-      // menerima tugas orang lain mendapat 404, bukan 403.
       if (req.actor !== task.assigneeId) return { status: 404, code: 'not_found' }
       if (!(await authz(() => taskParty(pool, req.actor, task)))) {
         return { status: 403, code: 'access_denied' }
@@ -538,8 +406,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       if (task.status !== from) return { status: 409, code: 'invalid_workflow_transition' }
 
       if (complete) {
-        // Induk dikunci selama penyelesaian supaya anak baru tidak bisa
-        // diselipkan antara pemeriksaan ini dan perubahan statusnya.
         const { rows: dependents } = await data(() =>
           client.query(
             `SELECT EXISTS(SELECT 1 FROM sdl_urmin_disposition_tasks child
@@ -593,11 +459,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
 
   router.post('/:taskId/complete', json, changeDisposition(true))
 
-  // ---- 120. POST /:taskId/review ----
-  //
-  // Satu keputusan permanen per tugas selesai. Permintaan revisi TIDAK
-  // membuka kembali tugas yang sudah selesai: penerbit harus menerbitkan
-  // tugas susulan yang teraudit sendiri.
   router.post('/:taskId/review', json, handle(async (req, res) => {
     const id = req.params.taskId
     if (!UUID_RE.test(id)) {
@@ -635,8 +496,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       )
       if (!permitted) return { status: 403, code: 'access_denied' }
 
-      // Versi basi dan tugas yang belum siap ditelaah dijawab kode yang SAMA:
-      // keduanya berarti keadaan tugasnya sudah bukan yang dilihat pemanggil.
       if (task.version !== p.version || !dispositionReviewEligible(task, req.actor)) {
         return { status: 409, code: 'review_state_conflict' }
       }
@@ -653,23 +512,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       await data(() => audit(client, req.actor, `urmin.disposisi.review.${p.decision}`, id))
       const event = p.decision === 'revision_requested' ? 'review_revision' : 'review_approved'
       await data(() => enqueueUrminEmail(client, id, task.assigneeId, event))
-      // R5G8: pekerjaan yang disahkan langsung masuk register Arsip Urmin, di
-      // transaksi yang sama dengan telaahnya. Yang diminta diperbaiki tidak.
-      //
-      // SENGAJA TIDAK digerbangi archiveRegisterAllowed, berbeda dari endpoint
-      // 143. Penerbit yang menelaah hampir selalu berada di subbagren/sumda/
-      // binfung dan tidak punya grant di unit 'urmin', jadi menggerbanginya
-      // akan membuat pengarsipan otomatis ini tidak pernah berjalan untuk
-      // kasus yang paling lazim — bentuk kegagalan B9 lagi. Di sini entri
-      // arsip adalah AKIBAT dari aksi yang sudah berwenang (telaahnya), bukan
-      // aksi tersendiri, persis seperti antrean email di atasnya yang juga
-      // tidak digerbangi. Siapa yang boleh MEMBACA entri itu tetap ditentukan
-      // Engine B seperti biasa.
-      //
-      // R5H9 (Express saja, keputusan pemilik 2026-11-11): DIHENTIKAN. Arsip
-      // otomatis kini berasal dari surat keluar yang disetujui > 7 hari
-      // (lihat GET registry ?kind=arsip). Entri 'Dari Disposisi' yang sudah
-      // ada tidak disentuh.
       return { status: 200 }
     })
 
@@ -700,8 +542,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       return
     }
 
-    // Seluruh orang di sepanjang jalur diblokir, bukan hanya penerbit
-    // langsung: itu yang mencegah tugas berputar kembali ke kakeknya.
     const blocked = await data(() => dispositionPathUsers(pool, parent))
 
     const candidates = await data(async () => {
@@ -768,8 +608,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
         return { status: 403, code: 'access_denied' }
       }
       if (parent.version !== p.version) return { status: 409, code: 'version_conflict' }
-      // Tenggat anak tidak boleh melewati tenggat induk: rantai tidak pernah
-      // bisa memperpanjang umur kasusnya sendiri dengan meneruskan.
       if (p.dueDate > parent.dueDate) return { status: 409, code: 'child_due_after_parent' }
 
       const blocked = await data(() => dispositionPathUsers(pool, parent))
@@ -799,8 +637,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
         )
         childId = inserted.rows[0].id
       } catch {
-        // Seperti pada penerbitan: constraint tabel adalah penjaga terakhir,
-        // dan setiap kegagalannya dibaca sebagai konflik, bukan gangguan.
         return { status: 409, code: 'disposition_conflict' }
       }
 
@@ -811,8 +647,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
           [childId, req.actor, p.instruction.trim()],
         ),
       )
-      // Versi INDUK ikut naik. Meneruskan mengubah keadaan induk juga, jadi
-      // permintaan lain yang memegang versi lama harus kalah.
       await data(() =>
         client.query(
           'UPDATE sdl_urmin_disposition_tasks SET version=version+1,updated_at=now() WHERE id=$1',
@@ -836,31 +670,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     })
   }))
 
-  // ---- 143. POST /:taskId/archive ----
-  //
-  // Padanan archiveDisposition (r5g3.go). Memindahkan disposisi yang sudah di
-  // luar rentang aktif ke register Arsip Urmin.
-  //
-  // Endpoint ini sengaja melintasi dua domain, jadi ia tunduk pada KEDUA
-  // gerbangnya, bukan memilih yang lebih mudah:
-  //
-  //   baca     — Engine A harus mengizinkan 'urmin.surat_masuk.read' atas
-  //              surat di balik disposisinya
-  //   register — harus berwenang MEMBUAT entri register Urmin, pemeriksaan
-  //              yang sama dengan unitwork.permit() di endpoint 44
-  //
-  // Gerbang pertama adalah BACA ATAS SURAT, sengaja bukan taskParty().
-  // Mengarsipkan adalah urusan rumah tangga Urmin atas daur hidup surat,
-  // sedangkan pihak disposisi kebanyakan ada di subbagren/sumda/binfung —
-  // tidak satu pun punya grant di unit 'urmin'. Memasangkan taskParty dengan
-  // pemeriksaan register akan menghasilkan endpoint yang tidak terjangkau akun
-  // nyata mana pun: 403 bagi para pihak, 404 bagi staf Urmin yang justru
-  // memiliki arsipnya. Itu persis kegagalan B9 di DEVIATIONS.md, dan di sini
-  // dihindari dengan sengaja, bukan kebetulan.
-  //
-  // Tidak ada yang dihapus atau dipindah. Baris disposisinya tetap di
-  // tempatnya; mengarsipkan hanya MENAMBAH entri register yang menunjuk
-  // balik kepadanya, dan disposisinya tetap terjangkau lewat ?window=archive.
   router.post('/:taskId/archive', handle(async (req, res) => {
     const id = req.params.taskId
     if (!UUID_RE.test(id)) {
@@ -877,8 +686,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       fail(res, 404, 'not_found')
       return
     }
-    // 404, bukan 403: bentuk yang sama dengan endpoint 99, supaya pemanggil
-    // tidak bisa menyelidiki surat mana yang ada lewat kode statusnya.
     if (!(await decision(req.actor, 'urmin.surat_masuk.read', doc))) {
       fail(res, 404, 'not_found')
       return
@@ -888,18 +695,11 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       return
     }
 
-    // R5G8: kriterianya status, bukan umur surat. Sebuah disposisi diarsipkan
-    // ketika pekerjaannya SELESAI dan sudah disahkan penerbit — bukan ketika
-    // suratnya kebetulan sudah tua.
     if (task.reviewStatus !== 'approved') {
       fail(res, 409, 'not_approved')
       return
     }
 
-    // R5H9: pengarsipan disposisi dihentikan (keputusan pemilik 2026-11-11).
-    // Gerbang di atas tetap berjalan lebih dulu supaya pemanggil yang tidak
-    // berhak tetap mendapat 404/403 yang sama seperti sebelumnya. Tombolnya
-    // sudah tidak ada di UI sejak 2026-11-05.
     if (ARCHIVE_DISABLED) {
       fail(res, 409, 'disposition_archive_disabled')
       return
@@ -907,8 +707,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
 
     const outcome = await withTransaction(pool, async (client) => {
       const written = await writeDispositionArchive(client, req.actor, task)
-      // Sudah pernah diarsipkan — lewat telaah yang menyetujuinya, atau lewat
-      // penekanan tombol sebelumnya. 409, bukan entri kedua yang diam-diam.
       if (written.existed) return { status: 409, code: 'already_archived' }
       return { status: 201, id: written.id, workId: written.workId, refCode: written.refCode }
     })
@@ -920,26 +718,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     respond(res, 201, { id: outcome.id, refCode: outcome.refCode, workRecordId: outcome.workId })
   }))
 
-  // ---- 144-146. Lampiran hasil tindak lanjut ----
-  //
-  // Padanan r5g6.go. Tiga endpoint, dan gerbangnya TIDAK sama:
-  //
-  //   unggah : hanya PELAKSANA, dan hanya selama tugasnya belum selesai
-  //   daftar : seluruh pihak tugas
-  //   unduh  : seluruh pihak tugas
-  //
-  // Pembedaan itu yang menjadikannya bukti. Kalau penerbit boleh mengunggah,
-  // berkas di sini berhenti berarti "ini yang dikerjakan pelaksana"; kalau
-  // pelaksana masih boleh mengunggah sesudah selesai, telaah penerbit berjalan
-  // atas kumpulan berkas yang masih bisa berubah di belakangnya.
-  //
-  // URUTAN PENDAFTARAN WAJIB: `/attachments` dulu, baru
-  // `/attachments/:fileId/download`. Express mencocokkan berurutan.
-  /**
-   * R5H5: padanan archiveReader (r5g6.go). Bukan pihak tugas, tetapi boleh
-   * membaca entri arsip disposisinya (Engine B atas berkas kerja entri itu),
-   * dan hanya untuk tugas yang sudah disetujui.
-   */
   async function archiveReader(actorId, taskId) {
     const { rows } = await pool.query(
       `SELECT w.classification,w.created_by::text AS owner,w.id::text AS record_id
@@ -970,8 +748,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       fail(res, 404, 'not_found')
       return undefined
     }
-    // 404 dan bukan 403 saat bukan pihak: bentuk yang sama dengan endpoint 117,
-    // supaya keberadaan sebuah tugas tidak bisa diselidiki lewat kode status.
     let party = await authz(() => taskParty(pool, req.actor, task))
     if (!party && readOnly) party = await authz(() => archiveReader(req.actor, task.id))
     if (!party) {
@@ -984,9 +760,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
   router.post('/:taskId/attachments', handle(async (req, res) => {
     const task = await fileParty(req, res)
     if (!task) return
-    // Penerbit adalah pihak, jadi ia lolos fileParty — tapi bukan ia yang
-    // mengerjakan tugasnya. 403, bukan 404: keberadaan tugasnya memang sudah
-    // boleh ia ketahui.
     if (req.actor !== task.assigneeId) {
       fail(res, 403, 'access_denied')
       return
@@ -1037,9 +810,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
-      // Tugas dikunci dan statusnya dinilai ULANG: tugas bisa saja sudah
-      // diselesaikan selama berkasnya dibaca dari jaringan, dan bukti yang
-      // menyelinap sesudah telaah dimulai adalah persis yang dicegah di sini.
       const locked = await data(() =>
         client.query(
           'SELECT status,assigned_to::text AS assigned_to FROM sdl_urmin_disposition_tasks WHERE id=$1 FOR UPDATE',
@@ -1100,8 +870,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
         [task.id],
       ),
     )
-    // canUpload menjawab pertanyaan UI secara langsung, sehingga tombol unggah
-    // tidak perlu menebak-nebak dari status dan identitas sendiri.
     respond(res, 200, {
       items: rows.map((row) => ({
         id: row.id,
@@ -1161,8 +929,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       ),
     )
 
-    // Content-Type SELALU octet-stream, apa pun mime_type yang tersimpan —
-    // berkas ini tidak pernah dirender peramban.
     res.set('Content-Type', 'application/octet-stream')
     res.set('Content-Disposition', contentDisposition('attachment', row.filename))
     res.set('Content-Security-Policy', 'sandbox')
@@ -1181,9 +947,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       return
     }
 
-    // Dua jalur baca: pimpinan yang berwenang, atau penerbit akar yang masih
-    // pihak dalam rantainya. Pelaksana tidak termasuk — ia melihat tugasnya,
-    // bukan status persetujuan kasusnya.
     const lead = await authz(() =>
       leadershipAllowed(pool, req.actor, task.unit, task.classification, 'urmin.disposisi.final.monitor'),
     )
@@ -1194,8 +957,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
     }
 
     const state = (await data(() => finalState(pool, task.id))) ?? notSubmitted()
-    // Berbeda dari dasbor: di sini rantai yang basi TIDAK dilewati diam-diam,
-    // melainkan menjadi 503 — pemanggil meminta satu kasus tertentu.
     const progress = await authz(() => taskProgress(pool, task, state.status))
     await authz(() => markSimpleDispositionComplete(pool, task, state, progress))
 
@@ -1225,8 +986,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
       fail(res, 403, 'access_denied')
       return
     }
-    // DUA permission sekaligus: mengajukan persetujuan final adalah menelaah
-    // seluruh kasus, bukan sekadar menandatangani rekapnya.
     for (const permission of ['urmin.disposisi.review', 'urmin.disposisi.final.submit']) {
       const allowed = await authz(() =>
         dispositionEligible(pool, req.actor, task.unit, task.classification, permission),
@@ -1251,8 +1010,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
         return { status: 409, code: 'disposition_chain_incomplete' }
       }
 
-      // Kasus pendek Kabagrenmin sudah tertutup oleh telaahnya sendiri.
-      // Pengajuan kedua atas kasus itu adalah pengulangan, bukan langkah baru.
       const state = { status: 'not_submitted', version: 0 }
       await authz(() => markSimpleDispositionComplete(pool, locked, state, progress))
       if (progress.autoClosed === true) return { status: 409, code: 'already_completed' }
@@ -1316,8 +1073,6 @@ export function createDispositionsRouter({ pool, config, files: store = createFi
         return { status: 409, code: 'disposition_chain_incomplete' }
       }
 
-      // Pimpinan yang pernah menyentuh SATU tugas mana pun di rantai ini tidak
-      // boleh menyetujuinya — diperiksa atas seluruh pohon, bukan akarnya saja.
       const { rows: conflicts } = await data(() =>
         client.query(
           `WITH RECURSIVE chain AS (

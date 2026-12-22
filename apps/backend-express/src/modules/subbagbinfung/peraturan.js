@@ -7,32 +7,6 @@ import { parseGoInt, respond } from '../subbagren/shared.js'
 import { pasangRuteLampiranPeraturan } from './peraturan-lampiran.js'
 import { HttpError, body, idParam, makeHandle, permit, permitPredikat, teks } from './umum.js'
 
-/**
- * Cetakan menu peraturan Subbagbinfung: R5H41 Dokumen Hukum (migrasi 084) dan R5H43 Perpol (migrasi 086).
- * Satu kode, dua "jenis" (R5H43 P5): tiap jenis punya tabel, permission, subjek audit, dan label sendiri; tabel berbentuk
- * identik (`<T>`, `<T>_lampiran`, `<T>_lampiran_versi`, `<T>_riwayat`). Nama tabel hanya berasal dari konstanta
- * jenisPeraturan(), tidak pernah dari masukan pengguna. EXPRESS SAJA. Dokumen: docs/R5H41-*.md, docs/R5H43-*.md.
- *
- *   GET   <dasar>/capabilities
- *   GET   <dasar>?q=&dihapus=1&page=&size=
- *   POST  <dasar>
- *   GET   <dasar>/:id?dihapus=1
- *   GET   <dasar>/:id/riwayat?page=&size=
- *   PATCH <dasar>/:id
- *   POST  <dasar>/:id/hapus
- *   (lampiran berversi: peraturan-lampiran.js)
- *
- * OTORISASI: PERMIT_SQL Binfung (umum.js), diputus di SQL — bukan Engine A atau B. Baca = read ATAU manage milik jenis
- * itu sendiri (hak Dokumen Hukum tidak membuka Perpol, R5H43 P2); predikat yang sama DIULANG di WHERE setiap query baca
- * (daftar, detail, versi, unduh; R9), tanpa penyaringan di JS.
- *
- * TANPA ALUR (K5) dan TANPA HAPUS FISIK (K6): hapus = `dihapus_at` (soft) untuk dokumen dan berkas; versi berkas dan
- * riwayat hanya INSERT. Dokumen yang dihapus menolak semua mutasi (409 sudah_dihapus), diperiksa di bawah kunci.
- *
- * KUNCI (K8): selalu dokumen (FOR UPDATE) lebih dulu, lalu lampiran. Setiap mutasi — termasuk berkas — menaikkan
- * `version` dan `updated_at/by` dokumen (R3).
- */
-
 /** Satu jenis menu peraturan. `kunci` = bagian nama tabel dan permission; `label` = awal kalimat riwayat. */
 export function jenisPeraturan({ kunci, label }) {
   if (!/^[a-z_]+$/.test(kunci)) throw new Error('kunci jenis peraturan tidak sah')

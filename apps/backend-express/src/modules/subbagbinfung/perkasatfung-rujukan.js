@@ -8,27 +8,6 @@ import { MENU } from './perkasatfung-menu.js'
 import { handle, riwayat, versiBody } from './perkasatfung.js'
 import { HttpError, body, idParam, teks } from './umum.js'
 
-/**
- * R5H44: rujukan Perkasatfung multi-entri (migrasi 087). Dokumen: docs/R5H44-PERKASATFUNG-RUJUKAN.md, API-CONTRACT § R5H44.
- *
- *   GET /api/v1/subbagbinfung/perkasatfung/rujukan/cari?q=
- *   PUT /api/v1/subbagbinfung/perkasatfung/:id/rujukan
- *   (POST / dan GET /:id memakai bacaDaftarRujukan, siapkanDaftar, tulisDaftar, dan muatRujukan dari berkas ini)
- *
- * OTORISASI: PERMIT_SQL Binfung. Cari dan simpan = `perkasatfung.manage`. Setiap sumber arsip (hasil cari, penyalinan
- * judul, dan tautan/berubah/dihapus di detail) memakai `hakBaca` menu sumber itu sendiri DI DALAM query yang membaca
- * sumber, sehingga pengisi atau pembaca tanpa hak tidak pernah menerima baris atau id sumber (J6, J10). Tidak ada
- * penyaringan di JS setelah SELECT.
- *
- * KUNCI: dokumen Perkasatfung (FOR UPDATE, kunciDok) lebih dulu, lalu baris sumber (FOR SHARE, urut id). Modul
- * Perpol/Dokumen Hukum tidak pernah mengunci Perkasatfung, jadi urutan ini tidak bisa deadlock.
- *
- * R5H45: rute dipasang per menu (Perkap, Perkasatfung, SOP; `dok` = alatDokumen(M)), dan **Perkap Sah** menjadi sumber
- * ketiga (L7): hanya baris `hierarki='perkap' AND status='sah'` yang boleh dibaca pengisi lewat hak `perkap.*`, diputus di
- * SQL. Perkap Sah terkunci (tidak bisa diubah atau dihapus), jadi yang menguncinya FOR UPDATE langsung berhenti 409 tanpa
- * mengunci baris lain: urutan kunci di atas tetap bebas deadlock. Perkap tidak bisa merujuk dirinya (L8, + CHECK 088).
- */
-
 export const MAKS_RUJUKAN = 30
 export const MAKS_TEKS_RUJUKAN = 500
 /** Batas kolom lama `rujukan` (CHECK 080); tulisan ulang J12 dipotong (R1). */
@@ -49,10 +28,6 @@ function sumberPeraturan(J, kolom, label) {
   })
 }
 
-/**
- * Sumber arsip. Nama tabel, kolom, dan potongan SQL hanya dari konstanta ini, tidak pernah dari masukan. Urutan entri =
- * urutan bagian UNION di cari.
- */
 export const SUMBER = Object.freeze({
   perpol: sumberPeraturan(JENIS_PERPOL, 'perpol_id', 'Perpol'),
   dokumen_hukum: sumberPeraturan(JENIS_DOKUMEN_HUKUM, 'dokumen_hukum_id', 'Dokumen Hukum'),
@@ -81,10 +56,6 @@ function uuid(v) {
   return v.toLowerCase()
 }
 
-/**
- * Validator murni body `rujukan` (J1, J11). Hasil: [{jenis:'teks',teks} | {jenis:'arsip',sumber,id} | {jenis:'butir',id}].
- * `{butir}` hanya di PUT (R2). Bentuk lain, kunci asing, > 30 butir, atau teks di luar 1–500 satu baris → 400.
- */
 export function bacaDaftarRujukan(v, { bolehButir = false } = {}) {
   if (!Array.isArray(v) || v.length > MAKS_RUJUKAN) throw new HttpError(400, 'invalid_input')
   const hasil = []
@@ -120,11 +91,6 @@ export async function bacaButir(c, perkasatfungId) {
   }))
 }
 
-/**
- * Ubah daftar tervalidasi menjadi butir siap tulis (J4). `{butir}` harus ada di `lama` (milik dokumen ini, R2).
- * `{sumber,id}` disalin dari sumber yang belum dihapus DAN boleh dibaca aktor, diputus di SQL (FOR SHARE: salinan =
- * keadaan saat commit). Satu kode galat untuk tidak ada / terhapus / tidak berhak.
- */
 export async function siapkanDaftar(c, actor, daftar, lama = [], { diriId = null } = {}) {
   const perSumber = new Map()
   for (const b of daftar) {
@@ -185,10 +151,6 @@ function bernomor(daftar) {
   return daftar.map((b, i) => `${i + 1}. ${labelButir(b, { lengkap: true })}`).join('\n')
 }
 
-/**
- * J9: perbedaan dua daftar. Identitas butir = id tersimpan; butir baru (tanpa id) selalu "ditambahkan", termasuk sumber
- * yang dipilih ulang (R3: lama "dihapus" + baru "ditambahkan"). `urutan` = urutan relatif butir yang dipertahankan berubah.
- */
 export function diffRujukan(lama, baru) {
   const idBaru = new Set(baru.filter((b) => b.id).map((b) => b.id))
   const dihapus = lama.filter((l) => !idBaru.has(l.id))
@@ -215,11 +177,6 @@ export async function tulisDaftar(c, perkasatfungId, daftar, actor) {
 
 const MAKS_RINGKASAN = 300
 
-/**
- * J9/R10/R12, review R5H44 D4: SATU baris riwayat per simpan (bukan per butir), agar satu simpan tidak menulis sampai
- * 61 baris. Ringkasan menyebut butir yang dihapus/ditambahkan (dipotong ≤ 300 karakter); daftar bernomor lama/baru
- * lengkap selalu ada di `detail`. Satu perubahan tetap berbunyi "Rujukan ditambahkan: X" / "Rujukan dihapus: X".
- */
 export function ringkasanRujukan(d) {
   const bagian = []
   if (d.dihapus.length) bagian.push(`dihapus: ${d.dihapus.map((b) => labelButir(b)).join('; ')}`)
@@ -241,10 +198,6 @@ export function metaAudit(daftar) {
   return { jumlah: daftar.length, sumber }
 }
 
-/**
- * Daftar butir untuk respons (J5, J6). Hak baca tiap menu sumber dihitung di CTE; JOIN ke sumber hanya terjadi bila hak
- * itu ada, sehingga id, judul terkini, dan status hapus sumber tidak keluar dari database bagi pembaca tanpa hak.
- */
 export async function muatRujukan(c, perkasatfungId, actor) {
   const ents = Object.values(SUMBER)
   const args = [perkasatfungId, String(actor)]

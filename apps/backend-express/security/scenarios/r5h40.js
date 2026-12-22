@@ -6,18 +6,6 @@ import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 import { awalanUji, nipUji, nrpUji } from '../nomor-uji.js'
 
-/**
- * R5H40 — Subbagsumda Satyalancana: calon dari Master, register penerimaan, rekap (migrasi 083). EXPRESS SAJA: `x19_`.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk workspace demo, must_change_password, CSRF/Origin) ·
- * grant unit lain / tanpa keanggotaan unit → capabilities kosong + 403 · matriks read/manage: R dan M tidak saling
- * menurunkan; ekspor butuh read DAN laporan.export · manage tanpa personel.update mengisi HANYA kolom sl_N jenis itu
- * (kolom Master lain tetap; kunci body asing → 400) · pencabutan (grant kedaluwarsa, role nonaktif, grant dicabut) ·
- * nomor Kep dan keterangan TIDAK masuk audit/riwayat · masukan jahat (formula CSV dinetralkan, zero-width, U+202E, NUL,
- * `q` wildcard, UUID palsu, versi basi) · K11 penjaga data fiktif · review R5H40: Kep masa depan (S1), jawaban tulis
- * pemegang manage tanpa read hanya {id, version} (S2), personel terarsip/PNS/'Sudah', catat serentak, slCalon dashboard.
- * Tanggal Kep uji 2024-07-01 (selalu lampau): dengan TMT 2010-01-01 memenuhi SL 8, personel BARU (TMT 2026) belum.
- */
 const SL = '/api/v1/subbagsumda/satyalancana'
 const EKSPOR = '/api/v1/subbagsumda/laporan/ekspor'
 const PALSU = '00000000-0000-4000-8000-000000000000'

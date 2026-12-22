@@ -1,22 +1,4 @@
 #!/usr/bin/env node
-/**
- * Paritas lembar disposisi (R5H2): sheet.js lawan sheet.go yang ASLI.
- *
- * Setiap kasus dijalankan di dua sisi:
- *
- *   input   body JSON {"sheet":...} -> decode strict (DisallowUnknownFields,
- *           termasuk objek bersarang) -> validSheet -> normalizeSheet.
- *           Hasilnya "reject" (400) atau objek ternormalisasi.
- *   stored  isi kolom jsonb -> decodeSheet. Hasilnya "error" (503) atau objek.
- *
- * Yang dibandingkan adalah teks JSON utuh, jadi URUTAN KUNCI ikut diuji --
- * bukan sekadar kesetaraan nilai. Go dijalankan di container golang atas
- * salinan source backend (lih. go-json-parity.js); apps/backend tidak disentuh.
- * Tidak ada database yang disentuh.
- *
- * Jalankan: node verify/r5h2-sheet-parity.js
- *           node verify/r5h2-sheet-parity.js --node-only   (tanpa Docker)
- */
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -126,8 +108,6 @@ const CASES = [
   ['U+200B bukan spasi', 'input', withSheet({ subject: '​x​' })],
   ['tanggal TIDAK di-trim', 'input', withSheet({ letterDate: ' 2026-11-01' })],
   ['HTML dan kutip', 'input', withSheet({ subject: '<b>A & B</b> "c"' })],
-  // Isinya sama; encoder Go selalu menulis U+2028 sebagai escape, JSON.stringify
-  // tidak. Itu sifat writeJson untuk SEMUA endpoint, bukan sheet.js.
   ['U+2028 di dalam teks', 'input', withSheet({ dispositionNote: 'x y' }), 'escape U+2028 oleh encoder Go'],
   ['surrogate tunggal -> U+FFFD', 'input', '{"sheet":{"classification":"biasa","derajat":"biasa","subject":"a\\ud800b"}}'],
   ['kunci beda kapitalisasi', 'input', JSON.stringify({ sheet: { ...base, LetterFrom: 'x', letterFrom: undefined } }), 'kunci tidak peka huruf besar di Go'],

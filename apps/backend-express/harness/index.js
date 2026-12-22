@@ -49,8 +49,6 @@ function printPlan() {
     process.stdout.write(`  ${String(count).padStart(3)}  ${safety}\n`)
   }
 
-  // Cakupan jalur tulis harus terbaca sebagai angka tersendiri. Tanpa ini,
-  // "331 kasus, 0 dilewati" terbaca seolah mutasi ikut teruji padahal tidak.
   process.stdout.write(`\nVarian jalur sukses (fase tulis, dijalankan paling akhir): ${VARIANTS.length}\n`)
   if (VARIANTS.length === 0) {
     process.stdout.write('  belum ada — seluruh POST/PATCH masih berhenti di validasi 400\n')
@@ -79,8 +77,6 @@ async function main() {
 
   if (command === 'seed-docs') {
     const { databaseUrl } = loadConfig()
-    // Kunci bukti wajib ada. Bukti plaintext tidak pernah sah, jadi lebih baik
-    // seed gagal terang-terangan daripada menanam baris yang tidak bisa dibuka.
     const raw = (process.env.SDL_EVIDENCE_KEY ?? '').trim()
     if (!/^[0-9a-fA-F]{64}$/.test(raw)) {
       throw new Error('SDL_EVIDENCE_KEY harus 64 hex; seed-docs menanam bukti terenkripsi.')
@@ -109,8 +105,6 @@ async function main() {
   try {
     await db.ping()
 
-    // Preflight: backend hidup? /healthz tidak lewat /api, jadi ia juga
-    // membuktikan harness menembak API langsung, bukan lewat proxy Vite.
     const health = await fetch(`${config.apiBase}/healthz`).catch(() => undefined)
     if (!health || !health.ok) {
       throw new Error(
@@ -172,8 +166,6 @@ async function main() {
     }
 
     if (skipped.length > 0) {
-      // Cakupan yang hilang harus terlihat. Harness yang diam soal ini
-      // terbaca seolah sudah menguji segalanya.
       process.stdout.write(`\n${skipped.length} kasus dilewati (rincian di golden/_summary.json):\n`)
       const reasons = new Map()
       for (const entry of skipped) reasons.set(entry.reason, (reasons.get(entry.reason) ?? 0) + 1)

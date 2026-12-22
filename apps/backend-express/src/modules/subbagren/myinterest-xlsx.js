@@ -2,14 +2,6 @@ import { inflateRawSync } from 'node:zlib'
 
 import { atribut, elemen, pertama } from '../../http/xml-pindai.js'
 
-/**
- * R5H20: pembaca "Realisasi Belanja per Jenis Kegiatan" (unduhan Excel myinterest).
- * Tanpa dependensi: zip dibaca langsung (central directory + inflate), XML lembar
- * pertama dibaca dengan pemindai linear (http/xml-pindai.js; review R5H36 W1 — regex lama
- * kuadratik pada tag yang tidak ditutup). Semua ukuran dibatasi (anti zip bomb), dan
- * angka diperiksa silang dengan kolom Total dan baris GRAND TOTAL file itu sendiri.
- */
-
 export const MAX_FILE = 2 << 20
 const MAX_ENTRY = 16 << 20
 const MAX_KEGIATAN = 500
@@ -49,10 +41,6 @@ export function readZip(buf, wanted) {
   return out
 }
 
-/**
- * Nama entri zip dari central directory (tanpa membuka isinya), atau null bila
- * bukan zip yang utuh. Dipakai memeriksa lampiran .xlsx/.docx dokumen.
- */
 export function zipNames(buf) {
   try {
     if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) return null

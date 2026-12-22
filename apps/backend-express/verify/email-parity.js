@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * Membuktikan isi email notifikasi Express identik byte-per-byte dengan Go.
- *
- * Kenapa perlu alat sendiri: worker outbox **tidak tersentuh harness sama
- * sekali**. Harness membandingkan respons HTTP, sedangkan worker tidak punya
- * endpoint — ia ticker yang membaca tabel dan berbicara ke SMTP. Jadi satu-
- * satunya keluaran yang bisa salah tanpa ketahuan adalah isi emailnya sendiri,
- * dan itu justru yang dibaca pengguna.
- *
- * Yang dibandingkan hanya BADAN pesannya (teks polos dan HTML). Amplop MIME
- * sengaja tidak: boundary-nya acak dan header Date berisi jam saat itu, jadi
- * perbandingan byte mustahil. Perbedaan amplop sudah tercatat sebagai D2 di
- * DEVIATIONS.md dan memang diterima.
- *
- * Jalankan: node verify/email-parity.js   (butuh Docker)
- */
 import { execFileSync } from 'node:child_process'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -29,11 +13,6 @@ const GO_IMAGE = 'golang:1.27.2-alpine3.24'
 const FROM = 'no-reply@siera.example'
 const TO = 'penerima@siera.example'
 
-/**
- * Kelima pesan disposisi ditambah pesan surat masuk. Yang terakhir itu
- * satu-satunya yang mengubah arah navigasi (URMIN > Surat Masuk > Inbox),
- * jadi tanpa ia cabang R5F22 tidak pernah teruji.
- */
 const CASES = [
   ['assigned', 'Tugas Baru - SIERA DELTA LIMA', 'Anda menerima penugasan disposisi baru.'],
   ['forwarded', 'Tugas Diteruskan - SIERA DELTA LIMA', 'Ada penugasan disposisi yang diteruskan kepada Anda.'],
@@ -47,8 +26,6 @@ const CASES = [
   ],
   // Subjek tanpa akhiran baku: menguji fallback judul "Pemberitahuan Tugas".
   ['fallback judul', 'Pemberitahuan', 'Badan pesan uji fallback.'],
-  // Karakter yang di-escape html.EscapeString. Tidak pernah muncul pada pesan
-  // nyata, tapi kalau suatu saat muncul, escaping-nya harus sama persis.
   ['escaping HTML', 'Uji Escape - SIERA DELTA LIMA', 'Tanda <kurung> & "kutip" serta \'apostrof\'.'],
 ]
 
@@ -60,17 +37,11 @@ function runGo(commands) {
       'run', '--rm', '-i',
       '-v', `${GO_BACKEND}:/src:ro`,
       '-v', `${HERE}:/work:ro`,
-      // Cache modul Go disimpan di volume bernama. Tanpa ini setiap jalan
-      // mengunduh ulang seluruh dependensi, dan proxy.golang.org cukup sering
-      // memutus unduhan di tengah ("unexpected EOF") sehingga alat ini gagal
-      // karena jaringan, bukan karena paritasnya.
       '-v', 'sdl_verify_gomodcache:/go/pkg/mod',
       '-e', 'GOTOOLCHAIN=local',
       '-e', 'GOFLAGS=-mod=mod',
       GO_IMAGE,
       'sh', '-ec',
-      // Shim disalin ke dalam paket auth pada SALINAN source, supaya
-      // buildNotificationEmail yang tidak diekspor tetap bisa dipanggil.
       'cp -r /src /build && mkdir -p /build/cmd/crosscheck' +
         ' && cp /work/crosscheck.go /build/cmd/crosscheck/' +
         ' && cp /work/notification-shim.go /build/internal/auth/' +
@@ -102,8 +73,6 @@ function decodeQuotedPrintable(text) {
     }
     bytes.push(char.charCodeAt(0))
   }
-  // Go menormalkan teks ke LF sebelum encode; writer QP yang memakai CRLF di
-  // kabel. Dikembalikan ke LF supaya sebanding dengan string sumber di Node.
   return Buffer.from(bytes).toString('utf8').replace(/\r\n/g, '\n')
 }
 

@@ -1,20 +1,3 @@
-/**
- * Verifikasi R5H40: Subbagsumda Satyalancana (migrasi 083). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h40-sumda-satyalancana.js
- *
- * Yang dijaga: A calon dari Master (dasar TMT MDS, batas 1 Juli, baru/tertunggak, 29 Feb, SL Ada/Sudah, PNS/Tidak aktif/
- * terarsip/jenis kosong ber-NIP, tanpa TMT, saringan) · B catat (Master sl_N='Ada', tidak menimpa 'Sudah', K11 belum_memenuhi,
- * bukan_polri, K12 duplikat, validasi) · C koreksi dan arsip · D rekap · E ekspor, dashboard, capabilities · F CSRF.
- *
- * Tahun patokan uji T (parameter `tahun`) = tahun lampau terdekat ≤ tahun ini − 2 yang berjarak kelipatan 4 dari 2030; semua
- * tanggal uji ditulis untuk T = 2030 lalu digeser th() (29 Feb tetap sah). Kep paling jauh T+1, jadi selalu sudah lewat
- * (review R5H40 S1: Kep > hari ini + 30 hari ditolak).
- * MENULIS KE DATABASE (personel NRP/NIP berawalan 992740, register/riwayat/audit miliknya; dihapus di awal dan di akhir).
- * Bagian E mencabut SEMENTARA sl.read dari br_kabagrenmin dan memasangnya lagi di `finally`. Hanya untuk database
- * pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

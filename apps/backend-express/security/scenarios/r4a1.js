@@ -1,14 +1,5 @@
 import { contains, equal, field, status } from '../assert.js'
 
-/**
- * R4A1 — akses usulan Subbagren.
- * Port dari `r4a1_integration_test.go`.
- *
- * Dua hal yang tidak bisa dilihat harness: naik klasifikasi ke `penting`
- * ditolak bagi pemegang batas `biasa`, dan usulan yang SUDAH diajukan menjadi
- * tidak bisa disunting — dibuktikan dengan mencoba menyuntingnya setelahnya,
- * bukan dengan membaca flag di respons.
- */
 export async function verifyR4A1Usulan({ env, sa }) {
   const writer = await env.createUser('r4a1_writer')
   const stranger = await env.createUser('r4a1_stranger')

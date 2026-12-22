@@ -1,16 +1,3 @@
-/**
- * Verifikasi R5H46: Subbagsumda — Kendaraan Dinas (ruang kerja Logistik, migrasi 089). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h46-sumda-kendaraan.js
- *
- * Rencana §7.1 (docs/R5H46-SUMDA-KENDARAAN.md): A hak · B identitas · C PATCH · D serah terima · E servis · F pajak/STNK ·
- * G alur status + maker-checker (R1) · H impor DATA R4 + round-trip (R11) · I rekap · J lampiran · K audit · L aditif laporan.
- *
- * MENULIS KE DATABASE: kendaraan bernomor rangka berawalan UJIR5H46, personel ber-NRP sintetis awalanUji('46'); dihapus di
- * awal dan di akhir beserta turunannya (anak dulu, FK RESTRICT) dan auditnya. Hanya untuk database pengembangan.
- * Opsional lokal: SDL_R5H46_XLSX=<path DATA R4 asli> → pratinjau saja (tidak menyimpan), berkas TIDAK PERNAH di-commit (R17).
- */
 import { readFile } from 'node:fs/promises'
 
 import pg from 'pg'

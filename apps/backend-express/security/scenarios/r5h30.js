@@ -9,15 +9,6 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 const N = (label) => nrpUji(awalanUji('99'), label)
 
 
-/**
- * R5H30 — Subbagsumda Cuti & Perizinan + Kesejahteraan (migrasi 071). EXPRESS SAJA: `x5_`, setelah x4.
- *
- * Yang dibuktikan: guard kedua prefix (anonim 401, Superadmin 403 termasuk workspace demo; UUID fiktif 403) ·
- * capabilities unit lain kosong · matriks baca saja / kelola tanpa setuju / setuju tanpa kelola · maker-checker
- * lewat API · pencabutan hak · CSRF/Origin JSON + multipart · LAMPIRAN CUTI SAKIT DIBATASI (K4) · id silang
- * antar-pengajuan dan antar-modul · bentuk (field asing, __proto__, Cf, > 32 KB, isian aksi yang tidak
- * berlaku, probe query) · kunci evidence kosong fail-closed.
- */
 const C = '/api/v1/subbagsumda/cuti'
 const KS = '/api/v1/subbagsumda/kesejahteraan'
 const PER = '/api/v1/subbagsumda/personel'

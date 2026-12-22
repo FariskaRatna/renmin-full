@@ -2,13 +2,6 @@ import { evaluateForUser } from '../../access/database.js'
 import { parsePayload } from '../../http/payload.js'
 import { writeJson } from '../../http/respond.js'
 
-/**
- * Helper bersama paket subbagren, padanan bagian atas usulan.go yang dipakai
- * ulang oleh budget.go dan evidence.go. Di Go ketiganya satu package; di sini
- * berkasnya terpisah, jadi yang dipakai bersama dikumpulkan di satu tempat
- * supaya logika otorisasinya tidak pernah ada dua salinan.
- */
-
 /** Semua respons paket ini memakai Cache-Control: no-store (usulan.go:79). */
 export function respond(res, status, body) {
   res.set('Cache-Control', 'no-store')
@@ -30,26 +23,12 @@ export function validReason(value) {
   return textOk(value, 8, 500)
 }
 
-/**
- * Padanan strconv.Atoi. Sengaja lebih ketat daripada Number(): Atoi menolak
- * spasi di tepi, notasi heksadesimal, dan pecahan — Number() menerima
- * ketiganya dan akan membuat `?year=0x7e4` diam-diam berhasil.
- *
- * @returns {number|undefined} undefined kalau Atoi akan gagal
- */
 export function parseGoInt(raw) {
   if (typeof raw !== 'string' || !/^[+-]?[0-9]+$/.test(raw)) return undefined
   const value = Number(raw)
   return Number.isSafeInteger(value) ? value : undefined
 }
 
-/**
- * Padanan validDate (budget.go:72): time.Parse("2006-01-02"), tahun 2020–2100,
- * dan hasil format ulang harus sama persis dengan masukan — yang menolak
- * tanggal bergulir seperti 2026-02-31.
- *
- * @returns {Date|undefined}
- */
 export function parseDateOnly(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined
   const parsed = new Date(`${value}T00:00:00Z`)
@@ -65,17 +44,6 @@ export function amountOk(value) {
   return value > 0 && value <= 1000000000000000
 }
 
-/**
- * Decode bertipe, padanan json.Decoder ber-DisallowUnknownFields terhadap
- * struct bertipe (usulan.go:88).
- *
- * Membedakan dua kegagalan yang Go juga bedakan, dan urutannya penting:
- *   - bentuk salah (field asing, tipe keliru)  -> 400 invalid_body
- *   - bentuk benar tapi nilainya di luar batas -> 400 invalid_input
- *
- * Field yang tidak ada atau bernilai null menjadi zero value tanpa error,
- * persis seperti encoding/json, sehingga validasilah yang menolaknya.
- */
 export function typedDecode(req, schema) {
   const payload = parsePayload(req, Object.keys(schema))
   if (!payload.ok) return { ok: false }
@@ -92,9 +60,6 @@ export function typedDecode(req, schema) {
       out[field] = raw
       continue
     }
-    // Go menolak pecahan dan nilai di luar jangkauan int64 saat decode, bukan
-    // saat validasi. MAX_SAFE_INTEGER dipakai sebagai pendekatan batas atas —
-    // seluruh batas yang sesungguhnya jauh di bawahnya.
     if (typeof raw !== 'number' || !Number.isInteger(raw) || Math.abs(raw) > Number.MAX_SAFE_INTEGER) {
       return { ok: false }
     }
@@ -107,15 +72,6 @@ export const PROPOSAL_COLUMNS = `SELECT id::text,number,fiscal_year,source_unit,
 
 export const PROPOSAL_RETURNING = `RETURNING id::text,number,fiscal_year,source_unit,title,output_target,proposed_budget,classification,status,created_by::text,version,created_at,updated_at`
 
-/**
- * Urutan field mengikuti deklarasi struct Proposal (usulan.go:30), bukan urutan
- * kolom SQL — encoding/json memakai urutan field untuk struct.
- *
- * reviewStatus dan revisionCount sengaja berisi nilai kosong di sini. Go hanya
- * mengisinya lewat decorateReview() pada list dan detail; create, update, dan
- * submit mengembalikan struct yang belum didekorasi, jadi "" dan 0 adalah
- * jawaban yang benar — bukan kelalaian.
- */
 export function mapProposal(row) {
   return {
     id: row.id,
@@ -136,11 +92,6 @@ export function mapProposal(row) {
   }
 }
 
-/**
- * Kegagalan memastikan izin tidak pernah menjadi "boleh". Dilempar supaya
- * pemanggil memetakannya ke 503 authorization_unavailable, bukan ke 403 atau
- * 404 yang akan terbaca sebagai keputusan kebijakan.
- */
 export class AuthzUnavailable extends Error {}
 
 /** Memetakan AuthzUnavailable ke 503; selainnya dikembalikan ke pemanggil. */
@@ -152,10 +103,6 @@ export function failFrom(res, error) {
   return false
 }
 
-/**
- * Engine A untuk seluruh resource subbagren. Unit selalu 'subbagren': grant
- * berprefiks subbagren tidak pernah berlaku untuk unit lain (policy.js:47).
- */
 export function createPermitted(pool) {
   return async function permitted(user, permission, p) {
     try {

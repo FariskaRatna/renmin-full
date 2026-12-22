@@ -1,8 +1,3 @@
-/**
- * R5H50 Belanja Rutin — urutan hak di router sungguhan dengan pool tiruan (pola binfung-peta-proses-hak.test.js):
- * hak diputus lewat PERMIT_SQL SEBELUM query data atau body dibaca; unduh kontrak 404 tanpa menyentuh object storage;
- * HEAD -> 405 tanpa query; path tak dikenal berhenti di notFound router rutin.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

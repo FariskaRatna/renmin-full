@@ -9,15 +9,6 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 const N = (label) => nrpUji(awalanUji('99'), label)
 
 
-/**
- * R5H31 — Subbagsumda Kinerja & Pembinaan + Inventaris/BMN (migrasi 072). EXPRESS SAJA: `x6_`, setelah x5.
- *
- * Yang dibuktikan: guard kedua prefix (anonim 401, Superadmin 403 termasuk workspace demo; UUID fiktif 403) ·
- * capabilities unit lain kosong · matriks · K1 PENYAMARAN KINERJA (daftar, detail, filter kategori/lewat tenggat/status,
- * detail personel, lampiran, riwayat) · mutasi oleh bukan-pencatat tanpa kinerja.read → 403 sebelum 409 ·
- * maker-checker "pernah mengubah" (tindak lanjut/lampiran) · aset: pengusul tidak memutus, lampiran sejak usulan ·
- * CSRF/Origin JSON + multipart · id silang antar-modul · bentuk · pencabutan · kunci evidence kosong fail-closed.
- */
 const K = '/api/v1/subbagsumda/kinerja'
 const A = '/api/v1/subbagsumda/aset'
 const C = '/api/v1/subbagsumda/cuti'
@@ -50,8 +41,6 @@ export async function verifyR5H31SumdaKinerjaAset({ env }) {
     br_r5h31_baca: [BACA, INV],
   }
   for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
-  // Batas CAPTCHA 60/menit per IP dihitung lintas skenario (suite berjalan < 1 menit). Baris skenario sebelumnya
-  // dimundurkan di DB uji sekali pakai (pola core.js) supaya x6 punya jatah login sendiri; batas di kode tidak diubah.
   await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
   const users = {}
   for (const [name, role, scope] of [['ka_r5h31', 'br_r5h31_penuh', 'unit'], ['op_r5h31', 'br_r5h31_op', 'assigned'], ['op2_r5h31', 'br_r5h31_op', 'own'],

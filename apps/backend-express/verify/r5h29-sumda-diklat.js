@@ -1,16 +1,3 @@
-/**
- * Verifikasi R5H29: Subbagsumda Diklat & Kompetensi (migrasi 070). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h29-sumda-diklat.js
- *
- * Yang dijaga: rumus tahap kompetensi menurut WIB · salinan registry · alur status kegiatan · PATCH
- * sebelum/sesudah final · peserta · hasil hanya saat Selesai · kompetensi dari peserta Lulus dan langsung ·
- * batas tahap alert + pengganti (K30) · lampiran tiga pemilik · arsip hanya Kasubbag · audit tanpa PII ·
- * aditif R5H27.
- *
- * MENULIS KE DATABASE (personel UJI-R5H29-, kegiatan "[UJI-R5H29]"), dibersihkan di awal dan di akhir.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

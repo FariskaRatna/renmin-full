@@ -9,25 +9,6 @@ import { createFileStore } from '../../storage/files.js'
 import { SET_TAHAP2, cariPilihan, daftarPilihan, filterPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal, teks, cariNomorSql } from './umum.js'
 
-/**
- * R5H29: Subbagsumda — Kompetensi & alert kedaluwarsa. Migrasi 070. EXPRESS SAJA.
- *
- *   GET    /api/v1/subbagsumda/kompetensi/capabilities
- *   GET    /api/v1/subbagsumda/kompetensi/opsi            {kategori} dari daftar Superadmin (R5H57)
- *   GET    /api/v1/subbagsumda/kompetensi?q=&personelId=&kategori=&tahap=&page=&size=
- *   GET    /api/v1/subbagsumda/kompetensi/alert?tahap=
- *   POST   /api/v1/subbagsumda/kompetensi             {personelId,nama,kategori,nomor,penerbit,tanggalTerbit,berlakuSampai,catatan[,dariPesertaId]}
- *   GET    /api/v1/subbagsumda/kompetensi/:id
- *   PATCH  /api/v1/subbagsumda/kompetensi/:id         badan penuh + version
- *   DELETE /api/v1/subbagsumda/kompetensi/:id?version= arsip (A)
- *   POST|GET|DELETE /api/v1/subbagsumda/kompetensi/:id/lampiran[/:lid]
- *
- * Tahap alert (K13/K25/K30): H-60 (31–60 hari), H-30 (1–30), KEDALUWARSA (≤ 0) dari `berlaku_sampai`
- * menurut Asia/Jakarta; hanya kompetensi aktif milik personel Aktif/MPP; kosong = tanpa batas (tanpa
- * tahap); keluar dari alert bila ada kompetensi aktif lain bernama sama yang berlaku lebih lama.
- * KUNCI: (kegiatan -> peserta ->) kompetensi -> personel FOR SHARE.
- */
-
 // R5H57: Kategori = daftar `sumda-kategori-kompetensi` dikelola Superadmin (migrasi 106), bukan konstanta.
 const SET_KATEGORI = SET_TAHAP2.kategoriKompetensi.key
 export const TAHAP_KOMPETENSI = Object.freeze(['H-60', 'H-30', 'KEDALUWARSA'])

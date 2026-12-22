@@ -10,21 +10,6 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 const N = (label) => nrpUji(awalanUji('99'), label)
 
 
-/**
- * R5H28 — Subbagsumda Karier & Mutasi (migrasi 069). EXPRESS SAJA: `x3_`, setelah x2.
- *
- * Yang dibuktikan (harness golden tidak merekam endpoint ini):
- *   - guard: anonim 401; Superadmin 403 di semua metode, TERMASUK app kedua dengan workspace demo
- *     menyala; UUID fiktif 403 (izin diperiksa sebelum baris dicari);
- *   - matriks permission: baca saja; tanpa approve; pencatat yang punya approve tidak bisa memutus
- *     (self_review_forbidden); approver-saja tidak bisa memproses/menyelesaikan; Selesai butuh
- *     personel.update;
- *   - pencabutan: kedaluwarsa, role nonaktif, must_change_password, grant dicabut;
- *   - CSRF/Origin untuk JSON dan multipart;
- *   - lampiran: bukan PDF, nama berbahaya, path traversal, > 5 MB, dua berkas, id silang, header unduhan;
- *   - bentuk: field asing, __proto__, Cf, terapkan pada aksi lain;
- *   - kunci evidence kosong → unggah 503 tanpa plaintext tersimpan (fail-closed).
- */
 const K = '/api/v1/subbagsumda/karier'
 const PER = '/api/v1/subbagsumda/personel'
 const raw = (s) => Buffer.from(s, 'utf8')
@@ -174,8 +159,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   equal(Object.getOwnPropertyNames(Object.prototype).filter((k) => !PROTO_ASLI.has(k)).join(','), '', 'prototipe Object tidak tercemar')
   for (const path of [K, `${K}/${k3.id}`, `${K}/capabilities`]) equal((await op.call('GET', path)).headers.get('cache-control'), 'no-store', `no-store ${path}`)
 
-  // ---- 5b. Perbaikan review R5H28 ----
-  // Tiap kasus memakai personel sendiri supaya tidak bentrok dengan K11 (satu pengajuan terbuka per jenis).
   let urut = 0
   const perBaru = async () => {
     urut += 1
@@ -239,8 +222,6 @@ export async function verifyR5H28SumdaKarier({ env }) {
   status(await op.call('DELETE', `${K}/${d0.id}/lampiran/${lD}`, null, true), 409, 'hapus lampiran untuk personel terarsip')
   status(await aksi(op, await ambil(d0.id), 'proses'), 409, 'proses untuk personel terarsip')
 
-  // Review S1: nama berkas non-ASCII tidak boleh berujung 503. busboy membaca nama multipart sebagai
-  // Latin-1, jadi nama UTF-8 biasanya tertolak di validasi nama (400); bila lolos, unduhan wajib 200.
   const pE = await perBaru()
   const e0 = item(await op.call('POST', K, isi(undefined, { personelId: pE.id }), true))
   for (const nama of ['Surat ğ 文件.pdf', 'Laporan é.pdf']) {

@@ -1,21 +1,5 @@
 import { GOLONGAN_PNS } from './umum.js'
 
-/**
- * R5H52 K1: SATU-SATUNYA rumus penempatan personel ke slot formasi Absen. Dihitung di SQL setiap kali dibaca (K13),
- * sehingga tidak ada status tersimpan yang bisa basi. Dokumen: docs/R5H52-SUMDA-ABSEN.md § 1.1.
- *
- * - Personel yang ditempatkan: `deleted_at IS NULL AND status='Aktif'` (T33). Jenis boleh kosong (R23).
- * - Kunci cocok: nama bagian formasi ↔ `unit_kerja` Master, jabatan formasi ↔ `jabatan` Master, tanpa peka huruf dan
- *   spasi. Sisi Master dirapatkan di SQL (NBSP → spasi dulu, T34); sisi formasi tersimpan rapat (CHECK 102).
- * - Urutan dalam satu jabatan: Polri (pangkat tertinggi dulu) → PNS (golongan tertinggi dulu) → tanpa/tak dikenal
- *   (R1/R23), lalu nama, lalu id. Slot 1..DSP diisi berurutan; sisanya "lebih"; Master tanpa jabatan formasi di
- *   bagiannya "luar"; bagian Master yang tidak ada di formasi → kelompok tanpa formasi (bagian NULL) paling akhir.
- *
- * OTORISASI: tidak ada predikat visibilitas per baris — semua pemegang absen.read boleh melihat seluruh nominatif (K4).
- * Bila kelak ada pembatasan per bagian, predikatnya WAJIB masuk CTE `p`/`f` di bawah, JANGAN menyaring setelah SELECT.
- * Saringan tampilan (bukan hak) dipasang pemanggil di WHERE atas `baris`, SESUDAH penempatan, supaya slot tidak bergeser.
- */
-
 /** Kunci nama di SQL: rapat (spasi tunggal, NBSP = spasi, tanpa spasi tepi) dan huruf kecil. */
 export const kunciNamaSql = (expr) => `lower(btrim(regexp_replace(translate(${expr}, chr(160), ' '), '\\s+', ' ', 'g')))`
 
@@ -24,12 +8,6 @@ const GOL = `ARRAY[${GOLONGAN_PNS.map((g) => `'${g}'`).join(',')}]::text[]`
 /** URUTAN PANGKAT Excel untuk Polri = sort_order + 12 (T15). PNS kosong sampai contohnya diketahui (R1). */
 export const SELISIH_URUTAN_PANGKAT = 12
 
-/**
- * CTE `baris` (satu baris per slot/personel) — kolom:
- * keadaan ('terisi'|'lowong'|'lebih'|'luar'), slot, b_id, b_nama, b_singkat, b_urut, grup (0 formasi, 1 luar, 2 tanpa
- * formasi), f_id, f_urut, jabatan, nivelering, p_id, nama, jenis, pangkat, pangkat_label, nrp, nip, tanda,
- * status_penugasan, jabatan_lama, kel, nil, unit_master (unit_kerja Master apa adanya; NULL untuk slot lowong).
- */
 export const PENEMPATAN_CTE = `WITH
  b AS (SELECT id, nama, nama_singkat, urutan FROM sdl_sumda_absen_bagian),
  f AS (SELECT id, bagian_id, jabatan, nivelering, dsp, urutan FROM sdl_sumda_absen_formasi),
@@ -81,10 +59,6 @@ export const PENEMPATAN_CTE = `WITH
     FROM pf
    WHERE pf.bagian_id IS NULL)`
 
-/**
- * Urutan tampil: bagian formasi (urutan, 0 = tanpa nomor di akhir; lalu nama, id) → formasi (urutan, jabatan, id, slot;
- * "lebih" sesudah slot terakhir) → "luar" bagian itu (jabatan, pangkat, nama) → kelompok tanpa formasi paling akhir.
- */
 export const URUT_SQL = `ORDER BY (b_id IS NULL), (b_urut = 0), b_urut, lower(b_nama), b_id, grup, f_urut, lower(jabatan), f_id, slot,
   kel DESC, nil DESC, lower(nama), p_id`
 

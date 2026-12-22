@@ -7,30 +7,6 @@ import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, piliha
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
-/**
- * R5H32: Subbagsumda — Persuratan & Arsip (register arsip dokumen). Migrasi 073. EXPRESS SAJA.
- * Dokumen: docs/R5H32-SUMDA-ARSIP-LAPORAN.md (K1–K49).
- *
- *   GET    /api/v1/subbagsumda/arsip/capabilities
- *   GET    /api/v1/subbagsumda/arsip?q=&jenis=&status=&tahun=&kerahasiaan=&retensi=&page=&size=
- *   GET    /api/v1/subbagsumda/arsip/surat-tertaut                          (K30, Ma + Ps)
- *   POST   /api/v1/subbagsumda/arsip                    field K8 + suratId?
- *   GET    /api/v1/subbagsumda/arsip/:id
- *   PATCH  /api/v1/subbagsumda/arsip/:id                field K8 + suratId? + version
- *   POST   /api/v1/subbagsumda/arsip/:id/aksi           {aksi:inaktifkan|aktifkan|musnahkan,catatan,version}
- *   POST · GET · DELETE  /api/v1/subbagsumda/arsip/:id/lampiran[/:lid]   (POST ?peran=DOKUMEN|BA_MUSNAH)
- *
- * Hak: Ra arsip.read · Ma arsip.manage · Xa arsip.restricted · Ps persuratan.read (grant subbagsumda).
- *
- * K29: arsip TERBATAS hanya ada bagi pencatatnya dan pemegang Xa. Semua jalur baca/mutasi memakai SATU predikat
- * `bolehArsip` di SQL; baris yang tidak boleh tidak tampil, tidak dihitung, tidak bisa dicari, dan detail/mutasinya
- * 404 identik dengan UUID fiktif (kunci dicek SEBELUM status/versi/isian).
- * K27: aturan bisnis (peta status, Musnah hanya dari Inaktif, BA wajib, satu surat satu arsip) di sini, bukan di migrasi.
- * KUNCI (urutan tetap): arsip (FOR UPDATE) → surat (FOR NO KEY UPDATE) → personel (FOR SHARE).
- * Modul persuratan R5H21 tidak disentuh; arsip hanya membaca sdl_surat_antar(_tujuan).
- * JANGAN mengimpor personel.js dari sini (siklus impor; personel.js mengimpor berkas ini).
- */
-
 export const JENIS_ARSIP = Object.freeze(['SURAT_MASUK', 'SURAT_KELUAR', 'NOTA_DINAS', 'SURAT_KEPUTUSAN', 'BERITA_ACARA', 'LAINNYA'])
 export const STATUS_ARSIP = Object.freeze(['Aktif', 'Inaktif', 'Musnah'])
 export const KERAHASIAAN = Object.freeze(['BIASA', 'TERBATAS'])
@@ -51,10 +27,6 @@ const P = {
 
 const handle = makeHandle()
 
-/**
- * K29: SATU-SATUNYA predikat visibilitas arsip. `actor`/`xa` = nomor parameter SQL (xa = boolean hasil PERMIT Xa).
- * Dipakai juga oleh personel.js (detail, dashboard) dan laporan/ekspor.
- */
 export const bolehArsip = (actor, xa, a = 'a') => `(${a}.kerahasiaan='BIASA' OR ${a}.created_by=${actor}::uuid OR ${xa}::boolean)`
 
 const sisaRetensiSql = (a = 'a', hari = HARI_INI) => `(${a}.retensi_sampai - ${hari})`
@@ -68,10 +40,6 @@ export function tahapRetensiSql(a = 'a', hari = HARI_INI) {
 export const arsipRetensi30Sql = (actor = '$1', xa = '$2') =>
   `SELECT count(*)::int AS n FROM sdl_sumda_arsip a WHERE ${bolehArsip(actor, xa)} AND ${tahapRetensiSql()} IS NOT NULL`
 
-/**
- * K30: surat R5H21 yang sah ditautkan — sudah dikirim, dan dikirim oleh Sumda ATAU ditujukan ke Sumda dan sudah
- * ditandai diterima. Alias surat `s`.
- */
 export const SURAT_SAH_SQL = `(s.status='dikirim' AND (s.unit_pengirim='subbagsumda' OR EXISTS(
   SELECT 1 FROM sdl_surat_antar_tujuan t WHERE t.surat_id=s.id AND t.unit_key='subbagsumda' AND t.diterima_at IS NOT NULL)))`
 
@@ -271,8 +239,6 @@ export function createSumdaArsipRouter({ pool, config, files: store = createFile
     const v = nilaiArsip(body(req, FIELD))
     v.suratId ??= null
     if (v.suratId) await need(req, P.surat) // K30
-    // Review S1 (K51): menautkan surat ke arsip TERBATAS hanya oleh pemegang Xa. Surat yang tertaut ke arsip tak terlihat
-    // menghilang dari pilihan surat dan ditolak 409, sehingga keberadaannya bisa disimpulkan dari perihal surat itu.
     if (v.suratId && v.kerahasiaan === 'TERBATAS' && !(await can(req.actor, P.restricted))) throw new HttpError(403, 'access_denied')
     const item = await withTransaction(pool, async (c) => {
       if (v.suratId) await cekSurat(c, v.suratId, null)

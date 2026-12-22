@@ -1,13 +1,3 @@
-/**
- * Verifikasi R5H4 dari ujung ke ujung: arahan ke jabatan / seluruh bagian /
- * Paur, keanggotaan Paur lewat admin, dan paritas byte dua backend.
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_PEER_BASE=http://api-express:8080 harness verify/r5h4-flow.js
- *
- * MENULIS KE DATABASE (surat, arahan, distribusi, keanggotaan Paur dua akun
- * Subbagsumda). Jalankan terhadap database pengembangan, bukan produksi.
- */
 import { HttpClient } from '../harness/client.js'
 import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'

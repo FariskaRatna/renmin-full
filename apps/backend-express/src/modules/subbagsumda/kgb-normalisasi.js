@@ -1,12 +1,6 @@
 import { KGB_MAKS, MKG_MAKS, selisihBulan, SIKLUS_TAHUN } from './kgb-aturan.js'
 import { GalatBaris, nomorSel, pangkatPns, pangkatPolri, tanggalSel, teksSel } from './personel-normalisasi.js'
 
-/**
- * R5H39 K13: normalisasi baris Excel "RAKAP DAFTAR KGB YANG SUDAH SELESAI" (sheet `2025-2026`). Fungsi MURNI (tanpa DB):
- * kode pangkat Polri aktif dikirim pemanggil. Tidak menebak: nilai yang tidak dikenali = galat baris. Parser tanggal,
- * nomor, pangkat, dan teks dipakai ulang dari R5H33/R5H37 (T10). Pencocokan personel dan klasifikasi di kgb-impor.js.
- */
-
 /** Judul kolom (dinormalkan `normJudul`) -> isian. */
 export const KOLOM_KGB = Object.freeze({
   NAMA: 'nama', NRP: 'nomor', 'NRP/NIP': 'nomor', NIP: 'nip', PANGKAT: 'pangkat', 'GAJI POKOK': 'gajiLama', 'GAJI TERBARU': 'gajiBaru',
@@ -44,10 +38,6 @@ export function mkgSel(sel, kolom) {
   return n
 }
 
-/**
- * Satu baris -> `{nilai, ada, peringatan}` atau `{galat:{kode,kolom}}`. `nilai.nomor` = nomor terisi (NRP atau NIP),
- * `nilai.nomorJenis` 'NRP'|'NIP' (kolom NRP berisi 18 digit = NIP, K13). `ctx` = {peta, judulKolom, kodePolri, date1904}.
- */
 export function normalisasiBarisKgb(sel, ctx) {
   const ambil = (isian) => {
     for (const [c, f] of ctx.peta) if (f === isian) return sel.get(c) ?? null
@@ -69,8 +59,6 @@ export function normalisasiBarisKgb(sel, ctx) {
     nilai.nomor = nipKol ?? nomorKol
     nilai.nomorJenis = nipKol !== null || /^\d{18}$/.test(nomorKol) ? 'NIP' : 'NRP'
 
-    // Review W1: lewat teksSel (= teks()) seperti isian lain, jadi karakter kendali/NUL/bidi/zero-width ditolak sebagai galat
-    // baris, bukan tersimpan (atau ditolak Postgres saat simpan -> 503 tanpa petunjuk baris).
     const pangkatRaw = teksSel(ambil('pangkat'), 40, 'PANGKAT').replace(/\s+/g, ' ')
     if (pangkatRaw === '') throw new GalatBaris('pangkat_tidak_dikenal', 'PANGKAT')
     const polri = pangkatPolri(pangkatRaw, ctx.kodePolri)

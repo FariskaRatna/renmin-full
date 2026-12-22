@@ -46,23 +46,6 @@ import {
   validSheet,
 } from './sheet.js'
 
-/**
- * Arahan pimpinan (R5F23), port dari internal/directives/api.go.
- *
- * Bukan disposisi Urmin: ini jalur langsung Kabagrenmin ke 1–10 penerima,
- * tanpa unit dan tanpa berjenjang. Karena itu ia tidak memakai Engine A maupun
- * Engine B, melainkan pemeriksaan ad-hoc isKabag() — lihat shared.js.
- *
- * URUTAN PENDAFTARAN DI BAWAH ADALAH KONTRAK, dan di modul ini ia paling
- * berbahaya. chi memakai radix tree sehingga segmen statis selalu menang atas
- * parameter apa pun urutan deklarasinya; Express mencocokkan BERURUTAN. Enam
- * rute statis (/meta, /candidates, /draft, /draft/attachments,
- * /attachments/..., /inbox, /sent, /notifications) karena itu wajib berada di
- * atas `/:id`, kalau tidak `/meta` akan tertangkap sebagai detail arahan
- * dengan id "meta" dan dijawab 404 — gejala yang terlihat seperti rute hilang,
- * bukan seperti salah urutan.
- */
-
 const CREATE_SCHEMA = {
   title: 'string',
   body: 'string',
@@ -77,17 +60,6 @@ const CREATE_SCHEMA = {
   sheet: 'sheet',
 }
 
-/**
- * Padanan validTargets (api.go). Dua cara menunjuk penerima, dan tepat satu
- * yang boleh dipakai per pengiriman.
- *
- * 'sections' adalah jalur R5H1 yang dipakai layar. 'recipients' adalah jalur
- * lama; ia tetap hidup karena kontrak API beku selama migrasi, bukan karena
- * masih ada yang memanggilnya.
- *
- * Payload yang memuat KEDUANYA ditolak, bukan digabung: menggabungkannya
- * membuat "arahan ini ditujukan kepada siapa" punya dua jawaban yang sah.
- */
 function validTargets(p) {
   const sections = p.sections ?? []
   if (sections.length > 0) {
@@ -103,17 +75,10 @@ function validCreate(p, now) {
   if (!validTargets(p)) return false
   if (!validKind(p.kind) || !validPriority(p.priority)) return false
   if (p.dueAt !== undefined && p.dueAt.getTime() < now.getTime()) return false
-  // Bentuk saja. Boleh-tidaknya aktor ini menautkan surat tersebut adalah
-  // pertanyaan database, dijawab di dalam transaksi kirim.
   if (p.incomingId !== undefined && !UUID_RE.test(p.incomingId)) return false
   return validSheet(p.sheet)
 }
 
-/**
- * Kandidat penerima: aktif, ber-unit aktif, punya grant berlaku, BUKAN
- * Superadmin, dan BUKAN sesama Kabagrenmin. Dua pengecualian terakhir mencegah
- * arahan dialamatkan ke akun identitas maupun ke sesama pimpinan.
- */
 const CANDIDATES_SQL = `SELECT DISTINCT u.id::text AS id,u.display_name AS name,
   COALESCE((SELECT uu.unit_key FROM sdl_user_units uu WHERE uu.user_id=u.id
              ORDER BY uu.is_primary DESC,uu.unit_key LIMIT 1),'') AS unit
@@ -187,9 +152,6 @@ export function createDirectivesRouter({ pool, config, files }) {
       deny(res, 503)
       return
     }
-    // mapRecipient ikut menulis readAt/acknowledgedAt bernilai null: struct
-    // recipient di Go tidak memakai omitempty, jadi keduanya tetap muncul
-    // walau tidak relevan untuk daftar kandidat.
     respond(res, 200, { items: rows.map(mapRecipient) })
   }))
 
@@ -227,9 +189,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, { items: rows.map(mapLinkableLetter) })
   }))
 
-  // ---- 155. GET /disposition-options (R5H2) ----
-  // TANPA isKabag: penerima arahan juga butuh nama opsi untuk menampilkan
-  // lembarnya. Satu-satunya jalur gagal adalah database (503).
   router.get('/disposition-options', handle(async (req, res) => {
     let rows
     try {
@@ -241,8 +200,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, { items: rows.map((row) => ({ code: row.code, name: row.name })) })
   }))
 
-  // ---- 80-82. /draft ----
-  // Rute /draft/attachments didaftarkan SEBELUM /draft supaya tidak tertelan.
   router.get('/draft/attachments', handle(listDraftFiles({ pool, config })))
   router.post('/draft/attachments', fileBody, handle(uploadDraftFile({ pool, config, files })))
   router.delete('/draft/attachments/:fileID', handle(deleteDraftFile({ pool, config })))
@@ -262,9 +219,6 @@ export function createDirectivesRouter({ pool, config, files }) {
       )
       items = rows.map(mapSummary)
 
-      // Stempel baca/konfirmasi MILIK PEMANGGIL diambil terpisah, bukan di-join
-      // ke query daftar — kalau di-join, penerima lain ikut terbaca dan setiap
-      // orang akan melihat status orang lain sebagai miliknya.
       const mine = await pool.query(
         `SELECT directive_id::text AS id,read_at,acknowledged_at
            FROM sdl_leadership_directive_recipients WHERE recipient_id=$1::uuid ORDER BY directive_id`,
@@ -278,9 +232,6 @@ export function createDirectivesRouter({ pool, config, files }) {
         if (row.read_at !== null) item.myReadAt = row.read_at
         if (row.acknowledged_at !== null) item.myAcknowledgedAt = row.acknowledged_at
       }
-      // Sesudah my*, tidak sebelumnya: IncomingID dideklarasikan paling akhir
-      // di struct summary Go. items dan rows sejajar indeksnya.
-      // sheet (R5H2) sesudah incomingId, juga mengikuti urutan struct Go.
       items.forEach((item, index) => appendSheet(appendIncomingId(item, rows[index]), rows[index]))
     } catch {
       deny(res, 503)
@@ -306,9 +257,6 @@ export function createDirectivesRouter({ pool, config, files }) {
       deny(res, 503)
       return
     }
-    // /sent tidak pernah mengisi my* maupun recipients, jadi incomingId memang
-    // kunci terakhir di sini — tetap lewat appendIncomingId supaya aturannya
-    // satu, bukan dua yang kebetulan sepakat.
     let items
     try {
       items = rows.map((row) => appendSheet(appendIncomingId(mapSummary(row), row), row))
@@ -383,9 +331,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
-        // Revisi draf dikunci dan dibandingkan SEBELUM pengiriman. Klien lama
-        // tanpa draftRevision mempertahankan perilaku lama: kirim langsung,
-        // draf dan lampirannya tidak disentuh.
         if (p.draftRevision !== undefined) {
           const draft = await client.query(
             'SELECT revision FROM sdl_leadership_directive_drafts WHERE issuer_id=$1::uuid FOR UPDATE',
@@ -396,18 +341,11 @@ export function createDirectivesRouter({ pool, config, files }) {
           }
         }
 
-        // R5H1: bagian diterjemahkan menjadi orang DI DALAM transaksi ini,
-        // bukan di layar. Jabatan bisa berpindah tangan antara saat daftar
-        // bagian dimuat dan saat tombol kirim ditekan; yang tercatat adalah
-        // pemegang jabatan saat COMMIT.
         let targets
         if ((p.sections ?? []).length > 0) {
           try {
             targets = await resolveSections(client, p.sections, req.actor)
           } catch (error) {
-            // Bagian kosong = 400, sama seperti penerima tidak sah di bawah:
-            // dari sisi pemanggil artinya sama, payload ini menyebut sesuatu
-            // yang tidak bisa dikirimi. Kegagalan lain tetap naik jadi 503.
             if (error instanceof SectionVacant) return { kind: 'invalid' }
             throw error
           }
@@ -415,27 +353,16 @@ export function createDirectivesRouter({ pool, config, files }) {
           targets = (p.recipients ?? []).map((id) => ({ userId: id, section: null, unit: null }))
         }
 
-        // Seluruh penerima divalidasi ulang di dalam transaksi yang sama.
-        // Satu penerima tidak sah membatalkan SELURUH pengiriman — tidak ada
-        // pengiriman sebagian. Jalur bagian sudah lolos saringan yang lebih
-        // ketat di resolveSections; tetap dilewatkan ke sini supaya hanya ada
-        // SATU gerbang yang menentukan siapa boleh menjadi penerima arahan,
-        // apa pun cara memilihnya.
         for (const target of targets) {
           const valid = await client.query(RECIPIENT_VALID_SQL, [target.userId, req.actor])
           if (valid.rows[0].ok !== true) return { kind: 'invalid' }
         }
 
-        // Ditolak sebagai 400, sama dengan jalur penerima tidak sah di atas:
-        // dari sisi pemanggil keduanya berarti "payload ini menyebut sesuatu
-        // yang tidak boleh kamu kirimi".
         if (p.incomingId !== undefined) {
           const linkable = await client.query(LETTER_LINK_SQL, [p.incomingId, req.actor])
           if (linkable.rows[0].ok !== true) return { kind: 'invalid' }
         }
 
-        // R5H2: gerbang lembar disposisi, SESUDAH gerbang surat (urutan Go).
-        // Galat database dilempar -> 503; penolakan -> 400.
         const sheet = normalizeSheet(p.sheet)
         if (!(await sheetAllowed(client, sheet, p.incomingId, targets))) return { kind: 'invalid' }
 
@@ -448,9 +375,6 @@ export function createDirectivesRouter({ pool, config, files }) {
         const id = created.rows[0].id
 
         for (const target of targets) {
-          // section_key NULL pada jalur 'recipients' — di sana penerimanya
-          // memang orang, dan menuliskan bagian tempat ia kebetulan bekerja
-          // akan membuat arahan itu terbaca seolah ditujukan ke bagiannya.
           await client.query(
             `INSERT INTO sdl_leadership_directive_recipients(directive_id,recipient_id,section_key)
              VALUES($1::uuid,$2::uuid,$3)`,
@@ -463,11 +387,6 @@ export function createDirectivesRouter({ pool, config, files }) {
           [id, req.actor],
         )
 
-        // R5H1: arahan yang menyebut surat sekaligus MENYERAHKAN suratnya.
-        // Tanpa baris distribusi, penerima tahu ada surat tapi tidak bisa
-        // membukanya, dan rantai disposisi ke dalam unitnya tetap putus.
-        // Hanya untuk jalur bagian: jalur 'recipients' tidak punya unit
-        // penerima yang bisa dipertanggungjawabkan.
         if (p.incomingId !== undefined && (p.sections ?? []).length > 0) {
           try {
             await handOverLetter(client, {
@@ -483,9 +402,6 @@ export function createDirectivesRouter({ pool, config, files }) {
         }
 
         if (p.draftRevision !== undefined) {
-          // Lampiran privat berpindah ke arahan yang baru terkirim di dalam
-          // transaksi yang sama dengan daftar penerima: pengiriman adalah satu
-          // aksi yang tidak bisa dibatalkan, bukan tiga aksi berurutan.
           await client.query(
             `UPDATE sdl_leadership_directive_files SET directive_id=$1::uuid
               WHERE issuer_id=$2::uuid AND directive_id IS NULL`,
@@ -514,13 +430,8 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 201, { id: outcome.id })
   }))
 
-  // ---- 92. GET /:id/attachments ----
-  // Tetap di atas /:id karena Express mencocokkan berurutan.
   router.get('/:id/attachments', handle(listSentFiles({ pool, config })))
 
-  // ---- 91. GET /:id ----
-  // R5H5: padanan agendaSuratSQL (api.go). Surat keluar terhapus tidak
-  // dihitung; urutan created_at,id menentukan "yang pertama".
   const AGENDA_SURAT_SQL = `SELECT r.fields->>'nomorSurat' AS nomor FROM sdl_urmin_registry r
    WHERE r.kind='surat_keluar' AND r.deleted_at IS NULL
      AND r.fields->>'rujukanArahanId'=$1 AND COALESCE(r.fields->>'nomorSurat','')<>''
@@ -537,8 +448,6 @@ export function createDirectivesRouter({ pool, config, files }) {
 
     let item
     try {
-      // Penerbit melihat arahannya sendiri HANYA selama masih Kabagrenmin:
-      // $3 adalah hasil isKabag, dan tanpanya cabang issuer_id gugur.
       const { rows } = await pool.query(
         `${LIST_SQL} WHERE d.id=$1::uuid AND (
             EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients rr
@@ -582,8 +491,6 @@ export function createDirectivesRouter({ pool, config, files }) {
       // Paling akhir, sesudah my* DAN recipients.
       appendIncomingId(item, rows[0])
       appendSheet(item, rows[0])
-      // R5H5: padanan AgendaSurat (api.go). Kunci terakhir, sesudah sheet,
-      // mengikuti urutan struct Go; tidak muncul sama sekali kalau tidak ada.
       const agenda = await pool.query(AGENDA_SURAT_SQL, [id])
       if (agenda.rows.length > 0) item.agendaSurat = agenda.rows[0].nomor
     } catch {
@@ -593,14 +500,6 @@ export function createDirectivesRouter({ pool, config, files }) {
     respond(res, 200, item)
   }))
 
-  /**
-   * Padanan event() (api.go:430) untuk /read dan /acknowledge.
-   *
-   * Transisinya monoton: `read_at IS NULL` dan `acknowledged_at IS NULL` pada
-   * klausa WHERE membuat panggilan kedua tidak mengubah apa pun dan menjawab
-   * updated:false. Status tidak pernah mundur, dan event ganda tidak pernah
-   * tercatat. Konfirmasi sekaligus menandai terbaca lewat COALESCE.
-   */
   const event = (kind) => handle(async (req, res) => {
     const id = req.params.id
     if (!UUID_RE.test(id)) {
@@ -616,8 +515,6 @@ export function createDirectivesRouter({ pool, config, files }) {
              WHERE directive_id=$1::uuid AND recipient_id=$2::uuid) AS ok`,
           [id, req.actor],
         )
-        // Bukan penerima berarti 404, bukan 403: keberadaan arahan milik orang
-        // lain tidak boleh bocor lewat selisih status code.
         if (found.rows[0].ok !== true) return { status: 404 }
 
         const sql = kind === 'read'
@@ -654,8 +551,6 @@ export function createDirectivesRouter({ pool, config, files }) {
 
   router.post('/:id/read', handle(event('read')))
 
-  // ---- 94. POST /:id/acknowledge ----
-  // event_key yang ditulis adalah 'acknowledged', bukan 'acknowledge'.
   router.post('/:id/acknowledge', handle(event('acknowledged')))
 
   router.post('/:id/ack-seen', handle(async (req, res) => {

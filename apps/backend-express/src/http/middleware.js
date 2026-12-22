@@ -1,12 +1,5 @@
 import { randomUUID } from 'node:crypto'
 
-/**
- * Middleware global, padanan NewRouterWithAuth (internal/httpapi/router.go:34-44).
- *
- * JANGAN ganti dengan helmet() bawaan. Helmet menambah HSTS, CSP, dan lainnya
- * yang mengubah perilaku di balik Caddy dan membuat respons berbeda dari
- * baseline Go. Yang dipasang di Go persis empat header ini, tidak lebih.
- */
 export function securityHeaders(req, res, next) {
   res.set('X-Content-Type-Options', 'nosniff')
   res.set('X-Frame-Options', 'DENY')
@@ -20,14 +13,6 @@ export function requestId(req, res, next) {
   next()
 }
 
-/**
- * Padanan chi middleware.Recoverer: panic menjadi 500 TANPA body.
- *
- * Di Express, handler async yang menolak TIDAK otomatis sampai ke sini pada
- * Express 4. Proyek ini memakai Express 5, yang meneruskan rejected promise ke
- * error handler — tapi handler tetap ditulis dengan try/catch di tempat yang
- * berisiko, supaya tidak bergantung pada perilaku versi.
- */
 export function errorHandler(err, req, res, next) {
   if (res.headersSent) return next(err)
   process.stderr.write(

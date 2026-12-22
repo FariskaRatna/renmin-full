@@ -1,16 +1,3 @@
-/**
- * R6C: registri tabel berkas yang isinya boleh berada di object storage (RustFS).
- *
- * - `prefix`: awalan kunci objek per tabel (K7). Kunci = `<prefix>/<uuid-v4>`; tanpa nama berkas,
- *   id baris, atau unit. Prefix tetap per tabel supaya pembersih objek yatim (K10) cukup memeriksa
- *   satu tabel per prefix.
- * - `column`: kolom isi lama (dipakai bila `storage_key` NULL).
- * - `segel`:
- *     'file'     -> isi di kolom lama POLOS; di bucket disegel SDL_FILE_KEY oleh lapisan ini (K2).
- *     'evidence' -> modul sudah menyegel dengan SDL_EVIDENCE_KEY; diunggah BYTE-IDENTIK, dibuka modul.
- *
- * Daftar tabel+kolom harus sama dengan R6C_FILE_TABLES + FILE_TABLES_SESUDAH_074 di migrations/safety.js (dijaga test).
- */
 export const FILE_TABLES = Object.freeze({
   sdl_urmin_incoming_attachments: { prefix: 'um', column: 'body', segel: 'file' },
   sdl_unit_work_files: { prefix: 'uw', column: 'file_data', segel: 'file' },

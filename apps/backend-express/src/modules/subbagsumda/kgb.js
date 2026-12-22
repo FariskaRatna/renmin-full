@@ -11,45 +11,15 @@ import { pasangImporKgb } from './kgb-impor.js'
 import { GalatBaris, pangkatPns, pangkatPolri } from './personel-normalisasi.js'
 import { HARI_INI, HttpError, UUID_RE, body, cariNomorSql, idParam, makeHandle, permit, tanggal, teks } from './umum.js'
 
-/**
- * R5H39: Subbagsumda — KGB (kenaikan gaji berkala). Migrasi 081. EXPRESS SAJA. Dokumen: docs/R5H39-SUMDA-KGB.md.
- *
- *   GET    /api/v1/subbagsumda/kgb/capabilities
- *   GET    /api/v1/subbagsumda/kgb/jadwal?status=&bagian=&pangkat=&bulan=YYYY-MM&tanda=&q=&page=&size=   dari Master (K7)
- *   GET    /api/v1/subbagsumda/kgb/rekap?tahun=                                                            K12
- *   GET    /api/v1/subbagsumda/kgb/impor/contoh · POST /kgb/impor?mode=pratinjau|simpan                     K13 (kgb-impor.js)
- *   GET    /api/v1/subbagsumda/kgb?tahun=&bagian=&pangkat=&q=&page=&size=                                  register
- *   POST   /api/v1/subbagsumda/kgb                     catat KGB selesai (+ perbaruiMaster, K2)
- *   GET    /api/v1/subbagsumda/kgb/:id
- *   PATCH  /api/v1/subbagsumda/kgb/:id                 koreksi (Master tidak disentuh, K11)
- *   DELETE /api/v1/subbagsumda/kgb/:id?version=        arsip
- *
- * OTORISASI: bukan Engine A/B — PERMIT_SQL Subbagsumda (umum.js), diputus di SQL SEBELUM body/kueri diurai.
- * kgb.read = jadwal, register, rekap (termasuk nominal gaji, K5). kgb.manage = catat/koreksi/arsip dan memajukan
- * HANYA kolom tmt_kgb/kgb Master (tanpa personel.update, K2/K5). kgb.impor (+ read) = impor RAKAP.
- * DATA SENSITIF: gaji, nomor SK, dan keterangan tidak pernah masuk audit, riwayat, log, atau badan galat.
- * KUNCI: personel lebih dulu (FOR NO KEY UPDATE bila Master maju, FOR SHARE bila tidak), baru register.
- */
-
 const P = { read: 'subbagsumda.kgb.read', manage: 'subbagsumda.kgb.manage', impor: 'subbagsumda.kgb.impor' }
 const UKURAN_HALAMAN = new Set([10, 25, 50, 100])
 const MAKS_RIWAYAT = 200
 const BULAN_RE = /^\d{4}-(0[1-9]|1[0-2])$/
-/**
- * Review D1 (pemilik 2026-12-06): batas `perbaruiMaster`, karena memajukan Master tanpa personel.update bisa menghapus
- * personel dari Jadwal. (1) TMT yang dicatat tidak lebih tua dari TMT KGB Master; (2) TMT KGB baru paling jauh
- * TMT + 3 tahun (siklus 2 tahun + 1 tahun penundaan); (3) SUDAH MAKSIMAL hanya bila MKG >= 26 (gaji pokok mentok di
- * MKG 27 PNS I, 32 Polri dan PNS III/IV, 33 PNS II). Hanya berlaku saat Master ikut maju.
- */
 export const MAJU_MAKS_TAHUN = 3
 export const MKG_MIN_MAKSIMAL = 26
 
 export const handle = makeHandle({ sdl_sumda_kgb_aktif_uq: 'duplicate_kgb' })
 
-/**
- * SATU-SATUNYA rumus jadwal: dipakai daftar, dashboard, dan ekspor `kgb-jadwal`. Menghasilkan CTE `j` berisi personel
- * Aktif (bukan SUDAH MAKSIMAL) + `status` + tanda notulen-17. `hari` = ekspresi tanggal WIB (verify menggantinya).
- */
 export function jadwalWith(hari = HARI_INI) {
   return `WITH j0 AS (
     SELECT p.id, p.nrp, p.nip, p.nama, p.jenis, p.pangkat, coalesce(rm.short_name,p.pangkat) AS pangkat_label, p.unit_kerja,

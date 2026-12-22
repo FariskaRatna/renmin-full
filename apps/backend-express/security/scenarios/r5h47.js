@@ -11,17 +11,6 @@ import { Browser } from '../browser.js'
 import { appS3, buatBucket, s3Cfg, sesiDi } from './r6c.js'
 import { zip } from '../xlsx-uji.js'
 
-/**
- * R5H47 — Subbagbinfung SPIP (migrasi 090). EXPRESS SAJA: `x26_`, sesudah x24 (x25 milik R5H46 Kendaraan, branch lain).
- *
- * DB uji tidak punya role br_*, jadi role diuji dibuat di sini. Yang dibuktikan: guard (anonim 401, Superadmin 403
- * termasuk workspace demo) · grant unit lain / tanpa keanggotaan unit / permission modul Binfung lain → capabilities
- * kosong + 403 di SEMUA endpoint, tanpa jejak · pemisahan read / manage / master (manage tidak membuka master dan
- * sebaliknya) · 403 sebelum body unggahan dibaca, 409 batas sebelum 413 · CSRF/Origin JSON + multipart · bentuk strict ·
- * IDOR berkas/versi/riwayat lintas kegiatan → 404 tanpa audit unduh · berkas berbahaya ditolak tanpa jejak · kegiatan
- * ditarik mengunci semua mutasi · CHECK DB (klasifikasi, jenis, tahun, payload) · kunci evidence kosong fail-closed ·
- * mode s3 prefix bf-sp, tanpa bocor, selamat dari pembersih · pencabutan grant/role/password.
- */
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))
 const pdf = (tag) => Buffer.from('%PDF-1.4\n1 0 obj <</Type/Catalog/Pages 2 0 R>> endobj\n2 0 obj <</Type/Pages/Kids[3 0 R]/Count 1>> endobj\n' +

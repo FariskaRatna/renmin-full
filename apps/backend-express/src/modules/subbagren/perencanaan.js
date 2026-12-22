@@ -15,77 +15,6 @@ import { tahapNonaktif, tolakNonaktif } from './master-tahap.js'
 import { zipNames } from './myinterest-xlsx.js'
 import { MAX_BUTIR_REVISI, REVISI_JENIS, RINGKASAN_JENIS, cekTotalRpd, cleanRpd, hitungRingkasan, lockPosAktif, rpdMap, terapkanRevisi, verifiedSum } from './dalgar.js'
 
-/**
- * R5H13: Dokumen Perencanaan + Monitoring Kinerja & LKIP (migrasi 051).
- * EXPRESS SAJA. Hak akses memakai permission yang sama dengan Program Anggaran:
- *   subbagren.progar.read     baca semuanya, unduh berkas dan Excel LKIP
- *   subbagren.progar.manage   unggah dokumen, kelola indikator, isi capaian
- *   subbagren.dokumen.sahkan  sahkan/tolak dokumen yang diunggah ORANG LAIN
- *
- * Dokumen:
- *   GET    /dokumen?tahun=             daftar + info berkas + status revisi; tahun=semua -> semua tahun
- *   POST   /dokumen                    {tahun,jenis,judul,nomor,tanggal,programId,kegiatanId,keterangan,penggantiDari}
- *   PUT    /dokumen/:id                sama tanpa tahun/penggantiDari, + version (draft)
- *   POST   /dokumen/:id/berkas         multipart `file` PDF <= 20 MB (draft)
- *   GET    /dokumen/:id/berkas         unduh
- *   POST   /dokumen/:id/review         {keputusan:"disahkan"|"ditolak",catatan,version}
- * Tahap Pekerjaan (R5H16, migrasi 053):
- *   GET    /tahap-katalog                          jenis -> daftar pekerjaan, field & slot berkas;
- *          R5H25: + `nonaktif: {jenis:[tahap]}` dari Master Data Superadmin (master-tahap.js)
- *   POST   /dokumen/:id/tahap                      {pekerjaan,isian}; R5H25: tahap nonaktif -> 409 tahap_nonaktif
- *   PUT    /dokumen/:id/tahap/:tid                 {isian,version}
- *   DELETE /dokumen/:id/tahap/:tid
- *   POST   /dokumen/:id/tahap/:tid/lampiran/:slot  multipart `file` PDF <= 20 MB, MENAMBAH (maks 10 per slot; migrasi 055)
- *   GET    /dokumen/:id/tahap/:tid/lampiran/:lid   unduh satu lampiran
- *          Slot berjenis 'office' menerima PDF/.xlsx/.docx (tanpa impor), mis. hasil unduhan myinterest LRA.
- *   DELETE /dokumen/:id/tahap/:tid/lampiran/:lid   hapus satu lampiran (selama tahap masih terbuka)
- *   R5H22 (migrasi 065): POST/PUT tahap menerima `sumber: {jenis:"disposisi"|"surat_masuk", id} | null` untuk
- *          tahap "menerima surat/undangan" -- HANYA tautan (PDF tidak disalin). Disposisi harus berinduk surat
- *          masuk dan salah satu penerimanya anggota Subbagren; Surat Masuk harus sudah dikirim ke Subbagren.
- *   POST   /dokumen/:id/lampiran            multipart `file` PDF/.xlsx/.docx <= 20 MB: lampiran DOKUMEN di luar
- *          tahap (migrasi 063; maks 30). GET/DELETE /dokumen/:id/lampiran/:lid. Ubah hanya selama
- *          dokumen belum final (draft, atau sah belum final & belum digantikan); terkunci setelah Final.
- *   POST   /dokumen/:id/tahap/:tid/cek             {keputusan:"diterima"|"dikembalikan",catatan,version} (Kasubbagren; migrasi 056)
- *   Setiap tahap diperiksa Kasubbagren sebelum operator bisa menambah tahap berikutnya.
- *   Tahap dokumen PROGAR langsung berlaku: tidak ada antrean cek, tidak mengunci hapus,
- *   tidak menghalangi Final/Selesai, dan /cek menolaknya (409 tahap_tanpa_cek).
- *   Tahap DITERIMA tetap bisa diubah/ditambah lampirannya selama dokumen belum final;
- *   setiap perubahan mengembalikannya ke MENUNGGU dicek (keputusan 2026-11-17).
- *   Yang dikunci: menghapus tahap yang sudah diterima, dan menghapus PDF bertanda tangan
- *   terakhir dari dokumen yang sudah sah (pdf_sah_wajib_ada).
- *   PUT    /dokumen/:id/anggaran                   {anggaran:"digit"|"",catatan,version} estimasi (migrasi 057);
- *          boleh selama belum final/selesai dan belum digantikan revisi.
- *   Jenis RKKS/pagu (TANPA_SAH) tidak disahkan: /final dari draft = SELESAI (min. 1 tahap).
- * DALGAR tersambung ke anggaran (R5H19, migrasi 060):
- *   PUT    /dokumen/:id/anggaran juga menerima {hibah:true|false} (pos dana hibah).
- *   GET    /dokumen/:id/ringkasan        LRA/Penggunaan Anggaran/EKA PN/Hibah: realisasi per pos;
- *          dihitung langsung selama Dalam proses, potret tetap setelah Selesai.
- *   GET    /dokumen/:id/revisi-item      butir Revisi POK (anggaran baru) / Revisi RPD (12 bulan)
- *   PUT    /dokumen/:id/revisi-item      {items:[{dokumenId,anggaran|rpd}],version} ganti seluruh daftar (belum Selesai)
- *   Revisi diterapkan ke pos saat ditandai Selesai; revisi yang sudah diterapkan tidak bisa dibuka kembali.
- *   PUT    /dokumen/:id/dipa             {dipaId:""|uuid,version} Revisi RPD -> dokumen DIPA/Revisi DIPA setahun (migrasi 061).
- *          Revisi RPD Selesai hanya bila tahap "DIPA baru terbit" diterima dengan PDF DIPA dan DIPA sudah ditautkan.
- *   DALGAR: tandai Selesai hanya bila semua tahap diterima. Dokumen berjenis tahap disahkan
- *   dengan PDF bertanda tangan dari tahap pengesahan (slot dokumen_sah) sebagai PDF utama.
- *   Tahap boleh diubah selama dokumen DRAFT, atau SAH tetapi belum FINAL dan
- *   belum digantikan revisi. Setiap perubahan menaikkan version dokumen supaya
- *   pengesahan atas keadaan lama ditolak.
- * Final (migrasi 054):
- *   POST   /dokumen/:id/final                     {final:true|false,version}
- *   Sah != final: dokumen sah tetap di "Dokumen Perancangan" sampai ditandai
- *   final (hanya dokumen sah yang belum digantikan). final:false mengembalikannya.
- * Kinerja:
- *   GET    /kinerja?tahun=             kegiatan + indikator + capaian TW I-IV + pagu/realisasi
- *   POST   /kinerja/indikator          {kegiatanId,nama,satuan,target:[tw1,tw2,tw3,tw4]}
- *   PUT    /kinerja/indikator/:id      {nama,satuan,target,version}
- *   DELETE /kinerja/indikator/:id      hanya bila belum ada capaian
- *   PUT    /kinerja/indikator/:id/capaian/:tw   {nilai,catatan}
- *   GET    /kinerja/lkip.xlsx?tahun=   rekap LKIP (Excel)
- *
- * Target dan capaian KUMULATIF s.d. akhir triwulan; TW IV = setahun. Angka
- * dikirim sebagai string desimal ("12.5"), dua angka di belakang koma.
- */
-
 // JENIS_LABEL dipindah ke tahap-katalog.js (R5H25: dipakai juga Master Data Superadmin).
 const JENIS = Object.keys(JENIS_LABEL)
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -132,10 +61,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
   const isiTersegel = async (table, row) => {
     try { return await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
   }
-  /**
-   * R6C review W2: isi di RustFS diambil SEBELUM transaksi (null bila isinya di kolom lama), supaya I/O object
-   * storage tidak menahan koneksi pool dan kunci baris. Dipanggil setelah need() (hak sudah diperiksa).
-   */
   const praAmbil = async (table, sql, params) => {
     const key = (await pool.query(sql, params)).rows[0]?.storage_key
     return key ? { storage_key: key, data: await isiTersegel(table, { storage_key: key, body: null }) } : null
@@ -311,8 +236,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
       const o = cur.rows[0]
       if (o.status !== 'draft') throw new HttpError(409, 'dokumen_not_draft')
       if (o.final_at !== null) throw new HttpError(409, 'dokumen_terkunci')
-      // Jenis tanpa pengesahan tidak bisa ditukar dengan jenis yang disahkan (dan sebaliknya)
-      // setelah dibuat: alur penyelesaiannya berbeda.
       if (TANPA_SAH.has(d.jenis) !== TANPA_SAH.has(o.jenis)) throw new HttpError(409, 'jenis_beda_alur')
       if (o.version !== ver) throw new HttpError(409, 'version_conflict')
       // Revisi harus tetap berjenis sama dengan dokumen yang digantikannya.
@@ -330,8 +253,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 200, { ok: true })
   }))
 
-  // Estimasi anggaran (keputusan 2026-11-17): satu angka rupiah bulat + catatan.
-  // Boleh diubah selama dokumen belum final/selesai dan belum digantikan revisi.
   router.put('/dokumen/:id/anggaran', json, handle(async (req, res) => {
     await need(req, 'subbagren.progar.manage')
     const did = id(req.params.id)
@@ -412,10 +333,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     return { filename: r.rows[0].filename, plain }
   }
 
-  /**
-   * Dokumen berjenis tahap: PDF utama = lampiran "Dokumen yang sudah
-   * ditandatangani" (slot dokumen_sah) pada tahap pengesahan (keputusan 2026-11-17).
-   */
   async function signedFromTahap(c, did, jenis) {
     if (!JENIS_TAHAP[jenis]) return false
     const r = await c.query(
@@ -474,12 +391,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 200, { ok: true, status: v.keputusan })
   }))
 
-  // ================= Tahap Pekerjaan (R5H16) =================
-  /**
-   * Kunci dokumen (FOR UPDATE) dan pastikan tahap `pekerjaan` boleh dicatat
-   * atau diubah: dokumen draft, atau dokumen sah yang belum final dan belum
-   * digantikan revisi.
-   */
   async function lockForTahap(c, did, pekerjaan) {
     const r = await c.query(
       `SELECT d.jenis,d.status,d.final_at,EXISTS(SELECT 1 FROM sdl_ren_dokumen x WHERE x.pengganti_dari=d.id AND x.status='disahkan') AS digantikan
@@ -527,14 +438,10 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
       if (v.final && await adaTahapBelumDiterima(c, did)) {
         throw new HttpError(409, 'tahap_belum_diterima')
       }
-      // R5H19: revisi yang sudah mengubah anggaran/RPD tidak bisa dibuka kembali;
-      // koreksinya lewat revisi baru supaya jejak perubahan tetap utuh.
       if (!v.final && REVISI_JENIS[o.jenis] &&
           (await c.query('SELECT 1 FROM sdl_ren_revisi_item WHERE revisi_id=$1::uuid AND diterapkan_at IS NOT NULL LIMIT 1', [did])).rowCount) {
         throw new HttpError(409, 'revisi_sudah_diterapkan')
       }
-      // Revisi RPD (keputusan 2026-11-18): baru Selesai setelah DIPA revisinya terbit
-      // (tahap "DIPA baru terbit" diterima + PDF DIPA) dan dokumen DIPA ditautkan.
       if (v.final && o.jenis === 'revisi_rpd') {
         const terbit = await c.query(
           `SELECT 1 FROM sdl_ren_dokumen_tahap t JOIN sdl_ren_dokumen_tahap_lampiran l ON l.tahap_id=t.id AND l.slot='dipa'
@@ -663,8 +570,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 200, { ok: true })
   }))
 
-  // ================= Lampiran dokumen (migrasi 063) =================
-  /** PDF, .xlsx, atau .docx (<= 20 MB) dari multipart `file`; isi diperiksa, lalu disegel. */
   async function readLampiranDokumen(req) {
     const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: MAX_DOC + 65536, maxFileBytes: MAX_DOC, maxFiles: 2 })
     if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
@@ -775,11 +680,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 200, { ok: true, cekStatus: v.keputusan })
   }))
 
-  /**
-   * R5H22: sumber surat tahap. undefined = tidak diubah; null = manual. Sumber harus
-   * dapat dibaca Subbagren: Surat Masuk yang sudah dikirim ke Subbagren, atau disposisi
-   * (berinduk surat masuk Urmin) yang salah satu penerimanya anggota Subbagren.
-   */
   async function cekSumber(c, pekerjaan, raw) {
     if (raw === undefined || raw === null) return raw
     if (typeof raw !== 'object' || Array.isArray(raw) || Object.keys(raw).some((k) => k !== 'jenis' && k !== 'id')) throw new HttpError(400, 'invalid_input')
@@ -811,8 +711,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     if (!isian) throw new HttpError(400, 'invalid_input')
     const row = await withTransaction(pool, async (c) => {
       const d = await lockForTahap(c, did, v.pekerjaan)
-      // R5H25: tahap yang dinonaktifkan Superadmin tidak bisa DITAMBAHKAN; tahap lama
-      // tetap bisa diubah/dihapus/dilampiri (pemeriksaan sengaja di luar lockForTahap).
       await tolakNonaktif(c, d.jenis, v.pekerjaan)
       if (await adaTahapBelumDiterima(c, did)) throw new HttpError(409, 'tahap_belum_diterima')
       const sumber = await cekSumber(c, v.pekerjaan, v.sumber)
@@ -894,8 +792,6 @@ export function createPerencanaanRouter({ pool, config, files: store = createFil
     respond(res, 201, { id: row.id, sha256: digest })
   }))
 
-  // Lampiran selalu dicari bersama tahap_id-nya, dan tahap bersama dokumen_id-nya
-  // (tahapOf): id lampiran milik dokumen lain menghasilkan 404 (cegah IDOR).
   router.delete('/dokumen/:id/tahap/:tid/lampiran/:lid', handle(async (req, res) => {
     await need(req, 'subbagren.progar.manage')
     const did = id(req.params.id); const tid = id(req.params.tid); const lid = id(req.params.lid)

@@ -1,21 +1,3 @@
-/**
- * Verifikasi R5H32: Subbagsumda Persuratan & Arsip + Laporan & Analitik (migrasi 073). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h32-sumda-arsip-laporan.js
- *
- * Arsip: rumus retensi WIB (K35) · hak & capabilities (K6/K30) · isian K8 · K29 TERBATAS tersembunyi utuh (daftar, cari,
- * filter, hitungan, detail/mutasi/lampiran 404 byte-identik, detail personel, dashboard) · naik/turun kerahasiaan
- * (K13/K34) · Aktif ⇄ Inaktif → Musnah (K32) · tautan surat R5H21 (K30/K31, balapan) · lampiran (K33) · aditif R5H27
- * (K24/K25) · audit tanpa PII (K49).
- * Laporan (irisan B): angka cocok dengan SQL/endpoint acuan · blok null tanpa hak (K37) · selisih 0 arsip TERBATAS (K36)
- *   · bagian 15 + Lainnya (K38; R5H33) · pangkat terurut (K39). Ekspor: matriks hak (K4) · format K20/K44 · formula injection
- *   · jumlah = total daftar · tanpa UUID · filter K42 · audit {modul,jumlah,filter} (K22/K49).
- * Akun tanpa arsip.read/inventaris.read/kinerja.read (role uji) diuji di skenario keamanan x7 (DB sekali pakai).
- *
- * MENULIS KE DATABASE (arsip/surat/personel berawalan UJI-R5H32-, dihapus di awal dan di akhir beserta turunannya
- * dan auditnya). Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

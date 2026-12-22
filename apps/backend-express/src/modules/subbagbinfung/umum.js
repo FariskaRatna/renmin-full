@@ -1,17 +1,5 @@
 import { HttpError } from '../subbagsumda/umum.js'
 
-/**
- * Helper bersama modul Subbagbinfung (R5H38 Perkasatfung).
- *
- * Validasi dan pembungkus galat DIEKSPOR ULANG dari Subbagsumda, bukan disalin: `makeHandle()` memakai
- * `instanceof HttpError`, dan helper lampiran Sumda (lampiran.js) melempar HttpError milik Sumda. Kelas
- * HttpError kedua akan membuat semua galat lampiran jatuh ke 503 (rencana R5H38 T2).
- *
- * OTORISASI: bukan Engine A dan bukan Engine B. Pola Subbagsumda (subbagsumda/umum.js PERMIT_SQL), dengan unit
- * 'subbagbinfung': keanggotaan unit + grant unit aktif + role aktif non-superadmin + permission role, diputus
- * seluruhnya di SQL. Scope dan classification_limit sengaja TIDAK dipakai (satu unit pemilik). Bila kelak ada
- * visibilitas per baris, predikatnya WAJIB masuk WHERE di SQL, tidak pernah disaring di JS setelah SELECT.
- */
 export { HttpError, body, idParam, makeHandle, pilihan, tanggal, teks } from '../subbagsumda/umum.js'
 
 export const UNIT = 'subbagbinfung'

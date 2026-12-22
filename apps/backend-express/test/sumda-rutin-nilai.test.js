@@ -1,7 +1,3 @@
-/**
- * R5H50: fungsi murni Belanja Rutin (tafsir sel Excel RPD, validasi isian). Tanpa database.
- * Kasus volume/kategori diambil dari tabel I RPD_PENGADAAN_DENSUS_2027.xlsx (sel volume = teks, R1).
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

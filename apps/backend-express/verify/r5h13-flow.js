@@ -1,12 +1,3 @@
-/**
- * R5H13: uji Dokumen Perencanaan + Monitoring Kinerja & LKIP (migrasi 051).
- *
- *   docker compose --env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml \
- *     -f infra/compose.harness.yaml run --rm --build -e SDL_HARNESS_API_BASE=http://api-express:8080 \
- *     --entrypoint node harness verify/r5h13-flow.js
- *
- * Tahun 2099; data ujinya dihapus di akhir (database pengembangan saja).
- */
 import { inflateRawSync } from 'node:zlib'
 
 import pg from 'pg'

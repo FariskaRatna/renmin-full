@@ -1,10 +1,3 @@
-/**
- * R5H54 D3 (review R5H53): impor Absen menjaga invarian alias R2.
- * - Bagian BARU dari berkas yang namanya sama dengan alias bagian lain → peringatan `nama_bagian_alias`; impor TETAP bisa disimpan
- *   (tanpa galat) dan bagian tetap dibuat (pemilik 2026-12-15).
- * - Nama singkat (nama sheet) yang sama dengan alias bagian lain → tidak dipakai, peringatan `nama_singkat_alias`.
- * - Alias milik bagian itu sendiri tidak dianggap bentrok; perbandingan memakai kunciNama (huruf/spasi tidak peka).
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

@@ -1,8 +1,3 @@
-/**
- * R6C: test unit lapisan object storage (tanpa jaringan, tanpa database).
- * Ikut `npm test` dan stage `verify` Dockerfile. Perilaku terhadap RustFS sungguhan diuji di
- * verify/r6c-object-storage.js.
- */
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import test from 'node:test'

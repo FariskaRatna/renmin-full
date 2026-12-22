@@ -1,19 +1,3 @@
-/**
- * Verifikasi R5H37: NRP dan NIP dipisah di Master Personel (migrasi 078). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h37-sumda-nrp-nip.js
- *
- * Yang dijaga: M migrasi dua arah (BALIK_078 lalu pernyataan 078, di dalam BEGIN … ROLLBACK) + CHECK tepat satu ·
- * A formulir: body lama, tepat satu nomor, format K4/R4, nilai lama tidak standar boleh dipertahankan, duplikat
- * per kolom, audit tanpa nilai, pencarian NIP di Master/Karier/Cuti · B impor: kolom campur (PNS → NIP), kolom
- * terpisah, galat baru (R7/R8), kecocokan personel lama lewat NIP · C ekspor dua kolom, objek personel + nip di modul
- * lain, kecocokan Animo tidak memakai NIP (K11).
- *
- * MENULIS KE DATABASE (personel NRP/NIP berawalan 992737 — angka sintetis berbulan 27 —, karier/cuti/animo uji
- * milik personel itu; dihapus di awal dan di akhir). Bagian M memakai transaksi yang SELALU di-ROLLBACK.
- * Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

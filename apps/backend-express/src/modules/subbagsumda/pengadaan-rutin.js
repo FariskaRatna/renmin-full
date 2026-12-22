@@ -14,30 +14,6 @@ import {
 } from './rutin-nilai.js'
 import { HARI_INI, HttpError, body, idParam, makeHandle, permit, teks } from './umum.js'
 
-/**
- * R5H50: Belanja Rutin Pengadaan Subbagsumda (RPD per item per tahun anggaran), docs/R5H50-SUMDA-PENGADAAN-RUTIN.md.
- * Di-mount di /api/v1/subbagsumda/pengadaan/rutin SEBELUM router paket R5H36 (app.js), dan diakhiri notFound supaya path
- * /rutin/... yang tidak dikenal tidak pernah jatuh ke `/:id` paket (T2). pengadaan.js tidak disentuh.
- *
- *   GET    /opsi                                hak + kategori + tahun yang punya data (K-R1)
- *   GET    /?tahun=&kategori=&q=                R  daftar satu tahun + subtotal per kolom (SQL)
- *   GET    /ringkasan?tahun=                    R  dashboard gabungan (K15), tahun bawaan K-R2
- *   GET    /ekspor.csv?tahun=&kategori=&q=      R  K17
- *   POST   /impor/pratinjau, /impor/terapkan    M  rutin-impor.js
- *   POST   /                                    M  tambah item (+12 baris bulan)
- *   GET    /:id                                 R
- *   PATCH  /:id                                 M  isian K3 + version (tahun tidak bisa diubah, K-R6)
- *   PUT    /:id/bulan                           M  12 × {rencana, realisasi} + version
- *   DELETE /:id?version=                        M  K13: hanya bila seluruh realisasi 0
- *   POST   /:id/kontrak                         M  PDF kontrak (mengganti yang lama)
- *   GET    /:id/kontrak                         R  unduh; HEAD -> 405 tanpa query/audit
- *   DELETE /:id/kontrak                         M
- *
- * OTORISASI: helper permit() Subbagsumda (PERMIT_SQL, umum.js) — bukan Engine A/B. Hak diputus di SQL SEBELUM data dibaca;
- * scope = unit subbagsumda, tanpa visibilitas per baris. Bila kelak ada visibilitas per baris, predikatnya masuk WHERE
- * kueri di bawah, tidak pernah disaring di JS setelah SELECT.
- */
-
 const TABEL = 'sdl_sumda_rutin_item'
 const BATAS_EKSPOR = 20000
 const KUERI_DAFTAR = ['tahun', 'kategori', 'q']

@@ -5,25 +5,6 @@ import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { parseGoInt, respond } from '../subbagren/shared.js'
 import { HARI_INI, HttpError, UUID_RE, body, cariNomorSql, idParam, makeHandle, permit, tanggal, teks } from './umum.js'
 
-/**
- * R5H40: Subbagsumda — Satyalancana Pengabdian. Migrasi 083. EXPRESS SAJA. Dokumen: docs/R5H40-SUMDA-SATYALANCANA.md.
- *
- *   GET    /api/v1/subbagsumda/satyalancana/capabilities
- *   GET    /api/v1/subbagsumda/satyalancana/calon?tahun=&jenis=&kategori=&bagian=&pangkat=&q=&page=&size=   dari Master (K5)
- *   GET    /api/v1/subbagsumda/satyalancana/rekap?tahun=                                                    K13
- *   GET    /api/v1/subbagsumda/satyalancana?tahun=&jenis=&bagian=&q=&page=&size=                            register
- *   POST   /api/v1/subbagsumda/satyalancana              catat penerimaan + sl_N='Ada' di Master (K7)
- *   GET    /api/v1/subbagsumda/satyalancana/:id
- *   PATCH  /api/v1/subbagsumda/satyalancana/:id          koreksi Kep (K12)
- *   DELETE /api/v1/subbagsumda/satyalancana/:id?version= arsip; Master TIDAK dibalik (K12)
- *
- * OTORISASI: bukan Engine A/B — PERMIT_SQL Subbagsumda (umum.js), diputus di SQL SEBELUM body/kueri diurai.
- * sl.read = calon, register, rekap. sl.manage = catat/koreksi/arsip dan mengisi HANYA kolom sl_N jenis itu di Master
- * bila masih kosong (tanpa personel.update, K7). R dan M tidak saling menurunkan.
- * DATA SENSITIF: nomor Kep dan keterangan tidak pernah masuk audit, riwayat, log, atau badan galat.
- * TANGGAL: semua aritmetika tahun di SQL (T9/R2: 29 Feb + N tahun → 28 Feb bila bukan kabisat).
- */
-
 const P = { read: 'subbagsumda.sl.read', manage: 'subbagsumda.sl.manage' }
 export const JENIS_SL = Object.freeze([8, 16, 24, 32])
 /** Peta konstanta jenis → kolom Master. Kolom TIDAK PERNAH berasal dari masukan (selalu lewat peta ini). */
@@ -48,11 +29,6 @@ const SL_JENIS_SQL = (a, j) => `CASE ${j} WHEN 8 THEN ${a}.sl_8 WHEN 16 THEN ${a
 const LEBIH_TINGGI_SQL = (a, j) => `CASE ${j} WHEN 8 THEN (${a}.sl_16<>'' OR ${a}.sl_24<>'' OR ${a}.sl_32<>'')
   WHEN 16 THEN (${a}.sl_24<>'' OR ${a}.sl_32<>'') WHEN 24 THEN ${a}.sl_32<>'' ELSE FALSE END`
 
-/**
- * SATU-SATUNYA rumus calon: dipakai daftar, rekap, dashboard, dan ekspor `satyalancana-calon`. `t` = ekspresi SQL
- * tahun T (parameter atau TAHUN_INI_SQL). CTE `c0` = personel Polri Aktif belum diarsip; CTE `c` = satu baris per
- * (personel, jenis) yang memenuhi syarat per 1 Juli T, kolom sl_N kosong, dan tanpa catatan register aktif.
- */
 export function calonWith(t) {
   return `WITH c0 AS (
     SELECT p.id, p.nrp, p.nip, p.nama, p.pangkat, coalesce(rm.short_name, p.pangkat) AS pangkat_label, p.unit_kerja, p.version,
@@ -142,10 +118,6 @@ async function ringkasCalon(c, t, args = []) {
   return { perJenis: out, belumAdaTmt: tanpa }
 }
 
-/**
- * R4: angka kartu dashboard = jumlah baris calon (personel × jenis) tahun berjalan (dipakai personel.js).
- * Review R5H40 S4: transaksi READ ONLY dengan statement_timeout, sama dengan jalur baca router.
- */
 const JUMLAH_CALON_SQL = `${calonWith(TAHUN_INI_SQL)} SELECT count(*)::int AS n FROM c`
 export const jumlahCalonSl = (pool) => bacaSaja(pool, async (c) => (await c.query(JUMLAH_CALON_SQL)).rows[0].n)
 
@@ -196,10 +168,6 @@ function nilaiIsian(b) {
   return v
 }
 
-/**
- * K11: penjaga data fiktif — dasar hitung ada dan dasar + N tahun > 1 Juli tahun tanggal Kep → 400 belum_memenuhi.
- * Dihitung di SQL (29 Feb aman). Tanpa dasar hitung → boleh (data lama).
- */
 async function cekMemenuhi(c, personelId, jenis, kepTanggal) {
   const r = (await c.query(
     `SELECT (${DASAR_SQL('p')} IS NOT NULL AND ${DASAR_SQL('p')} > make_date(extract(year FROM $2::date)::int - $3::int, 7, 1)) AS belum
@@ -213,10 +181,6 @@ async function cekKepMasaDepan(c, kepTanggal) {
   if (r.lewat) throw new HttpError(400, 'kep_masa_depan')
 }
 
-/**
- * Review R5H40 S2: pemegang sl.manage tanpa sl.read tidak menerima data personel/Kep lewat jawaban tulis —
- * hanya id dan version (cukup untuk koreksi/arsip berikutnya) serta keadaan kolom Master.
- */
 const jawabTulis = (item, bolehBaca) => (bolehBaca ? item : { id: item.id, version: item.version })
 
 export async function rekapSlData(db, tengah) {
