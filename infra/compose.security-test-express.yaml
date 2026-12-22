@@ -1,5 +1,5 @@
 # Stack uji keamanan EPHEMERAL untuk backend Express. Padanan
-# compose.security-test.yaml yang menguji backend Go.
+# suite Go lama (dihapus setelah R6A; ada di riwayat git).
 #
 # Tidak pernah menyentuh volume SDL mana pun: database-nya hidup di tmpfs dan
 # hilang bersama container. Jaringannya `internal: true`, jadi tidak ada port

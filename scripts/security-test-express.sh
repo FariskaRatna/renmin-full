@@ -2,7 +2,7 @@
 # Uji integrasi keamanan untuk backend EXPRESS.
 #
 # Sejak R6A (2026-11-30) backend Go dipensiunkan dan ini SATU-SATUNYA suite keamanan.
-# (security-test-r2d5.sh, padanan Go-nya, hanya bisa dijalankan dari tag pre-pensiun-go.)
+# (security-test-r2d5.sh, padanan Go-nya, sudah dihapus setelah R6A; ada di riwayat git.)
 #
 # Seperti versi Go-nya, skrip ini TIDAK punya penjaga nama folder — ia aman
 # dijalankan dari checkout mana pun karena seluruh state-nya ephemeral.

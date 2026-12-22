@@ -53,6 +53,9 @@ design/
 redesign/
 .playwright-cli/
 
+# Bahan acuan lokal dari pemilik (Excel contoh, notulen, peraturan)
+panduan/
+
 
 *.docx
 *.pdf
