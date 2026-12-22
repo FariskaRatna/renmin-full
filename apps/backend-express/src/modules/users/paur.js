@@ -4,15 +4,6 @@ import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { problem, writeJson } from '../../http/respond.js'
 
-/**
- * R5H4 — keanggotaan Paur (migrasi 043). Port dari
- * apps/backend/internal/users/paur.go; dipasang di bawah /api/v1/admin
- * dengan guard yang sama seperti /users.
- *
- * Keanggotaan Paur TIDAK memberi akses apa pun. Satu-satunya pembacanya
- * adalah pemilihan penerima arahan (modules/directives/sections.js).
- */
-
 const PAUR_KEY_PATTERN = /^paur_[a-z]{2,24}$/
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 

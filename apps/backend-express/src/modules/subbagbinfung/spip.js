@@ -8,30 +8,6 @@ import { cekQuery } from './peraturan.js'
 import { pasangRuteBerkasSpip } from './spip-berkas.js'
 import { HttpError, body, idParam, makeHandle, permit, permitPredikat, teks } from './umum.js'
 
-/**
- * R5H47: Subbagbinfung — SPIP (migrasi 090). Data dukung per Tahun → Organisasi → Uraian → Butir → Kegiatan → Berkas.
- * EXPRESS SAJA. Dokumen: docs/R5H47-BINFUNG-SPIP.md; kontrak: API-CONTRACT § R5H47. Dipasang di /api/v1/subbagbinfung/spip.
- *
- *   GET    /capabilities
- *   GET    /tahun
- *   GET    /organisasi?nonaktif=1&tahun=          POST /organisasi        PATCH|DELETE /organisasi/:id
- *   GET    /uraian?nonaktif=1                     POST /uraian            PATCH|DELETE /uraian/:id
- *   POST   /uraian/:id/butir                                              PATCH|DELETE /butir/:id
- *   GET    /ringkasan?tahun=&organisasi=
- *   GET    /kegiatan?tahun=&organisasi=&butir=&q=&ditarik=1&page=&size=
- *   POST   /kegiatan          GET|PATCH /kegiatan/:id          POST /kegiatan/:id/tarik          GET /kegiatan/:id/riwayat
- *   (berkas berversi: spip-berkas.js)
- *
- * OTORISASI: PERMIT_SQL Binfung (umum.js), diputus di SQL — bukan Engine A atau B. Baca = read ATAU manage (daftar
- * master juga master); predikat yang sama DIULANG di WHERE setiap query baca (daftar, ringkasan, detail, riwayat,
- * versi, unduh), tanpa penyaringan hak di JS. Tidak ada scope per organisasi: organisasi adalah data, bukan akun.
- * Master (organisasi/uraian/butir) hanya `spip.master`; kegiatan dan berkas hanya `spip.manage` (S10).
- *
- * TANPA ALUR (S9). Kegiatan dan berkas hanya DITARIK (soft); versi berkas dan riwayat hanya INSERT. Master boleh dihapus
- * fisik hanya bila belum pernah dipakai (D1), diperiksa di bawah kunci; FK RESTRICT jaring terakhir. Master yang
- * dinonaktifkan tidak bisa dipilih untuk kegiatan baru (409 master_nonaktif), datanya tetap tampil (S5).
- */
-
 export const P = Object.freeze({
   read: 'subbagbinfung.spip.read', manage: 'subbagbinfung.spip.manage', master: 'subbagbinfung.spip.master',
 })
@@ -223,10 +199,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
   /** Penulisan master diserialkan (batas jumlah tidak terlewati balapan). */
   const kunciMaster = (c) => c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_binfung_spip_master'))")
 
-  /**
-   * Organisasi + butir (beserta uraiannya) untuk kegiatan baru/dipindah, dikunci FOR SHARE agar tidak dinonaktifkan
-   * atau dihapus selama transaksi. Tidak ada -> 400; nonaktif -> 409 master_nonaktif.
-   */
   async function masterAktif(c, organisasiId, butirId) {
     const o = await c.query('SELECT nama,aktif FROM sdl_binfung_spip_organisasi WHERE id=$1::uuid FOR SHARE', [organisasiId])
     const b = await c.query(
@@ -516,10 +488,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     respond(res, 200, { ok: true })
   }))
 
-  /**
-   * Pohon uraian → butir untuk satu tahun + organisasi, dengan jumlah kegiatan dan berkas aktif (D4: tanpa yang
-   * ditarik). Master nonaktif ikut hanya bila masih punya kegiatan di tahun+organisasi itu (S5: data lama tetap tampil).
-   */
   router.get('/ringkasan', handle(async (req, res) => {
     await needRead(req)
     cekQuery(req.query, ['tahun', 'organisasi'])
@@ -650,10 +618,6 @@ export function createSpipRouter({ pool, config, files: store = createFileStore(
     })
   }))
 
-  /**
-   * Ubah parsial (D3): nama, klasifikasi, dan pemindahan ke butir/organisasi/tahun lain (hanya ke master aktif, berkas
-   * ikut). Riwayat menyimpan lama -> baru. Tanpa perubahan -> 200 tanpa riwayat.
-   */
   router.patch('/kegiatan/:id', json, handle(async (req, res) => {
     await need(req, P.manage)
     const id = idParam(req.params.id)

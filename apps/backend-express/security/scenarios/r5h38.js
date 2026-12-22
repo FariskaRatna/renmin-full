@@ -13,18 +13,6 @@ import { Browser } from '../browser.js'
 import { appS3, buatBucket, s3Cfg, sesiDi } from './r6c.js'
 import { zip } from '../xlsx-uji.js'
 
-/**
- * R5H38 — Subbagbinfung Perkasatfung (migrasi 080). EXPRESS SAJA: `x17_`, setelah x15 (x16 = R5H37 di branch lain).
- *
- * DB uji tidak punya role br_* (T7), jadi role diuji dibuat di sini; pengesah = pemegang permission `…sahkan` (D2).
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk workspace demo) · grant unit lain / tanpa keanggotaan
- * unit → capabilities kosong + 403 · matriks read/manage/sahkan (manage tanpa sahkan → 403; sahkan dari grant unit
- * lain → 403) · 403 dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing
- * JSON dan multipart, __proto__, query asing, hierarki dari klien) · IDOR tahap/lampiran/versi lintas dokumen → 404 ·
- * PDF tidak sah / nama berkas berbahaya ditolak · Sah mengunci SEMUA jalur mutasi tanpa jejak · versi lama tetap
- * terunduh byte-identik · kunci evidence kosong fail-closed · mode s3: kunci objek bf-ps, tanpa kebocoran
- * storage_key, versi lampiran yang ditarik selamat dari pembersih objek yatim · pencabutan grant/role/password.
- */
 const P = '/api/v1/subbagbinfung/perkasatfung'
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))

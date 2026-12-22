@@ -5,15 +5,6 @@ import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 
-/**
- * R5H51 bagian B — isian tahap Persiapan Paket Almatsus (migrasi 095). EXPRESS SAJA: `x30_`, setelah x29.
- *
- * Yang dibuktikan: guard tanpa jejak di semua rute baru (anonim 401, Superadmin 403, grant unit lain / tanpa keanggotaan
- * unit / dicabut → 403; jumlah SPH, berkas, isian, tahap selesai, dan audit tidak berubah) · matriks read/manage · 403
- * dijawab SEBELUM body unggahan dibaca · CSRF/Origin JSON + multipart · bentuk strict (field asing, __proto__, field
- * multipart asing) · IDOR SPH dan berkas antar-paket → 404 · bukan PDF ditolak · tahap-selesai: belum lengkap 409, balapan
- * ganda menghasilkan tepat satu baris · Pemilihan (bagian C): dokumen sebelum tahapnya 409 tanpa jejak, belum lengkap 409, hapus dokumen (guard/CSRF/IDOR/terkunci) tanpa jejak, ganti PDF + ubah keterangan (guard/CSRF/IDOR) tanpa jejak · Serah Terima (bagian F): guard unggah BAST + tandai selesai tanpa jejak, belum lengkap 409 · Pelaksanaan (bagian E): guard 6 rute tanpa jejak, IDOR rapat/berkas antar-paket 404, tipe dari isi, belum lengkap 409, terkunci 409 · Kontrak (bagian D): guard 8 rute (termasuk 3 rute hapus) tanpa jejak, IDOR addendum, tahap, syarat lengkap, terkunci · kunci evidence kosong fail-closed · detail tanpa isi/kunci objek berkas.
- */
 const P = '/api/v1/subbagsumda/pengadaan'
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))

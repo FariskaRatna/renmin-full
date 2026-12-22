@@ -1,17 +1,6 @@
 import { kunciNama } from './absen-urai.js'
 import { HttpError } from './umum.js'
 
-/**
- * R5H53: lima rekap Absen + aturan periode tutup buku — MURNI (tanpa DB). Dokumen: docs/R5H53-SUMDA-ABSEN-REKAP.md § 1.2.
- *
- * SQL menyediakan baris penempatan (absen-tempat.js PENEMPATAN_CTE, atau baris arsip yang dibekukan); fungsi ini hanya
- * MENGAGREGASI himpunan baris yang seluruhnya boleh dilihat pemegang absen.read (hak sudah diputus di PERMIT_SQL).
- * OTORISASI: tidak ada penyaringan "siapa boleh melihat apa" di sini. Bila kelak ada visibilitas per bagian, predikatnya
- * WAJIB masuk CTE `p`/`f` di absen-tempat.js dan WHERE baris arsip — JANGAN menyaring di fungsi ini.
- *
- * K5: status_penugasan TIDAK PERNAH dibaca di sini (diuji).
- */
-
 /** Versi rumus; disimpan di arsip (K9, R18). Naikkan bila hasil rekap berubah untuk masukan yang sama. */
 export const RUMUS_VERSI = 1
 
@@ -123,10 +112,6 @@ function golonganOrang(r) {
   return { jenis: 'tanpa' }
 }
 
-/**
- * Lima rekap. `baris` = [{keadaan, grup, b_id, f_id, jabatan, nivelering, p_id, jenis, pangkat, tanda, kel}];
- * `bagian` = [{id, nama, namaSingkat, urutan, dspResmi, kelompok, alias}] urut formasi; `dspGolongan` = {KODE: number|null}.
- */
 export function hitungRekap(baris, { bagian, dspGolongan = {} }) {
   const bag = bagian.map((b) => ({ ...b, kel: kelompokEfektif(b) }))
   const perId = new Map(bag.map((b) => [b.id, b]))
@@ -358,11 +343,6 @@ export function periodeSah(s) {
   return !!m && Number(m[1]) >= 2020 && Number(m[1]) <= 2100
 }
 
-/**
- * § 1.4: putusan tutup buku. `terakhir` = {periode, versi} arsip aktif terbaru (atau null); `aktifPeriode` = versi aktif
- * periode diminta (atau null); `versiKlien` = versi yang dilihat klien (0 = belum ada); `alasan` sudah dirapatkan.
- * → {mode:'tutup'|'ulang', versi} atau melempar HttpError.
- */
 export function putusanTutup({ periode, bulanIni, bulanLalu, terakhir, aktifPeriode, versiKlien, alasan }) {
   if (!periodeSah(periode)) throw new HttpError(400, 'invalid_input')
   if (periode > bulanIni) throw new HttpError(400, 'periode_masa_depan')

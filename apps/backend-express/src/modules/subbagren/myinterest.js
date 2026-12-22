@@ -5,19 +5,6 @@ import { readSingleFile } from '../../http/multipart.js'
 import { parseGoInt, respond } from './shared.js'
 import { FormatError, MAX_FILE, parseMyinterest } from './myinterest-xlsx.js'
 
-/**
- * R5H20 (migrasi 062): data resmi myinterest "Realisasi Belanja per Jenis Kegiatan".
- * EXPRESS SAJA. Dipasang di router progar (/api/v1/subbagren/progar):
- *   GET    /myinterest?tahun=2026|terbaru   daftar impor + potret terbaru per kegiatan/jenis + seri bulanan
- *   POST   /myinterest                      multipart `file` .xlsx <= 2 MB (subbagren.realisasi.manage)
- *          impor ulang tanggal data yang sama menggantikan potret lama (yang lama dihapus lunak)
- *   DELETE /myinterest/:id                  hapus lunak (salah file)
- * Keputusan pemilik 2026-11-18 (terakhir): impor di menu sendiri "Data myinterest (LRA)",
- * bukan di tahap LRA; LRA kembali ke alur semula dan membaca potret dari menu ini.
- * Baca: subbagren.progar.read (termasuk Kabagrenmin untuk dashboard pimpinan).
- * Angka dikirim sebagai string digit (rupiah bulat).
- */
-
 const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.xlsx$/iu
 const JENIS = ['pegawai', 'barang', 'modal', 'bunga', 'subsidi', 'hibah', 'bansos', 'lain', 'transfer']
 
@@ -37,10 +24,6 @@ export async function kegiatanPotret(c, imporId) {
   return new Map(rows.map((r) => [r.kode, { nama: r.nama, pagu: r.pagu, realisasi: r.realisasi }]))
 }
 
-/**
- * Simpan satu hasil parseMyinterest sebagai potret aktif (dipakai POST /myinterest). Potret aktif bertanggal
- * sama digantikan (dihapus lunak). Dipanggil di dalam transaksi pemanggil.
- */
 export async function simpanPotret(c, data, { filename, digest, actor, audit }) {
   const tahun = Number(data.tanggalAkhir.slice(0, 4))
   await c.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`myinterest:${data.tanggalAkhir}`])

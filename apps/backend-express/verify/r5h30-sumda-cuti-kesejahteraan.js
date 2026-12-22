@@ -1,19 +1,3 @@
-/**
- * Verifikasi R5H30: Subbagsumda Cuti & Perizinan + Kesejahteraan (migrasi 071). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h30-sumda-cuti-kesejahteraan.js
- *
- * Yang dijaga: hari kerja vs oracle SQL (K9/K25) · jatah + peringatan (K2/K10/K30) · rentang (K26–K28) ·
- * alur + maker-checker di SQL dan CHECK DB (K1) · cuti bertumpuk termasuk balapan (K11) · Selesai &
- * tanggal kembali (K31) · personel tidak aktif/terarsip (K13/K32) · kalender & dashboard WIB (K18/K39/K40) ·
- * lampiran tersegel + lampiran Sakit dibatasi (K4/K38) · audit tanpa PII (K19) · aditif R5H27 (K20/K41).
- * Kesejahteraan: alur, satu terbuka per jenis + balapan (K16/K37), Selesai menerapkan status (K3/K33),
- * "Proses Pensiun" (K34/K35).
- *
- * MENULIS KE DATABASE (personel berawalan UJI-R5H30-, dihapus di awal dan di akhir beserta pengajuan,
- * lampiran, riwayat, dan auditnya). Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

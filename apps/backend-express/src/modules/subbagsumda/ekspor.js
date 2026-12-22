@@ -18,21 +18,6 @@ import { STATUS_JADWAL } from './kgb-aturan.js'
 import { URUT_JADWAL, filterJadwal, jadwalWith } from './kgb.js'
 import { KATEGORI_CALON, KOLOM_CALON, TAHUN_INI_SQL, URUT_CALON, calonWith, filterCalon } from './satyalancana.js'
 
-/**
- * R5H32 K18/K41/K42: peta modul ekspor CSV Subbagsumda. Satu entri per modul:
- *   hak    — permission baca modul (selain laporan.export), dicek di laporan.js
- *   filter — kunci query yang diterima dan nilai sahnya ('tahun' = bilangan 1950–2100; 'periode' = 1 Jan/1 Jul
- *            2000–2100, R5H42 R17); kunci lain → 400
- *   header — kolom CSV (sama dengan tabel daftar di layar); TANPA catatan/alasan/teks bebas selain nama/judul/perihal,
- *            tanpa nama petugas, id, hash, atau nama berkas (K41)
- *   sql(f, ctx) — {text, args}; selalu dengan LIMIT BATAS_EKSPOR+1 (K21/K43)
- *   baris(r) — urutan sel sesuai header
- *   ambil(c, f, ctx) — R5H34 K26 (opsional, menggantikan sql): baris dihitung di JS dari SELECT ber-hak yang sama
- *            dengan layar (prediksi UKP, tahun animo), di transaksi baca laporan.js. ctx.tahunIni tersedia.
- *   header boleh berupa fungsi (f, ctx) bila kolomnya bergantung pada filter (rekap per tahun).
- * Penyaringan baris yang dibatasi (kinerja K1, arsip K29) memakai fragmen modul asal — tidak ada salinan predikat.
- */
-
 export const BATAS_EKSPOR = 10000
 const SYARAT_ESELON = { memenuhi: 'Memenuhi', belum: 'Belum', kosong: 'Nivelering kosong', tidak_dikenal: 'Nivelering tidak dikenal' }
 const KURANG_PENDIDIKAN = { dikumStatus: 'Status dikum', dikumAkreditasi: 'Akreditasi' }
@@ -185,8 +170,6 @@ export const MODUL_EKSPOR = Object.freeze({
     },
     baris: (r) => [r.kode_bmn, r.nama, r.kategori, r.merek_tipe, r.tahun_perolehan ?? '', r.jumlah, r.satuan, r.lokasi, r.kondisi, r.pj ?? '', r.jadwal ?? '', r.tahap ?? '', r.status],
   },
-  // R5H46 K17/R12: Kendaraan Dinas. TANPA NRP pemegang, catatan, alasan usulan, dan id (T18). Tanpa filter status,
-  // kendaraan Dihapus tidak ikut (sama dengan layar).
   kendaraan: {
     hak: 'subbagsumda.kendaraan.read',
     filter: { status: STATUS_KENDARAAN, kondisi: KONDISI_KENDARAAN, golongan: GOLONGAN },

@@ -2,15 +2,6 @@ import { buildXlsx } from '../../src/http/xlsx.js'
 import { contains, equal, status } from '../assert.js'
 import { awalanUji, nipUji, nrpUji } from '../nomor-uji.js'
 
-/**
- * R5H37 — NRP dan NIP dipisah di Master Personel (migrasi 078). EXPRESS SAJA: `x16_`, setelah x15.
- *
- * Yang dibuktikan: hak tidak berubah (Superadmin 403, baca saja tidak bisa POST/PATCH `nip`, must_change_password 403,
- * tanpa CSRF 403) · validasi strict (kunci asing `nomor`/`NIP`/`__proto__` → invalid_body) · NIP hanya ASCII 18 digit
- * (zero-width, U+202E, digit non-ASCII → 400) · tepat satu nomor · `q` berisi `%`/`_` tidak membuka seluruh daftar ·
- * formula di kolom NIP impor → nip_tidak_sah · NIP lama berawalan formula (lewat SQL) dinetralkan di CSV ·
- * audit tidak memuat nilai NIP.
- */
 const PER = '/api/v1/subbagsumda/personel'
 const IMPOR = `${PER}/impor`
 const AWALAN = awalanUji('98')

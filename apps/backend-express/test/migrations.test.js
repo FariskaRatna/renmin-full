@@ -1,10 +1,3 @@
-/**
- * R6A (2026-11-30): pengganti apps/backend/internal/migrations/migrate_test.go setelah Go pensiun.
- * Dijalankan `npm test` (CI) dan stage `verify` di Dockerfile, sehingga build GAGAL bila manifes
- * bergeser atau ada migrasi yang tidak aman. Kasus uji di bawah port 1:1 dari test Go.
- *
- * Jalankan: npm test   (dari apps/backend-express)
- */
 import assert from 'node:assert/strict'
 import { cp, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'

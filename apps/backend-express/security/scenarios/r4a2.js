@@ -1,14 +1,5 @@
 import { contains, equal, field, status } from '../assert.js'
 
-/**
- * R4A2 — telaah internal dan konsolidasi.
- * Port dari `r4a2_integration_test.go`.
- *
- * Aturan maker-checker yang diuji, dan yang paling penting di antaranya:
- * PEMBUAT tidak bisa menelaah usulannya sendiri **walau diberi permission
- * review secara eksplisit**. Itu dibuktikan dengan benar-benar memberi
- * permission itu lebih dulu, lalu memanggilnya.
- */
 export async function verifyR4A2ReviewConsolidation({ env, sa }) {
   const writer = await env.createUser('r4a2_author')
   const reviewer = await env.createUser('r4a2_reviewer')

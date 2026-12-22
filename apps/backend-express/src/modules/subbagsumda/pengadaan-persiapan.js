@@ -5,32 +5,6 @@ import { lengkapKontrakSql } from './pengadaan-kontrak.js'
 import { lengkapPelaksanaanSql, serahTerimaAdaSql } from './pengadaan-pelaksanaan.js'
 import { HttpError, body, idParam, kelompokDokumen, tanggal, teks } from './umum.js'
 
-/**
- * R5H51 bagian B: isian tahap Persiapan Paket Almatsus (migrasi 095). EXPRESS SAJA.
- * Dokumen: docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md (K-P1–K-P11, U1–U5). Dipasang di router paket (pengadaan.js),
- * otorisasi sama: manage untuk mutasi, read/manage untuk baca, diputus di SQL (PERMIT_SQL) sebelum data dibaca.
- *
- *   POST   /:id/sph                     tambah SPH {penyedia, nomor, tanggal, nilai}
- *   PATCH  /:id/sph/:sphId              ubah SPH (+ version paket)
- *   DELETE /:id/sph/:sphId              hapus lunak; U1: ditolak bila Persiapan sudah selesai dan SPH jadi tidak lengkap
- *   POST   /:id/berkas                  multipart PDF + field butir (sph|spektek|hps|kualif|tawar) [+ sphId] → versi baru (K-P6)
- *                                        Bagian C: kualif/tawar (tahap Pemilihan) hanya setelah Persiapan selesai; tiap unggahan
- *                                        = dokumen tersendiri (C2) dengan field `keterangan` opsional.
- *                                        C3 (mig 099): field `gantiId` = id dokumen Pemilihan → PDF versi baru dokumen itu (induk_id).
- *   PATCH  /:id/berkas/:berkasId        C3: {keterangan, version} ubah keterangan dokumen Pemilihan
- *   DELETE /:id/berkas/:berkasId        C2: hapus lunak dokumen Pemilihan (semua versinya); ditolak bila Pemilihan sudah selesai dan jenisnya jadi kosong
- *   GET    /:id/berkas/:berkasId        unduh satu versi
- *   DELETE /:id/spektek                 (2026-12-12) hapus lunak PDF spesifikasi teknis (semua versi); PDF tetap tersimpan
- *   DELETE /:id/hps/dokumen             (2026-12-12) hapus lunak PDF HPS (semua versi); nilai HPS tidak tersentuh
- *   PUT    /:id/hps                     {nilai, version}
- *   PUT    /:id/durasi                  {mulai, selesai, version}
- *   POST   /:id/tahap-selesai           {tahap, version}: tahap = tahap aktif (0–3); Persiapan (4 butir), Pemilihan (2 jenis), Kontrak (4 butir),
- *                                        Pelaksanaan (kick off, rapat pengendalian, BAST semua termin) wajib lengkap
- *   Bagian D: butir berkas kontrak (berversi) dan adendum (+ adendumId) hanya saat tahap ≥ 2; rute Kontrak di pengadaan-kontrak.js.
- *
- * KUNCI: baris paket (FOR UPDATE) selalu lebih dulu. Objek berkas disimpan SEBELUM transaksi (R6C).
- */
-
 export const MIN_SPH = 3
 const MAKS_SPH = 50
 const MAKS_BERKAS = 200
@@ -38,10 +12,6 @@ const BUTIR = Object.freeze(['sph', 'spektek', 'hps', 'kualif', 'tawar', 'kontra
 /** Bagian D: butir berkas tahap Kontrak (tahap 2); `adendum` wajib adendumId. */
 const BUTIR_KONTRAK = Object.freeze(['kontrak', 'adendum'])
 const BUTIR_PEMILIHAN = Object.freeze(['kualif', 'tawar'])
-/**
- * Bagian G (pemilik 2026-12-12: "dokumen-dokumen lainnya itu bisa lebih dari satu"): butir yang berupa DAFTAR dokumen — unggah tanpa
- * gantiId = dokumen baru, dengan gantiId = versi baru dokumen itu (induk_id, 099). Dihapus per dokumen lewat DELETE /:id/berkas/:id.
- */
 const BUTIR_DAFTAR = Object.freeze(['spektek', 'hps', 'kontrak', 'kualif', 'tawar'])
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const LABEL_BUTIR = Object.freeze({ sph: 'SPH', spektek: 'spesifikasi teknis', hps: 'HPS', durasi: 'durasi pengadaan', kualif: 'dokumen kualifikasi', tawar: 'dokumen penawaran',
@@ -64,10 +34,6 @@ export function lengkapPemilihanSql(p = 'p') {
   return { kualif: ada('kualif'), tawar: ada('tawar') }
 }
 
-/**
- * K-P7 + U2: progres paket dihitung, bukan diisi. Selesai = 100; tahap aktif t > 0 = t × 20 (tahap sebelumnya selesai);
- * tahap 0 = 5% per butir Persiapan yang lengkap. Satu rumus untuk paket lama dan baru (tanpa migrasi data).
- */
 export function progresSql(p = 'p') {
   const l = lengkapSql(p)
   const m = lengkapPemilihanSql(p)

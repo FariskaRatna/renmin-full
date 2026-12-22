@@ -6,17 +6,6 @@ import { detectFileType } from '../../http/multipart.js'
 import { parsePayload } from '../../http/payload.js'
 import { writeJson } from '../../http/respond.js'
 
-/**
- * Helper bersama paket urmin, port dari internal/urmin/.
- *
- * Di Go incoming.go, r3b.go, r3c.go, r3d*.go, dan r5f7.go satu package, dan
- * helper di bawah ini dipakai lintas berkas tanpa perantara. Di sini berkasnya
- * terpisah per mount (`surat-masuk`, `distribution-inbox`, `dispositions`),
- * jadi bagian bersamanya dikumpulkan di sini — terutama `decision()` dan
- * `recipientEligible()`, yang menentukan hasil di tiga mount sekaligus dan
- * tidak boleh punya dua salinan.
- */
-
 export const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/
 
 /** safeFilePattern (r3b.go:28). Jauh lebih ketat daripada modul lain. */
@@ -43,13 +32,6 @@ export function validReason(value) {
   return validText(value, 8, 500)
 }
 
-/**
- * Padanan validDate: time.Parse("2006-01-02") plus format ulang yang harus
- * sama persis. Langkah kedua itu yang menolak tanggal bergulir seperti
- * 2026-02-31, yang justru diterima Date milik JS dengan digeser ke Maret.
- *
- * Berbeda dari parseDateOnly() di subbagren: di sini TIDAK ada batas tahun.
- */
 export function validDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
   const parsed = new Date(`${value}T00:00:00Z`)
@@ -80,13 +62,6 @@ export function validPayload(p) {
   )
 }
 
-/**
- * Padanan validDerajat/normalizeDerajat (incoming.go:109).
- *
- * Kosong diterima dan berarti 'biasa', bukan 400: field ini baru, dan pemanggil
- * yang belum mengenalnya tidak boleh mendadak gagal. Normalisasi wajib sebelum
- * SQL karena string kosong melanggar CHECK constraint di migrasi 034.
- */
 export function validDerajat(s) {
   return s === '' || s === 'biasa' || s === 'kilat'
 }
@@ -94,10 +69,6 @@ export function normalizeDerajat(s) {
   return s === '' ? 'biasa' : s
 }
 
-/**
- * Decode bertipe, padanan readJSON ber-DisallowUnknownFields (incoming.go:83).
- * Hanya 'string' dan 'int' yang dibutuhkan paket ini.
- */
 export function decodeTyped(req, schema) {
   const payload = parsePayload(req, Object.keys(schema))
   if (!payload.ok) return { ok: false }
@@ -176,14 +147,6 @@ export function mapRecipient(row, unit) {
   return { id: row.id, name: row.name, unit }
 }
 
-/**
- * Padanan enqueueUrminEmail (r5f12_email.go:11).
- *
- * Perhatikan `t.unit_key='urmin'` di dalam SELECT: tugas disposisi di unit
- * LAIN tidak pernah menghasilkan email, dan itu bukan kelalaian — notifikasi
- * sengaja tidak bisa menyeberang unit. Tidak pernah menyimpan alamat email
- * maupun isi pesan, hanya rujukan.
- */
 export async function enqueueUrminEmail(client, taskId, recipientId, event) {
   await client.query(
     `INSERT INTO sdl_urmin_email_outbox(task_id,recipient_user,event_key)
@@ -200,10 +163,6 @@ export class AuthzUnavailable extends Error {}
 /** Dilempar untuk kegagalan database biasa; dipetakan ke 503 unavailable. */
 export class Unavailable extends Error {}
 
-/**
- * Engine A untuk seluruh resource urmin. Unit selalu 'urmin': grant berprefiks
- * urmin tidak pernah berlaku untuk unit lain (policy.js).
- */
 export function createDecision(pool) {
   return async function decision(user, permission, doc) {
     try {
@@ -243,16 +202,6 @@ export async function audit(client, actor, event, id) {
   )
 }
 
-/**
- * Padanan recipientEligible (r3b.go:70).
- *
- * Distribusi beralamat BUKAN akses umum ke Urmin: penerima wajib punya grant
- * se-unit yang masih hidup DAN permission `urmin.distribusi.receive`. Scope
- * 'own' sengaja tidak diterima — hanya 'unit' dan 'assigned'.
- *
- * Superadmin ditolak dua kali: lewat devdemo di awal dan lewat NOT EXISTS di
- * SQL. Keduanya disengaja (R5F20B).
- */
 const RECIPIENT_ELIGIBLE_SQL = `SELECT EXISTS(
  SELECT 1 FROM sdl_users u
  JOIN sdl_user_units uu ON uu.user_id=u.id AND uu.unit_key=$2
@@ -284,13 +233,6 @@ export async function recipientOf(pool, user, letterId, classification) {
   return recipientEligible(pool, user, rows[0].recipient_unit, classification)
 }
 
-/**
- * Padanan validateFile (r3b.go:127).
- *
- * Tiga angka yang berbeda dari modul lain dan mudah tertukar: nama berkas
- * harus cocok pola ketat `[a-zA-Z0-9 _().-]{1,160}`, ekor PDF dicari di 2048
- * byte terakhir, dan batas piksel 20 juta.
- */
 export async function validateFile(filename, blob) {
   const name = String(filename ?? '').trim()
   if (!SAFE_FILENAME_RE.test(name) || blob.length === 0 || blob.length > MAX_ATTACHMENT_SIZE) {
@@ -323,13 +265,6 @@ export async function validateFile(filename, blob) {
   }
 }
 
-/**
- * Padanan kabagForIntake (r5f7.go:110).
- *
- * Menolak kalau Kabagrenmin yang memenuhi syarat BUKAN tepat satu orang —
- * nol maupun dua sama-sama gagal. Itu disengaja: intake tidak boleh menebak
- * ke siapa surat diajukan.
- */
 export async function kabagForIntake(pool, classification) {
   const { rows } = await pool.query(
     `SELECT DISTINCT u.id::text AS id FROM sdl_users u
@@ -347,15 +282,6 @@ export async function kabagForIntake(pool, classification) {
   return eligible ? rows[0].id : undefined
 }
 
-/**
- * Padanan r5f7DistributionAllowed (r5f7.go:505).
- *
- * Surat warisan R3B (tanpa baris intake) tetap boleh didistribusikan seperti
- * dulu — itu arti `return true` saat baris tidak ditemukan. Surat ber-intake
- * hanya boleh diteruskan oleh Kabagrenmin yang ditunjuk, dan hanya SESUDAH ia
- * menerima distribusinya. Surat berstatus 'recorded' atau 'draft' tidak pernah
- * boleh dipromosikan menjadi disposisi lewat UI distribusi lama.
- */
 export async function distributionAllowed(pool, id, user, classification) {
   const { rows } = await pool.query(
     'SELECT route_status,kabag_recipient::text AS kabag FROM sdl_urmin_incoming_intake WHERE incoming_id=$1',

@@ -1,6 +1,3 @@
-/**
- * R5H44 — validator body rujukan, perbedaan daftar (J9), dan isi kolom lama (J12/R1). Murni, tanpa database.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

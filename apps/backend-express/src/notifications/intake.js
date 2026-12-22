@@ -1,28 +1,11 @@
 import { deliverable, retry } from './urmin.js'
 
-/**
- * Antrean email surat masuk (R5F22), port dari internal/notifications/intake.go.
- *
- * Tabelnya SENGAJA terpisah dari outbox tugas disposisi: semantik keduanya
- * berbeda, dan memisahkannya berarti pesan yang sudah ada tidak perlu
- * disentuh sama sekali. Seperti outbox satunya, tidak ada alamat maupun isi
- * pesan yang disimpan — hanya rujukan ke distribusi dan penerimanya.
- */
-
 const INTAKE_SUBJECT = 'Surat Masuk Baru - SIERA DELTA LIMA'
 
 const INTAKE_BODY =
   'Ada Surat Masuk baru yang memerlukan arahan atau disposisi Anda. ' +
   'Silakan login, kemudian buka URMIN > Surat Masuk > Inbox.'
 
-/**
- * Padanan claimIntake (intake.go:29).
- *
- * Perhatikan JOIN-nya: ia menuntut distribusinya masih ada DAN penerimanya
- * masih cocok DAN unit penerimanya `urmin`. Jadi distribusi yang berubah atau
- * salah unit tidak pernah menghasilkan email, dan itu diperiksa di SETIAP
- * klaim, bukan sekali saat antrean diisi.
- */
 async function claimIntake(pool) {
   await pool.query(
     `UPDATE sdl_urmin_intake_mail_outbox
@@ -52,18 +35,6 @@ async function claimIntake(pool) {
   return { id: row.id, recipientId: row.recipient_user, attempts: Number(row.attempts) }
 }
 
-/**
- * Padanan deliverIntakeOne (intake.go:58).
- *
- * Dua hal berbeda dari jalur disposisi, keduanya disalin apa adanya:
- *
- *  - Penerima wajib **sudah merotasi password sementara**
- *    (`NOT must_change_password`). Masuk akal: email ini menyuruh orang
- *    login, dan akun yang belum merotasi password tidak bisa berbuat apa-apa
- *    selain itu. Jalur disposisi tidak memeriksanya.
- *  - Alamat juga ditolak kalau mengandung NUL, sedangkan jalur disposisi
- *    hanya menolak CR dan LF. Asimetri di Go, bukan kekeliruan port.
- */
 export async function deliverIntakeOne(pool, mailer) {
   const job = await claimIntake(pool)
   if (!job) return

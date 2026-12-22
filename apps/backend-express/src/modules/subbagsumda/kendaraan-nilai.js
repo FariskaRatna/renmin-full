@@ -1,11 +1,5 @@
 import { HARI_INI, HttpError, UUID_RE, tanggal, teks } from './umum.js'
 
-/**
- * R5H46: konstanta, rumus tahap, dan normalisasi isian Kendaraan Dinas, dipakai bersama `kendaraan.js` (formulir/API)
- * dan `kendaraan-impor.js` (impor Excel DATA R4) supaya aturan identitas (R14) hanya punya SATU salinan.
- * Dokumen: docs/R5H46-SUMDA-KENDARAAN.md (K7–K13, R3, R14).
- */
-
 export const GOLONGAN = Object.freeze(['R2', 'R4'])
 export const KONDISI_KENDARAAN = Object.freeze(['Baik', 'Rusak Ringan', 'Rusak Berat'])
 // Kolom "RANJEN" di DATA R4 (arti singkatan belum dipastikan pemilik; label UI "Jenis BBM").

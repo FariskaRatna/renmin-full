@@ -2,18 +2,6 @@ import { BacaError, bacaXlsx, daftarSheet } from '../../http/xlsx-baca.js'
 import { cariJudul, normJudul } from '../subbagsumda/personel-normalisasi.js'
 import { HttpError } from './umum.js'
 
-/**
- * R5H48: pengurai Excel "Rekapitulasi SI ABK" (ekspor SI ABK Presisi). Fungsi MURNI — tanpa DB dan tanpa request —
- * diuji langsung oleh test/binfung-abk-urai.test.js. Tidak pernah menebak: nilai yang tidak bisa dibaca menjadi galat
- * (impor ditolak), ketidakcocokan hitungan menjadi peringatan (A6, K2). Rumus Excel tidak pernah dievaluasi; yang dibaca
- * hanya nilai cache-nya (xlsx-baca.js).
- *
- * Bentuk yang dikenali (sheet "Table 1" contoh DUMMY): judul di atas baris header; header NO · (nomor dalam kelompok,
- * tanpa judul) · TANGGAL · KESATUAN · JUMLAH BEBAN KERJA · JUMLAH WAKTU · JUMLAH PENGINPUTAN PERSONIL · DSP · PERSENTASE;
- * baris total "DENSUS 88 AT POLRI"; baris judul kelompok (satu teks, tanpa angka) lalu baris kesatuan.
- * Sheet dipilih berdasarkan header (A4): xlsx-baca hanya memilih menurut nama (T1), jadi tiap sheet dicoba bergiliran.
- */
-
 export const AMBANG = 0.9
 export const TOL_PERSEN = 0.005
 export const TOL_DESIMAL = 0.01
@@ -39,13 +27,7 @@ const KENDALI = /[\u0000-\u001F\u007F\p{Cf}]/gu
 const spasi = (s) => String(s ?? '').replace(KENDALI, ' ').replace(/\s+/g, ' ').trim()
 const kunciKesatuan = (s) => spasi(s).toLowerCase()
 
-/**
- * Pilih sheet dan baca barisnya. `sheet` (opsional) memaksa satu sheet. Mengembalikan {sheets, sheet, rows, judul}
- * dengan `judul` = hasil cariJudul. Galat baca -> HttpError 400 kode pembaca; terlalu banyak baris -> 413.
- */
 export function bacaBukuAbk(buf, { sheet = '' } = {}) {
-  // Review W1: satu anggaran inflate untuk SELURUH permintaan (bukan per sheet yang dicoba), target sheet ganda dibuang,
-  // dan daftar sheet dibaca dari workbook.xml saja. Berkas SI ABK asli ± 20 KB; 16 MB jauh di atas kebutuhan.
   const budget = { sisa: MAKS_INFLATE }
   const salah = (e) => {
     if (e instanceof BacaError) {
@@ -83,10 +65,6 @@ export function bacaBukuAbk(buf, { sheet = '' } = {}) {
   throw new HttpError(400, 'kolom_wajib_hilang')
 }
 
-/**
- * Sel angka -> {nilai: Number, teks: string kanonik untuk ::numeric} atau {galat: kode}. Sel angka Excel diterima apa
- * adanya (termasuk eksponen); teks hanya `123`, `123.45`, `123,45`; pola ribuan (1.234.567) ambigu -> galat.
- */
 export function angkaDari(sel, { bulat = false, persen = false } = {}) {
   if (!sel || (sel.v === '' && !sel.galat)) return { galat: 'sel_kosong' }
   if (sel.galat) return { galat: 'sel_galat_excel' }
@@ -128,10 +106,6 @@ export function periodeDari(teks) {
   return { teks: t.replace(/\s*-\s*/, ' - '), awal, akhir, tahun: y2 }
 }
 
-/**
- * Urai baris sheet terpilih. `rows` = Map(baris -> Map(kolom -> {v, num, galat})) (bentuk xlsx-baca), `judul` = hasil
- * cariJudul ({barisJudul, peta}). Mengembalikan {judul, periode, total, kelompok, baris, galat, peringatan}.
- */
 export function uraiAbk(rows, judul) {
   const galat = []
   const peringatan = []

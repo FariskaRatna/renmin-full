@@ -10,20 +10,6 @@ import { PANGKAT_BINTARA, normDikum } from './animo-aturan.js'
 import { GalatBaris, cariJudul, nrpSel, normJudul, pangkatPolri, tanggalSel, teksSel } from './personel-normalisasi.js'
 import { HttpError, makeHandle, teks } from './umum.js'
 
-/**
- * R5H34: impor Excel "ANIMO SIP" — daftar kerja bintara, GANTI UTUH (snapshot, K7) dengan aturan tertahan (K29).
- *
- *   GET  /api/v1/subbagsumda/animo/impor/contoh                                C+U -> .xlsx judul + petunjuk
- *   POST /api/v1/subbagsumda/animo/impor?mode=pratinjau[&sheet=]               C+U multipart `file` -> ringkasan (TIDAK menulis DB)
- *   POST /api/v1/subbagsumda/animo/impor?mode=simpan&sidik=&harap=[&sheet=]    C+U berkas yang sama -> satu transaksi
- *
- * harap = `<baru>.<berubah>.<sama>.<hilang>.<galat>.<jejak>` (lihat jejakDari). Pola dua langkah R5H33 (personel-impor.js) dipakai ulang.
- * - hilang   = NRP tersimpan yang tidak muncul di berkas → DIHAPUS fisik saat simpan (K36).
- * - tertahan = NRP tersimpan yang muncul di baris GALAT → tidak diubah, tidak dihapus (K29, T15).
- * - Tanpa baris sah → 400 tidak_ada_baris_sah saat simpan (berkas kosong tidak boleh mengosongkan daftar).
- * Jabatan TIDAK masuk master jabatan (K8). Riwayat dikum disimpan apa adanya (huruf besar, ≤ 16 butir, K45), tidak dinormalkan (K28).
- */
-
 export const SHEET_ANIMO = 'ANIMO SIP'
 const MAKS_BERKAS = 5 << 20
 export const MAKS_BARIS = 5000
@@ -89,10 +75,6 @@ function bacaBaris(sel, peta, riwayat, ctx) {
   return { nrp, nama, pangkat: kode, jabatan, tmtPangkat, dikumAkhir, riwayatDikum }
 }
 
-/**
- * MURNI (tanpa DB). Berkas -> {sheet, sheets, kolom:{dikenali, diabaikan, riwayat:{dari,sampai}|null},
- * hasil:[{baris, nrp?, galat?:{kode,kolom,...}, isi?}]}. Dipakai router dan pembanding Excel (K37).
- */
 export function bacaAnimo(buf, { sheet = SHEET_ANIMO, kodePolri = KODE_POLRI_BAWAAN } = {}) {
   let x
   try {
@@ -177,11 +159,6 @@ async function klasifikasiAnimo(db, baca, { lock = false } = {}) {
 }
 
 const ringkasan = (k, baris) => ({ baris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, hilang: k.hilang.length, tertahan: k.tertahan, galat: k.galat.length })
-/**
- * harap = `<baru>.<berubah>.<sama>.<hilang>.<galat>.<jejak>`. `jejak` (16 hex) = SHA-256 id:version baris yang akan
- * DIHAPUS dan DIUBAH, terurut. Review D2: hitungan saja tidak cukup — bila tabel berubah di antara pratinjau dan simpan
- * dengan jumlah yang kebetulan sama, simpan bisa menghapus NRP yang tidak pernah tampil di pratinjau. Jejak berbeda → 409.
- */
 function jejakDari(k) {
   const isi = [...k.hilang.map((h) => `h:${h.id}:${h.version}`), ...k.berubah.map((b) => `u:${b.id}:${b.version}`)].sort().join('|')
   return createHash('sha256').update(isi).digest('hex').slice(0, 16)
@@ -242,9 +219,6 @@ export function pasangImporAnimo(router, { pool, need, P }) {
   }))
 
   router.post('/impor', handle(async (req, res) => {
-    // Hak dulu, sebelum body multipart dibaca (pola R5H33 K1).
-    // Review R5H34 D1: pratinjau memperlihatkan data tersimpan (nilai lama, daftar hilang, kecocokan master),
-    // jadi impor juga menuntut hak baca. PERMIT_SQL tidak menurunkan read dari create/update.
     await need(req, P.read)
     await need(req, P.create)
     await need(req, P.update)

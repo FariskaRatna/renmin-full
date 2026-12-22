@@ -7,21 +7,6 @@ import { createS3Client, signV4 } from '../../src/storage/s3.js'
 import { equal, status, truthy } from '../assert.js'
 import { Browser } from '../browser.js'
 
-/**
- * R6C — object storage RustFS untuk lampiran (migrasi 074). EXPRESS SAJA: `x8_`–`x11_`, setelah x7.
- *
- * App KEDUA dinyalakan dalam mode s3 terhadap RustFS sekali pakai di jaringan terisolasi yang sama (bucket uji
- * dibuat di sini), di samping app mode db milik SecurityEnv. Database, secret, dan sesi sama; hanya tempat byte
- * disimpan yang berbeda. Yang dibuktikan:
- *   x8  berkas yang isinya DI RUSTFS tetap disaring SQL sebelum objek diambil: unit lain / tanpa hak Terbatas
- *       mendapat respons BYTE-IDENTIK dengan id fiktif, dan identik dengan app mode db (arsip Sumda Biasa+Terbatas,
- *       berkas persuratan antar-unit). Pemegang hak menerima isi asli.
- *   x9  Superadmin dan akun must_change_password tetap ditolak dari unduhan berkas di RustFS, sama dengan mode db.
- *   x10 tidak ada respons API yang memuat storage_key, kunci objek `<prefix>/<uuid>`, endpoint, atau nama bucket.
- *   x11 kredensial S3 salah -> unggah 503 file_storage_unavailable tanpa baris/audit, unduh baris RustFS 503, dan
- *       galat S3 (SignatureDoesNotMatch, host, bucket) tidak bocor ke respons. Pembatasan kunci aplikasi ke satu
- *       bucket dibuktikan di Langkah A (403 AccessDenied) — RustFS sekali pakai hanya punya root user.
- */
 const AR = '/api/v1/subbagsumda/arsip'
 const PS = '/api/v1/persuratan'
 const PALSU = '00000000-0000-4000-8000-000000000000'
@@ -223,12 +208,6 @@ export async function verifyR6CBadCredentials({ env }) {
   }
 }
 
-/**
- * x12 (review S2) — URUTAN: penyaringan SQL terjadi SEBELUM objek diambil. Respons penolakan yang byte-identik
- * (x8) belum membuktikan urutan; di sini app s3 memakai klien S3 mata-mata yang menghitung GET. Setiap penolakan
- * (unit lain, tanpa hak Terbatas, persuratan unit lain) wajib terjadi dengan NOL GET; kontrol positif (pemegang
- * hak) tepat satu GET, supaya mata-matanya terbukti menghitung.
- */
 export async function verifyR6CFilterBeforeFetch({ env }) {
   if (!st.lampiran) throw new Error('x8 tidak berjalan; state R6C kosong')
   const { createFileStore } = await import('../../src/storage/files.js')

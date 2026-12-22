@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H52: Subbagsumda — Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan; migrasi 102). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h52-sumda-absen.js
- *
- * Rencana §7.1 (docs/R5H52-SUMDA-ABSEN.md): A hak/bentuk · B penempatan K1 · C ringkasan · D saringan · E formasi · F unduh ·
- * G impor + round-trip · H pembanding berkas asli (opsional) · M Master · K audit.
- *
- * MENULIS KE DATABASE: bagian berawalan "UJI-R5H52 ", personel ber-NRP sintetis awalanUji('52'); dihapus di awal dan di akhir
- * (anak dulu: formasi → bagian → personel) beserta auditnya. Hanya untuk database pengembangan. DB dev berisi Master sungguhan,
- * jadi setiap perbandingan dilakukan PER BAGIAN UJI.
- * Opsional lokal: SDL_R5H52_XLSX=<path berkas DESEMBER> → pratinjau saja; SDL_R5H52_GABUNGAN=<path> mencetak angka Gabungan.
- * Berkas TIDAK PERNAH di-commit (R20).
- */
 import { readFile } from 'node:fs/promises'
 import { inflateRawSync } from 'node:zlib'
 
@@ -386,8 +371,6 @@ async function main() {
       Object.hasOwn((await call(op, 'GET', `${PER}/${id}`)).body.item, 'jabatanLama'))
     const alert = await call(ka, 'GET', '/api/v1/subbagsumda/pensiun/alert')
     const dash = await call(ka, 'GET', '/api/v1/subbagsumda/dashboard')
-    // Objek personel (berkunci pangkatLabel) di alert/dashboard tidak memuat dua kunci baru. Aktivitas audit di dashboard boleh
-    // menyebut NAMA field (fields: ['statusPenugasan']) — itu perilaku lama R5H27, bukan isi kolom.
     const objPersonel = (v, out = []) => {
       if (Array.isArray(v)) v.forEach((x) => objPersonel(x, out))
       else if (v && typeof v === 'object') { if (Object.hasOwn(v, 'pangkatLabel')) out.push(v); Object.values(v).forEach((x) => objPersonel(x, out)) }

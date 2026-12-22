@@ -1,17 +1,3 @@
-/**
- * Verifikasi R5H48: Subbagbinfung — ABK (migrasi 091). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h48-binfung-abk.js
- *
- * A capabilities per akun · B pratinjau tanpa jejak + bentuk respons · C simpan, sidik/harap, duplikat, snapshot kedua ·
- * D detail (subtotal, < 90%) · E berkas bergalat · F hapus + impor ulang · G unduh byte-identik · H audit daftar putih ·
- * I Kabag baca saja · J batas (403 sebelum 413) · K penyimpanan (body XOR storage_key, bf-ab) · L registry lama kind=abk
- * tetap · M sumber dashboard.
- *
- * MENULIS KE DATABASE: snapshot berjudul berawalan UJI-R5H48- (periode tahun 2090-an agar tidak bercampur data nyata)
- * beserta baris dan auditnya; dihapus di awal dan di akhir. Hanya untuk database pengembangan.
- */
 import { createHash } from 'node:crypto'
 
 import pg from 'pg'

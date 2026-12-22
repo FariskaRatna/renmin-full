@@ -6,15 +6,6 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 const N = (label) => nrpUji(awalanUji('99'), label)
 
 
-/**
- * R5H33 — Master Personel versi notulen + impor Excel (migrasi 075). EXPRESS SAJA: `x13_`, setelah x12.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403) · matriks hak impor = create DAN update (K1), dan 403 dijawab
- * SEBELUM body dibaca (berkas di atas batas dari akun tanpa hak tetap 403, bukan 413) · opsi master: baca R, kelola U
- * (K27) · CSRF multipart · masukan berbahaya: bukan zip, zip bom (inflate dibatasi), entity XML tidak diekspansi,
- * titik kode tidak sah, relasi sheet keluar folder → 400; formula di sel disimpan sebagai teks dan dinetralkan saat
- * ekspor · NRP ganda di berkas tidak disimpan · data pribadi tidak muncul di daftar · pencabutan grant.
- */
 const PER = '/api/v1/subbagsumda/personel'
 const IMPOR = `${PER}/impor`
 const JUDUL = ['NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'BAGIAN', 'AGAMA', 'STATUS']
@@ -91,8 +82,6 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   const utuh = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar }])
   contains(await pratinjau(penuh, utuh.subarray(0, utuh.length - 40)), 'bukan_xlsx', 'zip terpotong → 400')
   contains(await pratinjau(penuh, zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar, flags: 1 }])), 'bukan_xlsx', 'entri terenkripsi → 400')
-  // Zip bom: 200 MB spasi → ~200 KB. Dua varian: header jujur (ditolak dari ukuran yang diakui) dan header BERBOHONG
-  // (mengaku 100 byte; hanya `maxOutputLength` inflate yang menahannya).
   const isiBom = Buffer.alloc(200 << 20, 0x20)
   for (const [label, usize] of [['header jujur', undefined], ['header berbohong', 100]]) {
     const bom = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', raw: isiBom, deflate: true, usize }])
@@ -101,8 +90,6 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
     contains(await pratinjau(penuh, bom), 'bukan_xlsx', `zip bom ${label} (200 MB setelah inflate) → 400`)
     equal(Date.now() - t0 < 3000, true, `zip bom ${label} ditolak < 3 dtk (inflate dibatasi)`)
   }
-  // Review R5H36 W1: tag tanpa penutup (4 MB, ~10 KB terkirim) dulu membuat regex kuadratik dan membekukan event loop.
-  // Kini selesai < 3 dtk, dan permintaan lain (status sistem) tetap terlayani bersamaan.
   for (const [label, entri] of [
     ['<si> tanpa penutup', { name: 'xl/sharedStrings.xml', raw: Buffer.from('<sst>' + '<si>'.repeat(1 << 20)), deflate: true }],
     ['<c> tanpa penutup', { name: 'xl/worksheets/sheet1.xml', raw: Buffer.from('<worksheet><sheetData>' + '<c r="A1">'.repeat(1 << 20)), deflate: true }],

@@ -1,10 +1,3 @@
-/**
- * Helper bersama verify/r5h11..r5h14 (Subbagren). Bukan skenario uji sendiri.
- *
- *   sahDipa(op, ka, tahun, opsi)  -> id DIPA/Revisi DIPA yang SUDAH disahkan
- *   cleanupRen(sql, tahun)        -> hapus seluruh data Subbagren tahun uji,
- *                                    urut mengikuti foreign key
- */
 export const PDF_UJI = Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n', 'latin1')
 
 async function req(a, method, path, body, extra = {}) {

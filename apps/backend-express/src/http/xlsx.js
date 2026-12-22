@@ -1,16 +1,5 @@
 import { crc32, deflateRawSync } from 'node:zlib'
 
-/**
- * R5H13: penulis XLSX minimal tanpa dependensi (zlib bawaan Node >= 22).
- *
- * Cukup untuk rekap tabel: beberapa sheet, sel teks/angka, baris judul tebal,
- * lebar kolom. Teks ditulis sebagai inline string; angka sebagai angka asli
- * supaya bisa dijumlah di Excel.
- *
- * @typedef {string|number|null|undefined|{v: string|number, bold?: boolean, pct?: boolean, money?: boolean}} Cell
- * @param {Array<{name: string, widths?: number[], rows: Cell[][]}>} sheets
- * @returns {Buffer}
- */
 export function buildXlsx(sheets) {
   const files = []
   const add = (name, text) => files.push({ name, data: Buffer.from(text, 'utf8') })

@@ -1,15 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto'
 import pg from 'pg'
 
-/**
- * Akses database langsung. Dipakai untuk dua hal yang tidak bisa dilakukan
- * lewat HTTP:
- *
- *  1. Mencetak sesi tanpa melewati login. Superadmin SELALU wajib OTP via SMTP
- *     (mustUseOTP, service.go:345) dan kode OTP disimpan ter-hash, jadi tidak
- *     ada cara mengotomasi login Superadmin dari luar. Sesi disuntik langsung.
- *  2. Membaca ID nyata untuk mengisi path param seperti /{id} dan /{taskId}.
- */
 export class HarnessDb {
   #pool
   #mintedTokens = []
@@ -48,14 +39,6 @@ export class HarnessDb {
     return row?.id
   }
 
-  /**
-   * must_change_password=TRUE memblokir AuthorizeOperational DAN
-   * AuthorizeRoleEditor. seed-bagrenmin membuat ke-13 akun dengan nilai TRUE
-   * (cmd/seed-bagrenmin/main.go:240), jadi tanpa langkah ini seluruh endpoint
-   * operasional menjawab 403 dan golden file merekam kondisi yang salah.
-   *
-   * Hanya dijalankan saat mutasi diizinkan — ini menulis ke database.
-   */
   async clearMustChangePassword() {
     const result = await this.#pool.query(
       `UPDATE sdl_users SET must_change_password=FALSE
@@ -66,10 +49,6 @@ export class HarnessDb {
     return result.rowCount ?? 0
   }
 
-  /**
-   * Token sesi = 32 byte acak, base64url tanpa padding (43 char).
-   * Yang disimpan adalah sha256(token) hex — service.go:76 tokenHash().
-   */
   async mintSession(userId) {
     const token = randomBytes(32).toString('base64url')
     if (token.length !== 43) throw new Error(`panjang token ${token.length}, seharusnya 43`)
@@ -92,10 +71,6 @@ export class HarnessDb {
     )
   }
 
-  /**
-   * ID nyata untuk mengisi path param. Setiap kunci yang tidak ditemukan
-   * membuat endpoint terkait dilewati dengan alasan tercatat, bukan dikarang.
-   */
   async loadFixtures() {
     const lookups = [
       ['userId', 'SELECT id::text AS v FROM sdl_users ORDER BY created_at LIMIT 1'],
@@ -123,16 +98,6 @@ export class HarnessDb {
       ['directiveId', 'SELECT id::text AS v FROM sdl_leadership_directives ORDER BY created_at LIMIT 1'],
       ['directiveFileId', 'SELECT id::text AS v FROM sdl_leadership_directive_files ORDER BY created_at LIMIT 1'],
 
-      // ---- sasaran varian jalur sukses ----
-      //
-      // Dipilih lewat judul yang ditanam seed-documents.js, bukan lewat state.
-      // Predikat state terlihat lebih bersih tapi menipu: begitu satu varian
-      // berhasil, state record-nya BERUBAH, dan fixture yang sama akan menunjuk
-      // baris lain di run berikutnya. Judul tidak pernah diubah oleh transisi
-      // mana pun, jadi ia satu-satunya penanda yang stabil.
-      //
-      // Fixture dimuat sekali di awal run, jadi varian selalu menyasar baris
-      // yang dimaksud walau fase tulis sudah menggeser statusnya.
       ...[
         ['proposalUpdateId', 'Sasaran uji penyuntingan draf'],
         ['proposalSubmitId', 'Sasaran uji pengajuan draf'],
@@ -146,10 +111,6 @@ export class HarnessDb {
         [title],
       ]),
 
-      // Pagu ditandai nomor otorisasi, realisasi oleh referensi buktinya,
-      // bukti oleh nama berkasnya. Ketiganya kolom yang tidak pernah disentuh
-      // transisi status, jadi tetap menunjuk baris yang sama sesudah varian
-      // sebelumnya dalam rantai berhasil mengubahnya.
       ['paguVerifyId',
         'SELECT id::text AS v FROM sdl_subbagren_pagu WHERE authorization_number=$1 LIMIT 1',
         ['DIPA-2026-9002']],
@@ -159,11 +120,6 @@ export class HarnessDb {
       ['realisasiChainId',
         'SELECT id::text AS v FROM sdl_subbagren_realisasi WHERE evidence_reference=$1 LIMIT 1',
         ['SP2D-2026-900001']],
-      // Sasaran varian unggah bukti: realisasi 'pending' yang belum punya satu
-      // baris bukti pun. Penandanya referensi bukti, bukan status — status
-      // realisasi ini tidak berubah oleh unggahan, tapi memakai predikat
-      // "pending tanpa bukti" akan menunjuk baris lain begitu rantai 67
-      // bergerak.
       ['realisasiEvidenceUploadId',
         'SELECT id::text AS v FROM sdl_subbagren_realisasi WHERE evidence_reference=$1 LIMIT 1',
         ['SP2D-2026-900002']],
@@ -171,9 +127,6 @@ export class HarnessDb {
         'SELECT id::text AS v FROM sdl_subbagren_evidence WHERE filename=$1 LIMIT 1',
         ['bukti-rantai-uji.pdf']],
 
-      // Penerima arahan yang sah menurut api.go: aktif, ber-unit aktif, punya
-      // grant berlaku, bukan Superadmin, dan bukan sesama Kabagrenmin.
-      // ka-urmin memenuhi keempatnya; kabagrenmin sendiri tidak boleh dipakai.
       ['directiveRecipientId',
         "SELECT id::text AS v FROM sdl_users WHERE lower(username)='ka-urmin'"],
 
@@ -189,50 +142,28 @@ export class HarnessDb {
         [number],
       ]),
 
-      // Penerima distribusi yang sah: butuh permission 'urmin.distribusi.receive'
-      // DAN grant ber-scope 'unit' atau 'assigned' di unit tujuan. op-subbagren
-      // tidak punya permission-nya; kabagrenmin punya keduanya di keempat unit.
       ['distributionRecipientId',
         "SELECT id::text AS v FROM sdl_users WHERE lower(username)='kabagrenmin'"],
 
-      // Distribusi sasaran rantai kotak masuk, ditandai alasan pengirimannya —
-      // kolom yang tidak diubah oleh `receive` maupun penerbitan disposisi.
       ['inboxDistributionId',
         'SELECT id::text AS v FROM sdl_urmin_distributions WHERE reason=$1 LIMIT 1',
         ['Diteruskan ke Kasubbagren untuk uji rantai kotak masuk.']],
 
-      // R5G12: satu jenis surat yang ditanam migrasi 038. Dicari lewat nama
-      // supaya fixture tidak menebak kodenya.
       ['jenisSuratCode',
         'SELECT code AS v FROM sdl_surat_jenis WHERE lower(name)=$1 LIMIT 1',
         ['nota dinas']],
 
-      // R5G6: bukti hasil tindak lanjut yang sudah terunggah. Dicari lewat
-      // nama berkas, kolom yang tidak pernah berubah sesudah unggah.
       ['dispositionFileId',
         'SELECT id::text AS v FROM sdl_urmin_disposition_files WHERE filename=$1 LIMIT 1',
         ['bukti-tindak-lanjut.pdf']],
 
-      // R5G2: surat yang sah ditautkan ke sebuah arahan — menunggu Kabagrenmin
-      // dan sudah ia terima. Dicari lewat letter_number, kolom yang tidak
-      // disentuh penerbitan arahan, sehingga fixture tetap menunjuk baris yang
-      // sama pada run berikutnya.
       ['arahanIncomingId',
         'SELECT id::text AS v FROM sdl_urmin_incoming WHERE letter_number=$1 LIMIT 1',
         ['017/UJI/2026']],
 
-      // Pelaksana disposisi: butuh `urmin.disposisi.execute` dan grant di unit
-      // yang sama dengan distribusinya. Harus BUKAN penerbitnya.
       ['dispositionAssigneeId',
         "SELECT id::text AS v FROM sdl_users WHERE lower(username)='op-subbagren'"],
 
-      // ---- rantai disposisi (117–126) ----
-      //
-      // Dicari lewat `instruction`, satu-satunya kolom tugas yang tidak pernah
-      // disentuh transisi mana pun. Status, versi, tenggat, dan catatan
-      // penyelesaian semuanya berubah begitu varian berhasil; memakai salah
-      // satunya sebagai penanda membuat fixture menunjuk baris lain di run
-      // berikutnya — persis jebakan yang dicatat MIGRATION-PLAN.md.
       ...[
         ['dispositionHistoryId', 'Uji riwayat disposisi: laporkan hasil telaah berkas.'],
         ['dispositionAcceptId', 'Uji penerimaan disposisi: terima tugas ini lalu kerjakan.'],
@@ -249,19 +180,9 @@ export class HarnessDb {
         [instruction],
       ]),
 
-      // Sasaran penerusan: anggota unit subbagren yang punya `execute` tapi
-      // BUKAN penerbit maupun pelaksana tugas induknya. Keduanya diblokir
-      // `dispositionPathUsers` sebagai pencegahan siklus, jadi orang ketiga
-      // inilah satu-satunya tujuan yang sah.
       ['dispositionForwardTargetId',
         "SELECT id::text AS v FROM sdl_users WHERE lower(username)='staf-subbagren'"],
 
-      // ---- Engine B: berkas kerja unit-work (21–31) ----
-      //
-      // Ditandai `title`, dan varian penyuntingan (23) sengaja mengirim judul
-      // yang SAMA supaya penanda ini tidak ikut berubah. Yang disunting hanya
-      // `description`; bahwa perubahan itu benar-benar mendarat dibuktikan
-      // varian baca-ulang 22, bukan oleh respons mutasinya yang cuma {ok:true}.
       ...[
         ['workUpdateId', 'Berkas uji penyuntingan unit-work'],
         ['workDeleteId', 'Berkas uji penghapusan unit-work'],
@@ -275,8 +196,6 @@ export class HarnessDb {
         [title],
       ]),
 
-      // Tugas internal ditandai `instruction` — satu-satunya kolom yang tidak
-      // disentuh `taskAction`, yang hanya mengubah status dan response.
       ...[
         ['taskReceiveId', 'Mohon terima tugas ini sebagai uji transisi pending ke received.'],
         ['taskCompleteId', 'Mohon selesaikan tugas ini sebagai uji transisi received ke completed.'],
@@ -287,17 +206,9 @@ export class HarnessDb {
         [instruction],
       ]),
 
-      // Penerima penugasan: anggota unit urmin dengan grant aktif, dan BUKAN
-      // pemberinya — `assign` menolak 400 invalid_assignment kalau `to`
-      // sama dengan pemanggil.
       ['workAssigneeId',
         "SELECT id::text AS v FROM sdl_users WHERE lower(username)='staf-urmin'"],
 
-      // ---- Engine B: register surat keluar (44–51) ----
-      //
-      // Ditandai `ref_code`, yang ber-UNIQUE per (kind, lower(ref_code)) selama
-      // belum dihapus. Varian penyuntingan 46 mengirim kode yang sama persis —
-      // mengubahnya akan membuat penanda ini menunjuk entah ke mana.
       ...[
         ['registryUpdateId', 'SK-2026-911'],
         ['registryDeleteId', 'SK-2026-912'],
@@ -317,8 +228,6 @@ export class HarnessDb {
         const row = await this.#one(sql, params)
         if (row?.v) fixtures[key] = row.v
       } catch (error) {
-        // Tabel belum ada (migrasi tertinggal) bukan alasan membatalkan seluruh
-        // run — endpoint yang bergantung padanya akan dilewati dengan alasan jelas.
         process.stderr.write(`  fixture ${key} gagal: ${error.message}\n`)
       }
     }

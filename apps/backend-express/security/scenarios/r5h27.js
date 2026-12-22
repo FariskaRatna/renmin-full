@@ -9,21 +9,6 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 const N = (label) => nrpUji(awalanUji('99'), label)
 
 
-/**
- * R5H27 — Subbagsumda Master Personel + Monitoring Pensiun (migrasi 068). EXPRESS SAJA:
- * tidak ada padanan di suite Go, jadi namanya berawalan `x2_` dan diletakkan SETELAH x1.
- *
- * Yang dibuktikan, karena harness golden tidak bisa melihatnya (endpoint ini tidak direkam):
- *   - guard operasional: anonim 401, Superadmin 403 — TERMASUK saat workspace demo
- *     Superadmin menyala (guard meloloskan, PERMIT_SQL tetap menolak);
- *   - izin per permission pada grant unit subbagsumda: role baca saja hanya GET; tanpa
- *     `archive` DELETE 403 dan barisnya tetap ada; tanpa `review` tinjau 403;
- *   - grant dicabut, kedaluwarsa, tanpa keanggotaan unit, role nonaktif, grant di unit lain,
- *     dan must_change_password semuanya 403;
- *   - scope `assigned` TIDAK menyembunyikan baris (K2), jadi data tidak hilang diam-diam;
- *   - mutasi wajib CSRF + Origin sah;
- *   - validasi bentuk body: field asing, __proto__, NUL, surrogate tunggal, tinjau > 200.
- */
 const PER = '/api/v1/subbagsumda/personel'
 const ALERT = '/api/v1/subbagsumda/pensiun/alert'
 const DASH = '/api/v1/subbagsumda/dashboard'
@@ -77,8 +62,6 @@ export async function verifyR5H27SumdaPersonel({ env }) {
   for (const path of [PER, ALERT, DASH]) status(await sa.call('GET', path), 403, `Superadmin GET ${path}`)
   status(await sa.call('POST', PER, isi(N('SEC-SA')), true), 403, 'Superadmin POST')
 
-  // Workspace demo Superadmin: app kedua dengan flag menyala. Guard operasional meloloskan
-  // Superadmin di mode ini, jadi 403 di bawah membuktikan PERMIT_SQL menolak sendiri.
   const demoServer = createServer(createApp({
     pool: env.pool,
     config: { ...env.config, demoSuperadminWorkspace: true },

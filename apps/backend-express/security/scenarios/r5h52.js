@@ -8,16 +8,6 @@ import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 import { wb, zip } from '../xlsx-uji.js'
 
-/**
- * R5H52 — Subbagsumda Absen tahap 1 (nominatif per bagian, Gabungan, formasi/DSP jabatan; migrasi 102). EXPRESS SAJA:
- * `x31_`, sesudah x30.
- *
- * Yang dibuktikan: guard tanpa jejak di semua rute (anonim 401, Superadmin 403 termasuk GET dan workspace demo, grant unit
- * lain / tanpa keanggotaan unit / must_change_password → 403, capabilities kosong) · matriks R/M/U (R saja, M saja,
- * R+M tanpa U: pratinjau boleh, SIMPAN 403 sebelum body — body 11 MB tetap 403, bukan 413; absen.manage tidak membuka
- * PATCH Master) · CSRF/Origin JSON + multipart · bentuk strict dan masukan jahat · berkas berbahaya tanpa jejak ·
- * unduhan (header, tanpa <f>, HEAD 405 tanpa audit) · pencabutan seketika · audit tanpa data pribadi.
- */
 const V = '/api/v1/subbagsumda/absen'
 const PER = '/api/v1/subbagsumda/personel'
 const raw = (s) => Buffer.from(s, 'utf8')

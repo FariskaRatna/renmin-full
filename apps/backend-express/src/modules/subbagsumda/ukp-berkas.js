@@ -5,25 +5,6 @@ import { bacaTerkunci, prediksiBintaraDaftar, prediksiDaftar } from './ukp.js'
 import { PANGKAT_BINTARA, PANGKAT_UKP, STATUS_BERKAS, daftarBerkas, golonganUkp, periodeBerikut, periodeSah } from './ukp-aturan.js'
 import { HARI_INI, HttpError, body, idParam, teks } from './umum.js'
 
-/**
- * R5H42 K5/K7: daftar periksa berkas UKP per calon per periode (migrasi 085). Tanpa unggah berkas (SIPP tetap
- * sumbernya), tanpa alur persetujuan, tanpa permission baru.
- *
- *   GET /api/v1/subbagsumda/ukp/berkas?periode=&golongan=&kelengkapan=&q=&page=&size=   R
- *   GET /api/v1/subbagsumda/ukp/berkas/:personelId?periode=                             R
- *   PUT /api/v1/subbagsumda/ukp/berkas/:personelId?periode=  {items:[{kode,status,catatan?}], version}
- *                                                            U, diperiksa SEBELUM body dibaca; tanpa R → hanya {version} (R19)
- *
- * OTORISASI: pola R5H27/R5H34 (permit → PERMIT_SQL, keputusan di SQL sebelum data dibaca). Master Personel tidak punya
- * visibilitas per baris (R5H27 K2). Saringan golongan (pangkat), q, Polri Aktif (calon prediksi), terarsip, dan periode ada
- * di WHERE; di JS hanya pencocokan tanggal prediksi dan `kelengkapan` (filter tampilan, sama seperti R5H34). BILA KELAK ada
- * visibilitas per baris, predikatnya WAJIB masuk WHERE.
- * Checklist yang SUDAH dibuka untuk suatu periode tetap tampil dan tetap boleh diubah walau personelnya kemudian bukan calon
- * lagi (naik ke KOMBES, Tidak aktif, PNS), selama belum terarsip (review S2, pilihan a): daftar, CSV, dashboard, GET, dan PUT
- * memakai aturan yang sama.
- * DATA SENSITIF (K12): catatan tidak masuk audit, log, maupun galat; audit hanya {periode, golongan, kode[], version}.
- */
-
 export const P_BERKAS = Object.freeze({ read: 'subbagsumda.personel.read', update: 'subbagsumda.personel.update' })
 const KUERI_DAFTAR = new Set(['periode', 'golongan', 'kelengkapan', 'q', 'page', 'size'])
 const UKURAN = new Set([5, 10, 50, 100])
@@ -61,11 +42,6 @@ export function ringkasBerkas(pangkat, tersimpan) {
   return { ...r, lengkap: daftar.length > 0 && r.belum === 0 && r.kosong === 0 }
 }
 
-/**
- * Calon periode P (K7): perwira dengan tmtBerikutnya = P, bintara dengan tmtReguler = P atau tmtPercepatan = P, ditambah
- * personel yang checklist-nya sudah dibuka untuk P (`sumber: manual`). `terlewat` (R20): tanggal prediksi < P.
- * Dipakai daftar /berkas, ekspor ukp-berkas, dan kartu dashboard. Pemanggil menjalankannya di transaksi baca.
- */
 export async function calonBerkas(c, periode, f = {}) {
   const perwira = f.golongan === 'bintara' ? [] : await prediksiDaftar(c, { q: f.q })
   const bintara = f.golongan === 'perwira' ? [] : await prediksiBintaraDaftar(c, { q: f.q })
@@ -148,10 +124,6 @@ async function detailBerkas(c, id, periode) {
   }
 }
 
-/**
- * Validasi badan PUT (strict). Mengembalikan [{kode,status,catatan}]; `catatan` undefined bila kuncinya absen (R12/review S1:
- * catatan lama dipertahankan, bukan dikosongkan). Catatan tidak pernah ikut ke galat.
- */
 function itemsDari(b, daftar) {
   if (!Array.isArray(b.items) || b.items.length < 1 || b.items.length > daftar.length) throw new HttpError(400, 'invalid_input')
   if (!Number.isSafeInteger(b.version) || b.version < 0) throw new HttpError(400, 'invalid_input')

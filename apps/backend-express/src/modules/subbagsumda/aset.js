@@ -8,34 +8,10 @@ import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernah
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
-/**
- * R5H31: Subbagsumda — Inventaris & BMN (menggantikan registry R5B inventaris + menu Pemeliharaan Logistik).
- * Migrasi 072. EXPRESS SAJA. Dokumen: docs/R5H31-SUMDA-KINERJA-INVENTARIS.md (K1–K49).
- *
- *   GET    /api/v1/subbagsumda/aset/capabilities
- *   GET    /api/v1/subbagsumda/aset/opsi                 {kategori,kondisi,perKondisi} dari daftar Superadmin (R5H57)
- *   GET    /api/v1/subbagsumda/aset?q=&kategori=&kondisi=&status=&tahap=&page=&size=
- *   GET    /api/v1/subbagsumda/aset/jadwal?tahap=                           (K20)
- *   POST   /api/v1/subbagsumda/aset                    field K17
- *   GET    /api/v1/subbagsumda/aset/:id
- *   PATCH  /api/v1/subbagsumda/aset/:id                field K17 + version (tidak saat Usulan/Dihapus)
- *   POST   /api/v1/subbagsumda/aset/:id/aksi           {aksi:pemeliharaan|aktifkan|usulkan_hapus|setujui_hapus|tolak_hapus,catatan,version}
- *   POST   /api/v1/subbagsumda/aset/:id/pemeliharaan   {tanggal,jenis,uraian,pelaksana,kondisi,jadwalBerikutnya,koreksiDari?,version}
- *   POST · GET · DELETE  /api/v1/subbagsumda/aset/:id/lampiran[/:lid]
- *
- * Hak: Ri subbagsumda.inventaris.read (semua aset, K24) · Ma aset.manage · Aa aset.approve.
- * Registry R5B (`/subbagsumda/registry/*`, 142 endpoint beku) TIDAK disentuh.
- * KUNCI: POST: personel PJ (FOR SHARE). Route lain: aset (FOR UPDATE) dulu, baru personel PJ.
- */
-
 // R5H57: Kategori dan Kondisi = daftar Superadmin (migrasi 106), bukan konstanta. Kondisi dipakai aset + riwayat pemeliharaan.
 const SET_KATEGORI = SET_TAHAP2.kategoriAset.key
 const SET_KONDISI = SET_TAHAP2.kondisiAset.key
 
-/**
- * R5H57 K16/T7: jumlah aset belum Dihapus per kondisi, urut daftar (`seq`); nilai di luar daftar (data lama/sebelum ganti nama)
- * ditambahkan di akhir supaya jumlahnya = aset terdaftar. Satu rumus untuk /aset/opsi, Ruang Kerja, dan Laporan.
- */
 export async function perKondisiAset(c) {
   const daftar = await daftarPilihan(c, SET_KONDISI)
   const hitung = (await c.query("SELECT kondisi, count(*)::int AS n FROM sdl_sumda_aset WHERE status<>'Dihapus' GROUP BY 1 ORDER BY 1")).rows

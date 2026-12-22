@@ -1,23 +1,5 @@
 import { FILE_TABLES, STORAGE_KEY_PATTERN } from './tabel.js'
 
-/**
- * R6C K10: pembersih objek yatim di bucket.
- *
- * Objek menjadi yatim karena (a) transaksi gagal setelah PUT dan pembatalan best-effort ikut gagal,
- * (b) baris dihapus (DELETE, CASCADE) atau isinya diganti (UPSERT, naskah persuratan). Baris SELALU
- * dihapus lebih dulu (K9), jadi tidak pernah ada baris yang menunjuk ke objek hilang; objeknya
- * disapu di sini belakangan.
- *
- * Aturan sapu, per tabel (prefix):
- *   - hanya objek berumur > 24 jam (unggahan yang transaksinya masih berjalan tidak pernah tersentuh);
- *   - hanya objek berkunci sah `<prefix>/<uuid>` (objek asing di bucket dibiarkan);
- *   - dihapus bila storage_key-nya tidak ada di tabel prefix itu;
- *   - galat LIST/DB pada satu prefix = prefix itu DILEWATI, tidak pernah menghapus berdasarkan data
- *     yang tidak lengkap.
- * Satu instans saja yang menyapu: advisory lock transaksi (kunci berbeda dari kunci migrasi).
- * Log hanya berisi jumlah, tanpa nama berkas maupun kunci objek.
- */
-
 export const LOCK_KEY = 20261130
 export const UMUR_MINIMUM_MS = 24 * 60 * 60 * 1000
 const INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -71,10 +53,6 @@ export async function sapuSekali({ pool, client, log = () => {}, now = Date.now 
   return ringkasan
 }
 
-/**
- * Ticker harian, pola startEmailWorker. Hanya menyala di mode s3 (bawaan mati di kode, K10).
- * Mengembalikan fungsi penghenti; undefined bila tidak dinyalakan.
- */
 export function startFileCleaner({ pool, files, log }) {
   if (files.mode !== 's3' || !files.client) {
     log('INFO', 'file storage cleaner inactive', { reason: files.mode !== 's3' ? 'mode_db' : 's3_not_configured' })

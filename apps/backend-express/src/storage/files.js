@@ -4,28 +4,6 @@ import { EVIDENCE_FORMAT, openEvidence, sealEvidence } from '../crypto/evidence.
 import { createS3Client } from './s3.js'
 import { STORAGE_KEY_PATTERN, tableSpec } from './tabel.js'
 
-/**
- * R6C: lapisan penyimpanan isi berkas (K12). Modul fitur TIDAK memanggil S3 langsung.
- *
- *   simpan(tabel, data)  -> { body, storageKey, batalkan() }
- *       mode 'db' : { body: data, storageKey: null }               (perilaku sebelum R6C)
- *       mode 's3' : tabel 'file'     -> sealEvidence(SDL_FILE_KEY, data) lalu PUT
- *                   tabel 'evidence' -> data WAJIB sudah amplop SDL1 (disegel modul), PUT byte-identik
- *                   -> { body: null, storageKey: '<prefix>/<uuid>' }
- *   ambil(tabel, storageKey, isiLama) -> Buffer setara kolom lama (K28)
- *       storageKey kosong -> isiLama apa adanya (SELALU, apa pun modenya: K5)
- *       tabel 'file'      -> GET + buka segel SDL_FILE_KEY
- *       tabel 'evidence'  -> GET, dikembalikan masih tersegel; modul membuka dengan EVIDENCE_KEY
- *                            dan memeriksa sha256 seperti sebelumnya (kode galat tidak berubah)
- *
- * Galat yang dilempar:
- *   FileStorageUnavailable -> 503 file_storage_unavailable (RustFS mati/tak terjangkau/konfigurasi kosong)
- *   FileIntegrityError     -> kode integritas milik tabel itu (objek hilang / segel FILE_KEY gagal)
- *
- * Urutan tulis (K8): simpan() SEBELUM transaksi; bila transaksi gagal ATAU berakhir non-sukses,
- * pemanggil wajib memanggil batalkan() (best effort). Sisa objek yatim disapu pembersih (K10).
- */
-
 export class FileStorageUnavailable extends Error {
   constructor() {
     super('file storage unavailable')
@@ -58,8 +36,6 @@ export function createFileStore(config, { client } = {}) {
       if (!fileKey) throw new FileStorageUnavailable()
       payload = sealEvidence(fileKey, data)
     } else {
-      // Pengaman golongan: tabel evidence hanya menerima amplop yang SUDAH disegel modul. Isi polos
-      // di sini berarti bug pemanggil -> jangan pernah mengunggahnya (500, bukan 503).
       if (!data.subarray(0, 4).equals(EVIDENCE_FORMAT.ENVELOPE)) throw new Error(`unsealed data for evidence table ${table}`)
       payload = data
     }
@@ -73,8 +49,6 @@ export function createFileStore(config, { client } = {}) {
     return {
       body: null,
       storageKey,
-      // batalkan(error?): bila galatnya terjadi SAAT COMMIT (error.commitUncertain, src/db.js), baris
-      // mungkin sudah tersimpan -> objek TIDAK dihapus (review W1). Pembersih K10 menyapunya bila ternyata yatim.
       batalkan: async (error) => {
         if (error?.commitUncertain) return
         try { await s3.delete(storageKey) } catch { /* best effort; pembersih K10 menyapu sisanya */ }
@@ -114,10 +88,6 @@ export function createFileStore(config, { client } = {}) {
   }
 }
 
-/**
- * Pemetaan galat lapisan penyimpanan ke respons modul.
- * Mengembalikan { status, code } atau null bila galat bukan milik lapisan ini.
- */
 export function fileErrorResponse(error, integrityCode) {
   if (error instanceof FileStorageUnavailable) return { status: 503, code: 'file_storage_unavailable' }
   if (error instanceof FileIntegrityError) return { status: 503, code: integrityCode }

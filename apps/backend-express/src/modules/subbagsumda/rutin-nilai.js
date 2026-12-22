@@ -1,11 +1,5 @@
 import { HttpError, teks } from './umum.js'
 
-/**
- * R5H50: nilai, validasi, dan rumus Belanja Rutin Pengadaan (RPD per item per tahun anggaran).
- * Fungsi murni + potongan SQL; tidak ada I/O. Dipakai router (pengadaan-rutin.js) dan impor (rutin-impor.js).
- * Rumus K6 (pemilik 2026-12-10): Total RPD = jumlah rencana Jan–Des; sisa pagu = pagu − Total RPD. Dihitung di SQL.
- */
-
 export const P = Object.freeze({ read: 'subbagsumda.pengadaan.read', manage: 'subbagsumda.pengadaan.manage' })
 export const SUBJEK = 'subbagsumda.pengadaan.rutin'
 
@@ -46,10 +40,6 @@ export function satuan(v) {
   return t
 }
 
-/**
- * Uraian: spasi Unicode (NBSP dst.) -> spasi biasa, spasi ganda -> satu, lalu teks() (kendali/bidi/surrogate ditolak).
- * Hasilnya memenuhi CHECK 093 (btrim, tanpa \s{2}); pencocokan impor memakai uraian_norm = lower(uraian) di SQL.
- */
 export function rapikanUraian(v) {
   if (typeof v !== 'string') throw new HttpError(400, 'invalid_input')
   return teks(v.replace(/\p{Zs}/gu, ' ').replace(/ {2,}/g, ' '), 3, 300)
@@ -105,12 +95,6 @@ export function nilaiBulan(list) {
   return out
 }
 
-/**
- * K11: volume dari sel teks seperti "18.540 M2", "2.191 PUCUK", "1.0 TAHUN", "1.000 ORG", "2,5 OH".
- * Titik diikuti tepat tiga angka (berulang) = pemisah ribuan; selain itu titik/koma = desimal. Sisa teks = satuan.
- * Sel numerik (Excel menyimpan angka) dipakai apa adanya tanpa satuan. Kosong -> {volume:null, satuan:''}.
- * Hasil `{volume, satuan}` atau `{galat}`.
- */
 export function tafsirVolume(sel) {
   if (!sel || sel.v === '') return { volume: null, satuan: '' }
   const raw = sel.v.replace(/\p{Zs}/gu, ' ').trim()
@@ -134,10 +118,6 @@ export function tafsirVolume(sel) {
   return { volume: v, satuan: sat }
 }
 
-/**
- * Rupiah dari sel Excel. Numerik: harus bulat (toleransi 1e-6 untuk sisa pecahan float). Teks: "150.000.000" atau digit.
- * Kosong/"-" -> null (pemanggil menentukan artinya). Hasil string digit, atau {galat}.
- */
 export function rupiahSel(sel) {
   if (!sel || sel.v === '' || /^[-–]$/.test(sel.v)) return null
   if (sel.galat) return { galat: 'nilai_tidak_sah' }
@@ -155,10 +135,6 @@ export function rupiahSel(sel) {
   return { galat: 'nilai_tidak_sah' }
 }
 
-/**
- * K10: tebakan kategori dari kata kunci uraian (kata utuh, berurutan). TAHANAN/MAKAN diperiksa sebelum PERAWATAN, sehingga
- * "PENGADAAN PERAWATAN TAHANAN" -> KONSUMSI_TAHANAN. Tidak cocok -> null (wajib dikoreksi di pratinjau).
- */
 const ATURAN_KATEGORI = [
   [/\bSEWA\b/, 'SEWA'],
   [/\bATK\b/, 'ATK'],
@@ -172,10 +148,6 @@ export function tebakKategori(uraian) {
   return null
 }
 
-/**
- * Kolom item + rumus K6. Satu sumber untuk daftar, detail, dan ekspor. Bulan diagregasi di LATERAL (selalu 12 baris
- * per item, invarian 093); rupiah dikirim sebagai teks (pg mengembalikan numeric sebagai string, T14).
- */
 export const KOLOM_ITEM = `i.id::text,i.tahun,i.urut,i.kategori,i.uraian,i.no_kontrak,trim_scale(i.volume)::text AS volume,i.satuan,
   i.pagu::text AS pagu,i.nilai_kontrak::text AS nilai_kontrak,i.catatan,i.filename,i.size_bytes,i.berkas_at,bu.display_name AS berkas_name,
   i.version,i.created_at,i.updated_at,cu.display_name AS created_name,uu.display_name AS updated_name,

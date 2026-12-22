@@ -1,11 +1,3 @@
-// R5H7: uji penempelan tanda tangan ke PDF (src/modules/unitwork/pdf-sign.js).
-//
-//   node verify/r5h7-pdf-sign.js [folder-keluaran]
-//
-// Memeriksa: pemetaan koordinat layar -> PDF untuk keempat rotasi dan CropBox
-// yang bergeser, validasi penempatan, penolakan PDF terenkripsi/rusak/halaman
-// di luar jangkauan, dan bahwa hasilnya PDF yang bisa dibuka ulang. Kalau
-// folder keluaran diberikan, PDF hasil ditulis ke sana untuk dilihat mata.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 

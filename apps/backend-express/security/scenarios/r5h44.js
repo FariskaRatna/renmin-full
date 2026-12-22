@@ -3,20 +3,6 @@ import { join } from 'node:path'
 
 import { contains, equal, status, truthy } from '../assert.js'
 
-/**
- * R5H44 — Rujukan Perkasatfung multi-entri (migrasi 087). EXPRESS SAJA: `x23_`, sesudah x22 (x21 = R5H42 UKP).
- *
- * Yang dibuktikan (rencana § 8): guard (anonim 401, Superadmin 403, grant unit lain / tanpa keanggotaan unit 403, baca saja
- * 403 di cari dan simpan) · CSRF/Origin di PUT · PEMISAHAN HAK SUMBER: pemegang `perkasatfung.manage` tanpa hak baca Perpol
- * tidak mendapat Perpol di hasil cari dan tidak bisa menyalin judulnya (400 tanpa jejak, tanpa salinan di DB), per sumber
- * · pembaca tanpa hak sumber tidak menerima id/tautan/berubah/dihapus sumber, tetapi tetap bisa menyimpan ulang daftar
- * lewat `{butir}` (R2) · sumber tidak ada / terhapus / tabel lain = satu kode · IDOR butir lintas dokumen · Sah mengunci
- * tanpa jejak · pemecahan data lama 087 (baris kosong, CRLF, CR, spasi tepi, > 30 baris) di transaksi yang di-ROLLBACK.
- * Review R5H44 (D2–D5): batas 31 butir / multi-baris / kunci asing / version basi tanpa jejak, 30 × 500 multibyte diterima
- * (> 32 KB) dengan satu baris riwayat · must_change_password di rute baru · hak Perpol hilang lewat grant terpisah
- * (kedaluwarsa, role nonaktif, unit lain) sementara hak Perkasatfung tetap · sumber terhapus bagi pemegang hak · escape
- * ILIKE · balapan simpan vs hapus sumber · hapus Konsep membawa butir, dokumen bertahapan menolak dan butir tetap.
- */
 const PREFIX = 'R5H44 '
 const PALSU = '00000000-0000-4000-8000-000000000000'
 const B = '/api/v1/subbagbinfung/perkasatfung'

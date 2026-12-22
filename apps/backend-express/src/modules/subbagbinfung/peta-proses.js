@@ -13,23 +13,6 @@ import { gambarAman, tipeBerkasDariIsi } from './berkas-aman.js'
 import { bacaDihapus, cekQuery } from './peraturan.js'
 import { HttpError, body, idParam, makeHandle, permit, permitPredikat, teks } from './umum.js'
 
-/**
- * R5H49: Subbagbinfung — Peta Proses Bisnis (migrasi 092). Satu peta = judul + SATU berkas berversi (PDF/PNG/JPG/WEBP).
- * EXPRESS SAJA. Dokumen: docs/R5H49-BINFUNG-PETA-PROSES-BISNIS.md; kontrak: API-CONTRACT § R5H49.
- * Dipasang di /api/v1/subbagbinfung/peta-proses.
- *
- *   GET  /capabilities                     GET  /?q=&dihapus=1&page=&size=      POST /              (multipart judul + file)
- *   GET  /:id                              PATCH /:id {judul,version}           POST /:id/versi     (multipart file + catatan?)
- *   GET  /:id/versi                        GET  /:id/versi/:n/berkas            GET  /:id/riwayat
- *   POST /:id/hapus {alasan?,version}
- *
- * OTORISASI: PERMIT_SQL Binfung (umum.js), diputus di SQL — bukan Engine A atau B. Baca = read ∨ manage; predikat yang sama
- * DIULANG di WHERE setiap query baca (daftar, detail, versi, unduh, kedua query riwayat). Mutasi = manage, diperiksa SEBELUM
- * body dibaca (403 mendahului 413). Hapus = disembunyikan (soft); versi berkas dan riwayat hanya INSERT.
- * Berkas: tipe diputus dari ISI (tipeBerkasDariIsi; WEBP hanya dikenali di berkas-aman.js, T2) + gambarAman (K10). Unduhan
- * selalu attachment octet-stream + nosniff + CSP sandbox; pratinjau gambar dibuat frontend dari blob (P8).
- */
-
 export const P = Object.freeze({ read: 'subbagbinfung.peta_proses.read', manage: 'subbagbinfung.peta_proses.manage' })
 export const SUBJEK = 'subbagbinfung.peta_proses'
 export const TABEL_VERSI = 'sdl_binfung_peta_proses_versi'
@@ -127,10 +110,6 @@ export function createPetaProsesRouter({ pool, config, files: store = createFile
     return mapPeta(r.rows[0])
   }
 
-  /**
-   * Satu berkas (≤ 10 MB) dari multipart `file`; field selain `boleh` atau field ganda -> 400 invalid_body (R3). Tipe diputus
-   * dari isi; gambar juga lewat gambarAman (K10). Kunci evidence tidak sah -> 503 (fail-closed).
-   */
   async function bacaBerkas(req, boleh) {
     const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: MAKS_BERKAS + 65536, maxFileBytes: MAKS_BERKAS, maxFiles: 2 })
     if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
@@ -338,16 +317,6 @@ export function createPetaProsesRouter({ pool, config, files: store = createFile
   return router
 }
 
-/**
- * R5H49b: Peta Proses Bisnis di BERANDA — baca-saja untuk SEMUA akun operasional BagRenmin (keputusan pemilik B1–B4).
- * Dipasang di /api/v1/beranda/peta-proses di belakang guard operasional. Bukan perluasan hak Subbagbinfung: predikat sendiri
- * (`hakBeranda`) DIULANG di WHERE setiap query — pengguna aktif, tanpa must_change_password, bukan Superadmin, dan memegang minimal
- * satu grant aktif (belum dicabut/kedaluwarsa, role aktif non-superadmin) di unit AKTIF yang ia ikuti (review R5H49b D1). Tidak
- * menuntut permission apa pun (keputusan B1: semua akun operasional; review D3 dicatat). Tanpa permission/migrasi baru.
- * Hanya peta AKTIF dan versi TERBARU; tanpa nama pengunggah, alasan hapus, riwayat, versi lama, atau kunci objek.
- *
- *   GET /?q=&page=&size=      GET /:id/berkas
- */
 export const hakBeranda = (a) => `EXISTS(
   SELECT 1 FROM sdl_users u
     JOIN sdl_user_units uu ON uu.user_id=u.id

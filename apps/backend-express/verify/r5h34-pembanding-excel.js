@@ -1,19 +1,3 @@
-/**
- * R5H34 K37: pembanding aturan sistem ↔ nilai cache rumus Excel. MURNI (tanpa DB/API).
- *
- *   node verify/r5h34-pembanding-excel.js "../../panduan/DATABASE KGB, SL, UKP - DUMMY.xlsx"
- *   docker compose … run --rm -v "$PWD/panduan:/panduan:ro" --entrypoint node harness \
- *     verify/r5h34-pembanding-excel.js "/panduan/DATABASE KGB, SL, UKP - DUMMY.xlsx"
- *
- * - DATA UKP (R5H42, DEVIATIONS C22): sistem kini mengikuti Pedoman Cek UKP, bukan rumus Excel. Pembanding menjadi
- *   dua lapis: (1) `excelLama` = salinan rumus R5H34 harus tetap sama persis dengan cache N/O/P (bukti bahwa rujukan
- *   pembanding benar); (2) setiap selisih sistem ↔ Excel dikelompokkan ke satu sebab yang dikenal (`sebabBeda`).
- *   GAGAL hanya bila ada selisih tanpa sebab. Hitungan per sebab = bahan C22/K1d. Baris `data_kurang` (T16) terpisah.
- * - ANIMO SIP: dibaca dengan pembaca impor Animo → rekapAnimo(…, 2027) → dibandingkan dengan cache AB3:AI6 dan
- *   tabel kanan REKAP JUMLAH UKP (S3:Z6). BRIGPOL wajib 63/62/92/127/66/29/59/3.
- * - REKAP kiri, kolom UKP 2027–2030 (E/G/J/L baris 4–8): sejak R5H42 hanya DILAPORKAN (angkanya bergeser menurut K1).
- * Exit 1 bila ada beda pada Animo, pada `excelLama`, atau selisih UKP tanpa sebab.
- */
 import { readFileSync } from 'node:fs'
 
 import { bacaXlsx } from '../src/http/xlsx-baca.js'
@@ -21,10 +5,6 @@ import { bacaAnimo } from '../src/modules/subbagsumda/animo-impor.js'
 import { rekapAnimo } from '../src/modules/subbagsumda/animo-aturan.js'
 import { TRANSISI, fiturPendidikan, normSyarat, prediksiUkp, tambahTahunExcel } from '../src/modules/subbagsumda/ukp-aturan.js'
 
-/**
- * Rumus Excel DATA UKP apa adanya (R5H34 K2/K14a–c), dipertahankan HANYA di pembanding ini sebagai rujukan selisih.
- * Bukan kode aplikasi lagi (R5H42 K1).
- */
 const L_SESPIM_AKBP = ['SESPIMMEN', 'PKN TK II', 'DIKLATPIM TK.II', 'SESKO AD']
 const L_SESPIM_KOMPOL = ['SESPIMMEN', 'PKN TK II', 'DIKLATPIM TK.II', 'SESKO TNI']
 const L_PTIK = ['PTIK', 'S1 STIK PTIK', 'SESPIMMA', 'PKN TK III', 'DIKLATPIM TK.III']

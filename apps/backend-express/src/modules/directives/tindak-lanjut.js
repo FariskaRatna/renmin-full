@@ -8,21 +8,6 @@ import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { zipNames } from '../subbagren/myinterest-xlsx.js'
 import { UUID_RE, isKabag, respond } from './shared.js'
 
-/**
- * R5H23 (migrasi 066): tindak lanjut arahan/disposisi oleh penerima. EXPRESS SAJA;
- * rute baru di router /leadership/directives, kontrak #87-#97 tidak berubah.
- *
- *   GET    /:id/tindak-lanjut                    semua laporan tindak lanjut arahan ini
- *   PUT    /:id/tindak-lanjut                    {isi,version} laporan milik penerima (version 0 = baru)
- *   POST   /:id/tindak-lanjut/berkas             multipart `file` (PDF/PNG/JPG/.xlsx/.docx <= 20 MB, maks 10)
- *   DELETE /:id/tindak-lanjut/berkas/:fid        hapus lampiran milik sendiri
- *   GET    /:id/tindak-lanjut/berkas/:fid        unduh
- *
- * Keputusan pemilik (2026-11-19): satu laporan per penerima yang bisa diubah; baru bisa
- * diisi SETELAH arahan diterima; terlihat oleh pemberi arahan (selama masih Kabagrenmin,
- * sama dengan aturan GET /:id) dan semua penerima arahan yang sama; tanpa status Selesai.
- */
-
 const MAX_FILE = 20 << 20
 const MAX_FILES = 10
 const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,170}\.(pdf|png|jpe?g|xlsx|docx)$/iu
@@ -148,8 +133,6 @@ export function registerTindakLanjut(router, { pool, config, files: store = crea
     let sealed
     try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new Fail(503, 'evidence_encryption_unavailable') }
     const digest = createHash('sha256').update(blob).digest('hex')
-    // R6C K8: amplop SDL1 disimpan SEBELUM transaksi; objek dibatalkan bila transaksi melempar (semua hasil
-    // non-sukses di modul ini berupa Fail yang me-rollback transaksi).
     let stored
     try { stored = await store.simpan(FILE_TABLE, sealed) } catch (error) { throw petakan(error) }
     let row

@@ -1,22 +1,5 @@
 import { contains, equal, status } from '../assert.js'
 
-/**
- * R5H25 — Master Data tahap pekerjaan (migrasi 067). EXPRESS SAJA: tidak ada padanan
- * di suite Go, jadi namanya berawalan `x1_` dan diletakkan SETELAH skenario 1:1.
- *
- * Yang dibuktikan, karena harness golden tidak bisa melihatnya:
- *   - saklar hanya bisa dibaca/diubah lewat AuthorizeRoleEditor: anonim 401, akun
- *     operasional Subbagren yang sah 403, Superadmin 200; mutasi wajib CSRF + Origin sah;
- *     Superadmin yang belum merotasi password, role nonaktif, atau tanpa
- *     identity.roles.manage ditolak;
- *   - seluruh validasi PUT ditegakkan server (bentuk body, jenis/tahap, prototype
- *     pollution, tipe, alasan termasuk karakter kendali, versi, tahap terkunci, minimal satu);
- *   - penegakan di menu kerja: tahap nonaktif tidak bisa DITAMBAHKAN, tahap lama tetap bisa
- *     diubah/dihapus;
- *   - jejak audit hanya memuat alasan dan daftar tahap;
- *   - pemisahan Superadmin <-> operasional tidak bocor: katalog menu kerja tetap 403 bagi
- *     Superadmin, padahal ia bisa mengatur saklarnya.
- */
 const ADMIN = '/api/v1/admin/master/tahap-pekerjaan'
 const R = '/api/v1/subbagren/perencanaan'
 const KATALOG = `${R}/tahap-katalog`
@@ -101,8 +84,6 @@ export async function verifyR5H25MasterTahap({ env }) {
     ['alasan berisi karakter kendali', 'lap_lra', body(version, off, 'alasan\u0007sah sekali')],
   ]
   for (const [label, jenis, payload] of bad400) status(await put(jenis, payload), 400, label)
-  // Kunci "__proto__"/"constructor" harus dikirim sebagai JSON mentah: literal objek JS akan
-  // mengubah prototipe, bukan membuat kunci.
   for (const k of ['__proto__', 'constructor']) {
     status(await put('lap_lra', raw(`{"aktif":{"${k}":false},"reason":"${REASON}","version":${version}}`)), 400, `kunci aktif ${k}`)
   }

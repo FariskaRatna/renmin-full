@@ -1,17 +1,3 @@
-/**
- * Verifikasi R5H38: Subbagbinfung — Perkasatfung (migrasi 080). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h38-binfung-perkasatfung.js
- *
- * Hak & capabilities · buat/validasi (hierarki Perkadensus, nomor teks bebas, rujukan) · status turunan · tahapan (dua
- * jenis, urutan, batas, tarik) · lampiran berversi (versi lama byte-identik, batas, tarik) · riwayat (lama → baru) ·
- * nomor unik · sahkan (syarat, hanya Kasubbag) · Sah mengunci semua jalur · hapus Konsep · IDOR · balapan sahkan ·
- * audit tanpa teks bebas · registry SOP lama tidak berubah (K2).
- *
- * MENULIS KE DATABASE (dokumen bertentang berawalan UJI-R5H38-, dihapus di awal dan di akhir beserta tahapan,
- * lampiran, versi, riwayat, dan auditnya). Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

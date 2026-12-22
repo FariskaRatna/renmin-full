@@ -1,32 +1,4 @@
 #!/usr/bin/env node
-/**
- * Memverifikasi D4: format dan PRESISI timestamp Go lawan Express, di kabel.
- *
- * Kenapa harness tidak bisa melakukannya. `Normalizer` mengganti setiap
- * timestamp dengan `<timestamp>` sebelum membandingkan — itu memang perlu,
- * karena capture dan compare berjalan pada detik yang berbeda. Tapi
- * konsekuensinya satu kelas perbedaan menjadi TIDAK TERLIHAT selamanya:
- * `2026-11-01T03:33:05.780192Z` dan `2026-11-01T03:33:05.780Z` dinormalkan ke
- * placeholder yang sama. Alat ini membandingkan byte MENTAH, tanpa normalisasi.
- *
- * Yang dibandingkan hanya endpoint BACA yang isinya murni dari database, jadi
- * selisih apa pun pasti berasal dari serialisasi — bukan dari waktu permintaan.
- *
- * JALANKAN SESUDAH `harness seed-docs`, bukan sesudah `capture`/`compare`.
- * Kasus dasar endpoint 24 adalah `DELETE /unit-work/{unit}/records/{id}` atas
- * fixture `unitWorkRecordId`, jadi satu run harness penuh MENGHAPUS record yang
- * di-probe di sini. Probe-nya lalu 404 di kedua backend — bukan selisih
- * timestamp, hanya cakupan yang hilang. Status non-200 yang SAMA di kedua sisi
- * karena itu dilaporkan sebagai LEWAT, bukan sebagai kegagalan; yang menjadi
- * kegagalan hanyalah status yang BERBEDA antara keduanya.
- *
- * Jalankan:
- *   docker compose --env-file .env -f infra/compose.dev.yaml \
- *     -f infra/compose.harness.yaml run --rm harness seed-docs
- *   docker compose --env-file .env -f infra/compose.dev.yaml \
- *     -f infra/compose.express.yaml -f infra/compose.harness.yaml \
- *     run --rm --build --entrypoint node harness verify/timestamp-parity.js
- */
 import { HttpClient } from '../harness/client.js'
 import { HarnessDb } from '../harness/db.js'
 
@@ -34,38 +6,15 @@ const GO_BASE = process.env.SDL_VERIFY_GO_BASE ?? 'http://api:8080'
 const EXPRESS_BASE = process.env.SDL_VERIFY_EXPRESS_BASE ?? 'http://api-express:8080'
 const ORIGIN = process.env.SDL_HARNESS_ORIGIN ?? 'http://127.0.0.1:5174'
 
-/**
- * Hanya endpoint baca yang seluruh isinya berasal dari baris database.
- *
- * Yang SENGAJA tidak dipakai: `/urmin/dispositions/leadership` (memuat
- * `updatedAt` dari jam permintaan) dan `/admin/audit` (append-only, dua
- * pembacaan bisa berbeda isinya secara sah). Keduanya akan menghasilkan
- * selisih yang benar tapi tidak ada hubungannya dengan D4.
- */
 const PROBES = [
   { label: 'dispositions (acceptedAt/completedAt dari now())', actor: 'op-subbagren', path: '/api/v1/urmin/dispositions/' },
   { label: 'unit-work detail (+ event jam dinding)', actor: 'ka-urmin', path: '/api/v1/unit-work/urmin/records/{unitWorkRecordId}' },
   { label: 'urmin registry list', actor: 'ka-urmin', path: '/api/v1/urmin/registry/?kind=surat_keluar' },
   { label: 'surat masuk list', actor: 'ka-urmin', path: '/api/v1/urmin/surat-masuk/' },
   { label: 'usulan list', actor: 'kasubbagren', path: '/api/v1/subbagren/usulan/' },
-  // Tidak memuat satu timestamp pun (seluruhnya angka agregat dan tanggal
-  // ber-cast ::text). Dibiarkan sebagai penjaga: kalau suatu saat ringkasan
-  // anggaran mulai mengembalikan timestamp, ia langsung ikut terbanding.
   { label: 'budget ringkasan', actor: 'kasubbagren', path: '/api/v1/subbagren/budget/?year=2026' },
 ]
 
-/**
- * Timestamp yang nilainya diambil dari JAM SERVER, bukan dari baris database.
- *
- * Ketiganya mustahil dibandingkan byte per byte: dua pembacaan pada detik yang
- * berbeda memang HARUS berbeda. Yang bisa — dan harus — sama adalah BENTUKNYA,
- * dan di situlah D4 sempat tertinggal: Go memakai RFC3339Nano yang memotong nol
- * di belakang, sedangkan `Date.toJSON()` selalu menulis tepat tiga desimal.
- *
- * Presisinya sendiri tetap berbeda dan itu tidak bisa diperbaiki — Go
- * nanodetik, Node milidetik — jadi yang diuji hanya aturan formatnya:
- * berakhiran Z, dan kalau ada pecahan detik maka digit terakhirnya bukan nol.
- */
 const CLOCK_PROBES = [
   {
     label: 'executive overview generatedAt',
@@ -119,9 +68,6 @@ async function main() {
         process.stdout.write(`  LEWAT  ${probe.label} — akun ${probe.actor} tidak ada\n`)
         continue
       }
-      // Satu token dipakai kedua klien: sesi ada di database, jadi backend mana
-      // pun menerimanya. Dengan begitu yang dibandingkan benar-benar hanya
-      // serialisasi, bukan perbedaan status login.
       const token = await db.mintSession(userId)
 
       let path = probe.path
@@ -148,12 +94,6 @@ async function main() {
       }
 
       if (bodies.go.error || bodies.express.error) {
-        // Status yang SAMA di kedua backend bukan selisih timestamp — ia cuma
-        // berarti probe-nya tidak menemukan data. Penyebab yang paling sering:
-        // alat ini dijalankan sesudah run harness, yang kasus dasar 24-nya
-        // menghapus `unitWorkRecordId`. Dilaporkan sebagai cakupan yang hilang,
-        // bukan sebagai kegagalan paritas — melaporkannya sebagai D4 GAGAL
-        // membuat orang mengejar bug yang tidak ada.
         if (bodies.go.error === bodies.express.error) {
           skippedProbes++
           process.stdout.write(
@@ -173,13 +113,6 @@ async function main() {
       collectTimestamps(JSON.parse(bodies.go.text), '', goStamps)
       collectTimestamps(JSON.parse(bodies.express.text), '', expressStamps)
 
-      // Dipasangkan lewat JALUR JSON, bukan lewat urutan kemunculan. Keduanya
-      // tidak sama: Go menyerialkan map dengan kunci TERURUT ABJAD sementara
-      // Express mengikuti urutan penulisan objek literal, jadi `record` dan
-      // `files` bisa bertukar tempat. Pemasangan per-indeks melaporkan itu
-      // sebagai dua timestamp berbeda padahal nilainya identik — dan urutan
-      // kunci bukan yang sedang diuji di sini (harness pun mengabaikannya,
-      // karena ia membandingkan objek hasil parse).
       const expressByPath = new Map(expressStamps)
       let mismatched = 0
       const paths = new Set([...goStamps.map(([p]) => p), ...expressStamps.map(([p]) => p)])
@@ -261,9 +194,6 @@ async function main() {
   }
 
   process.stdout.write(`\n${'='.repeat(60)}\n`)
-  // Probe yang dilewati tidak menggagalkan, tapi ia juga BUKAN bukti. Dicetak
-  // terpisah supaya "LULUS" tidak pernah terbaca lebih luas daripada yang
-  // benar-benar diperiksa.
   const note = skippedProbes > 0
     ? ` ${skippedProbes} probe dilewati — cakupan sebagian, jalankan ulang sesudah seed-docs.`
     : ''

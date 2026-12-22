@@ -4,27 +4,13 @@ import { isUniqueViolation, withTransaction } from '../../db.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { problem, writeJson } from '../../http/respond.js'
 
-/**
- * Editor role dan permission, port dari apps/backend/internal/roles/service.go.
- * Dipasang di bawah /api/v1/admin, jadi seluruhnya sudah dilindungi
- * AuthorizeRoleEditor (Superadmin + identity.roles.manage).
- */
-
 const ROLE_KEY_PATTERN = /^[a-z][a-z0-9_.-]{2,63}$/
 const PERMISSION_KEY_PATTERN = /^[a-z][a-z0-9_.-]{2,99}$/
 
-/**
- * Kemampuan ini tidak bisa didelegasikan dari editor dan tidak bisa dicabut
- * dari definisi Superadmin yang bersifat tetap.
- */
 const SEALED_PERMISSION = 'identity.roles.manage'
 
 const PAYLOAD_FIELDS = ['reason', 'key', 'name', 'description', 'active', 'version', 'permissions']
 
-/**
- * Padanan validate(). Mengembalikan { code } saat gagal, atau { keys } saat
- * lolos — keys sudah terurut, sama seperti slices.Sort di Go.
- */
 function validatePayload(payload, { creating }) {
   const key = typeof payload.key === 'string' ? payload.key : ''
   const name = typeof payload.name === 'string' ? payload.name : ''
@@ -276,10 +262,6 @@ export function createRolesRouter({ pool }) {
           reason: validated.reason,
         })
 
-        // Kebijakan role dievaluasi ulang dari database di setiap request, tapi
-        // sesi yang sudah berjalan tetap dicabut supaya perubahan permission
-        // langsung berlaku. Superadmin yang sedang bertindak dikecualikan agar
-        // ia tidak mengunci dirinya sendiri di tengah pekerjaan.
         await client.query(
           `UPDATE sdl_sessions SET revoked_at=NOW() WHERE revoked_at IS NULL
              AND user_id IN (SELECT user_id FROM sdl_user_roles WHERE role_key=$1

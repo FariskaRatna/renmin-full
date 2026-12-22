@@ -1,21 +1,3 @@
-/**
- * Verifikasi R5H5 dari ujung ke ujung, lewat HTTP ke backend yang ditunjuk
- * SDL_HARNESS_API_BASE (jalankan sekali untuk Go, sekali untuk Express):
- *
- *   1. Seluruh Disposisi — op-urmin (scope unit) melihat surat ke Kabagrenmin
- *   2. No. Agenda arahan — agendaSurat dari surat keluar PERTAMA yang merujuk
- *   3. Berkas pendukung — lolos kunci surat keluar, tidak memengaruhi
- *      persetujuan, lampiran tetap terkunci
- *   4. Rentang aktif disposisi ±15 hari
- *   5. Sumber berkas arsip disposisi dapat dibaca
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node harness verify/r5h5-flow.js
- *   docker compose $CLI run --rm --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h5-flow.js
- *
- * MENULIS KE DATABASE (surat keluar uji + berkas kecil). Hanya untuk database
- * pengembangan, bukan produksi.
- */
 import { HttpClient } from '../harness/client.js'
 import { loadConfig } from '../harness/config.js'
 import { HarnessDb } from '../harness/db.js'
@@ -68,9 +50,6 @@ async function main() {
 
   log('\n1. Seluruh Disposisi (register Surat Masuk)')
   const toKabag = new Set(['awaiting_kabag', 'read_kabag', 'directive_issued', 'dispatched', 'in_progress', 'awaiting_review'])
-  // Hanya surat BIASA yang dibandingkan: op-urmin ber-classification_limit 'biasa', jadi surat 'penting'
-  // (mis. sisa verify r5h4) memang benar tersembunyi darinya oleh Engine A. Membandingkan semua surat
-  // membuat cek ini gagal semu bergantung urutan verify yang dijalankan sebelumnya (temuan /verifikasi R6C).
   const count = async (a) => {
     const r = await call(a, 'GET', '/api/v1/urmin/surat-masuk/')
     const biasa = new Set((r.body?.items ?? []).filter((x) => x.classification === 'biasa').map((x) => x.id))
@@ -156,8 +135,6 @@ async function main() {
     })
     const incoming = JSON.parse(Buffer.from(res.bytes).toString('utf8'))?.item?.id
     if (!incoming) return { error: `intake HTTP ${res.status} ${Buffer.from(res.bytes).toString('utf8').slice(0, 120)}` }
-    // Surat intake hanya boleh diteruskan lewat Kabagrenmin: ia menerima
-    // kirimannya dulu, baru meneruskan ke Kasubbagren.
     const { rows: kd } = await sql.query('SELECT id::text AS id FROM sdl_urmin_distributions WHERE incoming_id=$1 AND recipient_user=$2', [incoming, A.kabagrenmin.id])
     const kr = await call(A.kabagrenmin, 'POST', `/api/v1/urmin/distribution-inbox/${kd[0]?.id}/receive`, { reason: 'Diterima saat membuka detail' })
     if (kr.status !== 200) return { error: `Kabagrenmin menerima ${short(kr)}` }

@@ -8,35 +8,10 @@ import { respond } from '../subbagren/shared.js'
 import { bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from '../subbagsumda/lampiran.js'
 import { tipeBerkasDariIsi } from './berkas-aman.js'
 import { HttpError, body, idParam, permitPredikat, teks } from './umum.js'
-// Impor melingkar yang disengaja: binding di bawah hanya dipakai DI DALAM handler (saat request), tidak saat modul
-// dievaluasi, jadi aman di ESM.
 import {
   JENIS_LAMPIRAN, JENIS_TAHAPAN, MAKS_BERKAS, MAKS_LAMPIRAN_AKTIF, MAKS_LAMPIRAN_TOTAL, MAKS_VERSI, TIPE_PER_JENIS,
   handle, kunciTahap, riwayat,
 } from './perkasatfung.js'
-
-/**
- * R5H38 K12 + K15–K20: lampiran berversi per tahapan Perkasatfung. Dipasang ke router perkasatfung.js.
- *
- *   POST /:id/tahapan/:tahapId/lampiran                              multipart file (+jenis, +catatan) -> lampiran baru, v1
- *   POST /:id/tahapan/:tahapId/lampiran/:lampId/versi                multipart file (+catatan) -> versi berikutnya
- *   GET  /:id/tahapan/:tahapId/lampiran/:lampId/versi                daftar versi (tanpa isi berkas)
- *   GET  /:id/tahapan/:tahapId/lampiran/:lampId/versi/:versi/berkas  unduh (`terbaru` atau 1..20)
- *   POST /:id/tahapan/:tahapId/lampiran/:lampId/tarik                lampiran ditarik (soft), semua versi tetap
- *
- * K15: lampiran Rapat Pembahasan wajib ber-`jenis` (sprin, undangan, materi, absen, foto, notulen, rujukan); lampiran
- * Penyusunan Naskah tanpa jenis ('umum'). Jenis melekat pada lampiran: versi baru tidak boleh mengubahnya.
- * K18: tipe berkas diputus dari ISI (magic bytes PDF/JPG/PNG; ZIP + berkas inti untuk DOCX/XLSX/PPTX; Office bermakro
- * ditolak), dicocokkan dengan ekstensi nama, lalu dibatasi daftar tipe milik jenisnya. Unduhan selalu attachment
- * octet-stream + nosniff + CSP sandbox, apa pun tipenya.
- *
- * Versi lama TIDAK PERNAH ditimpa atau dihapus: kode ini hanya INSERT ke tabel versi.
- * R5H45: dipasang per menu (`dok` = alatDokumen(M)). Setiap query yang memakai id dari URL ikut menyaring
- * `hierarki` menu dokumen induk; daftar versi dan unduh juga mengulang hak baca menu di WHERE (R5), sehingga berkas
- * dokumen jenis lain → 404 sebelum object storage disentuh dan sebelum audit unduh.
- * R6C W2: objek disimpan SEBELUM transaksi (simpanLampiran) dan diambil SETELAH baris lolos query ber-rantai;
- * tidak ada I/O object storage di dalam transaksi. Hak diperiksa SEBELUM body dibaca (403 mendahului 413).
- */
 
 const TABEL_VERSI = 'sdl_binfung_perkasatfung_lampiran_versi'
 const hakBaca = (a, b) => permitPredikat(a, `ANY(${b}::text[])`)
@@ -136,8 +111,6 @@ export function pasangRuteLampiran(router, { pool, store, evidenceKey, need, nee
       const n = (await c.query(
         `SELECT count(*) FILTER (WHERE ditarik_at IS NULL)::int AS aktif, count(*)::int AS semua
            FROM sdl_binfung_perkasatfung_lampiran WHERE tahap_id=$1::uuid`, [tahapId])).rows[0]
-      // Aktif ≤ 50 DAN total termasuk yang ditarik ≤ 100 (K20): lampiran tidak pernah dihapus (K11), jadi tanpa
-      // batas total siklus unggah-tarik menumbuhkan disk tanpa batas (review R5H38 D1).
       if (n.aktif >= MAKS_LAMPIRAN_AKTIF || n.semua >= MAKS_LAMPIRAN_TOTAL) throw new HttpError(409, 'batas_lampiran')
       const lampId = (await c.query(
         'INSERT INTO sdl_binfung_perkasatfung_lampiran(tahap_id,jenis,created_by) VALUES($1::uuid,$2,$3) RETURNING id::text',

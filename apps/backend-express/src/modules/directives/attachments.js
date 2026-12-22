@@ -10,31 +10,9 @@ import { deny, draftPermission, isKabag, mapFile, respond, UUID_RE } from './sha
 /** R6C: tabel isi lampiran arahan (registri src/storage/tabel.js). */
 const FILE_TABLE = 'sdl_leadership_directive_files'
 
-/**
- * Lampiran arahan pimpinan, port dari internal/directives/attachments.go.
- *
- * Berkas disimpan sebagai bytea di PostgreSQL, bukan di folder publik, dan
- * unggahannya BUKAN multipart: body-nya byte mentah dan nama berkasnya datang
- * lewat header X-File-Name. Itu berbeda dari unit-work maupun evidence, jadi
- * readSingleFile() tidak dipakai di sini.
- *
- * Lampiran hidup dalam dua keadaan yang dibedakan oleh satu kolom:
- *   directive_id IS NULL  milik draf privat penerbit, hanya ia yang melihat
- *   directive_id terisi   sudah terkirim, penerima ikut boleh membacanya
- * Perpindahan antar keadaan hanya terjadi di dalam transaksi pengiriman
- * (api.go create), tidak pernah terpisah.
- */
-
 const MAX_FILE_BYTES = 100 * 1024 * 1024
 const MAX_FILES = 5
 
-/**
- * Padanan url.QueryUnescape (attachments.go:99), bukan decodeURIComponent.
- *
- * Perbedaannya nyata: QueryUnescape menerjemahkan '+' menjadi spasi, sedangkan
- * decodeURIComponent membiarkannya. Nama berkas "laporan+akhir.pdf" karena itu
- * tersimpan berbeda di kedua backend kalau helper ini dilewati.
- */
 function queryUnescape(raw) {
   if (/%(?![0-9a-fA-F]{2})/.test(raw)) return undefined
   try {
@@ -44,20 +22,10 @@ function queryUnescape(raw) {
   }
 }
 
-/**
- * Padanan validDirectiveFile (attachments.go:36).
- *
- * Dua angka di sini berbeda dari modul evidence dan mudah tertukar: ekor PDF
- * dicari di **4096** byte terakhir (evidence memakai 2048), dan batas piksel
- * **40 juta** (evidence memakai 20 juta). Menyamakannya akan menolak berkas
- * yang Go terima.
- */
 async function validDirectiveFile(name, blob) {
   if (blob.length < 6 || blob.length > MAX_FILE_BYTES) return undefined
   const nameBytes = Buffer.byteLength(name, 'utf8')
   if (nameBytes === 0 || nameBytes > 180) return undefined
-  // filepath.Base(name) != name menolak segala bentuk path; dicek lewat
-  // karakter terlarang plus dua nama khusus.
   if (/[/\\\x00\r\n]/.test(name) || name === '.' || name === '..') return undefined
 
   const detected = detectFileType(blob)
@@ -87,15 +55,6 @@ async function validDirectiveFile(name, blob) {
   }
 }
 
-/**
- * Padanan fmt.Sprintf("attachment; filename=%q", name) (attachments.go:310).
- *
- * SENGAJA tidak memakai contentDisposition() dari http/multipart.js: helper itu
- * meniru mime.FormatMediaType, yang membiarkan nama sederhana tanpa tanda
- * kutip. Verb %q milik Go selalu mengutip, jadi `laporan.pdf` menjadi
- * `filename="laporan.pdf"` — bukan `filename=laporan.pdf`. Memakai helper yang
- * salah membuat header berbeda untuk hampir setiap berkas.
- */
 function goQuote(value) {
   let out = '"'
   for (const char of value) {
@@ -108,13 +67,6 @@ function goQuote(value) {
   return `${out}"`
 }
 
-/**
- * Padanan canReadSentFile (attachments.go:196).
- *
- * Penerbit kehilangan akses ke arahannya sendiri begitu grant Kabagrenmin-nya
- * dicabut; penerima tidak, karena aksesnya bersandar pada relasi penerima yang
- * berdiri sendiri. Dua pemeriksaan terpisah, bukan satu OR.
- */
 export async function canReadSentFile(pool, actorId, directiveId) {
   const allowed = await pool.query(
     `SELECT EXISTS(SELECT 1 FROM sdl_leadership_directives d
@@ -175,9 +127,6 @@ export function uploadDraftFile({ pool, config, files: store = createFileStore(c
       return
     }
 
-    // Go menuntut panjang yang pasti: r.ContentLength bernilai -1 untuk body
-    // chunked, dan nilai negatif itu ditolak bersama body yang kebesaran.
-    // Jadi unggahan tanpa Content-Length tidak pernah diterima.
     const declared = Number(req.get('Content-Length'))
     if (!Number.isFinite(declared) || declared < 0 || declared > MAX_FILE_BYTES) {
       deny(res, 413)
@@ -214,8 +163,6 @@ export function uploadDraftFile({ pool, config, files: store = createFileStore(c
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
-        // Lampiran hanya boleh menempel pada draf yang sudah ada: tanpa draf,
-        // berkasnya tidak akan pernah punya jalan untuk ikut terkirim.
         const draft = await client.query(
           'SELECT revision FROM sdl_leadership_directive_drafts WHERE issuer_id=$1::uuid FOR UPDATE',
           [req.actor],
@@ -265,8 +212,6 @@ export function deleteDraftFile({ pool }) {
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
-        // Go menjawab 409 untuk SETIAP kegagalan di sini, termasuk draf yang
-        // tidak ada — bukan 404 maupun 503 (attachments.go:166).
         let draft
         try {
           draft = await client.query(
@@ -419,8 +364,6 @@ export function getDirectiveFile({ pool, config, files: store = createFileStore(
       throw error
     }
 
-    // Integritas diperiksa ulang sebelum byte dikirim. Ukuran ATAU digest yang
-    // tidak cocok menjadi 503, bukan unduhan yang diam-diam rusak.
     const digest = createHash('sha256').update(data).digest('hex')
     if (data.length !== Number(row.size_bytes) || digest !== row.sha256) {
       deny(res, 503)

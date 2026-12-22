@@ -1,36 +1,13 @@
 import { hashPassword } from '../crypto/password.js'
 
-/**
- * Bootstrap Superadmin pertama, port dari `internal/auth/bootstrap.go`.
- *
- * Empat nilai dibaca dari STDIN, dipisah baris baru:
- *
- *   username \n email \n display name \n password
- *
- * **Tidak pernah dari argv dan tidak pernah dari environment.** Argumen CLI
- * terlihat di `ps` bagi setiap pengguna di mesin itu dan tersimpan di riwayat
- * shell; environment bocor ke setiap proses anak dan ke `docker inspect`.
- * Inilah akun yang mengendalikan seluruh akun lain — batasannya disengaja,
- * jangan dilonggarkan demi kenyamanan skrip.
- */
-
 const VALID_USERNAME = /^[a-z][a-z0-9._-]{2,63}$/
 
-/**
- * Padanan `mail.ParseAddress` Go yang DIIKUTI pemeriksaan
- * `address.Address != email`. Gabungan keduanya menolak bentuk yang sah
- * menurut RFC tapi tidak kita inginkan — `"Nama" <a@b.c>` ter-parse dengan
- * baik tetapi alamat hasilnya berbeda dari masukannya, jadi ditolak.
- * Yang lolos hanya alamat telanjang.
- */
 function plainAddress(value) {
   if (value.length < 3 || value.length > 254) return false
   if (/[\s<>",;()[\]\\]/.test(value)) return false
   const at = value.indexOf('@')
   if (at <= 0 || at !== value.lastIndexOf('@') || at === value.length - 1) return false
   const domain = value.slice(at + 1)
-  // Go menuntut domain yang sah; titik tunggal di ujung atau label kosong
-  // ditolak oleh parser-nya.
   if (!domain.includes('.') || domain.startsWith('.') || domain.endsWith('.')) return false
   if (domain.includes('..')) return false
   return true
@@ -51,9 +28,6 @@ async function readLimited(source, limit = 4096) {
 export async function bootstrapSuperadmin(pool, source) {
   const raw = await readLimited(source)
 
-  // Go membaca EMPAT baris dengan ReadString('\n'). Tiga yang pertama
-  // di-TrimSpace; yang keempat — password — TIDAK, kecuali CR/LF di ujungnya.
-  // Spasi di awal atau akhir password adalah bagian dari password.
   const parts = raw.split('\n')
   if (parts.length < 4) throw new Error('missing bootstrap input')
   const [username, email, name] = parts.slice(0, 3).map((s) => s.replace(/\r$/, '').trim())
@@ -75,14 +49,9 @@ export async function bootstrapSuperadmin(pool, source) {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    // Lock terpisah dari lock migrasi (20261017). Dua bootstrap yang berjalan
-    // bersamaan tidak boleh sama-sama melihat tabel kosong.
     await client.query('SELECT pg_advisory_xact_lock(20261018)')
 
     const { rows } = await client.query('SELECT EXISTS(SELECT 1 FROM sdl_users) AS present')
-    // Bukan "belum ada superadmin", melainkan "tabel user BENAR-BENAR kosong".
-    // Lebih ketat, dan disengaja: bootstrap hanya untuk instalasi baru, bukan
-    // jalan belakang menambah Superadmin di sistem yang sudah berjalan.
     if (rows[0].present) throw new Error('bootstrap denied: user table is not empty')
 
     const inserted = await client.query(

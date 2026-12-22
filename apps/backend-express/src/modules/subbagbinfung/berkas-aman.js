@@ -6,23 +6,6 @@ import sharp from 'sharp'
 import { detectFileType } from '../../http/multipart.js'
 import { readZip, zipNames } from '../subbagren/myinterest-xlsx.js'
 
-/**
- * R5H38 review K15–K20 (S1, S2): pemeriksaan isi berkas yang TIDAK boleh diserahkan ke pustaka tanpa batas.
- *
- * S1 — PDF: `PDFDocument.load()` (pdf-lib) langsung mendekode setiap stream `/Type/ObjStm` dan `/Type/XRef` dengan semua
- * filternya, tanpa batas keluaran. Satu PDF 1,5 MB berisi ObjStm Flate menaikkan RSS proses ke ±2,5 GB (diukur
- * 2026-12-06); 10 MB cukup untuk OOM dan mematikan seluruh /api/*. Batas memori worker_threads tidak menolong (hasil
- * dekode berupa ArrayBuffer di luar old generation). Maka SEBELUM pdf-lib: setiap objek `N G obj` diurai kamusnya
- * (string, string hex, nama ber-escape `#xx`, array, komentar dipahami, sehingga teks di dalam string tidak bisa
- * mengelabui), dan stream yang `/Type`-nya ObjStm/XRef atau referensi tak langsung hanya boleh tanpa filter atau
- * tepat satu FlateDecode, didekompresi di sini dengan `maxOutputLength`. Stream lain (isi halaman, gambar) tidak
- * didekode pdf-lib saat load, jadi tidak disentuh.
- *
- * S2 — Office (DOCX/XLSX/PPTX): selain nama `vbaProject.bin`, tolak konten aktif lewat nama entri (VBA, ActiveX,
- * lembar makro, tautan eksternal, objek tertanam selain dokumen OOXML/gambar biasa), `[Content_Types].xml` bermakro,
- * dan relasi `TargetMode="External"` selain hyperlink (template jarak jauh, OLE eksternal, gambar tertaut).
- */
-
 const PER_STREAM = 32 << 20
 const TOTAL = 64 << 20
 const MAKS_OBJEK = 200000
@@ -130,10 +113,6 @@ export function pdfAmanDimuat(buf) {
 
 const NAMA_TERLARANG = /(^|\/)(vbaProject|vbaData)[^/]*$|(^|\/)(activeX|externalLinks|macrosheets|customUI)\/|oleObject[^/]*$|\.(bin|exe|dll|js|vbs|hta|scr|bat|cmd|ps1|lnk|xlsm|docm|pptm|xlam|dotm)$/i
 const EMBED_BOLEH = /\/embeddings\/[^/]+\.(xlsx|docx|pptx|png|jpe?g|emf|wmf)$/i
-/**
- * R5H48 (pemilik 2026-12-09): pengaturan printer bawaan Office (DEVMODE biner, bukan kode) — ada di ekspor Excel asli bila
- * sheet pernah disetel untuk dicetak. Hanya jalur persis ini yang dikecualikan dari larangan `.bin`; .bin lain tetap ditolak.
- */
 const PRINTER_SETTINGS = /^(xl|word|ppt)\/printerSettings\/printerSettings\d{1,3}\.bin$/
 /** Review R5H48 D5: DEVMODE asli < 64 KB; relasi yang menunjuk ke printerSettings wajib bertipe …/printerSettings. */
 const MAKS_PRINTER_SETTINGS = 64 << 10
@@ -190,11 +169,6 @@ export function officeAman(buf) {
 
 const INTI_OFFICE = { docx: 'word/document.xml', xlsx: 'xl/workbook.xml', pptx: 'ppt/presentation.xml' }
 
-/**
- * Tipe dari isi berkas, atau '' bila isi tidak cocok dengan ekstensinya. Dipakai Perkasatfung (R5H38) dan Dokumen Hukum
- * (R5H41) — satu sumber, dipindah murni dari perkasatfung-lampiran.js (R5H41 R1). Pemanggil tetap membatasi ekstensi
- * lewat pola nama berkasnya sendiri.
- */
 export async function tipeBerkasDariIsi(blob, ext) {
   const tipe = ext === 'jpeg' ? 'jpg' : ext
   if (tipe === 'pdf') {
@@ -221,11 +195,6 @@ export async function tipeBerkasDariIsi(blob, ext) {
   return ok ? tipe : ''
 }
 
-/**
- * R5H49: pengenal WEBP ketat tanpa pustaka. Mengembalikan {lebar, tinggi} atau null. Syarat: RIFF/WEBP, panjang RIFF tepat
- * = ukuran − 8 (tanpa byte buntut: tidak ada polyglot tempelan), chunk ditelusuri sampai TEPAT di ujung (≤ 16 chunk), chunk
- * pertama VP8/VP8L/VP8X yang valid, animasi (flag VP8X atau ANIM/ANMF) dan chunk tak dikenal ditolak.
- */
 export function webpSah(buf) {
   const len = buf.length
   if (len < 30 || len % 2 !== 0) return null
@@ -283,15 +252,9 @@ export function webpSah(buf) {
   return Object.defineProperty({ lebar, tinggi }, 'meta', { value: meta, enumerable: false })
 }
 
-/**
- * R5H49 (K10): gambar peta proses — `sharp` membaca header saja: format cocok, satu halaman/bingkai, sisi ≤ maksSisi, piksel ≤
- * maksPiksel, dan bukan polyglot ZIP. Hanya dipakai menu Peta Proses Bisnis (menu lain tidak berubah).
- */
 export async function gambarAman(blob, tipe, { maksPiksel = 40_000_000, maksSisi = 16384 } = {}) {
   const format = { png: 'png', jpg: 'jpeg', webp: 'webp' }[tipe]
   if (!format || zipNames(blob) || ekorZip(blob)) return false
-  // Review R5H49 D1–D3: struktur ditelusuri sampai TEPAT di ujung (tanpa tempelan apa pun), animasi PNG ditolak, dan metadata +
-  // 4 KB pertama tidak boleh memuat penanda berkas lain (PDF/HTML/SVG/ZIP/skrip).
   const struktur = tipe === 'png' ? pngStruktur(blob) : tipe === 'jpg' ? jpgStruktur(blob) : webpSah(blob)
   if (!struktur || muatanAsing([blob.subarray(0, 4096), ...(struktur.meta ?? [])])) return false
   try {
@@ -302,11 +265,6 @@ export async function gambarAman(blob, tipe, { maksPiksel = 40_000_000, maksSisi
   } catch { return false }
 }
 
-/**
- * R5H49: polyglot gambar + ZIP tempelan — ZIP dibaca dari EKOR (End Of Central Directory), jadi `zipNames` (yang menuntut
- * header ZIP di awal) tidak menangkapnya. EOCD dianggap ada bila tanda 0x06054b50 di 64 KB terakhir berakhir TEPAT di ujung
- * berkas (22 byte + panjang komentar) — pola acak di data terkompresi hampir mustahil memenuhi itu.
- */
 export function ekorZip(buf) {
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
     if (buf.readUInt32LE(i) === 0x06054b50 && i + 22 + buf.readUInt16LE(i + 20) === buf.length) return true
@@ -318,10 +276,6 @@ const SIG_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const PNG_TEKS = new Set(['tEXt', 'iTXt', 'zTXt', 'eXIf', 'iCCP'])
 const PNG_ANIMASI = new Set(['acTL', 'fcTL', 'fdAT'])
 
-/**
- * Review R5H49 D1/D2: PNG ditelusuri chunk demi chunk (panjang + tipe + CRC), IHDR pertama, IEND harus berakhir TEPAT di ujung
- * berkas (tanpa byte tempelan), chunk animasi (APNG) ditolak, ≤ 100000 chunk. Mengembalikan {meta: [isi chunk teks/ICC]} atau null.
- */
 export function pngStruktur(buf) {
   if (buf.length < 8 + 25 + 12 || !buf.subarray(0, 8).equals(SIG_PNG)) return null
   const meta = []
@@ -340,10 +294,6 @@ export function pngStruktur(buf) {
   return null
 }
 
-/**
- * Review R5H49 D1: JPEG ditelusuri segmen demi segmen: SOI, segmen bermarker panjang, data entropi sesudah SOS (FF00 / RST
- * dilewati), dan EOI harus berakhir TEPAT di ujung berkas. Mengembalikan {meta: [isi COM/APPn]} atau null.
- */
 export function jpgStruktur(buf) {
   if (buf.length < 4 || buf[0] !== 0xff || buf[1] !== 0xd8) return null
   const meta = []

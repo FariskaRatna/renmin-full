@@ -6,16 +6,6 @@ import { Mailer } from '../../src/auth/mailer.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 
-/**
- * R5H53 — Subbagsumda Absen tahap 2 (lima rekap, DSP golongan, tutup buku bulanan; migrasi 103). EXPRESS SAJA: `x32_`, sesudah x31.
- *
- * Yang dibuktikan: guard tanpa jejak di 8 rute baru (anonim 401, Superadmin 403 termasuk GET dan workspace demo, grant unit lain /
- * tanpa keanggotaan unit / must_change_password → 403; tidak ada arsip, audit, atau DSP baru) · matriks R/M (R saja: PUT/POST/
- * PATCH isian baru 403; M saja: semua GET 403; body 1 MB tanpa M → 403, bukan 413) · CSRF/Origin · masukan jahat (kunci asing,
- * __proto__/constructor, bidi/zero-width/NUL di alias dan alasan, periode/versi/jenis/dsp tidak sah) · kekekalan arsip (tidak ada
- * rute ubah/hapus; isi baris arsip sama persis sebelum/sesudah seluruh skenario) · kerahasiaan alasan (tidak ada di audit dan
- * badan galat; tampil bagi R) · unduhan (header, tanpa <f>, HEAD 405 tanpa audit) · pencabutan seketika.
- */
 const V = '/api/v1/subbagsumda/absen'
 const raw = (s) => Buffer.from(s, 'utf8')
 const PROTO_ASLI = new Set(Object.getOwnPropertyNames(Object.prototype))

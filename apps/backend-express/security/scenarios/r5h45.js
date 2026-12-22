@@ -1,18 +1,5 @@
 import { contains, equal, status, truthy } from '../assert.js'
 
-/**
- * R5H45 — menu Perkap dan SOP (migrasi 088). EXPRESS SAJA: `x24_`, sesudah x23 (R5H44).
- *
- * Satu tabel, tiga menu (Perkap = hierarki perkap, Perkasatfung = perkadensus, SOP = sop). Yang dibuktikan (rencana § 7):
- * (1) guard per menu: anonim 401, Superadmin 403, grant unit lain / tanpa keanggotaan unit 403, baca saja 403 untuk
- * mutasi, must_change_password, CSRF/Origin — tanpa jejak · (2) LINTAS MENU: dokumen Perkap lengkap (tahapan, lampiran,
- * dua versi, butir rujukan) lewat SETIAP rute `/perkasatfung/:id` dan `/sop/:id` oleh pemegang semua hak → 404, tanpa
- * jejak (termasuk audit `berkas.download`), dan kebalikannya · (3) hak per menu: hak satu menu tidak membuka menu lain;
- * role yang hanya memegang permission SOP lama (`sop.create/.update/.approve`) → 403 di seluruh `/sop` · (4) sahkan per
- * menu · (5) rujukan Perkap: tanpa `perkap.read` tidak muncul di cari, salin → 400 tanpa jejak, detail tanpa tautan/UUID;
- * Perkap Konsep / SOP Sah / Perkadensus Sah = kode yang sama; ganda → 400 · (6) L8 dan CHECK 088 di DB (BEGIN … ROLLBACK)
- * · (7) Perkap Sah: DELETE dan PUT rujukan → 409 tanpa jejak · (8) kunci body `hierarki` → 400.
- */
 const BASE = '/api/v1/subbagbinfung'
 const PK = `${BASE}/perkap`
 const PS = `${BASE}/perkasatfung`

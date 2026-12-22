@@ -7,30 +7,6 @@ import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernah
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
-/**
- * R5H31: Subbagsumda — Kinerja & Pembinaan. Migrasi 072. EXPRESS SAJA.
- * Dokumen: docs/R5H31-SUMDA-KINERJA-INVENTARIS.md (K1–K49).
- *
- *   GET    /api/v1/subbagsumda/kinerja/capabilities
- *   GET    /api/v1/subbagsumda/kinerja?q=&tahun=&periode=&status=&kategori=&lewatTenggat=&page=&size=
- *   POST   /api/v1/subbagsumda/kinerja                {personelId,tahun,periode,kategori,penilai,tanggalPenilaian,catatan}
- *   GET    /api/v1/subbagsumda/kinerja/:id
- *   PATCH  /api/v1/subbagsumda/kinerja/:id            {tahun,periode,kategori,penilai,tanggalPenilaian,catatan,version} (Draft)
- *   POST   /api/v1/subbagsumda/kinerja/:id/aksi       {aksi:ajukan|setujui|kembalikan|batalkan|selesai,catatan,version}
- *   POST   /api/v1/subbagsumda/kinerja/:id/tindak-lanjut       {bentuk,uraian,tenggat,version}
- *   PATCH  /api/v1/subbagsumda/kinerja/:id/tindak-lanjut/:tid  {bentuk,uraian,tenggat,status,hasil,version}
- *   POST · GET · DELETE  /api/v1/subbagsumda/kinerja/:id/lampiran[/:lid]
- *
- * Hak: R personel.read (daftar ringkas) · Rk kinerja.read (isi) · Mk kinerja.manage · Ak kinerja.approve.
- *
- * K1/K31: isi penilaian (kategori, catatan, penilai, status asli, versi, tindak lanjut, lampiran, riwayat) hanya untuk
- * pencatat dan pemegang Rk. Penyamaran SELALU di SQL lewat `kolomKinerja`; filter/urutan/hitungan memakai kolom yang
- * sudah tersamar (K32). Mutasi memeriksa hak (pencatat atau Rk) SEBELUM status/kategori, supaya kode galat 409 tidak
- * bisa dipakai menebak kategori (K34).
- * K43 R5H30: satu penilaian aktif per (personel, tahun, periode) dijaga di sini dengan kunci personel FOR NO KEY UPDATE.
- * KUNCI: POST: personel. Route lain: kinerja (FOR UPDATE) dulu, lalu tindak lanjut, lalu personel.
- */
-
 export const PERIODE = Object.freeze(['SEMESTER_I', 'SEMESTER_II', 'TAHUNAN'])
 export const KATEGORI = Object.freeze(['BAIK_SEKALI', 'BAIK', 'CUKUP', 'PERLU_PEMBINAAN'])
 export const STATUS_KINERJA = Object.freeze(['Draft', 'Diajukan', 'Disetujui', 'Selesai', 'Dibatalkan'])
@@ -342,8 +318,6 @@ export function createSumdaKinerjaRouter({ pool, config, files: store = createFi
 
     const item = await withTransaction(pool, async (c) => {
       const k = await kunci(c, id)
-      // Review C1: batalkan oleh bukan-pencatat butuh approve DAN kinerja.read (pemutus harus bisa membaca isinya).
-      // Review C3: ajukan hanya oleh pencatat (Kasubbag tidak bisa mengajukan draf orang lain lalu langsung memutusnya).
       if (aksi === 'batalkan') { if (k.created_by !== req.actor && !(ak && rk)) throw new HttpError(403, 'access_denied') }
       else if (aksi === 'ajukan') { if (k.created_by !== req.actor) throw new HttpError(403, 'access_denied') }
       else if (aksi !== 'setujui' && aksi !== 'kembalikan') syaratIsi(k, req.actor, rk)

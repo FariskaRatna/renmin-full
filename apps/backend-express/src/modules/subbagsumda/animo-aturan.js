@@ -1,15 +1,3 @@
-/**
- * R5H34: aturan animo Dik SIP bintara — MURNI (tanpa DB), disalin dari rumus Excel sheet ANIMO SIP kolom AB–AI
- * (teks <f> diekstrak 2026-12-04). Kolom tahun Y (Y = dari … dari+7):
- *   BRIGPOL: COUNTIFS(pangkat, TMT pangkat ≤ 1/1/(Y−n), dikum akhir) — kolom pertama kumulatif (≤),
- *            kolom berikutnya hanya angkatan baru (> 1/1/(Y−1−n) dan ≤ 1/1/(Y−n)); n: SMA 7 · D3 6 · S1 5 · S2 4.
- *   BRIPKA:  SMA n = 1; D3/S1/S2 n = 0 (kolom 2027 "≤ 1/1/2027"). Excel hanya mengisi 2027–2028 (sisanya "-");
- *            sistem memakai skema yang sama untuk semua tahun, sehingga 2029+ = hasil hitung (K32, K14d).
- *   AIPDA, AIPTU: COUNTIF semua orang → seluruhnya di kolom pertama ("langsung", K14d).
- * Satu orang memenuhi syarat pada tahun Y terkecil dengan TMT ≤ (Y−n)-01-01, yaitu tahun(TMT)+n bila TMT tepat
- * 1 Januari, selain itu tahun(TMT)+n+1.
- */
-
 export const PANGKAT_BINTARA = Object.freeze(['BRIPDA', 'BRIPTU', 'BRIGPOL', 'BRIPKA', 'AIPDA', 'AIPTU'])
 /** Baris rekap kanan REKAP JUMLAH UKP (BRIPDA/BRIPTU tidak punya baris: tanpa_aturan, K31). */
 export const PANGKAT_REKAP_ANIMO = Object.freeze(['BRIGPOL', 'BRIPKA', 'AIPDA', 'AIPTU'])

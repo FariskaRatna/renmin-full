@@ -1,11 +1,5 @@
 import { createHash } from 'node:crypto'
 
-/**
- * R5H37 (K4, R9; pemilik 2026-12-06): nomor personel uji = ANGKA sintetis yang mustahil untuk NRP asli.
- * Awalan `9927<rilis>`: tahun 99, bulan 27 (NRP = YYMM + urut). Pembersihan data uji tetap lewat awalan,
- * di kolom NRP dan NIP. Label diubah ke huruf kecil supaya label beda huruf menghasilkan nomor yang sama
- * (uji "NRP ganda").
- */
 export const awalanUji = (rilis) => `9927${rilis}`
 const angka = (label, digit) => String(BigInt(`0x${createHash('sha256').update(String(label).toLowerCase()).digest('hex').slice(0, 16)}`) % (10n ** BigInt(digit))).padStart(digit, '0')
 export const nrpUji = (awalan, label) => awalan + angka(label, 8)

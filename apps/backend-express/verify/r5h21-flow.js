@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H21 dari ujung ke ujung: persuratan antar-unit (migrasi 064).
- * EXPRESS SAJA (tidak ada padanan Go):
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h21-flow.js
- *
- * Yang dijaga: izin per unit (read/manage/approve), IDOR lintas unit, status yang tidak bisa
- * dilompati, naskah wajib PDF + OOXML bermakro ditolak, persetujuan SELALU dengan TTD,
- * penerima hanya melihat naskah bertanda tangan, terima sekali, dan kiriman dari Urmin lewat
- * permit() Urmin (aksi edit, Rahasia ditolak, sekali kirim).
- *
- * MENULIS KE DATABASE (surat uji "[VERIFY R5H21]", surat keluar Urmin uji). Hanya untuk database
- * pengembangan, bukan produksi.
- */
 import { crc32 } from 'node:zlib'
 
 import pg from 'pg'

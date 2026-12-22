@@ -1,8 +1,3 @@
-/**
- * R5H54 D4 (review R5H53): jatah unduhan xlsx Absen — satu unduhan per aktor, paling banyak MAKS_UNDUH serentak per proses.
- * Sibuk → 429 `try_later` + Retry-After TANPA query data; jatah dilepas sesudah selesai (juga saat gagal). Hak dan validasi
- * kueri tetap diperiksa lebih dulu (400/403 tidak berubah menjadi 429).
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

@@ -1,17 +1,3 @@
-/**
- * Aturan prediksi UKP — MURNI (tanpa DB). K15 (R5H34): aturan di kode, bukan di UI.
- *
- * R5H42 K1 (2026-12-07): acuan = "Pedoman Cek UKP" (Perkap 3/2016; Perpol 11/2018 Pasal 16), BUKAN lagi rumus Excel
- * sheet DATA UKP (R5H34 K2 dicabut; DEVIATIONS C22). Yang dibuang dari R5H34: dua daftar Sespim (K14a), pembulatan
- * "Jan–Feb mundur ke 1 Januari" (K14b), hari MDDP IPDA dari TMT pangkat terakhir (K14c).
- *
- *  MDP  = tmtMds || tmtPangkatPerwira + MDP tahun
- *  MDDP = tmtPangkatTerakhir + MDDP tahun
- *  tmtBerikutnya = periodeBerikut(max(MDP, MDDP))   — periode UKP 1 Jan / 1 Jul PADA ATAU SETELAH syarat (K1b)
- *
- * Aritmetika tanggal tetap MELIMPAH seperti Excel DATE (29 Feb + 1 tahun → 1 Mar), R11; hasil periodenya tidak berubah.
- */
-
 export const PANGKAT_UKP = Object.freeze(['IPDA', 'IPTU', 'AKP', 'KOMPOL', 'AKBP'])
 /** [asal, tujuan]; kode rank master (021): KOMBES, bukan "KOMBES POL" (T7). */
 export const TRANSISI = Object.freeze([['IPDA', 'IPTU'], ['IPTU', 'AKP'], ['AKP', 'KOMPOL'], ['KOMPOL', 'AKBP'], ['AKBP', 'KOMBES']])
@@ -22,15 +8,7 @@ export const PANGKAT_PAMA = Object.freeze(['IPDA', 'IPTU', 'AKP'])
 export const STATUS_DIKUM = Object.freeze(['Dinas', 'Non Dinas'])
 /** A = Unggul/A, B = Baik Sekali/B, C = Baik/C (K2). */
 export const AKREDITASI = Object.freeze(['A', 'B', 'C'])
-/**
- * K8 (pemilik 2026-12-08): Perkap 9/2016 Sisbinkar, urut dari tertinggi. M3: tanpa kolom baru — dibaca dari kolom Master
- * `nivelering` (teks bebas, R5H33) lewat normEselon().
- */
 export const ESELON = Object.freeze(['I.A', 'I.B', 'II.A', 'II.B.1', 'II.B.2', 'II.B.3', 'III.A.1', 'III.A.2', 'III.B.1', 'III.B.2', 'IV.A', 'IV.B'])
-/**
- * Eselon minimal per pangkat TUJUAN (kolom "Jabatan Struk/Fung" pedoman). "III.B" = III.B.1 atau III.B.2.
- * IPDA → IPTU = IV.B mengikuti pedoman, walau Perpol 11/2018 Pasal 16 (1) h menulis IV.A (M2, pemilik 2026-12-08).
- */
 export const ESELON_MINIMAL = Object.freeze({ KOMBES: 'II.B.3', AKBP: 'III.A.2', KOMPOL: 'III.B', AKP: 'IV.A', IPTU: 'IV.B' })
 
 /** K1a + R5: satu daftar setara Sespimmen untuk AKBP dan KOMPOL, termasuk yang lebih tinggi. */
@@ -145,10 +123,6 @@ export function peringkatEselon(e) {
   return r
 }
 
-/**
- * M3: Nivelering teks bebas → kode ESELON ('IIIB2', 'III.B.2', 'III B 2', 'iii-b-2' → 'III.B.2'). Bentuk tanpa sub-angka
- * yang menjadi awalan daftar ('III.B', 'II.B') ikut sah. null bila kosong atau tidak dikenali.
- */
 export function normEselon(teks) {
   const t = String(teks ?? '').toUpperCase().replace(/[\s.\-/]+/g, '')
   const m = /^(IV|V|I{1,3})([AB])([1-9])?$/.exec(t)
@@ -157,10 +131,6 @@ export function normEselon(teks) {
   return ESELON.includes(kode) || (!m[3] && ESELON.some((x) => x.startsWith(`${kode}.`))) ? kode : null
 }
 
-/**
- * K3: dari Nivelering → 'memenuhi' | 'belum' | 'kosong' (belum diisi) | 'tidak_dikenal' (teks bukan eselon);
- * null bila tidak ada syarat. Tidak menggeser tanggal.
- */
 export function syaratEselon(nivelering, minimal) {
   if (!minimal) return null
   if (String(nivelering ?? '').trim() === '') return 'kosong'
@@ -175,11 +145,6 @@ export function aturanUntuk(pangkat, pendidikan) {
   return ATURAN_UKP.find((a) => a.pangkat === pangkat && a.cocok(f)) ?? null
 }
 
-/**
- * R8: kekurangan data pendidikan (terpisah dari `kurang[]`, yang tetap berarti "tanggal tidak bisa dihitung").
- * `dikumStatus` bila dikum S2/S3, status kosong, dan cabang terpilih belum cabang terbaik pangkat itu.
- * `dikumAkreditasi` bila S2/S3 Non Dinas dengan akreditasi kosong.
- */
 function kurangPendidikanDari(pangkat, aturan, p) {
   const out = []
   const j = jenjangDikum(p.dikum)
@@ -190,11 +155,6 @@ function kurangPendidikanDari(pangkat, aturan, p) {
   return out
 }
 
-/**
- * Prediksi satu perwira. Masukan tanggal ISO 'YYYY-MM-DD' atau kosong.
- * → { cabang, dasarMdp, mdp, mddp, tmtBerikutnya, tahunBerikutnya, pangkatTujuan, keterangan, kurang[],
- *     kurangPendidikan[], eselon (hasil normEselon), eselonMinimal, syaratEselon }
- */
 export function prediksiUkp({ pangkat, dikbangAkhir, dikum, dikumStatus = '', dikumAkreditasi = '', nivelering = '',
   tmtMds, tmtPangkatPerwira, tmtPangkatTerakhir }) {
   const pangkatTujuan = TRANSISI.find(([a]) => a === pangkat)?.[1] ?? null
@@ -220,13 +180,6 @@ export function prediksiUkp({ pangkat, dikbangAkhir, dikum, dikumStatus = '', di
     keterangan: 'ok' }
 }
 
-/**
- * Rekap kiri REKAP JUMLAH UKP (K17, menunggu konfirmasi pengguna). MURNI.
- * prediksi: [{pangkat, tahunBerikutnya, keterangan}] · rill: {kodeTujuan: n} · dsp: {kodeTujuan: {jumlah, version}}
- * pensiun: {kodeTujuan: {tahun: n}} · tahun: [Y…]
- * Baris asal→tujuan: selisih0 = rill(tujuan) − dsp(tujuan) (null bila DSP belum diisi);
- * selisihY = selisih(Y−1) + ukp(asal, Y) − pensiun(tujuan, Y).
- */
 export function rekapUkp({ prediksi, rill, dsp, pensiun, tahun }) {
   return TRANSISI.map(([asal, tujuan]) => {
     const r = rill[tujuan] ?? 0
@@ -258,10 +211,6 @@ export const CATATAN_BINTARA = Object.freeze([
   { kode: 'b3', teks: 'Percepatan yang sudah dipakai ditandai di Master Personel dan tidak dihitung lagi.' },
 ])
 
-/**
- * Prediksi satu bintara (MURNI).
- * → { pangkatTujuan, mddp, tmtReguler, percepatan:{dikjur, ijazah, bulan}, tmtPercepatan, keterangan, kurang[] }
- */
 export function prediksiBintara({ pangkat, tmtPangkatTerakhir, dikum, dikumAkreditasi = '', dikjur = '',
   percepatanDikjurDipakai = false, percepatanIjazahDipakai = false }) {
   const t = TRANSISI_BINTARA.find(([a]) => a === pangkat)

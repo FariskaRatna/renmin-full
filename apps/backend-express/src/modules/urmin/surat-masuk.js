@@ -37,21 +37,6 @@ import {
 import { dispositionAttachmentAccess, mapTask, TASK_SELECT } from './tasks.js'
 import { createFileStore, fileErrorResponse } from '../../storage/files.js'
 
-/**
- * Surat masuk Urmin, port dari internal/urmin/incoming.go (R3A), bagian
- * surat-masuk dari r3b.go (R3B), dan r5f7.go (intake atomik).
- *
- * Memakai ENGINE A. Penolakan otorisasi di sini hampir selalu menjadi 404,
- * bukan 403: keberadaan surat milik unit lain tidak boleh bocor lewat selisih
- * status code. Pengecualiannya `create`, `upload`, `candidate-recipients`, dan
- * `send-distribution` — di situ pemanggil sudah terbukti boleh melihat
- * recordnya, jadi 403 tidak membocorkan apa pun.
- *
- * Akses lampiran punya jalur KEDUA di luar Engine A: penerima distribusi dan
- * penerima disposisi boleh mengunduh lampiran tanpa punya hak baca atas
- * register surat. Lihat canAttachment() di bawah.
- */
-
 const UNITS = ['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung']
 const LETTER_KINDS = ['undangan', 'permintaan', 'pemberitahuan', 'lainnya']
 
@@ -113,15 +98,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     }
   }
 
-  /**
-   * Padanan canAttachment (r3b.go:104).
-   *
-   * Dua jalur, dan urutannya menentukan: pemegang hak baca register diuji
-   * lebih dulu lewat Engine A; kalau gagal, DAN permission yang diminta hanya
-   * read atau download, barulah jalur penerima dicoba. Permission `attach`
-   * TIDAK pernah lolos lewat jalur kedua — penerima distribusi boleh membaca
-   * lampiran, tidak boleh menambah.
-   */
   const canAttachment = async (user, doc, permission) => {
     if (await decision(user, 'urmin.surat_masuk.read', doc)) {
       if (await decision(user, permission, doc)) return true
@@ -171,8 +147,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       return
     }
 
-    // Penyaringan per baris, bukan di SQL. Itu pilihan sadar R3A dan tercatat
-    // di komentar Go; R3B menambah paginasi ber-otorisasi untuk data besar.
     const items = []
     for (const doc of candidates) {
       if (await decision(req.actor, 'urmin.surat_masuk.read', doc)) items.push(doc)
@@ -184,10 +158,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     if (items.length > 0) {
       try {
         const { rows } = await pool.query(
-          // R5G2 menambah dua langkah di sini, tapi SENGAJA bukan rantai tugas
-          // yang dihitung intake detail (#110). Daftar memang selalu yang lebih
-          // kasar dari keduanya, dan menyamakannya akan mengubah baris yang
-          // tidak diniatkan tersentuh perubahan ini.
           `SELECT i.incoming_id::text AS id,i.route_status,i.kabag_recipient::text AS kabag,
              CASE WHEN i.kabag_recipient IS NULL THEN false ELSE EXISTS(
                SELECT 1 FROM sdl_urmin_distributions d
@@ -205,9 +175,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
           [items.map((doc) => doc.id).join(',')],
         )
         for (const row of rows) {
-          // Urutan presedensi, paling maju lebih dulu. Arahan yang sudah terbit
-          // mengalahkan penerusan: begitu pimpinan menjawab suratnya, apakah ia
-          // juga diteruskan bukan lagi yang ditanyakan daftar ini.
           let status = row.route_status
           if (row.route_status === 'awaiting_kabag') {
             if (row.directed) status = 'directive_issued'
@@ -215,10 +182,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
             else if (row.received) status = 'read_kabag'
           }
           workflowStatuses[row.id] = status
-          // R5G5: sejak kapan surat ini berada pada keadaan sekarang. Tanpa
-          // angka ini, "Menunggu Disposisi Kabagrenmin" tidak bisa dibedakan
-          // antara yang baru diajukan tadi pagi dan yang menggantung dua
-          // minggu — padahal justru itu yang dicari petugas Urmin.
           if (row.submitted_at !== null && row.submitted_at !== undefined) {
             workflowSince[row.id] = row.submitted_at
           }
@@ -304,13 +267,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { item: doc, history, canEdit })
   }))
 
-  /**
-   * Padanan mutating() (incoming.go:313) untuk PATCH /:id dan POST /:id/register.
-   *
-   * Keduanya menuntut status 'draft' dan versi yang cocok. Perbedaannya hanya
-   * bentuk body dan hasil akhirnya — digabung di Go, digabung juga di sini
-   * supaya urutan pemeriksaannya tidak bisa menyimpang antar keduanya.
-   */
   const mutating = (register) => handle(async (req, res) => {
     const decoded = decodeTyped(req, register ? REGISTER_SCHEMA : PAYLOAD_SCHEMA)
     if (!decoded.ok) {
@@ -342,8 +298,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
         }
 
         if (register) {
-          // Draf hasil intake R5F7 WAJIB lewat alur pengajuan atomik. Endpoint
-          // register lama hanya tersisa untuk draf R3A warisan.
           const flexible = await client.query(
             'SELECT EXISTS(SELECT 1 FROM sdl_urmin_incoming_intake WHERE incoming_id=$1) AS ok',
             [doc.id],
@@ -402,8 +356,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     let items
     try {
       const { rows } = await pool.query(
-        // Naskah surat mendahului lampiran — urutan baris sama dengan urutan
-        // dua bagian di layar (r3b.go:164).
         `SELECT id::text AS id,filename,mime_type,size_bytes,sha256,uploaded_by::text AS uploaded_by,created_at,doc_kind
            FROM sdl_urmin_incoming_attachments WHERE incoming_id=$1 ORDER BY (doc_kind<>'surat'),created_at,id LIMIT 50`,
         [doc.id],
@@ -423,8 +375,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       return
     }
 
-    // Ketiga kemampuan hanya dihitung untuk surat yang SUDAH terdaftar.
-    // Pada draf ketiganya tetap false tanpa satu pun query otorisasi.
     let canUpload = false
     let canDownload = false
     let canDistribute = false
@@ -464,9 +414,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       maxBodyBytes: MAX_ATTACHMENT_SIZE + 65536,
       maxFileBytes: MAX_ATTACHMENT_SIZE,
     })
-    // Tiga kegagalan yang Go bedakan, dan kode responsnya berbeda semua:
-    // body bukan multipart / kebesaran -> 413 invalid_attachment,
-    // tidak ada field berkas -> 400 file_required, isi berkas kebesaran -> 413.
     if (form.unparsable || form.bodyExceeded) {
       fail(res, 413, 'invalid_attachment')
       return
@@ -490,16 +437,12 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       fail(res, 400, 'invalid_reason')
       return
     }
-    // Opsional; tidak dikirim berarti lampiran, sama dengan DEFAULT kolomnya.
-    // Nilai lain ditolak, bukan didiamkan jadi lampiran (r3b.go:275).
     const docKind = (form.fields.docKind ?? '').trim() || 'lampiran'
     if (docKind !== 'surat' && docKind !== 'lampiran') {
       fail(res, 400, 'invalid_doc_kind')
       return
     }
 
-    // R6C K8: isi disimpan (RustFS bila mode s3) SEBELUM transaksi; objek dibatalkan kalau
-    // transaksi gagal atau berakhir non-sukses.
     let stored
     try {
       stored = await store.simpan(ATTACHMENT_TABLE, form.file.buffer)
@@ -513,9 +456,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
-        // Record dikunci dan dinilai ULANG terhadap keadaan database: izin yang
-        // benar saat permintaan masuk bisa sudah basi saat berkasnya selesai
-        // terbaca.
         const locked = await loadIncoming(client, doc.id, true)
         if (!locked) return { status: 503, code: 'unavailable' }
         if (locked.status !== 'registered' || locked.classification !== doc.classification) {
@@ -619,8 +559,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       return
     }
 
-    // Content-Type SELALU octet-stream, apa pun mime_type yang tersimpan —
-    // berkas tidak pernah dirender browser.
     res.set('Content-Type', 'application/octet-stream')
     res.set('Content-Disposition', contentDisposition('attachment', row.filename))
     res.set('Content-Security-Policy', 'sandbox')
@@ -662,8 +600,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       return
     }
 
-    // Kelayakan diperiksa per kandidat, bukan di SQL: recipientEligible juga
-    // menolak Superadmin demo, yang tidak terlihat dari query di atas.
     const items = []
     for (const row of rows) {
       try {
@@ -756,8 +692,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
           return { status: 403, code: 'invalid_recipient_permission' }
         }
 
-        // Satu pengiriman yang belum diterima per penerima; kiriman kedua
-        // ditolak alih-alih menumpuk di kotak masuk yang sama.
         const pending = await client.query(
           `SELECT EXISTS(SELECT 1 FROM sdl_urmin_distributions
              WHERE incoming_id=$1 AND recipient_user=$2 AND status='sent') AS ok`,
@@ -792,10 +726,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 201, { id: outcome.id, status: 'sent' })
   }))
 
-  // ---- 109. POST /intake ----
-  // Didaftarkan SESUDAH /:id/* di Go (R5F7Routes dipanggil terakhir), tapi
-  // segmennya statis sehingga chi tetap memenangkannya. Di Express urutan
-  // itu harus dibalik secara eksplisit — lihat pendaftaran di bawah.
   const intakeWrite = handle(async (req, res) => {
     const form = await readMultipartForm(req, {
       maxBodyBytes: 10 * MAX_ATTACHMENT_SIZE + 1024 * 1024,
@@ -829,9 +759,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       return
     }
 
-    // Naskah surat lewat field 'surat' (paling banyak satu), lampiran lewat
-    // 'files'. Batas gabungan tetap 10 agar maxBodyBytes di atas tidak
-    // terlampaui (r5f7.go:195).
     const suratUploads = form.files.filter((f) => f.field === 'surat')
     if (suratUploads.length > 1) {
       fail(res, 400, 'too_many_files')
@@ -871,9 +798,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       return
     }
     if (files.length > 0) {
-      // Izin melampirkan diuji terhadap SALINAN yang statusnya dipaksa
-      // 'registered': Engine A menolak attach pada draf, sedangkan intake
-      // memang melampirkan sebelum suratnya terdaftar.
       const fileDoc = { ...newDoc, status: 'registered' }
       if (!(await decision(req.actor, 'urmin.surat_masuk.attach', fileDoc))) {
         fail(res, 403, 'attachment_permission_required')
@@ -1008,8 +932,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
         }
 
         if (kabag !== '') {
-          // Kabagrenmin yang ditunjuk diperiksa ULANG sebelum commit: izinnya
-          // bisa dicabut di antara pemilihan dan penulisan.
           if (!(await recipientEligible(pool, kabag, 'urmin', p.classification))) {
             return { status: 409, code: 'kabagrenmin_not_eligible' }
           }
@@ -1025,8 +947,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
             [distId, req.actor, 'Pengajuan surat masuk memerlukan disposisi'],
           )
           await audit(client, req.actor, 'urmin.distribution.sent', distId)
-          // R5F22: satu pemberitahuan Kabagrenmin masuk antrean di transaksi
-          // yang sama. Draf dan surat 'recorded' tidak pernah dikirimi email.
           await client.query(
             `INSERT INTO sdl_urmin_intake_mail_outbox(distribution_id,recipient_user)
              VALUES($1::uuid,$2::uuid) ON CONFLICT(distribution_id,recipient_user) DO NOTHING`,
@@ -1102,14 +1022,6 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
       workflowStatus: row.route_status,
     }
 
-    // workflowStatus adalah turunan, bukan kolom: ia naik dari awaiting_kabag
-    // ke dibaca, lalu ke arahan terbit atau ke rantai distribusi lama.
-    //
-    // R5G2 melipat dua round trip menjadi satu CASE supaya presedensi antar
-    // cabang dinyatakan SEKALI, di SQL, bukan disusun ulang oleh dua backend
-    // secara terpisah. Urutan: paling maju lebih dulu. Arahan yang sudah terbit
-    // mengalahkan penerusan — begitu pimpinan menjawab suratnya, apakah ia juga
-    // diteruskan bukan lagi yang dilaporkan field ini.
     if (intake.routeStatus === 'awaiting_kabag' && intake.kabagRecipient !== null) {
       try {
         const { rows } = await pool.query(
@@ -1133,20 +1045,12 @@ export function createSuratMasukRouter({ pool, config, files: store = createFile
     respond(res, 200, { intake })
   })
 
-  // Rute statis WAJIB sebelum `/:id` yang setara. chi memenangkan segmen
-  // statis tanpa peduli urutan pendaftaran — Express tidak.
   router.post('/intake', intakeWrite)
   router.get('/:id/intake', intakeRead)
 
   return router
 }
 
-/**
- * Padanan decode struct flexibleIntake ber-DisallowUnknownFields (r5f7.go:184).
- *
- * Tidak lewat decodeTyped(): payload intake datang sebagai field multipart,
- * bukan sebagai body JSON, jadi tidak ada req.rawBodyBuffer untuk dibaca.
- */
 const INTAKE_FIELDS = {
   id: 'string', version: 'int', letterNumber: 'string', sender: 'string',
   letterDate: 'string', receivedDate: 'string', subject: 'string',

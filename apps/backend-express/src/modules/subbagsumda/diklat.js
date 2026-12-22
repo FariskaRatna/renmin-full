@@ -8,29 +8,6 @@ import { createFileStore } from '../../storage/files.js'
 import { SET_TAHAP2, cariPilihan, daftarPilihan, filterPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HttpError, UUID_RE, body, idParam, makeHandle, permit, pilihan, tanggal, teks } from './umum.js'
 
-/**
- * R5H29: Subbagsumda — Diklat (kegiatan + peserta + lampiran). Migrasi 070. EXPRESS SAJA.
- * Dokumen: docs/R5H29-SUMDA-DIKLAT-KOMPETENSI.md (K1–K36). Kompetensi ada di kompetensi.js.
- *
- *   GET    /api/v1/subbagsumda/diklat/capabilities
- *   GET    /api/v1/subbagsumda/diklat/opsi                    {jenis} dari daftar Superadmin (R5H57)
- *   GET    /api/v1/subbagsumda/diklat?q=&status=&jenis=&tahun=&page=&size=
- *   POST   /api/v1/subbagsumda/diklat                         {nama,jenis,penyelenggara,lokasi,nomorSurat,tanggalMulai,tanggalSelesai,catatan}
- *   GET    /api/v1/subbagsumda/diklat/:id
- *   PATCH  /api/v1/subbagsumda/diklat/:id                     badan penuh + version (K7/K29)
- *   POST   /api/v1/subbagsumda/diklat/:id/status              {status,catatan,version[,tanggalSelesai]} (K8/K27)
- *   DELETE /api/v1/subbagsumda/diklat/:id?version=            arsip (A)
- *   POST   /api/v1/subbagsumda/diklat/:id/peserta             {personelIds,version} (K9/K22)
- *   PATCH  /api/v1/subbagsumda/diklat/:id/peserta/:pid        {hasil,nomorSertifikat,keterangan,version} (K10/K23/K26)
- *   DELETE /api/v1/subbagsumda/diklat/:id/peserta/:pid?version=
- *   POST|GET|DELETE /api/v1/subbagsumda/diklat/:id/lampiran[/:lid]
- *   POST|GET|DELETE /api/v1/subbagsumda/diklat/:id/peserta/:pid/lampiran[/:lid]
- *
- * Hak: R subbagsumda.personel.read · M subbagsumda.diklat.manage · A subbagsumda.diklat.archive.
- * Tanpa maker-checker (K3). Kegiatan terarsip: semua sub-endpoint 404 (K33).
- * KUNCI tetap: kegiatan -> peserta -> personel (FOR SHARE). Batch personel dikunci ORDER BY id.
- */
-
 // R5H57: Jenis Diklat = daftar `sumda-jenis-diklat` dikelola Superadmin (migrasi 106), bukan konstanta.
 const SET_JENIS = SET_TAHAP2.jenisDiklat.key
 export const STATUS_DIKLAT = Object.freeze(['Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'])

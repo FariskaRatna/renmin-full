@@ -4,19 +4,8 @@ import { TANDA } from './personel.js'
 import { parseGoInt } from '../subbagren/shared.js'
 import { HttpError, UUID_RE, cariNomorSql, teks } from './umum.js'
 
-/**
- * R5H53 § 1.1: bagian baca Absen yang dipakai bersama nominatif hidup (absen.js) dan arsip tutup buku (absen-arsip.js).
- * Dipindah dari absen.js TANPA mengubah perilaku (regresi: verify r5h52 + x31), supaya absen-arsip.js tidak meng-import
- * absen.js (yang meng-import balik absen-arsip.js).
- */
-
 export const SUBJEK = 'subbagsumda.absen'
 
-/**
- * R5H54 D4 (review R5H53): unduhan xlsx Absen menyusun berkas secara sinkron di event loop (arsip bisa 40.000 baris × 2 + 5 rekap).
- * Jatah per proses: satu unduhan per aktor dan paling banyak MAKS_UNDUH serentak; sibuk → 429 `try_later` + Retry-After, TANPA
- * query dan tanpa audit. Dipanggil SESUDAH hak + validasi kueri (galat 400/403 tetap lebih dulu). Jatah selalu dilepas (finally).
- */
 export const MAKS_UNDUH = 2
 const unduhAktif = new Set()
 export async function jatahUnduh(req, res, fn) {
@@ -46,10 +35,6 @@ export async function audit(c, actor, event, subject, metadata = {}) {
 
 const cekBagianHidup = async (db, id) => (await db.query('SELECT 1 FROM sdl_sumda_absen_bagian WHERE id=$1::uuid', [id])).rowCount > 0
 
-/**
- * Kueri nominatif → saringan SQL atas CTE `baris` (SESUDAH penempatan). `lingkup` hanya bagian (untuk ringkasan);
- * `where` = lingkup + saringan lain (untuk items/total).
- */
 export async function kueriNominatif(db, query, { cekBagian = cekBagianHidup } = {}) {
   for (const [k, v] of Object.entries(query)) if (!KUERI_DAFTAR.has(k) || typeof v !== 'string') throw new HttpError(400, 'invalid_input')
   const s = (k) => query[k] ?? ''

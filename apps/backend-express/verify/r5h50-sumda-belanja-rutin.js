@@ -1,16 +1,3 @@
-/**
- * Verifikasi R5H50: Subbagsumda Pengadaan — Belanja Rutin (RPD per item, migrasi 093). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h50-sumda-belanja-rutin.js
- *
- * A hak · B rute (tidak tertangkap /:id paket) · C CRUD + validasi K3 · D bulan + rumus K6/K7 · E version (K14) · F hapus (K13)
- * · G impor berkas tiruan RPD (tabel II diabaikan) · H impor ulang (K9: realisasi tidak ditimpa, K-R3) · I impor galat
- * · J PDF kontrak · K ekspor CSV · L ringkasan (K15, K-R2) · M audit · N object storage.
- *
- * MENULIS KE DATABASE: hanya tahun uji 2098/2099 (tahun anggaran yang tidak dipakai data nyata), dihapus di awal dan di akhir
- * beserta auditnya. Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

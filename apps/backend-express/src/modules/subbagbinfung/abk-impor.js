@@ -10,18 +10,6 @@ import { MAKS_BERKAS, MAKS_DAFTAR, daftarKurang90, uraiBukuAbk } from './abk-ura
 import { tipeBerkasDariIsi } from './berkas-aman.js'
 import { HttpError, teks } from './umum.js'
 
-/**
- * R5H48 A3: impor dua langkah (pola kgb-impor.js), dipasang ke router abk.js; hak, audit, dan predikat DISUNTIKKAN.
- *
- *   POST /impor?mode=pratinjau[&sheet=]                  baca + validasi, TIDAK menulis apa pun (DB, audit, storage)
- *   POST /impor?mode=simpan&sidik=<sha256>&harap=<…>[&sheet=]   berkas yang sama -> 201 snapshot
- *
- * Urutan: hak (read + impor) SEBELUM body dibaca (403 mendahului 413) -> query strict -> (simpan) batas snapshot (409
- * mendahului 413) -> berkas (≤ 5 MB, .xlsx, tipe dari isi: makro/ActiveX/externalLinks/OLE ditolak) -> sidik -> urai.
- * Simpan: objek disegel dan disimpan SEBELUM transaksi (R6C W2); di dalam transaksi (advisory lock) duplikat, batas, dan
- * `harap` dihitung ulang — pratinjau usang -> 409. Rumus Excel tidak pernah dievaluasi (abk-urai.js).
- */
-
 const KUERI = new Set(['mode', 'sheet', 'sidik', 'harap'])
 const SAFE_NAME = /^[\p{L}\p{N} ._()\-,]{1,150}\.xlsx$/iu
 const TABEL = 'sdl_binfung_abk_impor'

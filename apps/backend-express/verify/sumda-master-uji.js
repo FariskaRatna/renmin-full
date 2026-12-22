@@ -1,11 +1,6 @@
 import { kodeOpsi } from '../src/modules/subbagsumda/personel-opsi.js'
 import { OPSI_DROPDOWN, opsiDropdownInUse } from '../src/modules/unitwork/opsi-dropdown.js'
 
-/**
- * R5H33 K28: jabatan/bagian personel dan usulan karier wajib nama dari master (`sumda-jabatan`/`sumda-bagian`).
- * Verify Sumda menyiapkan pilihan uji lewat SQL dan menghapusnya lagi — hanya kode yang benar-benar ditambahkan
- * oleh verify ini, dan hanya bila tidak dipakai personel belum terarsip (data pengembangan lain tidak disentuh).
- */
 export async function siapkanMaster(sql, { jabatan = [], bagian = [] }) {
   const kode = []
   for (const [set, prefix, names] of [['sumda-jabatan', 'JB', jabatan], ['sumda-bagian', 'BG', bagian]]) {
@@ -31,10 +26,6 @@ export async function hapusMaster(sql, kode) {
   }
 }
 
-/**
- * R5H56: impor menambah Dik* otomatis (K4). Verify memotret isi daftar sebelum uji, lalu `hapusTambahan` menghapus
- * HANYA baris yang muncul sesudahnya dan tidak dipakai personel — data pengembangan lain tidak disentuh.
- */
 export async function potretDaftar(sql) {
   const r = await sql.query('SELECT set_key, code FROM sdl_opsi_dropdown WHERE set_key = ANY($1)', [[...SET_PERSONEL.keys()]])
   return new Set(r.rows.map((x) => `${x.set_key}\t${x.code}`))
@@ -44,11 +35,6 @@ export async function hapusTambahan(sql, potret, sets = ['sumda-dikpol', 'sumda-
   await hapusMaster(sql, r.rows.filter((x) => !potret.has(`${x.set_key}\t${x.code}`)).map((x) => [x.set_key, x.code]))
 }
 
-/**
- * R5H57: set ber-`pakai` (daftar Sumda tahap 2: diklat, kompetensi, aset, pengadaan, kendaraan). Verify memotret kode set
- * sebelum uji, menyiapkan nama yang dibutuhkan lewat SQL, lalu `hapusPilihanBaru` menghapus HANYA kode yang muncul sesudahnya
- * dan tidak dipakai baris hidup (predikat `opsiDropdownInUse`, K11) — data pengembangan lain tidak disentuh.
- */
 const SET_PAKAI = new Map(OPSI_DROPDOWN.filter((o) => o.pakai).map((o) => [o.set, o]))
 export async function potretSet(sql, set) {
   if (!SET_PAKAI.has(set)) throw new Error(`set bukan daftar ber-pakai: ${set}`)

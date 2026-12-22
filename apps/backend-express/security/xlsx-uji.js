@@ -1,10 +1,5 @@
 import { crc32, deflateRawSync } from 'node:zlib'
 
-/**
- * Pembuat berkas XLSX MENTAH untuk skenario keamanan impor (dipindah dari r5h33.js saat R5H34): zip dengan entri
- * terpotong, terenkripsi, atau zip bom yang header-nya jujur maupun berbohong — hal yang tidak bisa dibuat buildXlsx.
- */
-
 export function zip(files) {
   const lokal = []; const pusat = []; let off = 0
   for (const { name, text, deflate = false, raw, usize, flags = 0 } of files) {

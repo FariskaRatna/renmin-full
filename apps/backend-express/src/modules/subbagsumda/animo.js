@@ -5,20 +5,6 @@ import { JENJANG_DIKUM, LEBAR_REKAP_ANIMO, PANGKAT_BINTARA, rekapAnimo, tahunAni
 import { pasangImporAnimo } from './animo-impor.js'
 import { HARI_INI, HttpError, makeHandle, permit, teks } from './umum.js'
 
-/**
- * R5H34: Animo Dik SIP bintara — daftar dan rekap dari tabel sdl_sumda_animo (diisi impor, animo-impor.js).
- *
- *   GET /api/v1/subbagsumda/animo?q=&pangkat=&dikum=&tahun=&kecocokan=&page=&size=   R
- *   GET /api/v1/subbagsumda/animo/rekap?dari=                                          R
- *   POST /api/v1/subbagsumda/animo/impor …, GET /animo/impor/contoh                    C+U (animo-impor.js)
- *
- * OTORISASI: pola R5H27 (permit → PERMIT_SQL, keputusan di SQL, satu boolean per request SEBELUM data dibaca).
- * Animo tidak punya visibilitas per baris: setiap pemegang personel.read berhak atas SEMUA baris (R5H27 K2).
- * Tahun animo dihitung di JS setelah SELECT dan filter `tahun` hanya filter TAMPILAN atas baris yang memang
- * boleh dilihat. BILA KELAK ada visibilitas per baris (mis. per bagian), predikatnya WAJIB masuk WHERE SELECT
- * sumber di bawah, tidak boleh disaring di JS.
- */
-
 export const P = Object.freeze({
   read: 'subbagsumda.personel.read', create: 'subbagsumda.personel.create', update: 'subbagsumda.personel.update',
 })
@@ -41,10 +27,6 @@ export function dariSah(raw, tahunIni) {
   return n
 }
 
-/**
- * Daftar Animo dengan tahun memenuhi syarat + kecocokan master (JOIN NRP di SQL, K19).
- * f = {q, pangkat, dikum, kecocokan} yang sudah divalidasi; dari = kolom pertama rekap (tahunAnimo).
- */
 export async function daftarAnimo(db, f, dari) {
   const where = []
   const args = []

@@ -1,18 +1,5 @@
 import { parseDateOnly } from './shared.js'
 
-/**
- * R5H16: katalog Tahap Pekerjaan dokumen Subbagren.
- *
- * Sumber: "Alur Pekerjaan Perencanaan dan Pelaporan Densus 88 AT Polri"
- * (docs/Alur_Pekerjaan_Densus88_Format_Kolom.docx, 2026-11-16). Setiap baris
- * "Tahapan pekerjaan" di dokumen itu dipetakan ke satu PEKERJAAN; pekerjaan
- * yang bentuk isiannya sama memakai satu FORM. Katalog ini satu-satunya
- * sumber: frontend memintanya lewat GET /tahap-katalog dan menggambar
- * formulir dari situ, backend memvalidasi isian dengan daftar yang sama.
- *
- * Isian disimpan sebagai objek JSON berisi string saja (sdl_ren_dokumen_tahap.isian).
- */
-
 /** Label jenis dokumen Subbagren (dipindah dari perencanaan.js untuk Master Data R5H25). */
 export const JENIS_LABEL = {
   rancangan_renstra: 'Rancangan Renstra', renstra: 'Renstra', rancangan_renja: 'Rancangan Renja', renja: 'Renja', iku: 'IKU',
@@ -162,9 +149,6 @@ export const FORMS = {
       { slot: 'data_dukung', label: 'Data dukung' },
     ],
   },
-  // LRA (2026-11-18, terakhir): mengunduh realisasi dari myinterest dicatat sebagai tahap
-  // biasa; hasil unduhannya hanya LAMPIRAN (tidak diimpor). Angka LRA/dashboard tetap dari
-  // menu Data myinterest. Slot berjenis 'office' menerima PDF, Excel (.xlsx), atau Word (.docx).
   unduh_myinterest: {
     fields: [
       f('tanggal', 'Tanggal unduh', 'date', 10, { half: true }),
@@ -314,30 +298,15 @@ export function cleanPeriode(jenis, v) {
   return PERIODE_RE[kind].test(s) ? s : null
 }
 
-/** Katalog siap kirim ke frontend: field sudah digabung dengan default per pekerjaan. */
-/**
- * Jenis yang TIDAK disahkan (keputusan pemilik 2026-11-17): siklus RKKS dan pagu
- * (no. 5-8 alur pekerjaan Densus 88) adalah proses usulan ke Stamarena/SAKTI tanpa
- * pengesahan internal. Dokumen ini langsung ditandai SELESAI setelah semua tahap
- * diterima Kasubbagren.
- */
 export const TANPA_SAH = new Set(['rkks_renbut', 'rkks_pagu_indikatif', 'rkks_pagu_anggaran', 'rkks_pagu_alokasi',
   // R5H17: laporan dan revisi anggaran DALGAR juga berakhir "Selesai".
   'lap_lra', 'lap_penggunaan_anggaran', 'lap_eka_pn', 'lap_capaian_kinerja', 'lap_lkip', 'lap_hibah', 'revisi_pok', 'revisi_rpd'])
 
-/**
- * R5H25: tahap yang menjadi syarat aturan lain sehingga tidak boleh dinonaktifkan di
- * Master Data. Nilai = alasan yang ditampilkan ke Superadmin.
- */
 export const TAHAP_WAJIB = {
   revisi_rpd: { dipa_baru: 'Revisi RPD baru bisa ditandai Selesai setelah tahap ini diterima dengan PDF DIPA.' },
 }
 export const tahapTerkunci = (jenis, pekerjaan) => Boolean(TAHAP_WAJIB[jenis]?.[pekerjaan])
 
-/**
- * Katalog untuk frontend. `nonaktif` (R5H25) = { jenis: [tahap…] } dari Master Data; `jenis`
- * tetap daftar lengkap supaya tahap lama yang sudah dinonaktifkan tetap terbaca label/urutannya.
- */
 export function katalog(nonaktif = {}) {
   const pekerjaan = {}
   for (const [key, p] of Object.entries(PEKERJAAN)) {
@@ -351,10 +320,6 @@ export function katalog(nonaktif = {}) {
   return { jenis: JENIS_TAHAP, pekerjaan, tanpaSah: [...TANPA_SAH], periode: PERIODE, sumber: SUMBER_FORM, nonaktif }
 }
 
-/**
- * R5H22 (migrasi 065): form tahap yang bisa menautkan sumber surat (disposisi Kabagrenmin
- * atau Surat Masuk antar-unit). Nilai = kunci isian yang diisi dari sumbernya.
- */
 export const SUMBER_FORM = {
   surat_masuk: { nomor: 'nomor', tanggal: 'tanggal', dari: 'dari', perihal: 'perihal' },
   undangan: { nomor: 'undanganNomor', tanggal: 'undanganTanggal', dari: 'penyelenggara' },
@@ -369,11 +334,6 @@ export function slotOf(pekerjaan, slot) {
   return p ? FORMS[p.form].berkas.find((b) => b.slot === slot) ?? null : null
 }
 
-/**
- * Validasi isian: hanya kunci yang dikenal, semua string, panjang dibatasi,
- * tanggal sah, angka bulat 0..99999, pilihan dari daftar, wajib terisi.
- * Mengembalikan objek bersih (string kosong dibuang) atau null bila tidak sah.
- */
 export function cleanIsian(pekerjaan, raw) {
   const p = PEKERJAAN[pekerjaan]
   if (!p || raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null

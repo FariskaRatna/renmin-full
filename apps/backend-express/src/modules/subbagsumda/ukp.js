@@ -12,26 +12,6 @@ import {
 import { pasangBerkasUkp } from './ukp-berkas.js'
 import { HARI_INI, HttpError, USIA_PENSIUN, body, cariNomorSql, makeHandle, permit, teks } from './umum.js'
 
-/**
- * R5H34: Prediksi dan Rekap UKP perwira, dihitung saat dibaca dari Master Personel (K12). Tidak ada tabel prediksi.
- *
- *   GET /api/v1/subbagsumda/ukp?tahun=&pangkat=&bagian=&keterangan=&page=&size=   R
- *   GET /api/v1/subbagsumda/ukp/rekap?dari=                                       R
- *   GET /api/v1/subbagsumda/ukp/bintara?tahun=&pangkat=&bagian=&keterangan=&page=&size=  R   (R5H42 K4)
- *   GET /api/v1/subbagsumda/ukp/bintara/rekap?dari=                               R   (R5H42 K4)
- *   GET|PUT /api/v1/subbagsumda/ukp/berkas…                                      lihat ukp-berkas.js (R5H42 K5)
- *   PUT /api/v1/subbagsumda/ukp/dsp   {items:[{pangkat,jumlah,version}]}           C+U (sebelum body dibaca)
- *
- * OTORISASI: pola R5H27 (permit → PERMIT_SQL, keputusan di SQL, SEBELUM data dibaca). Master Personel tidak punya
- * visibilitas per baris: setiap pemegang personel.read berhak atas SEMUA baris (R5H27 K2). Prediksi dihitung di JS
- * setelah SELECT dan filter `tahun`/`keterangan` hanya filter TAMPILAN; filter yang bisa dinyatakan di SQL (pangkat,
- * bagian) ada di WHERE. BILA KELAK ada visibilitas per baris, predikatnya WAJIB masuk WHERE SELECT sumber.
- * Data pribadi (K40 R5H33): tanggal lahir/agama/status pernikahan tidak dipilih; PENSIUN rekap agregat di SQL.
- *
- * R5H42: aturan mengikuti Pedoman Cek UKP (ukp-aturan.js, DEVIATIONS C22). R23: personel ber-`jenis` NULL dianggap PNS
- * bila ber-NIP (POLRI_SQL, sama dengan R5H40 R1), untuk perwira dan bintara.
- */
-
 const P = Object.freeze({ read: 'subbagsumda.personel.read', create: 'subbagsumda.personel.create', update: 'subbagsumda.personel.update' })
 export const KETERANGAN_UKP = Object.freeze(['ok', 'tidak_bisa', 'data_kurang'])
 export const KETERANGAN_BINTARA = Object.freeze(['ok', 'data_kurang'])
@@ -75,10 +55,6 @@ export async function prediksiDaftar(db, f = {}) {
   })
 }
 
-/**
- * Rekap kiri REKAP JUMLAH UKP (K17, menunggu konfirmasi pengguna). Pemanggil menjalankan di transaksi
- * REPEATABLE READ READ ONLY supaya keempat query melihat potret yang sama.
- */
 export async function rekapUkpData(c, dari) {
   const tahun = Array.from({ length: LEBAR_REKAP_UKP }, (_, i) => dari + i)
   const prediksi = await prediksiDaftar(c)

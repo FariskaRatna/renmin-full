@@ -1,17 +1,3 @@
-/**
- * Verifikasi R5H56: daftar pilihan Master Personel dikelola Superadmin (migrasi 105). EXPRESS SAJA:
- *
- *   E="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.rustfs.yaml"
- *   docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --build --entrypoint node \
- *     -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h56-sumda-master-data-personel.js
- *
- * A isi awal 105 · B Superadmin kelola lima set (batas nama, K11, 409 code_in_use) · C operator hanya membaca ·
- * D formulir personel (daftar, kanonik, CAPEG khusus PNS, nilai lama R2) · E ganti nama tidak mengubah personel (R4) ·
- * F impor (CAPEG, alias, peringatan K9, Dik* otomatis K4, K13) · H audit K12 tanpa nama.
- *
- * MENULIS KE DATABASE: personel bernomor awalan 992756 (R5H37), pilihan bernama "R5H56UJI …", dan baris daftar Dik* yang
- * ditambahkan impor uji (dipotret sebelum uji). Semuanya dihapus di awal dan akhir; data pengembangan lain tidak disentuh.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

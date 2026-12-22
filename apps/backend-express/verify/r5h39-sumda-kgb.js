@@ -1,19 +1,3 @@
-/**
- * Verifikasi R5H39: Subbagsumda KGB (migrasi 081). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h39-sumda-kgb.js
- *
- * Yang dijaga: A jadwal dari Master (status per ambang 90 hari, SUDAH MAKSIMAL/Tidak aktif/terarsip tidak tampil, tercatat,
- * tanda menjelang/setelah pensiun, usulan +2 tahun, saringan) · B catat selesai (+ Master maju, versi basi tanpa sisa,
- * master_lebih_baru, sudah maksimal, validasi) · C koreksi dan arsip · D rekap tiga tahun · E impor RAKAP (format, pencocokan
- * NRP/NIP, galat, peringatan, sidik/harap, sama/berubah, Master tidak berubah) · F Karier tanpa KGB baru · G ekspor,
- * dashboard, capabilities · H kolom KGB Master (K6, R6).
- *
- * MENULIS KE DATABASE (personel NRP/NIP berawalan 992739, register/riwayat/audit miliknya; dihapus di awal dan di akhir).
- * Bagian G mencabut SEMENTARA kgb.read dari br_kabagrenmin dan memasangnya lagi di `finally`. Hanya untuk database
- * pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

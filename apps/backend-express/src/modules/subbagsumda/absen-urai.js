@@ -4,15 +4,6 @@ import { GalatBaris, cariJudul, nomorSel } from './personel-normalisasi.js'
 import { namaRapat } from './personel-opsi.js'
 import { HttpError, teks } from './umum.js'
 
-/**
- * R5H52 K5–K9: pengurai berkas Excel nominatif Absen. MURNI (tanpa DB) — diuji langsung (test/sumda-absen-urai.test.js).
- * Dokumen: docs/R5H52-SUMDA-ABSEN.md § 1.3 (R2, R3, R9, R10, R11, R16).
- *
- * Masukan: format berkas "DESEMBER" (satu sheet per bagian, 11 kolom) atau sheet `Gabungan`. Keluaran: formasi menurut
- * berkas (bagian → jabatan → DSP), baris personel (nomor + STATUS + JABATAN LAMA), galat, dan peringatan.
- * Tidak ada yang ditulis ke Master selain dua kolom Absen; bagian/jabatan/nivelering berkas hanya dibandingkan (K2).
- */
-
 export const MAKS_BERKAS = 10 << 20
 export const MAKS_SHEET = 100
 export const MAKS_BARIS_TOTAL = 10000
@@ -64,8 +55,6 @@ export function namaSheetDari(nama) {
 /** Teks sel → string rapat, atau `null` bila tidak sah (kendali/Cf/bidi), atau `false` bila terlalu panjang. */
 export function teksSel(v, maks) {
   const mentah = String(v ?? '')
-  // Review R5H52 W2: sel raksasa ditolak SEBELUM dibersihkan (dulu 100 ribu karakter × 5 kolom × 10.000 baris diproses penuh).
-  // Kelonggaran 4× untuk spasi/baris baru yang nanti dirapatkan; tetap linear dan kecil.
   if (mentah.length > maks * 4) return false
   const s = mentah.replace(/[\r\n\t]+/g, ' ')
   let t
@@ -83,10 +72,6 @@ function urutanSel(sel) {
   return n === 0 ? null : n
 }
 
-/**
- * Pilih sheet nominatif. `sheet` (kueri) memaksa satu sheet. Tanpa itu: semua sheet kecuali rekap/keluar-masuk;
- * yang judulnya tidak lolos dilaporkan sebagai diabaikan. `Gabungan` + sheet lain → Gabungan diabaikan (R11).
- */
 export function uraiBerkas(buf, { sheet = '' } = {}) {
   const diminta = sheet.trim().toUpperCase()
   const budget = anggaranBaru()
@@ -104,8 +89,6 @@ export function uraiBerkas(buf, { sheet = '' } = {}) {
   const x = baca({ pilih: (nama) => (diminta ? nama.trim().toUpperCase() === diminta : !sheetRekap(nama)), maxSheet: MAKS_SHEET, maxBarisTotal: MAKS_BARIS_TOTAL })
   if (diminta && x.dibaca.length === 0) throw new HttpError(400, 'sheet_tidak_ditemukan', { sheets: x.sheets.slice(0, MAKS_SHEET) })
   const hasil = uraiSheet(x, { paksa: diminta !== '' })
-  // R5H55 R12 (T16): sheet KELUAR-MASUK kumulatif dibaca lewat panggilan KEDUA dengan batas barisnya sendiri (anggaran inflate tetap
-  // satu), sehingga batas 10.000 baris nominatif tidak tergerus. Dengan `sheet=` (satu sheet nominatif) tahap 3 tidak dibaca.
   let km = { sheets: [], kejadian: [], peringatan: [], hitung: { baris: 0, dilewati: 0, gandaDiBerkas: 0 } }
   if (!diminta && x.sheets.some(sheetKeluarMasuk)) {
     km = uraiKeluarMasuk(baca({ pilih: sheetKeluarMasuk, maxSheet: 5, maxBarisTotal: MAKS_KM_BARIS }))

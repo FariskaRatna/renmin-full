@@ -5,30 +5,11 @@ import { respond } from '../subbagren/shared.js'
 import { AKREDITASI, ESELON, STATUS_DIKUM } from './ukp-aturan.js'
 import { HttpError, body, makeHandle, pilihan, teks } from './umum.js'
 
-/**
- * R5H33 K11/K26/K27: pilihan Jabatan dan Bagian Master Personel (set `sumda-jabatan`/`sumda-bagian` di
- * sdl_opsi_dropdown, migrasi 075). Yang tersimpan di data personel adalah NAMA (pola 047): mengganti nama di sini
- * tidak mengubah data personel (nilai lama tetap boleh dipertahankan, K28).
- *
- *   GET    /api/v1/subbagsumda/personel/opsi                  R  -> {jabatan, bagian, filter, usiaPensiun}
- *   POST   /api/v1/subbagsumda/personel/opsi/:set             U  {name} -> 201
- *   PATCH  /api/v1/subbagsumda/personel/opsi/:set/:code       U  {name}
- *   DELETE /api/v1/subbagsumda/personel/opsi/:set/:code       U  (409 code_in_use bila dipakai personel belum terarsip)
- *
- * `set` = 'jabatan' | 'bagian'. Superadmin mengelola set yang sama lewat Master Data (/admin/master, opsi-dropdown.js).
- * Didaftarkan di router personel SEBELUM `/:id`.
- */
-
 export const SET_OPSI = Object.freeze({
   jabatan: { key: 'sumda-jabatan', prefix: 'JB', kolom: 'jabatan' },
   bagian: { key: 'sumda-bagian', prefix: 'BG', kolom: 'unit_kerja' },
 })
 
-/**
- * R5H56: lima daftar Master Personel yang HANYA dikelola Superadmin (Master Data). Sengaja TIDAK di SET_OPSI, jadi
- * `/personel/opsi/:set` menolaknya (400). `maks` = lebar kolom = `nameMax` di opsi-dropdown.js (diuji).
- * `isian` = nama isian di formulir/impor.
- */
 export const SET_PILIHAN = Object.freeze({
   pangkatPertamaTambahan: { key: 'sumda-pangkat-pertama', prefix: 'PP', kolom: 'pangkat_pertama', isian: 'pangkatPertama', maks: 40 },
   agama: { key: 'sumda-agama', prefix: 'AG', kolom: 'agama', isian: 'agama', maks: 40 },

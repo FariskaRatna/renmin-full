@@ -1,20 +1,4 @@
 #!/usr/bin/env node
-/**
- * Suite integrasi keamanan untuk backend Express — port dari
- * `apps/backend/internal/securitytest` (9 berkas, build tag `r2d5integration`).
- *
- * KENAPA INI ADA. Harness golden-file membuktikan Express dan Go menghasilkan
- * BENTUK respons yang sama. Ia tidak membuktikan siapa yang boleh
- * mendapatkannya, dan ia tidak pernah menjalankan skenario BERURUTAN — OTP
- * dipakai dua kali, CAPTCHA diputar ulang, sesi dicabut saat sedang dipakai.
- * Suite Go menguji semua itu, tetapi menguji BINER GO. Begitu Caddy
- * mengalihkan satu prefix ke Express, suite itu tetap hijau sambil berhenti
- * menjaga backend yang sebenarnya melayani. Berkas inilah penggantinya.
- *
- * Dijalankan lewat `scripts/security-test-express.sh`, yang menyiapkan
- * PostgreSQL ephemeral terisolasi. Jangan dijalankan langsung terhadap
- * database apa pun yang datanya masih dibutuhkan.
- */
 import { SecurityAssertionError } from './assert.js'
 import { SecurityEnv } from './env.js'
 import * as core from './scenarios/core.js'
@@ -57,17 +41,6 @@ import { verifyR5H56SumdaMasterDataPersonel } from './scenarios/r5h56.js'
 import { verifyR5H57SumdaMasterDataTahap2 } from './scenarios/r5h57.js'
 import { verifyR6CBadCredentials, verifyR6CFilterBeforeFetch, verifyR6CGuards, verifyR6CNoLeak, verifyR6CS3Isolation } from './scenarios/r6c.js'
 
-/**
- * URUTAN INI ADALAH BAGIAN DARI UJINYA, sama seperti di Go.
- *
- * Skenario berbagi state: 05 yang membuat sesi `op`, 07 yang membuat sesi
- * Superadmin, 09 yang membuat dokumen yang dibaca 13. Menjalankannya acak atau
- * paralel bukan "mempercepat" — ia menguji hal yang berbeda.
- *
- * 09b–09i sengaja memakai penomoran bersisipan, bukan 14–21, supaya tetap
- * sejajar satu lawan satu dengan nama subtest di Go dan laporan keduanya bisa
- * ditaruh berdampingan.
- */
 const SCENARIOS = [
   ['01_public_status_and_secure_headers', core.publicStatusAndSecureHeaders],
   ['02_anonymous_admin_and_documents_denied', core.anonymousDenied],
@@ -173,9 +146,6 @@ async function main() {
     const ctx = { env, op: null, outsider: null, sa: null, docID: '' }
 
     for (const [name, fn] of SCENARIOS) {
-      // Kegagalan satu skenario TIDAK menghentikan sisanya, meniru t.Run():
-      // skenario berikutnya kemungkinan ikut merah karena state-nya hilang,
-      // dan kegagalan PERTAMA-lah yang harus dibaca lebih dulu.
       try {
         await fn(ctx)
         passed++

@@ -1,11 +1,3 @@
-/**
- * R5H41 — lapis kedua hak baca berkas Dokumen Hukum (temuan uji mutasi M1, /verifikasi 2026-12-08).
- *
- * Rute versi dan unduh berkas memeriksa hak dua kali: `needRead` di awal, lalu `hakBaca` di WHERE query yang
- * mengambil baris berkas. x20 tidak bisa menangkap hilangnya lapis kedua karena `needRead` selalu menolak lebih
- * dulu. Test ini menjalankan router sungguhan dengan pool tiruan (tanpa database): `needRead` dibuat lolos, lalu
- * query berkas yang dikirim diperiksa. Kalau predikat hak atau argumennya hilang dari WHERE, test ini merah.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

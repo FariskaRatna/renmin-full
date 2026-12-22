@@ -7,33 +7,8 @@ import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernah
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
-/**
- * R5H30: Subbagsumda — Kesejahteraan (layanan personel & pensiun). Migrasi 071. EXPRESS SAJA.
- * Dokumen: docs/R5H30-SUMDA-CUTI-KESEJAHTERAAN.md (K1–K43; K25–K42 sementara untuk paparan).
- *
- *   GET    /api/v1/subbagsumda/kesejahteraan/capabilities
- *   GET    /api/v1/subbagsumda/kesejahteraan?q=&status=&jenis=&personelId=&lewatTarget=&page=&size=
- *   POST   /api/v1/subbagsumda/kesejahteraan        {personelId,jenis,nomorReferensi,targetSelesai,catatan}
- *   GET    /api/v1/subbagsumda/kesejahteraan/:id
- *   PATCH  /api/v1/subbagsumda/kesejahteraan/:id    {nomorReferensi,targetSelesai,catatan,version} (Diajukan, K29)
- *   POST   /api/v1/subbagsumda/kesejahteraan/:id/aksi  {aksi,catatan,version[,terapkan:{status,personelVersion}]}
- *   POST · GET · DELETE  /api/v1/subbagsumda/kesejahteraan/:id/lampiran[/:lid]
- *
- * Hak: R subbagsumda.personel.read · M subbagsumda.kesejahteraan.manage · A subbagsumda.kesejahteraan.approve ·
- * Selesai + terapkan juga butuh subbagsumda.personel.update (mengubah status Master Personel, K3/K33).
- *
- * K43: "satu layanan terbuka per jenis kecuali LAINNYA" (K16/K37) ada di sini, bukan indeks unik, dijaga
- * dengan mengunci baris personel FOR NO KEY UPDATE di POST (dua POST untuk personel yang sama berurutan).
- * KUNCI: POST: personel. Route lain: layanan (FOR UPDATE) dulu, baru personel.
- */
-
 export const JENIS_LAYANAN = Object.freeze(['PERSIAPAN_PENSIUN', 'MPP', 'ASABRI', 'KARTU_IDENTITAS', 'LAINNYA'])
 export const STATUS_LAYANAN = Object.freeze(['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan'])
-/**
- * K3 R5H30: status personel yang ditawarkan saat Selesai. R5H33 K2/K42: status personel kini Aktif/Tidak aktif murni,
- * jadi tidak ada lagi status MPP/Pensiun yang bisa diterapkan — `statusUsulan` selalu null dan `terapkan` -> 400.
- * Jenis layanan 'MPP' tetap sah untuk data lama.
- */
 export const PETA_TERAPKAN = Object.freeze({})
 const TERBUKA = ['Diajukan', 'Diproses', 'Disetujui']
 const UKURAN_HALAMAN = new Set([5, 10, 50, 100])

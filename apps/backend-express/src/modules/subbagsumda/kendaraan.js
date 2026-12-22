@@ -16,31 +16,6 @@ import {
 import { SET_TAHAP2, cariPilihan, daftarPilihan, pastikanPilihan, pilihDenganLama } from './pilihan-master.js'
 import { HARI_INI, HttpError, UUID_RE, body, idParam, makeHandle, permit, pernahMengubahSql, pilihan, tanggal, teks } from './umum.js'
 
-/**
- * R5H46: Subbagsumda — Kendaraan Dinas (ruang kerja Logistik). Migrasi 089. EXPRESS SAJA.
- * Dokumen: docs/R5H46-SUMDA-KENDARAAN.md (K1–K23, T1–T28, R1–R20).
- *
- *   GET    /api/v1/subbagsumda/kendaraan/capabilities
- *   GET    /api/v1/subbagsumda/kendaraan?q=&golongan=&jenis=&kondisi=&subsatker=&luarSatker=&status=&tanpaNup=&jadwal=&tahap=&page=&size=
- *   GET    /api/v1/subbagsumda/kendaraan/opsi                         saran jenis/subsatker (K8/K9)
- *   GET    /api/v1/subbagsumda/kendaraan/jadwal                       pajak/STNK/servis bertanda (K12/K13)
- *   GET    /api/v1/subbagsumda/kendaraan/rekap[?format=xlsx]          K16
- *   GET    /api/v1/subbagsumda/kendaraan/impor/contoh                 kendaraan-impor.js (K14)
- *   POST   /api/v1/subbagsumda/kendaraan/impor?mode=…                 kendaraan-impor.js (K14)
- *   POST   /api/v1/subbagsumda/kendaraan                              field K8 + pemegang K10 -> 201 Aktif
- *   GET    /api/v1/subbagsumda/kendaraan/:id
- *   PATCH  /api/v1/subbagsumda/kendaraan/:id                          field K8 + version; pemegang hanya lewat serah terima (K11)
- *   POST   /api/v1/subbagsumda/kendaraan/:id/aksi                     {aksi:perbaikan|aktifkan|usulkan_hapus|setujui_hapus|tolak_hapus,catatan,version}
- *   POST   /api/v1/subbagsumda/kendaraan/:id/servis                   K13
- *   POST   /api/v1/subbagsumda/kendaraan/:id/serah-terima             multipart: file (BA PDF, wajib) + data (JSON) (K11)
- *   POST · GET · DELETE  /api/v1/subbagsumda/kendaraan/:id/lampiran[/:lid]   K18
- *
- * OTORISASI: bukan Engine A dan bukan Engine B. Guard operasional + PERMIT_SQL Sumda (umum.js), diputus di SQL.
- * K4/K21: semua kendaraan berstatus biasa dan scope tidak menyaring baris, jadi TIDAK ada predikat visibilitas per
- * baris. Bila kelak ada pembatasan per subsatker, predikatnya WAJIB masuk WHERE — jangan pernah menyaring setelah SELECT.
- * KUNCI: kendaraan (FOR UPDATE) dulu, baru personel pemegang (FOR SHARE) (T24).
- */
-
 const UKURAN_HALAMAN = new Set([5, 10, 50, 100])
 const MAKS_JADWAL = 500
 const MAKS_ENTRI = 200
@@ -150,8 +125,6 @@ export function createSumdaKendaraanRouter({ pool, config, files: store = create
 
   router.get('/opsi', handle(async (req, res) => {
     await need(req, P.read)
-    // R5H57 K2/K12: Jenis dari daftar Superadmin (urut abjad); `jenisLama` = nilai data hidup di luar daftar (untuk filter
-    // dan opsi "(data lama)" di formulir). Subsatker tetap dari data.
     const [jenis, lama, sub] = await Promise.all([
       daftarPilihan(pool, SET_JENIS, 'nama'),
       pool.query(`SELECT DISTINCT k.jenis AS v FROM sdl_sumda_kendaraan k WHERE k.status<>'Dihapus' AND NOT EXISTS(

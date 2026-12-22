@@ -22,30 +22,10 @@ import {
 } from './shared.js'
 import { currentIssuer, dispositionEligible } from './tasks.js'
 
-/**
- * Kotak masuk distribusi, port dari bagian inbox r3b.go (574–730) dan dua
- * handler penerbitan disposisi di r3c.go (202–360).
- *
- * Mount ini adalah ENGSEL antara surat masuk dan disposisi: sebuah distribusi
- * harus berstatus `received` sebelum penerimanya boleh menerbitkan disposisi
- * apa pun. Itu bukan sekadar urutan UI — `currentIssuer()` benar-benar
- * memeriksanya, dan seluruh rantai disposisi berjenjang nanti bersandar pada
- * pemeriksaan yang sama.
- *
- * Otorisasinya BUKAN Engine A untuk penerima. Hak baca di sini lahir dari
- * relasi distribusi (`recipientEligible`), bukan dari hak baca atas register
- * surat Urmin. Seorang operator Subbagren boleh membaca surat yang
- * didistribusikan kepadanya tanpa pernah boleh membuka register Urmin.
- */
-
 const RECEIVE_SCHEMA = { reason: 'string' }
 
 const DISPOSITION_SCHEMA = { assigneeId: 'string', instruction: 'string', dueDate: 'string' }
 
-/**
- * Padanan validDispositionDue (r3c.go:261): tanggal sah, tidak di masa lalu,
- * dan tidak lebih dari satu tahun ke depan. Dihitung terhadap HARI INI UTC.
- */
 function validDispositionDue(value) {
   if (!validDate(value)) return false
   const today = new Date()
@@ -86,9 +66,6 @@ export function createDistributionInboxRouter({ pool }) {
       return
     }
 
-    // Kelayakan diperiksa ULANG per baris, bukan sekali di awal: grant bisa
-    // dicabut setelah distribusinya terkirim, dan surat yang sudah mendarat di
-    // kotak masuk tidak boleh tetap terbaca karenanya.
     const items = []
     for (const row of rows) {
       const item = mapDelivery(row)
@@ -103,9 +80,6 @@ export function createDistributionInboxRouter({ pool }) {
     }
 
     const pending = items.filter((item) => item.status === 'sent').length
-    // `limited` dihitung dari jumlah SESUDAH penyaringan, bukan dari jumlah
-    // baris mentah — disalin apa adanya dari Go meski itu berarti 100 baris
-    // yang separuhnya tersaring tidak pernah ditandai terpotong.
     respond(res, 200, { items, pending, limited: items.length === 100 })
   }))
 
@@ -128,8 +102,6 @@ export function createDistributionInboxRouter({ pool }) {
     let outcome
     try {
       outcome = await withTransaction(pool, async (client) => {
-        // FOR UPDATE OF d mengunci barisan distribusi saja, bukan surat
-        // induknya — dua penerima berbeda boleh menerima serentak.
         const { rows } = await client.query(
           `SELECT d.recipient_unit,i.classification,d.status
              FROM sdl_urmin_distributions d JOIN sdl_urmin_incoming i ON i.id=d.incoming_id
@@ -195,9 +167,6 @@ export function createDistributionInboxRouter({ pool }) {
       return
     }
 
-    // Dua jalur yang saling eksklusif: penerima dinilai lewat relasi
-    // distribusinya, siapa pun selain penerima dinilai lewat Engine A atas
-    // surat induknya. Pengirim karena itu tetap bisa melihat jejaknya.
     let authorized = false
     try {
       if (req.actor === head.recipient_user) {
@@ -245,9 +214,6 @@ export function createDistributionInboxRouter({ pool }) {
 
     let head
     try {
-      // Status 'received' ikut di klausa WHERE: distribusi yang belum diterima
-      // menjadi 404, bukan 409. Keberadaannya tidak dibocorkan sebelum
-      // penerimanya benar-benar mengambilnya.
       const { rows } = await pool.query(
         `SELECT d.incoming_id::text AS incoming_id,d.recipient_unit,i.classification
            FROM sdl_urmin_distributions d JOIN sdl_urmin_incoming i ON i.id=d.incoming_id
@@ -317,8 +283,6 @@ export function createDistributionInboxRouter({ pool }) {
       return
     }
     const id = req.params.distributionId
-    // Menugasi diri sendiri ditolak sebagai 400, bukan 403: ia kesalahan
-    // bentuk permintaan, bukan kekurangan wewenang.
     if (!UUID_RE.test(id) || p.assigneeId === req.actor) {
       fail(res, 400, 'invalid_input')
       return
@@ -347,8 +311,6 @@ export function createDistributionInboxRouter({ pool }) {
           return { status: 403, code: 'assignee_not_eligible' }
         }
 
-        // Satu tugas terbuka per penerima per distribusi. Tugas yang sudah
-        // selesai tidak menghalangi penugasan baru.
         const existing = await client.query(
           `SELECT EXISTS(SELECT 1 FROM sdl_urmin_disposition_tasks
              WHERE distribution_id=$1 AND assigned_to=$2 AND status IN ('pending','in_progress')) AS ok`,
@@ -365,8 +327,6 @@ export function createDistributionInboxRouter({ pool }) {
           )
           taskId = inserted.rows[0].id
         } catch {
-          // Go memetakan SETIAP kegagalan insert di sini ke 409, bukan 503 —
-          // constraint tabel itulah yang menjadi penjaga terakhirnya.
           return { status: 409, code: 'disposition_conflict' }
         }
 

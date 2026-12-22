@@ -1,17 +1,5 @@
 import { contains, equal, status } from '../assert.js'
 
-/**
- * R5H57 — daftar pilihan Subbagsumda tahap 2 dikelola Superadmin (migrasi 106). EXPRESS SAJA: `x35_`, setelah x34.
- *
- * Yang dibuktikan, karena harness golden tidak bisa melihatnya:
- *   - enam set baru di /admin/master hanya lewat AuthorizeRoleEditor: anonim 401, akun Subbagsumda yang SAH (bisa mengisi
- *     modulnya), pemegang grant unit lain 403; Superadmin tanpa CSRF/Origin, must_change_password, role nonaktif, atau tanpa
- *     identity.roles.manage 403;
- *   - operator tidak bisa menambah pilihan lewat jalur mana pun (`/personel/opsi/*`, formulir, `/opsi-dropdown/`);
- *   - rute opsi per modul butuh hak baca modulnya; Superadmin 403; `capabilities` pengadaan tanpa hak → daftar kosong;
- *   - ganti nama berantai terisolasi: hanya kolom/set yang dipetakan, nama bermuatan SQL tersimpan harfiah, respons dan audit
- *     hanya {set, code, jumlah}; kode/set aneh → 404.
- */
 const M = '/api/v1/admin/master'
 const PER = '/api/v1/subbagsumda/personel'
 const D = '/api/v1/subbagsumda/diklat'

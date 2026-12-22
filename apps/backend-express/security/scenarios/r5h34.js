@@ -2,15 +2,6 @@ import { buildXlsx } from '../../src/http/xlsx.js'
 import { contains, equal, status } from '../assert.js'
 import { wb, zip } from '../xlsx-uji.js'
 
-/**
- * R5H34 — Animo SIP (impor terpisah, ganti utuh) + Prediksi & Rekap UKP + DSP (migrasi 077). EXPRESS SAJA: `x14_`.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk GET) · matriks: baca R; impor/contoh/DSP = create DAN
- * update; ekspor = laporan.export DAN personel.read · 403 SEBELUM body dibaca (multipart dan PUT DSP) · CSRF/Origin ·
- * berkas berbahaya (sheet ANIMO SIP) → 400/413 cepat · formula disimpan sebagai teks dan dinetralkan saat ekspor ·
- * tanpa kolom pribadi · ganti utuh tidak bisa dipicu tanpa hak (jumlah baris tetap) · pencabutan/kedaluwarsa/role
- * nonaktif/must_change_password/grant unit lain/tanpa keanggotaan.
- */
 const ANIMO = '/api/v1/subbagsumda/animo'
 const IMPOR = `${ANIMO}/impor`
 const UKP = '/api/v1/subbagsumda/ukp'

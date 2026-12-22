@@ -6,16 +6,6 @@ import { buildXlsx } from '../../src/http/xlsx.js'
 import { contains, equal, status } from '../assert.js'
 import { Browser } from '../browser.js'
 
-/**
- * R5H46 — Subbagsumda Kendaraan Dinas (migrasi 089). EXPRESS SAJA: `x25_`, setelah x22.
- *
- * Yang dibuktikan: guard (anonim 401, Superadmin 403 termasuk workspace demo, capabilities kosong; grant unit lain) ·
- * matriks Rv/Mv/Av (baca-saja, setuju-saja, kelola-tanpa-baca → impor 403) · CSRF/Origin JSON + multipart serah terima,
- * lampiran, impor · K11 pemegang hanya lewat serah terima (BA wajib) · maker-checker penghapusan R1 (pengusul dan
- * pengubah SEJAK usulan ditolak; pengubah SEBELUM usulan boleh) + CHECK DB · id silang lampiran/koreksi antar-kendaraan
- * dan antar-modul (aset) · bentuk (field asing, __proto__, query, no-store, header unduh) · audit tanpa identitas ·
- * pencabutan · kunci evidence kosong fail-closed.
- */
 const V = '/api/v1/subbagsumda/kendaraan'
 const A = '/api/v1/subbagsumda/aset'
 const raw = (s) => Buffer.from(s, 'utf8')

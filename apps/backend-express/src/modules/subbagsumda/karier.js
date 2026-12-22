@@ -8,37 +8,7 @@ import { namaMaster } from './personel.js'
 import { bacaPdf, bukaPdfDari, MAKS_LAMPIRAN, pasangHeaderUnduh, simpanLampiran } from './lampiran.js'
 import { createFileStore } from '../../storage/files.js'
 
-/**
- * R5H28: Subbagsumda — Karier & Mutasi. Migrasi 069. EXPRESS SAJA.
- * Dokumen: docs/R5H28-SUMDA-KARIER-MUTASI.md (K1–K28).
- *
- *   GET    /api/v1/subbagsumda/karier/capabilities
- *   GET    /api/v1/subbagsumda/karier?q=&status=&jenis=&personelId=&page=&size=
- *   POST   /api/v1/subbagsumda/karier                 {personelId,jenis,nomorReferensi,tanggalUsulan,tanggalEfektif,usulan,catatan}
- *   GET    /api/v1/subbagsumda/karier/:id
- *   PATCH  /api/v1/subbagsumda/karier/:id             {nomorReferensi,tanggalUsulan,tanggalEfektif,usulan,catatan,version} (Diajukan saja, K18)
- *   POST   /api/v1/subbagsumda/karier/:id/aksi        {aksi,catatan,version[,tanggalEfektif,terapkan]}
- *   POST   /api/v1/subbagsumda/karier/:id/lampiran    multipart `file` (PDF <= 5 MB, K4/K17)
- *   GET    /api/v1/subbagsumda/karier/:id/lampiran/:lid
- *   DELETE /api/v1/subbagsumda/karier/:id/lampiran/:lid
- *
- * Hak (permission pada grant unit subbagsumda, lihat umum.js):
- *   R subbagsumda.personel.read · M subbagsumda.karier.manage · A subbagsumda.karier.approve
- *   Selesai = M + subbagsumda.personel.update (mengubah Master Personel, K2).
- *
- * Alur: Diajukan -proses-> Diproses -setujui/tolak(A, bukan pencatat/pengubah terakhir)->
- *       Disetujui -selesai-> Selesai; batalkan dari Diajukan/Diproses (pencatat atau A).
- *
- * KUNCI: selalu karier dulu (FOR UPDATE), baru personel (FOR NO KEY UPDATE). Membuat
- * pengajuan TIDAK mengunci personel — menghindari deadlock dengan indeks unik K11 + FK.
- */
-
 export const JENIS_KARIER = Object.freeze(['UKP', 'KGB', 'MUTASI', 'PENYESUAIAN_JABATAN'])
-/**
- * R5H39 K4 (pemilik 2026-12-06): KGB dicatat di menu KGB (register), bukan lagi sebagai pengajuan Karier. Jenis KGB
- * DITUTUP untuk data baru (POST) dan isian pengajuan KGB lama tidak bisa diubah (PATCH, R10) -> 400 jenis_ditutup.
- * Pengajuan KGB lama tetap terbaca, tersaring, terekspor, dan boleh diproses/diputus/diselesaikan/dibatalkan.
- */
 export const JENIS_TERBUKA = Object.freeze(JENIS_KARIER.filter((j) => j !== 'KGB'))
 export const STATUS_KARIER = Object.freeze(['Diajukan', 'Diproses', 'Disetujui', 'Ditolak', 'Selesai', 'Dibatalkan'])
 const TERBUKA = ['Diajukan', 'Diproses', 'Disetujui']
@@ -172,18 +142,12 @@ async function kunci(c, id) {
   return r.rows[0]
 }
 
-/**
- * K22 + perluasan K19 (review R5H28 W1): menambah/menghapus lampiran menaikkan versi DAN mencatat
- * pengubahnya, sehingga orang yang mengganti berkas dasar keputusan tidak bisa memutus pengajuan itu.
- */
 async function naikVersi(c, id, actor) {
   await c.query('UPDATE sdl_sumda_karier SET version=version+1,updated_by=$2,updated_at=now() WHERE id=$1::uuid', [id, actor])
 }
 
 /** K26: pengajuan milik personel terarsip hanya bisa dibatalkan. */
 async function tolakBilaTerarsip(c, personelId) {
-  // FOR SHARE: arsip personel yang berjalan bersamaan menunggu transaksi ini (review S3).
-  // Urutan tetap karier (sudah dikunci pemanggil) lalu personel, jadi tidak membentuk deadlock.
   const r = await c.query('SELECT deleted_at IS NOT NULL AS terarsip FROM sdl_sumda_personel WHERE id=$1::uuid FOR SHARE', [personelId])
   if (r.rows[0]?.terarsip) throw new HttpError(409, 'personel_terarsip')
 }

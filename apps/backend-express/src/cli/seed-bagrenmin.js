@@ -1,34 +1,7 @@
 #!/usr/bin/env node
-/**
- * Provisioning 13 akun operasional BagRenmin, port dari
- * `apps/backend/cmd/seed-bagrenmin/main.go`.
- *
- * Alat PENGEMBANGAN LOKAL sekali jalan. Tidak pernah terpasang di HTTP API,
- * dan menolak jalan di luar `SDL_ENV=development` pada database selain
- * `sdl_root_dev`.
- *
- * Seluruhnya satu transaksi SERIALIZABLE: 13 role, 12 akun baru, plus
- * rekonsiliasi satu akun lama (`op-urmin`). Kalau ada satu saja yang gagal,
- * tidak ada yang tertulis — provisioning identitas setengah jadi jauh lebih
- * sulit dibereskan daripada yang gagal seluruhnya.
- *
- * Dijalankan:
- *   SDL_SEED_SUPERADMIN_USERNAME=<user> node src/cli/seed-bagrenmin.js -apply
- * dengan TIGA baris di stdin: password Superadmin, password awal, konfirmasi.
- */
 import { hashPassword, verifyPassword } from '../crypto/password.js'
 import { createPool } from '../db.js'
 
-/**
- * Kolom kelima dan keenam adalah SCOPE dan BATAS KLASIFIKASI, dan keduanya
- * menentukan lebih banyak daripada yang terlihat. Urmin memberi `own` kepada
- * operator dan staf; tiga unit lain memberi `assigned`, yang di modul
- * Perencanaan/Anggaran TIDAK PERNAH cocok dengan dokumen apa pun karena
- * `AssignedUserIDs` tak pernah diisi handler. Lihat
- * `docs/PERTANYAAN-KONFIGURASI-AKSES.md` — asimetri itu sedang ditanyakan ke
- * pemilik sistem dan SENGAJA direplikasi apa adanya di sini sampai ada
- * jawaban.
- */
 export const ACCOUNTS = [
   { username: 'op-urmin', name: 'Operator Urmin BagRenmin', unit: 'urmin', role: 'br_op_urmin', scope: 'own', classification: 'biasa' },
   { username: 'staf-urmin', name: 'Staf Urmin BagRenmin', unit: 'urmin', role: 'br_staf_urmin', scope: 'own', classification: 'biasa' },
@@ -45,12 +18,6 @@ export const ACCOUNTS = [
   { username: 'kabagrenmin', name: 'Kabagrenmin', unit: 'urmin', role: 'br_kabagrenmin', scope: 'unit', classification: 'penting' },
 ]
 
-/**
- * Kewenangan yang ditinjau satu per satu, BUKAN pemberian borongan. Tidak ada
- * `identity.*`, `audit.*`, maupun apa pun yang berbau superadmin — dan
- * `rosterValid()` di bawah menegakkannya, jadi menambahkannya di sini akan
- * menggagalkan alat ini alih-alih diam-diam lolos.
- */
 export const ROLES = [
   { key: 'br_op_urmin', name: 'Operator Urmin', description: 'Petugas register dan distribusi surat yang dibuat sendiri.', permissions: ['urmin.surat_masuk.read', 'urmin.surat_masuk.create', 'urmin.surat_masuk.update', 'urmin.surat_masuk.attach', 'urmin.surat_masuk.download', 'urmin.surat_masuk.distribute', 'persuratan.read', 'persuratan.manage'] },
   { key: 'br_staf_urmin', name: 'Staf Urmin', description: 'Staf administrasi surat yang dibuat sendiri.', permissions: ['urmin.surat_masuk.read', 'urmin.surat_masuk.create', 'urmin.surat_masuk.update', 'urmin.surat_masuk.attach', 'urmin.surat_masuk.download', 'urmin.agenda.read', 'persuratan.read', 'persuratan.manage'] },
@@ -100,10 +67,6 @@ export function newAccounts() {
   return ACCOUNTS.filter((a) => a.username !== 'op-urmin')
 }
 
-/**
- * Tiga baris dari stdin: password Superadmin, password awal, konfirmasinya.
- * Lewat STDIN saja — argumen CLI terlihat di `ps` dan tersimpan di riwayat shell.
- */
 export function readSecretLines(raw) {
   // bufio.Scanner membuang baris kosong di UJUNG masukan, bukan yang di tengah.
   const lines = raw.slice(0, 1200).split('\n').map((s) => s.replace(/\r$/, ''))
@@ -125,9 +88,6 @@ export async function provision(pool, adminUsername, adminPassword, initialPassw
 
   const client = await pool.connect()
   try {
-    // SERIALIZABLE, bukan READ COMMITTED: rencana ini membaca lalu menulis
-    // tabel identitas yang sama, dan dua provisioning bersamaan tidak boleh
-    // sama-sama lolos pemeriksaan tabrakan.
     await client.query('BEGIN ISOLATION LEVEL SERIALIZABLE')
 
     const db = await client.query('SELECT current_database() AS name')
@@ -141,9 +101,6 @@ export async function provision(pool, adminUsername, adminPassword, initialPassw
     )
     if (!migrated.rows[0].ok) throw new Error('REFUSED: R3B migration 010 is required')
 
-    // Superadmin dibuktikan dengan PASSWORD-nya, bukan sekadar namanya: alat
-    // ini membuat 12 akun berwenang, dan yang menyetujuinya harus orang yang
-    // benar-benar memegang kredensial Superadmin.
     const admin = await client.query(
       `SELECT u.id::text AS id, u.password_hash FROM sdl_users u
          JOIN sdl_user_roles sur ON sur.user_id=u.id AND sur.role_key='superadmin'
@@ -155,8 +112,6 @@ export async function provision(pool, adminUsername, adminPassword, initialPassw
     }
     const adminID = admin.rows[0].id
 
-    // Tepat SATU akun lama direkonsiliasi. Identitas, kredensial, kebijakan
-    // OTP, dan profilnya tidak pernah disentuh.
     const existing = await client.query(
       `SELECT id::text AS id, is_active FROM sdl_users WHERE lower(username)='op-urmin' FOR UPDATE`,
     )
@@ -191,8 +146,6 @@ export async function provision(pool, adminUsername, adminPassword, initialPassw
       throw new Error('REFUSED: a target new user/email/role already exists; no changes made')
     }
 
-    // Setiap permission dalam rencana WAJIB sudah ada di katalog. Salah ketik
-    // di satu kunci akan diam-diam menghasilkan role tanpa wewenang itu.
     for (const role of ROLES) {
       const known = await client.query(
         'SELECT count(*)::int AS n FROM sdl_permissions WHERE permission_key=ANY($1::text[])',
@@ -203,8 +156,6 @@ export async function provision(pool, adminUsername, adminPassword, initialPassw
       }
     }
 
-    // Satu hash argon2id dengan salt acak SENDIRI per akun, walau password
-    // awalnya sama. Salt bersama akan membuat 12 hash identik di database.
     const hashes = []
     for (let i = 0; i < fresh.length; i++) hashes.push(await hashPassword(initialPassword))
 
@@ -266,8 +217,6 @@ export async function provision(pool, adminUsername, adminPassword, initialPassw
       )
     }
 
-    // Rekonsiliasi op-urmin: hanya unit dan grant yang ditambahkan. Email,
-    // password, OTP, dan riwayatnya tetap sebagaimana adanya.
     await client.query(
       `INSERT INTO sdl_user_units(user_id,unit_key,is_primary) VALUES($1,'urmin',TRUE)
        ON CONFLICT(user_id,unit_key) DO UPDATE SET is_primary=TRUE`,

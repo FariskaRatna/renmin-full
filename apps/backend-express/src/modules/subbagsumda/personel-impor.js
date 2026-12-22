@@ -11,40 +11,12 @@ import { kodeBebas } from './pilihan-master.js'
 import { ISIAN_NOMOR, KOLOM_IMPOR, cariJudul, modeNomor, normJudul, normalisasiBaris } from './personel-normalisasi.js'
 import { HttpError, USIA_PENSIUN, makeHandle, pensiunDariLahir, teks } from './umum.js'
 
-/**
- * R5H33: impor Excel "DATA KGB DAN SL" ke Master Personel (K1, K5–K9, K30, K31, K36–K39, K44).
- *
- *   GET  /api/v1/subbagsumda/personel/impor/contoh                                C+U -> .xlsx judul kolom + petunjuk
- *   POST /api/v1/subbagsumda/personel/impor?mode=pratinjau[&sheet=]               C+U multipart `file` -> ringkasan (TIDAK menulis DB)
- *   POST /api/v1/subbagsumda/personel/impor?mode=simpan&sidik=&harap=[&sheet=]    C+U berkas yang sama -> satu transaksi
- *
- * Hak diperiksa SEBELUM body dibaca. Berkas tidak disimpan di server: langkah simpan mengunggah ulang berkas yang
- * sama (sidik SHA-256, 409 berkas_berubah) dan menghitung ulang klasifikasi di dalam transaksi (409
- * pratinjau_kedaluwarsa bila berbeda dari yang dilihat pemakai). Baris galat tidak disimpan (K7).
- * K30: sel kosong tidak menghapus nilai tersimpan; kolom yang tidak ada di berkas tidak disentuh.
- * K31/K19: personel baru berstatus Aktif; tanggal pensiun = tanggal lahir + 60 bila kolom TANGGAL LAHIR terisi
- * (K32, pemilik 2026-12-03), selainnya kosong ("perlu dilengkapi"); status personel lama tidak pernah diubah impor.
- *
- * R5H37 (K6, R6–R8): nomor = NRP atau NIP (tepat satu). Kunci pencocokan `nrp:<nomor>` / `nip:<nomor>`; nomor yang
- * tersimpan di KOLOM LAIN -> galat `nomor_beda_kolom` (tidak dipindah diam-diam, tidak dibuat ganda). Nomor baru wajib
- * format K4 (`nrp_tidak_sah`/`nip_tidak_sah`); nomor lama tidak standar yang sudah ada di DB tetap dicocokkan.
- * `galat[]`/`perubahan[]`: `nrp` = nomor yang terisi (nama kunci R5H33 dipertahankan) + `nomorJenis` 'NRP'|'NIP'.
- */
-
 export const SHEET_BAWAAN = 'DATA KGB DAN SL'
 export const MAKS_BERKAS = 5 << 20 // K7 (K29 gugur)
 export const MAKS_BARIS = 5000
 const MAKS_GALAT = 1000 // K44
 const MAKS_PERINGATAN = 1000 // R5H56 K9
-/**
- * R5H56 review S2 (pemilik 2026-12-17): paling banyak 100 pilihan BARU per daftar per impor. Nilai baru berikutnya
- * (urutan baris Excel) -> peringatan `pilihan_baru_terlalu_banyak`, kolomnya dilewati. Mencegah satu berkas membanjiri daftar.
- */
 export const MAKS_PILIHAN_BARU = 100
-/**
- * R5H56: isian yang nilai barunya otomatis masuk daftar (K4): [isian, kunci masterBaru, set_key, prefiks kode].
- * Jabatan/Bagian sejak R5H33; Dik* sejak R5H56. Agama dan Pangkat pertama TIDAK (K9: tak dikenal -> peringatan).
- */
 const OTOMATIS = Object.freeze([
   ['jabatan', 'jabatan', SET_OPSI.jabatan.key, SET_OPSI.jabatan.prefix],
   ['bagian', 'bagian', SET_OPSI.bagian.key, SET_OPSI.bagian.prefix],
@@ -93,8 +65,6 @@ async function urai(db, buf, namaSheet) {
     if (h.galat) galat.push({ baris: r, nrp: kolomNomor.map((c) => sel.get(c)?.v).find(Boolean) || undefined, ...h.galat })
     else baris.push({ baris: r, nilai: h.nilai, ada: h.ada, standar: h.standar, kgbTidakSah: h.kgbTidakSah, mentah: h.mentah })
   }
-  // K9: NRP (atau NIP, R5H37) ganda di dalam berkas -> semua barisnya galat. Dikelompokkan per NOMOR tanpa jenis kolom
-  // (review D2): nomor yang sama sebagai NIP di satu baris dan NRP di baris lain juga ganda, bukan dua personel baru.
   const kelompok = new Map()
   for (const b of baris) { const k = kunciNrp(nomorDari(b.nilai)); kelompok.set(k, [...(kelompok.get(k) ?? []), b]) }
   const sah = []
@@ -182,9 +152,6 @@ async function klasifikasi(db, hasil, KOLOM_ISIAN, { lock = false } = {}) {
       if (kanon) nilai.pangkatPertama = kanon
       else if (!(cur && cur.pangkatPertama === mentah.pangkatPertama && cur.jenis === nilai.jenis)) awas('pilihan_tidak_dikenal', 'pangkatPertama')
     }
-    // K31/K32 (pemilik 2026-12-03): tanggal pensiun = lahir + 60, otomatis tetapi bisa dikoreksi lewat form. Diisi
-    // untuk personel baru, atau bila tanggal pensiun masih kosong, atau bila tanggal lahir di berkas BERBEDA dari yang
-    // tersimpan. Koreksi manual tidak ditimpa selama tanggal lahirnya tetap.
     const pensiun = pensiunDariLahir(nilai.tanggalLahir)
     if (pensiun && (!cur || !cur.tanggalPensiun || cur.tanggalLahir !== nilai.tanggalLahir)) nilai.tanggalPensiun = pensiun
     if (!cur) { out.baru.push({ baris: b.baris, nilai }); continue }
@@ -226,8 +193,6 @@ async function simpan(c, k, KOLOM_ISIAN, actor) {
   const isian = Object.keys(KOLOM_ISIAN)
   const audit = []
   if (k.baru.length) {
-    // K31/K19: status Aktif, tanggal pensiun = lahir + 60 bila ada (K32), selainnya kosong; isian yang tidak ada di berkas = bawaan kolom.
-    // R5H37: kolom nomor yang tidak dipakai = NULL (CHECK 078), bukan ''.
     const nilaiKolom = (f, n) => (f === 'status' ? 'Aktif' : n[f] ?? (tgl.has(f) || f === 'nrp' || f === 'nip' ? null : ''))
     const r = await c.query(
       `INSERT INTO sdl_sumda_personel(${isian.map((f) => KOLOM_ISIAN[f]).join(',')},created_by,updated_by)
@@ -297,9 +262,6 @@ export function pasangImporPersonel(router, { pool, need, P, KOLOM_ISIAN }) {
   }))
 
   router.post('/impor', handle(async (req, res) => {
-    // K1: hak dulu, sebelum body multipart dibaca.
-    // Review R5H34 D1: pratinjau memperlihatkan data tersimpan (nilai lama, daftar hilang, kecocokan master),
-    // jadi impor juga menuntut hak baca. PERMIT_SQL tidak menurunkan read dari create/update.
     await need(req, P.read)
     await need(req, P.create)
     await need(req, P.update)

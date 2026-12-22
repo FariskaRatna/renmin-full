@@ -1,13 +1,3 @@
-/**
- * R5H12: uji alur Realisasi per kegiatan (migrasi 050) terhadap Pagu R5H11.
- *
- *   docker compose --env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml \
- *     -f infra/compose.harness.yaml run --rm --build -e SDL_HARNESS_API_BASE=http://api-express:8080 \
- *     --entrypoint node harness verify/r5h12-flow.js
- *
- * Tahun 2099; seluruh data ujinya dihapus di akhir (database pengembangan saja).
- * Butuh SDL_EVIDENCE_KEY yang valid di api-express (bukti dienkripsi).
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

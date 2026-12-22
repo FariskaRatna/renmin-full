@@ -1,17 +1,3 @@
-/**
- * Verifikasi R5H28: Subbagsumda Karier & Mutasi (migrasi 069). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h28-sumda-karier.js
- *
- * Yang dijaga: alur per jenis + penerapan ke Master Personel (K2/K21) · maker-checker di SQL dan CHECK
- * DB (K3/K9/K19) · transisi tidak sah · satu pengajuan terbuka per jenis (K11) · personel berubah/
- * terarsip/tidak aktif/belum lengkap (K10/K20/K26/K27) · validasi setara R5H27 · lampiran PDF
- * tersegel (K4/K12/K17/K22/K25) · audit tanpa data pribadi (K23) · aditif R5H27 (K13/K14).
- *
- * MENULIS KE DATABASE (personel berawalan UJI-R5H28-, dihapus di awal dan di akhir beserta pengajuan,
- * lampiran, riwayat, dan auditnya). Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

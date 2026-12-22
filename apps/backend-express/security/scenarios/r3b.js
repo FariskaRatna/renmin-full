@@ -3,14 +3,6 @@ import { contains, field, notContains, status, truthy } from '../assert.js'
 /** PDF minimal yang sah, byte-identik dengan yang dipakai suite Go. */
 const SAFE_PDF = Buffer.from('%PDF-1.7\n1 0 obj\n<<>>\nendobj\n%%EOF', 'latin1')
 
-/**
- * R3B — distribusi aman: lampiran, penerusan bertarget, dan pencabutan grant.
- * Port dari `r3b_integration_test.go`.
- *
- * Yang dibuktikan dan tidak bisa dilihat harness: dokumen yang didistribusikan
- * ke SATU orang tidak terlihat oleh rekan SE-UNIT yang tidak dialamatkan, dan
- * pencabutan grant langsung menutup akses pada sesi yang sedang hidup.
- */
 export async function verifyR3BSecureDistribution({ env, op, outsider, sa }) {
   truthy(op && outsider && sa, 'sesi op/outsider/SA belum ada')
 
@@ -183,8 +175,6 @@ export async function verifyR3BSecureDistribution({ env, op, outsider, sa }) {
   const download = await outsider.call('GET', path)
   status(download, 200, 'unduh oleh penerima')
   truthy(download.headers.get('content-disposition'), 'Content-Disposition hilang')
-  // octet-stream, bukan application/pdf: browser tidak boleh me-render berkas
-  // yang diunggah pengguna lain di origin aplikasi.
   truthy(
     download.headers.get('content-type') === 'application/octet-stream',
     `Content-Type unduhan ${download.headers.get('content-type')}, diharapkan application/octet-stream`,

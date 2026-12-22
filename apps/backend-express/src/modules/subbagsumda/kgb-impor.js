@@ -10,20 +10,6 @@ import { JUDUL_DIABAIKAN_KGB, KOLOM_KGB, WAJIB_KGB, normalisasiBarisKgb } from '
 import { cariJudul, normJudul } from './personel-normalisasi.js'
 import { HttpError, makeHandle, teks } from './umum.js'
 
-/**
- * R5H39 K13: impor Excel "RAKAP DAFTAR KGB YANG SUDAH SELESAI" ke register KGB (BUKAN ke Master Personel).
- *
- *   GET  /api/v1/subbagsumda/kgb/impor/contoh                                   kgb.impor -> .xlsx judul kolom + Petunjuk
- *   POST /api/v1/subbagsumda/kgb/impor?mode=pratinjau[&sheet=]                  kgb.read + kgb.impor, multipart `file`
- *   POST /api/v1/subbagsumda/kgb/impor?mode=simpan&sidik=&harap=[&sheet=]       berkas yang sama -> satu transaksi
- *
- * Pola R5H33: hak diperiksa SEBELUM berkas dibaca; berkas tidak disimpan (sidik SHA-256 -> 409 berkas_berubah);
- * klasifikasi dihitung ulang di dalam transaksi (harap beda -> 409 pratinjau_kedaluwarsa). Baris galat tidak disimpan.
- * Personel dicocokkan lewat nomor di kolom NRP ATAU NIP Master (NIP 18 digit di kolom NRP berkas ikut cocok).
- * Kunci register (personel, TMT): baru -> INSERT; ada -> sama/berubah (sel kosong tidak menghapus, pola K30).
- * Master Personel TIDAK disentuh (K13). Gaji tampil di pratinjau (R14), tidak pernah di audit, riwayat, atau galat.
- */
-
 export const SHEET_BAWAAN_KGB = '2025-2026'
 const MAKS_BERKAS = 5 << 20
 const MAKS_BARIS = 5000
@@ -89,10 +75,6 @@ async function urai(db, buf, namaSheet) {
 const tglTeks = (kol) => (['tmt', 'kep_tanggal', 'kep_tmt', 'berikutnya', 'sk_gaji_tanggal'].includes(kol) ? '::text' : '')
 const sama = (f, a, b) => (f === 'gajiLama' || f === 'gajiBaru' || f === 'mkg' ? Number(a) === Number(b) : (a ?? null) === (b ?? null))
 
-/**
- * Pencocokan personel + klasifikasi baru/berubah/sama. `lock` = di dalam transaksi simpan: personel FOR SHARE lebih
- * dulu, baru register FOR UPDATE (urutan kunci sama dengan POST /kgb).
- */
 async function klasifikasi(db, hasil, { lock = false } = {}) {
   const g = []
   const tambahGalat = (b, kode, kolom) => g.push({ baris: b.baris, nrp: b.nilai.nomor, nomorJenis: b.nilai.nomorJenis, kode, kolom })
@@ -178,10 +160,6 @@ async function klasifikasi(db, hasil, { lock = false } = {}) {
 const ringkasan = (k, jumlahBaris) => ({
   baris: jumlahBaris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, galat: k.galat.length, peringatan: k.peringatan.length,
 })
-/**
- * Review D3: `harap` = hitungan + sidik isi klasifikasi (kunci baris baru, id:version baris berubah dan sama). Koreksi register
- * oleh orang lain di antara pratinjau dan simpan mengubah version -> 409 pratinjau_kedaluwarsa, walau hitungannya sama.
- */
 function harapDari(r, k) {
   const isi = [
     ...k.baru.map((b) => `b:${b.p.id}|${b.nilai.tmt}`).sort(),

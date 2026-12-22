@@ -1,11 +1,3 @@
-/**
- * R5H44 — hak baca menu sumber di WHERE untuk rujukan Perkasatfung (J6, J10; rencana § 5).
- *
- * Tiga query membaca Perpol/Dokumen Hukum: cari, penyalinan saat simpan, dan detail. Ketiganya HARUS memuat predikat
- * `hakBaca` dengan permission baca/kelola menu sumber itu sendiri; lapis pertama (`perkasatfung.manage`/`.read`) tidak
- * cukup, karena pemegang Perkasatfung belum tentu boleh membaca Perpol. Router sungguhan dijalankan dengan pool tiruan
- * (tanpa database). Kalau predikat atau argumennya hilang, test ini merah.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

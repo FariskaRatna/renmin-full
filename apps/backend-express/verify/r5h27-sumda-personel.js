@@ -1,19 +1,3 @@
-/**
- * Verifikasi R5H27: Subbagsumda Master Personel + Monitoring Pensiun + Dashboard (migrasi 068).
- * EXPRESS SAJA (tidak ada padanan Go):
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h27-sumda-personel.js
- *
- * Yang dijaga: salinan registry (K3) · CRUD + versi + NRP ganda + validasi · rumus tahap
- * H-60/H-30/H-14/H-7/JATUH_TEMPO tepat di batas (K6) dan menurut WIB, bukan UTC (R5) · status
- * hanya Aktif yang dipantau (K7; R5H33 K2: status Aktif/Tidak aktif) · tinjau bersama unit + reset saat tanggal dikoreksi (K8)
- * + payload basi ditolak utuh · matriks hak (K2/K5) · dashboard (K10/K19) · audit tanpa PII.
- *
- * MENULIS KE DATABASE (NRP berawalan 992727 — angka sintetis berbulan 27, R5H37 —, dihapus di awal dan di akhir beserta auditnya).
- * Hanya untuk database pengembangan. Akun op/staf/kasubbagsumda, kabagrenmin, kasubbagren harus
- * sudah mengganti password.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

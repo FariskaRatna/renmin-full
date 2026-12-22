@@ -1,14 +1,6 @@
 import { contains, field, status, truthy } from '../assert.js'
 import { dueInDays } from './r3c.js'
 
-/**
- * R3D3 — persetujuan akhir pimpinan.
- * Port dari `r3d3_integration_test.go`.
- *
- * Pemisahan yang diuji: penerbit mengajukan, PIMPINAN memutuskan, dan keduanya
- * tidak boleh orang yang sama — bahkan ketika penerbit diberi grant Kabag yang
- * identik. Itu dibuktikan secara eksplisit di tengah skenario.
- */
 export async function verifyR3D3Leadership({ env, op, sa }) {
   truthy(op && sa, 'sesi op/SA belum ada')
 
@@ -154,9 +146,6 @@ export async function verifyR3D3Leadership({ env, op, sa }) {
     'putuskan tanpa CSRF',
   )
 
-  // Penerbit diberi grant Kabag yang SAMA PERSIS. Ia tetap tidak boleh
-  // memutuskan kasusnya sendiri — pemisahan ini tidak bisa dibeli dengan hak
-  // akses.
   await env.grant(manager.id, 'br_kabagrenmin', 'subbagren', 'unit', {
     reason: 'Prove self-approval blocked',
   })

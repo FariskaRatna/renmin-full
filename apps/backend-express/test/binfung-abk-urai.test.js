@@ -1,7 +1,3 @@
-/**
- * R5H48 — pengurai Excel Rekapitulasi SI ABK (abk-urai.js), tanpa database. Workbook dibuat buildXlsx berbentuk ekspor
- * SI ABK (verify/abk-buku-uji.js).
- */
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import test from 'node:test'

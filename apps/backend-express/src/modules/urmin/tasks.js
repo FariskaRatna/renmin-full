@@ -1,16 +1,6 @@
 import { isDemoSuperadmin } from '../../access/devdemo.js'
 import { recipientEligible, UUID_RE, validDate } from './shared.js'
 
-/**
- * Tugas disposisi, port dari internal/urmin/r3c.go dan r3d.go.
- *
- * Diletakkan terpisah karena dipakai DUA mount: `surat-masuk` memakainya untuk
- * `/disposition-tracking` dan untuk akses lampiran oleh penerima disposisi,
- * sedangkan mount `dispositions` nanti memakainya seluruhnya. Menyalinnya dua
- * kali berarti `taskChainValid` bisa tertinggal di salah satu tempat saat
- * aturan rantainya berubah.
- */
-
 const UNITS = ['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung']
 
 const DISPOSITION_PERMISSIONS = [
@@ -35,13 +25,6 @@ export const TASK_SELECT = `SELECT t.id::text AS id,t.distribution_id::text AS d
  LEFT JOIN sdl_urmin_disposition_reviews rev ON rev.disposition_id=t.id
  LEFT JOIN sdl_users reviewer ON reviewer.id=rev.reviewed_by`
 
-/**
- * Padanan dispositionSLA (r3d.go:15).
- *
- * Perhatikan batas "terlambat": tugas selesai dianggap tepat waktu kalau
- * selesainya SEBELUM due + 24 jam, bukan sebelum due. Jadi menyelesaikan pada
- * hari jatuh tempo masih tepat waktu sepanjang hari.
- */
 export function dispositionSLA(task, now) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(task.dueDate ?? '')) return 'unknown'
   const due = new Date(`${task.dueDate}T00:00:00Z`)
@@ -96,12 +79,6 @@ export async function loadTask(pool, id) {
   return rows.length === 0 ? undefined : mapTask(rows[0])
 }
 
-/**
- * Padanan dispositionEligible (r3c.go:70).
- *
- * Berbeda dari recipientEligible: scope 'own' DITERIMA di sini, karena yang
- * dialamatkan adalah tugasnya sendiri, bukan register surat Urmin.
- */
 export async function dispositionEligible(pool, user, unit, classification, permission) {
   if (!UUID_RE.test(user ?? '') || !UNITS.includes(unit)) return false
   if (classification !== 'biasa' && classification !== 'penting') return false
@@ -124,10 +101,6 @@ export async function dispositionEligible(pool, user, unit, classification, perm
   return rows[0].ok === true
 }
 
-/**
- * Padanan currentIssuer (r3c.go:95). Mencabut grant atas distribusi asal
- * sekaligus mencabut akses ke seluruh tugas turunannya.
- */
 export async function currentIssuer(pool, distributionId, issuer, unit, classification) {
   const { rows } = await pool.query(
     'SELECT recipient_user::text AS owner,recipient_unit,status FROM sdl_urmin_distributions WHERE id=$1',
@@ -141,13 +114,6 @@ export async function currentIssuer(pool, distributionId, issuer, unit, classifi
   return dispositionEligible(pool, issuer, unit, classification, 'urmin.disposisi.issue')
 }
 
-/**
- * Padanan taskChainValid (r3c.go:117).
- *
- * Menelusuri SETIAP hop dari distribusi asal → induk → anak. Tidak ada akses
- * implisit se-unit, tidak ada grant basi, tidak ada siklus, dan tidak ada
- * jalur lebih dari dua kali teruskan (akar depth=0, daun depth<=2).
- */
 export async function taskChainValid(pool, task) {
   const seen = new Set()
   let node = task
@@ -193,13 +159,6 @@ export async function taskParty(pool, user, task) {
   return dispositionEligible(pool, user, task.unit, task.classification, 'urmin.disposisi.execute')
 }
 
-/**
- * Padanan dispositionAttachmentAccess (r3c.go:169).
- *
- * Penerima tugas boleh membaca lampiran privat HANYA dari disposisinya sendiri
- * yang masih hidup. Jalur ini tidak pernah memberi hak melihat register surat
- * Urmin — itu sebabnya ia terpisah dari Engine A, bukan menambah permission.
- */
 export async function dispositionAttachmentAccess(pool, user, doc) {
   if (!UUID_RE.test(user ?? '') || doc.status !== 'registered') return false
   const { rows } = await pool.query(
@@ -212,10 +171,6 @@ export async function dispositionAttachmentAccess(pool, user, doc) {
   return false
 }
 
-/**
- * Padanan validDispositionDue (r3c.go:261): tanggal sah, tidak di masa lalu,
- * dan tidak lebih dari satu tahun ke depan. Dihitung terhadap HARI INI UTC.
- */
 export function validDispositionDue(value) {
   if (!validDate(value)) return false
   const today = new Date()
@@ -237,13 +192,6 @@ export function dispositionReviewEligible(task, reviewer) {
   )
 }
 
-/**
- * Padanan forwardingAllowed (r3d2.go:15).
- *
- * Meneruskan adalah kemampuan BARU yang berdiri sendiri — tidak tersirat dari
- * `execute` maupun dari keanggotaan unit distribusinya. Kedalaman dibatasi 2,
- * jadi tugas pada depth 2 tidak bisa diteruskan lagi.
- */
 export async function forwardingAllowed(pool, user, parent) {
   if (parent.assigneeId !== user || parent.status !== 'in_progress' || parent.depth >= 2) {
     return false
@@ -252,16 +200,6 @@ export async function forwardingAllowed(pool, user, parent) {
   return dispositionEligible(pool, user, parent.unit, parent.classification, 'urmin.disposisi.forward')
 }
 
-/**
- * Padanan dispositionPathUsers (r3d2.go:28).
- *
- * Mengembalikan SELURUH orang di sepanjang jalur, supaya tugas tidak bisa
- * dialihkan kembali ke penerbitnya atau ke pihak mana pun yang lebih awal —
- * termasuk kakek. Itu pencegahan siklus, bukan sekadar larangan menugasi diri.
- *
- * Melempar kalau rantainya tidak masuk akal; Go mengembalikan error dan
- * pemanggilnya memetakannya ke 503.
- */
 export async function dispositionPathUsers(pool, task) {
   const blocked = new Set()
   const seen = new Set()
@@ -280,14 +218,6 @@ export async function dispositionPathUsers(pool, task) {
 
 const LEADERSHIP_PERMISSIONS = ['urmin.disposisi.final.monitor', 'urmin.disposisi.final.approve']
 
-/**
- * Padanan leadershipAllowed (r3d3.go:18).
- *
- * Wewenang pimpinan TIDAK diwarisi dari hak baca. Ia menuntut grant
- * `br_kabagrenmin` yang masih hidup di unit DAN klasifikasi yang sama, untuk
- * setiap pembacaan maupun keputusan. Superadmin dilarang secara eksplisit
- * walau grant-nya keliru diberikan.
- */
 export async function leadershipAllowed(pool, user, unit, classification, permission) {
   if (!UUID_RE.test(user ?? '') || !LEADERSHIP_PERMISSIONS.includes(permission)) return false
   if (classification !== 'biasa' && classification !== 'penting') return false
@@ -310,13 +240,6 @@ export async function leadershipAllowed(pool, user, unit, classification, permis
   return rows[0].ok === true
 }
 
-/**
- * Padanan finalState (r3d3.go:54). Mengembalikan undefined kalau belum pernah
- * diajukan; pemanggil menggantinya dengan status 'not_submitted'.
- *
- * Field ber-`omitempty` di Go HILANG dari respons saat kosong, bukan muncul
- * sebagai null — jadi hanya yang terisi yang ditulis di sini.
- */
 export async function finalState(pool, rootId) {
   const { rows } = await pool.query(
     `SELECT status,submitted_by::text AS submitted_by,submitted_at,decided_by::text AS decided_by,
@@ -340,11 +263,6 @@ export function notSubmitted() {
   return { status: 'not_submitted', version: 0 }
 }
 
-/**
- * Padanan progressPercent (r3d3.go:72). Sembilan puluh persen pertama mewakili
- * tugas yang sudah ditelaah dan disetujui; sisanya baru terisi oleh
- * persetujuan final. Pembagiannya INTEGER, seperti di Go.
- */
 export function progressPercent(reviewed, total, status) {
   if (total <= 0) return 0
   if (status === 'approved') return 100
@@ -354,15 +272,6 @@ export function progressPercent(reviewed, total, status) {
 /** Dilempar saat ada mata rantai yang grant-nya sudah basi atau dicabut. */
 export class ChainInactive extends Error {}
 
-/**
- * Padanan taskProgress (r3d3.go:81).
- *
- * Menelusuri seluruh pohon tugas lewat WITH RECURSIVE, lalu memvalidasi ULANG
- * rantai setiap simpulnya. Itu mahal — satu loadTask plus satu taskChainValid
- * per simpul — tapi disengaja: satu mata rantai yang grant-nya dicabut membuat
- * seluruh kasus tidak bisa disetujui maupun dilaporkan, dan itu harus terdeteksi
- * di sini, bukan saat persetujuan final.
- */
 export async function taskProgress(pool, root, finalStatus) {
   const { rows } = await pool.query(
     `WITH RECURSIVE chain AS (
@@ -399,21 +308,6 @@ export function autoCloseSimpleCandidate(root, state, progress) {
   )
 }
 
-/**
- * Padanan markSimpleDispositionComplete (r3d3.go:147).
- *
- * Pada alur demo Urmin yang pendek, Kabagrenmin yang menugaskan satu tugas
- * sudah menelaah dan menyetujui hasilnya. Telaah itu SEKALIGUS keputusan
- * penutup — tidak perlu pengajuan final kedua dari orang yang sama.
- *
- * Grant historis dipakai sebagai bukti peran saat menerbitkan, BUKAN sebagai
- * otorisasi: query di bawah sengaja tidak memeriksa `revoked_at` maupun
- * `expires_at`, supaya grant demo yang kedaluwarsa setelah 7 hari tidak
- * memutar balik penyelesaian yang sudah disetujui dari 100% menjadi 90%.
- * Visibilitas dan perubahan tetap lewat taskChainValid yang berlaku sekarang.
- *
- * Memutasi `state` dan `progress` di tempat, seperti pointer di Go.
- */
 export async function markSimpleDispositionComplete(pool, root, state, progress) {
   if (!autoCloseSimpleCandidate(root, state.status, progress)) return
   const { rows } = await pool.query(

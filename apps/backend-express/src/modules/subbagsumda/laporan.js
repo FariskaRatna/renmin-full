@@ -14,22 +14,6 @@ import { proyeksiPensiunSql, tahapSql } from './personel.js'
 import { periodeSah } from './ukp-aturan.js'
 import { GOLONGAN_PNS, HARI_INI, HttpError, makeHandle, permit } from './umum.js'
 
-/**
- * R5H32: Subbagsumda — Laporan & Analitik + ekspor CSV. EXPRESS SAJA. Dokumen: docs/R5H32-SUMDA-ARSIP-LAPORAN.md.
- *
- *   GET /api/v1/subbagsumda/laporan/capabilities
- *   GET /api/v1/subbagsumda/laporan/ringkasan?tahun=
- *   GET /api/v1/subbagsumda/laporan/ekspor/:modul?<filter modul>        → text/csv (K18–K22, K41–K44)
- *
- * Hak: R personel.read (halaman) · E laporan.export · Rk kinerja.read · Ri inventaris.read · Ra arsip.read · Xa arsip.restricted
- *   · Rv kendaraan.read (R5H46).
- * K37: setiap blok agregat hanya dihitung bila pemanggil memegang hak modulnya; selain itu `null` (bukan nol).
- * K36/R2: angka arsip atas baris TERLIHAT (bolehArsip); rincian per kerahasiaan hanya untuk Xa.
- * Satu koneksi per ringkasan dalam transaksi REPEATABLE READ READ ONLY (angka kartu = grafik) + statement_timeout 5s.
- * Rumus tahap (pensiun, kompetensi, aset, retensi) dan predikat visibilitas DIIMPOR dari modul asal — tidak disalin.
- * Berkas ini boleh mengimpor modul lain; tidak ada modul yang mengimpor berkas ini.
- */
-
 const P = {
   read: 'subbagsumda.personel.read',
   export: 'subbagsumda.laporan.export',
@@ -249,8 +233,6 @@ export function createSumdaLaporanRouter({ pool }) {
     if (rows.length > BATAS_EKSPOR) throw new HttpError(413, 'terlalu_banyak') // K21: sebelum satu byte pun dikirim, tidak diaudit
     const buf = berkasCsv(header, rows.map(m.baris))
     const tgl = (await pool.query(`SELECT to_char(${HARI_INI},'YYYYMMDD') AS d`)).rows[0].d
-    // K43: audit LEBIH DULU dalam transaksi sendiri; gagal → 503 JSON tanpa data. Nama berkas ASCII dari daftar putih
-    // modul + tanggal, jadi header tidak bisa melempar setelah audit (alasan urutan header-dulu di R5H28 S1).
     try { await withTransaction(pool, (c) => auditEkspor(c, req.actor, modul, rows.length, filter)) } catch { throw new HttpError(503, 'database_unavailable') }
     pasangHeaderCsv(res, `sumda-${modul}-${tgl}.csv`)
     res.status(200).end(buf)

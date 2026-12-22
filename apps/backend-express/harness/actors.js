@@ -1,13 +1,5 @@
 import { HttpClient } from './client.js'
 
-/**
- * Aktor = persona dengan sesi tersendiri. Daftar ini mengikuti 13 akun yang
- * dibuat cmd/seed-bagrenmin/main.go:29-44, ditambah anonim dan Superadmin.
- *
- * Scope tiap akun berbeda (own / assigned / unit) dan itu disengaja: endpoint
- * yang sama diuji dari sudut pandang yang berbeda, karena otorisasi SDL
- * memutuskan per dokumen, bukan per endpoint.
- */
 export const ACTOR_USERNAMES = {
   opUrmin: 'op-urmin',
   stafUrmin: 'staf-urmin',
@@ -28,9 +20,6 @@ export async function buildActors(config, db, wanted) {
     const client = new HttpClient(config)
 
     if (key === 'anon') {
-      // Anonim tetap mengambil cookie CSRF: tanpa itu setiap mutation gagal di
-      // gerbang CSRF (403) sebelum sempat menyentuh gerbang autentikasi (401),
-      // sehingga yang terekam bukan perilaku yang dimaksud.
       await client.ensureCsrf()
       actors.set(key, { key, client, available: true, reason: 'tanpa sesi' })
       continue

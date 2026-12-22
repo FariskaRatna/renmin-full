@@ -1,8 +1,3 @@
-/**
- * R5H52 Absen — urutan hak di router sungguhan dengan pool tiruan (pola sumda-rutin-hak.test.js):
- * hak diputus lewat PERMIT_SQL SEBELUM query data atau body dibaca; impor simpan menuntut personel.update (R5) sebelum
- * body multipart dibaca; HEAD /unduh -> 405 tanpa query; path tak dikenal berhenti di notFound router Absen.
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

@@ -1,7 +1,3 @@
-/**
- * R5H56: daftar pilihan Master Personel dikelola Superadmin — bagian murni (tanpa DB).
- * Jalankan: npm test   (dari apps/backend-express)
- */
 import assert from 'node:assert/strict'
 import test from 'node:test'
 

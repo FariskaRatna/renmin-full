@@ -1,18 +1,3 @@
-/**
- * Verifikasi R5H57: daftar pilihan Subbagsumda tahap 2 dikelola Superadmin (migrasi 106). EXPRESS SAJA:
- *
- *   E="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.rustfs.yaml"
- *   docker compose $E -f infra/compose.harness.yaml --profile harness run --rm --build --entrypoint node \
- *     -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h57-sumda-master-data-tahap2.js
- *
- * A isi awal + skema 106 · B Superadmin di Master Data (batas, huruf besar K9, beda huruf 409) · C ganti nama berantai per tabel
- * (terarsip/Dihapus ikut, versi +1, kolom lain tetap, audit {set,code,jumlah}, set R5H56 tidak berantai, > 10.000 → 409) ·
- * D formulir lima modul (di luar daftar 400, kanonik, nilai lama dipertahankan, formulir basi 409) · E hapus (K11) ·
- * F filter, ekspor, laporan, rute opsi · G impor DATA R4 (masterBaru, impor ulang, 101 jenis baru) · H balapan · I pembersihan.
- *
- * MENULIS KE DATABASE: baris berawalan "R5H57UJI" (diklat, aset kode "UJI-R5H57-", paket, kendaraan rangka "UJIR5H57"),
- * personel bernomor awalan 992757, dan pilihan yang muncul sesudah potret awal. Semuanya dihapus di awal dan akhir.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

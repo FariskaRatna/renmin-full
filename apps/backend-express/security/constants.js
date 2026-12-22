@@ -1,13 +1,3 @@
-/**
- * Nilai tetap yang ditiru persis dari suite Go
- * (`internal/securitytest/security_integration_test.go:32`).
- *
- * Secret dan kunci bukti sengaja berupa byte berulang, bukan acak: suite ini
- * MENYUNTIK baris `sdl_login_challenges` langsung ke database dengan HMAC yang
- * dihitung sendiri, jadi nilainya harus diketahui alat uji. Keduanya hanya
- * pernah ada di database ephemeral yang dibuang setiap kali.
- */
-
 export const ORIGIN = 'http://127.0.0.1:5174'
 export const FIXTURE_PASSWORD = 'SDL-R2D5-Temporary-Test-Only-Password!'
 

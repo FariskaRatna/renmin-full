@@ -5,15 +5,6 @@ export function dueInDays(n) {
   return new Date(Date.now() + n * 86400000).toISOString().slice(0, 10)
 }
 
-/**
- * R3C + R3D1 — rantai disposisi dan telaah hasilnya.
- * Port dari `r3c_integration_test.go`.
- *
- * Inti yang diuji: tugas disposisi adalah kewenangan PER ORANG, bukan per
- * unit. Rekan se-unit yang tidak ditugaskan tidak melihat tugasnya, pelaksana
- * tidak boleh menelaah pekerjaannya sendiri, dan penerbit tidak boleh
- * menerima tugas yang ia terbitkan.
- */
 export async function verifyR3CDisposition({ env, op, sa }) {
   truthy(op && sa, 'sesi op/SA belum ada')
 

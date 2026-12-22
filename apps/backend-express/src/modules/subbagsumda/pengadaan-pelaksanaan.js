@@ -8,40 +8,12 @@ import { respond } from '../subbagren/shared.js'
 import { simpanLampiran } from './lampiran.js'
 import { HttpError, body, idParam, kelompokDokumen, tanggal, teks } from './umum.js'
 
-/**
- * R5H51 bagian E: isian tahap Pelaksanaan Paket Almatsus (migrasi 100). EXPRESS SAJA.
- * Dokumen: docs/R5H51-SUMDA-ALMATSUS-PERSIAPAN.md § Bagian E (K-E1–K-E9). Dipasang di router paket lewat pengadaan.js;
- * otorisasi sama dengan Persiapan/Kontrak (manage untuk mutasi, diputus di SQL sebelum data dibaca).
- *
- *   POST   /:id/rapat                       {jenis: kickoff|pengendalian, tanggal, uraian} → 201 {id, item}
- *   PATCH  /:id/rapat/:rapatId              {tanggal, uraian, version}
- *   DELETE /:id/rapat/:rapatId              hapus lunak rapat beserta berkasnya (berkas tetap tersimpan)
- *   POST   /:id/pelaksanaan/berkas          multipart file + butir (paparan|dokumentasi + rapatId [+ gantiId] | bast + terminKe)
- *   DELETE /:id/pelaksanaan/berkas/:berkasId hapus lunak satu berkas rapat (semua versinya)
- *   DELETE /:id/pelaksanaan/bast/:ke        hapus lunak BAST satu termin (semua versinya)
- *   POST   /:id/serah-terima/berkas         bagian F: multipart file = BAST serah terima (butir bast tanpa termin_ke), berversi
- *   Unduh lewat GET /:id/berkas/:berkasId (pengadaan-persiapan.js; selalu attachment + nosniff + CSP sandbox).
- *
- * Bagian F (pemilik 2026-12-12: "serah terima cukup upload dokumen bast doang, habis itu selesai"): BAST serah terima = baris berkas
- * butir 'bast' dengan termin_ke NULL (tanpa migrasi; BAST termin selalu ber-termin_ke). Hanya saat tahap 4 atau paket Selesai.
- *
- * Berkas: PDF, JPG, PNG, DOCX, XLSX, PPTX ≤ 10 MB; tipe diputus dari ISI (tipeBerkasDariIsi: PDF terenkripsi/berbahaya dan
- * Office bermakro/bertautan eksternal ditolak), lalu disegel (SDL1) seperti PDF Persiapan.
- * Semua rute hanya saat tahap ≥ 3 (Kontrak sudah selesai) → selain itu 409 tahap_belum_dimulai.
- * K-E7: setelah Pelaksanaan ditandai selesai, kick off / rapat pengendalian / BAST harus tetap lengkap → 409 pelaksanaan_terkunci.
- * KUNCI: baris paket (FOR UPDATE) selalu lebih dulu. Objek berkas disimpan SEBELUM transaksi (R6C).
- */
-
 export const BUTIR_PELAKSANAAN = Object.freeze(['paparan', 'dokumentasi', 'bast'])
 const BUTIR_RAPAT = Object.freeze(['paparan', 'dokumentasi'])
 const JENIS_RAPAT = Object.freeze(['kickoff', 'pengendalian'])
 const MAKS_BERKAS = 10 << 20
 const MAKS_PENGENDALIAN = 24
 const MAKS_BERKAS_RAPAT = 40
-/**
- * Review D1 (2026-12-12): batas berkas rapat per PAKET, termasuk yang sudah dihapus lunak (rapat maupun berkasnya). Tanpa ini batas per
- * rapat bisa diakali dengan siklus buat rapat → unggah 40 berkas → hapus rapat. 500 > kebutuhan wajar (kick off + belasan pengendalian).
- */
 const MAKS_BERKAS_RAPAT_PAKET = 500
 const MAKS_VERSI_BAST = 40
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|jpe?g|png|docx|xlsx|pptx)$/iu
@@ -78,10 +50,6 @@ const petaBerkas = (b) => ({
 })
 const urutUlang = (v) => v.map((x, j) => ({ ...x, versi: v.length - j }))
 
-/**
- * Isian Pelaksanaan untuk detail paket. `termin` = kontrak.termin dari muatKontrak (ke, persen, tanggal, jumlah sudah dihitung)
- * supaya jumlah dan nilainya satu sumber dengan lembar Kontrak (K-E4).
- */
 export async function muatPelaksanaan(q, id, item, termin) {
   const rapat = (await q.query(
     `SELECT id::text,jenis,tanggal::text AS tanggal,uraian FROM sdl_sumda_pengadaan_rapat

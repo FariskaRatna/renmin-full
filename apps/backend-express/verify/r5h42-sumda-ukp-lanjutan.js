@@ -1,16 +1,3 @@
-/**
- * Verifikasi R5H42: Subbagsumda UKP lanjutan (migrasi 085). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h42-sumda-ukp-lanjutan.js
- *
- * Bagian 0 (aturan murni) juga bisa dijalankan tanpa database: `R5H42_MURNI=1 node verify/r5h42-sumda-ukp-lanjutan.js`.
- *
- * Yang dijaga: 0 aturan pedoman perwira (setiap sel tabel § 1.1), periode 1 Jan/1 Jul, eselon, bintara + percepatan,
- * daftar berkas · 1 GET /ukp · 2 GET /ukp/bintara(/rekap) · 3 kolom Master (formulir, impor, opsi) · 4 checklist berkas ·
- * 5 ekspor + filter periode + dashboard · 6 CSRF. (R19 pemegang U tanpa R diuji di x21, yang punya role uji U saja.)
- * MENULIS KE DATABASE (personel NRP/NIP berawalan 992742 dan berkas/audit miliknya; dihapus di awal dan di akhir).
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'
@@ -192,10 +179,6 @@ async function call(a, method, path, body, extra = {}) {
 }
 const short = (r) => `HTTP ${r.status} ${r.text.slice(0, 240)}`
 
-/**
- * Personel uji lewat SQL. Bawaan: perwira Polri Aktif tanpa pendidikan. Tanggal ditulis apa adanya (uji § 1–2
- * membandingkan dengan fungsi murni, bukan dengan tanggal tetap).
- */
 async function personel(label, actor, v = {}) {
   const x = { nrp: N(label), nip: null, jenis: 'Polri', pangkat: 'AKP', status: 'Aktif', pensiun: '2060-01-01', bagian: '',
     perwira: null, terakhir: null, mds: null, dikbang: '', dikum: '', dikumStatus: '', akreditasi: '', nivelering: '', dikjur: '',

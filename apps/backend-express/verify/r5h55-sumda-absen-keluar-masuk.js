@@ -1,16 +1,3 @@
-/**
- * Verifikasi R5H55: Subbagsumda — Absen tahap 3 (register Keluar-Masuk, riwayat Sprin Luar Struktur; migrasi 104). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h55-sumda-absen-keluar-masuk.js
- *
- * Rencana § 8.2 (docs/R5H55-SUMDA-ABSEN-KELUAR-MASUK.md): A hak · B CRUD Keluar-Masuk · C tindak lanjut · D unduh · E Luar Struktur ·
- * F impor (sheet KM + kolom Sprin, ulang tanpa ganda) · G tutup buku membekukan kejadian · K audit tanpa data pribadi.
- *
- * MENULIS KE DATABASE: personel ber-NRP sintetis awalanUji('55'), bagian bernama memuat "UJI-R5H55 ", kejadian ber-no. TR berawalan
- * "UJI-R5H55". Tutup buku HANYA dijalankan kalau DB belum punya arsip; arsip run ini dihapus lewat SQL di akhir (khusus DB dev).
- * Urutan bersih-bersih (T18): arsip_mutasi → arsip → Sprin → kejadian → formasi → bagian → personel → audit.
- */
 import { inflateRawSync } from 'node:zlib'
 
 import pg from 'pg'

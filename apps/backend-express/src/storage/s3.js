@@ -1,19 +1,5 @@
 import { createHash, createHmac } from 'node:crypto'
 
-/**
- * R6C K26: klien S3 minimal (path-style, AWS Signature V4) untuk RustFS.
- *
- * Sengaja BUKAN @aws-sdk/client-s3: kita hanya butuh lima operasi, dan SDK itu menarik puluhan paket
- * @smithy/* ke dalam image produksi. Penandatanganan memakai node:crypto dan diuji dengan vektor
- * resmi AWS (test/storage.test.js); perilaku nyata diuji terhadap RustFS (verify/r6c-object-storage.js).
- *
- * Kontrak galat:
- *   - get() mengembalikan null untuk 404 (objek tidak ada) — pemanggil menganggapnya rusak/hilang.
- *   - Galat jaringan, timeout, dan status selain sukses/404 dilempar sebagai S3Error. Lapisan files.js
- *     menerjemahkannya menjadi FileStorageUnavailable (503 file_storage_unavailable).
- *   - Pesan galat TIDAK memuat kredensial, header Authorization, maupun isi objek.
- */
-
 export class S3Error extends Error {
   constructor(message, status = 0) {
     super(message)
@@ -38,11 +24,6 @@ export function uriEncode(value, keepSlash = false) {
   return out
 }
 
-/**
- * Tanda tangan SigV4 murni (tanpa I/O), diekspor untuk diuji dengan vektor resmi.
- * `headers`: objek nama->nilai (nama huruf kecil), WAJIB memuat `host`, `x-amz-date`, `x-amz-content-sha256`.
- * `path`: path kanonik yang SUDAH di-encode. `query`: objek nama->nilai mentah.
- */
 export function signV4({ method, path, query = {}, headers, payloadHash, accessKey, secretKey, region, service = 's3' }) {
   const amzDate = headers['x-amz-date']
   const day = amzDate.slice(0, 8)

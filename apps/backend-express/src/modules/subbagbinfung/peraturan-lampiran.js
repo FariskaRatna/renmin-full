@@ -8,26 +8,6 @@ import { bukaPdfDari, pasangHeaderUnduh, simpanLampiran } from '../subbagsumda/l
 import { tipeBerkasDariIsi } from './berkas-aman.js'
 import { HttpError, body, idParam, teks } from './umum.js'
 
-/**
- * R5H41 K4 / R5H43: lampiran berversi menu peraturan (Dokumen Hukum, Perpol). Dipasang ke router peraturan.js; semua
- * yang dibagi (tabel jenis `T`, hak, kunci dokumen, riwayat, audit, batas) DISUNTIKKAN oleh pemanggil, jadi tidak ada
- * impor melingkar. Nama tabel hanya dari jenisPeraturan(), tidak pernah dari masukan pengguna.
- *
- *   POST /:id/lampiran                              multipart file (+catatan) -> lampiran baru, v1
- *   POST /:id/lampiran/:lampId/versi                multipart file (+catatan) -> versi berikutnya ("Ganti")
- *   GET  /:id/lampiran/:lampId/versi                daftar versi (tanpa isi berkas)
- *   GET  /:id/lampiran/:lampId/versi/:versi/berkas  unduh (`terbaru` atau 1..20)
- *   POST /:id/lampiran/:lampId/hapus                berkas dihapus (soft), semua versi tetap
- *
- * Tipe berkas diputus dari ISI (tipeBerkasDariIsi, satu sumber dengan Perkasatfung): hanya PDF dan DOCX. Unduhan
- * selalu attachment octet-stream + nosniff + CSP sandbox.
- *
- * Versi lama TIDAK PERNAH ditimpa atau dihapus: kode ini hanya INSERT ke tabel versi.
- * R6C W2: objek disimpan SEBELUM transaksi (simpanLampiran) dan diambil SETELAH baris lolos query ber-rantai dan
- * ber-hak (WHERE); tidak ada I/O object storage di dalam transaksi. Hak diperiksa SEBELUM body dibaca (403 mendahului
- * 413), lalu batas berkas/versi (409 mendahului 413).
- */
-
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|docx)$/iu
 
 export function pasangRuteLampiranPeraturan(router, d) {
@@ -93,8 +73,6 @@ export function pasangRuteLampiranPeraturan(router, d) {
       const n = (await c.query(
         `SELECT count(*) FILTER (WHERE dihapus_at IS NULL)::int AS aktif, count(*)::int AS semua
            FROM ${T}_lampiran WHERE dokumen_id=$1::uuid`, [id])).rows[0]
-      // Aktif ≤ 10 DAN total termasuk yang dihapus ≤ 30: berkas tidak pernah dihapus fisik, jadi tanpa batas total
-      // siklus unggah-hapus menumbuhkan disk tanpa batas (pola review R5H38 D1).
       if (n.aktif >= d.MAKS_LAMPIRAN_AKTIF || n.semua >= d.MAKS_LAMPIRAN_TOTAL) throw new HttpError(409, 'batas_lampiran')
       const lampId = (await c.query(
         `INSERT INTO ${T}_lampiran(dokumen_id,created_by) VALUES($1::uuid,$2) RETURNING id::text`, [id, req.actor])).rows[0].id

@@ -1,16 +1,3 @@
-/**
- * Verifikasi R5H36: Subbagsumda — Pengadaan barang dan jasa (migrasi 076). EXPRESS SAJA:
- *
- *   CLI="--env-file .env -f infra/compose.dev.yaml -f infra/compose.express.yaml -f infra/compose.harness.yaml --profile harness"
- *   docker compose $CLI run --rm --build --entrypoint node -e SDL_HARNESS_API_BASE=http://api-express:8080 harness verify/r5h36-sumda-pengadaan.js
- *
- * Hak & capabilities · registrasi + nomor ADA-YYYY-NNN paralel · validasi · progres (maju/mundur, Selesai ditolak,
- * batal wajib alasan) · serah terima (tahap Serah Terima aktif [R5H51] + BAST ber-PDF) + balapan hapus BAST · dokumen + PDF (unduh byte-identik,
- * IDOR, batas) · daftar/filter/ringkasan · ekspor CSV · riwayat · audit tanpa data paket.
- *
- * MENULIS KE DATABASE (paket berawalan UJI-R5H36-, dihapus di awal dan di akhir beserta dokumen/riwayat/auditnya).
- * Penghitung nomor TIDAK direset: verify hanya menegaskan urutan relatif. Hanya untuk database pengembangan.
- */
 import pg from 'pg'
 
 import { HttpClient } from '../harness/client.js'

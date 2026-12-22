@@ -11,26 +11,6 @@ import {
 } from './spip.js'
 import { HttpError, body, idParam, teks } from './umum.js'
 
-/**
- * R5H47 S8: berkas data dukung SPIP berversi, dipasang ke router spip.js. Hak, kunci kegiatan, riwayat, dan audit
- * DISUNTIKKAN oleh pemanggil. Kerangka sama dengan peraturan-lampiran.js (R5H41), tidak diperumum karena tipe dan nama
- * kolom berbeda (rencana R5H47 §5).
- *
- *   POST /kegiatan/:id/berkas                           multipart file (+catatan) -> berkas baru, v1
- *   POST /kegiatan/:id/berkas/:bid/versi                multipart file (+catatan) -> versi berikutnya ("Ganti")
- *   GET  /kegiatan/:id/berkas/:bid/versi                daftar versi (tanpa isi berkas)
- *   GET  /kegiatan/:id/berkas/:bid/versi/:n/berkas      unduh (`terbaru` atau 1..20)
- *   POST /kegiatan/:id/berkas/:bid/tarik                berkas ditarik (soft), semua versi tetap
- *
- * Tipe berkas diputus dari ISI (tipeBerkasDariIsi: Office bermakro, PDF terenkripsi/berbahaya ditolak), dicocokkan
- * dengan ekstensi: pdf, jpg, png, docx, xlsx, pptx. Unduhan selalu attachment octet-stream + nosniff + CSP sandbox.
- *
- * Versi lama TIDAK PERNAH ditimpa atau dihapus: kode ini hanya INSERT ke tabel versi.
- * R6C W2: objek disimpan SEBELUM transaksi (simpanLampiran) dan diambil SETELAH baris lolos query ber-rantai dan
- * ber-hak (WHERE); tidak ada I/O object storage di dalam transaksi. Hak diperiksa SEBELUM body dibaca (403 mendahului
- * 413), lalu batas berkas/versi (409 mendahului 413).
- */
-
 const TABEL_VERSI = 'sdl_binfung_spip_berkas_versi'
 const NAMA_BERKAS = /^[\p{L}\p{N} ._()\-,]{1,150}\.(pdf|jpe?g|png|docx|xlsx|pptx)$/iu
 

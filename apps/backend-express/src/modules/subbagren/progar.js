@@ -12,57 +12,6 @@ import { cekTotalRpd, cleanRpd, lockPosAktif, rpdMap, tulisRpd } from './dalgar.
 import { registerMyinterest } from './myinterest.js'
 import { fail, parseDateOnly, parseGoInt, respond, textOk } from './shared.js'
 
-/**
- * R5H11: Program Anggaran (PROGAR) -> Kegiatan -> Pagu Anggaran.
- * Migrasi 049. EXPRESS SAJA; Go tidak mengenal tabel ini.
- *
- *   GET    /api/v1/subbagren/progar/capabilities
- *   GET    /api/v1/subbagren/progar/?tahun=2027          pohon program + kegiatan + pagu
- *   POST   /api/v1/subbagren/progar/program               {tahun,kode,nama,keterangan}
- *   PUT    /api/v1/subbagren/progar/program/:id           {kode,nama,keterangan,version}
- *   DELETE /api/v1/subbagren/progar/program/:id           hanya bila tanpa kegiatan
- *   POST   /api/v1/subbagren/progar/program/:id/kegiatan  {kode,nama,keterangan}
- *   PUT    /api/v1/subbagren/progar/kegiatan/:id          {kode,nama,keterangan,version}
- *   DELETE /api/v1/subbagren/progar/kegiatan/:id          hanya bila tanpa pagu hidup
- *   POST   /api/v1/subbagren/progar/pagu                  {kegiatanId,jumlah,dokumenId,keterangan}
- *   PUT    /api/v1/subbagren/progar/pagu/:id              {jumlah,dokumenId,keterangan,version}  (draft saja)
- *          R5H14: dokumenId = DIPA/Revisi DIPA sah, belum digantikan, setahun (wajib)
- *   POST   /api/v1/subbagren/progar/pagu/:id/review       {keputusan,catatan,version}
- *
- * R5H12 -- realisasi per kegiatan (migrasi 050), memotong pagu yang disetujui:
- *   GET    /api/v1/subbagren/progar/realisasi?tahun=2027
- *   POST   /api/v1/subbagren/progar/realisasi             {paguId,tanggal,uraian,nomorBukti,jumlah}
- *   PUT    /api/v1/subbagren/progar/realisasi/:id         {tanggal,uraian,nomorBukti,jumlah,version} (draft)
- *   POST   /api/v1/subbagren/progar/realisasi/:id/bukti   multipart `file` (draft; menimpa bukti lama)
- *   GET    /api/v1/subbagren/progar/realisasi/:id/bukti   unduh (attachment)
- *   POST   /api/v1/subbagren/progar/realisasi/:id/review  {keputusan:"terverifikasi"|"ditolak",catatan,version}
- *
- * R5H18 -- realisasi per DOKUMEN FINAL beranggaran (migrasi 059); pagu/realisasi lama tidak dipakai lagi:
- *   GET    /api/v1/subbagren/progar/realisasi-dokumen?tahun=2028
- *   POST   /api/v1/subbagren/progar/realisasi-dokumen             {dokumenId,tanggal,uraian,nomorBukti,jumlah}
- *   PUT    /api/v1/subbagren/progar/realisasi-dokumen/:id         {tanggal,uraian,nomorBukti,jumlah,version} (draft)
- *   POST   /api/v1/subbagren/progar/realisasi-dokumen/:id/bukti   multipart `file`
- *   GET    /api/v1/subbagren/progar/realisasi-dokumen/:id/bukti
- *   POST   /api/v1/subbagren/progar/realisasi-dokumen/:id/review  {keputusan,catatan,version}
- * R5H19 (migrasi 060): RPD bulanan per pos.
- *   PUT    /api/v1/subbagren/progar/realisasi-dokumen/pos/:dokumenId/rpd  {rpd:[12 string digit]}
- *          hanya RPD AWAL (pos belum punya RPD); total 12 bulan = anggaran pos.
- *          Perubahan berikutnya lewat Revisi RPD (DALGAR > Revisi Anggaran).
- * R5H20 (migrasi 062): impor myinterest -- lihat myinterest.js (/myinterest).
- *
- * Hak akses (permission pada grant unit 'subbagren', scope tidak dipakai --
- * lihat 049_progar_pagu.sql):
- *   subbagren.progar.read    baca semuanya
- *   subbagren.progar.manage  catat/ubah program, kegiatan, pagu draft
- *   subbagren.pagu.approve   setujui/tolak pagu yang dicatat ORANG LAIN
- *   subbagren.realisasi.manage  catat realisasi + unggah bukti bayar
- *   subbagren.realisasi.verify  verifikasi/tolak realisasi yang dicatat ORANG LAIN
- *
- * `jumlah` dikirim dan dikembalikan sebagai string digit (rupiah, tanpa
- * pecahan), sama seperti modul anggaran lama, supaya tidak ada pembulatan
- * float di nilai besar.
- */
-
 const UNIT = 'subbagren'
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const KODE_RE = /^[A-Za-z0-9][A-Za-z0-9.\-/ ]{0,39}$/
@@ -158,12 +107,6 @@ function mapPagu(r) {
   }
 }
 
-/**
- * R5H14 (migrasi 052): dasar pagu WAJIB dokumen DIPA/Revisi DIPA yang sah,
- * belum digantikan revisi, dan setahun dengan program kegiatannya. Diperiksa
- * saat mencatat, mengubah, DAN menyetujui -- DIPA bisa direvisi di antaranya.
- * Mengembalikan teks `dasar` untuk tampilan ("DIPA SP DIPA-060.01/2026").
- */
 async function dasarDipa(c, dokumenId, kegiatanId) {
   if (!dokumenId) throw new HttpError(400, 'dasar_dipa_wajib')
   if (typeof dokumenId !== 'string' || !UUID_RE.test(dokumenId)) throw new HttpError(400, 'invalid_input')
@@ -192,10 +135,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
   const isiTersegel = async (table, row) => {
     try { return await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
   }
-  /**
-   * R6C review W2: isi di RustFS diambil SEBELUM transaksi (null bila isinya di kolom lama), supaya I/O object
-   * storage tidak menahan koneksi pool dan kunci baris. Dipanggil setelah need() (hak sudah diperiksa).
-   */
   const praAmbil = async (table, sql, params) => {
     const key = (await pool.query(sql, params)).rows[0]?.storage_key
     return key ? { storage_key: key, data: await isiTersegel(table, { storage_key: key, body: null }) } : null
@@ -249,8 +188,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
       `SELECT k.id::text,k.program_id::text,k.kode,k.nama,k.keterangan,k.version FROM sdl_ren_kegiatan k
          JOIN sdl_ren_program pr ON pr.id=k.program_id AND pr.deleted_at IS NULL AND pr.tahun=$1
         WHERE k.deleted_at IS NULL ORDER BY lower(k.kode),k.id`, [tahun])).rows
-    // Semua pagu kegiatan tahun ini, terbaru dulu: yang hidup (draft/disetujui)
-    // jadi `pagu`, penolakan terakhir jadi `ditolak` supaya catatannya terbaca.
     const pagu = (await pool.query(
       `SELECT ${PAGU_COLUMNS} FROM sdl_ren_pagu p
          JOIN sdl_ren_kegiatan k ON k.id=p.kegiatan_id AND k.deleted_at IS NULL
@@ -523,11 +460,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     return { tanggal: v.tanggal, uraian: text(v.uraian, 3, 240), nomorBukti: text(v.nomorBukti, 3, 120), jumlah: jumlah(v.jumlah) }
   }
 
-  /**
-   * Tanggal harus di tahun anggaran pagunya, dan jumlahnya muat di sisa pagu.
-   * Ini pemeriksaan awal supaya salah ketik terlihat saat mencatat; yang
-   * mengikat tetap pemeriksaan saat verifikasi (dengan kunci FOR UPDATE).
-   */
   async function checkFits(c, paguId, input) {
     const p = await lockPagu(c, paguId, 'SHARE')
     if (Number(input.tanggal.slice(0, 4)) !== p.tahun) throw new HttpError(400, 'tahun_tidak_cocok')
@@ -599,8 +531,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
            size_bytes=EXCLUDED.size_bytes,sha256=EXCLUDED.sha256,body=EXCLUDED.body,storage_key=EXCLUDED.storage_key,
            uploaded_by=EXCLUDED.uploaded_by,uploaded_at=now()`,
         [rid, filename, media, blob.length, digest, s.body, req.actor, s.storageKey])
-      // Versi naik: peninjau yang memegang versi lama harus memuat ulang dan
-      // melihat bukti yang baru, bukan memverifikasi berdasarkan bukti lama.
       await c.query('UPDATE sdl_ren_realisasi SET version=version+1,updated_at=now() WHERE id=$1::uuid', [rid])
       await audit(c, req.actor, 'realisasi.bukti.upload', 'realisasi', rid)
     }))
@@ -650,8 +580,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
         const tersegel = isiDariPra(pra, b.rows[0])
         try { plain = openEvidence(evidenceKey, tersegel) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
         if (createHash('sha256').update(plain).digest('hex') !== b.rows[0].sha256) throw new HttpError(503, 'evidence_integrity_failure')
-        // Kunci baris pagu: dua verifikasi bersamaan diserialkan, sehingga
-        // jumlah terverifikasi tidak pernah melampaui pagu.
         const p = await lockPagu(c, r.pagu_id, 'UPDATE')
         if (BigInt(r.jumlah) + await verifiedSum(c, r.pagu_id) > BigInt(p.jumlah)) throw new HttpError(409, 'melebihi_sisa_pagu')
       }
@@ -663,10 +591,6 @@ export function createProgarRouter({ pool, config, files: store = createFileStor
     respond(res, 200, { ok: true, status: v.keputusan })
   }))
 
-  // ---- R5H18: realisasi per DOKUMEN FINAL (migrasi 059) ----
-  // Pos anggaran = dokumen Final/Selesai yang punya "Anggaran (estimasi)" (057),
-  // belum digantikan revisi. Dokumen yang sudah punya realisasi tetap tampil
-  // walau tidak aktif lagi (dibuka kembali / digantikan), supaya riwayat tidak hilang.
   const POS_SQL = `SELECT d.id::text,d.tahun,d.jenis,d.judul,d.nomor,d.anggaran::text AS anggaran,d.final_at,d.hibah,
        EXISTS(SELECT 1 FROM sdl_ren_dokumen x WHERE x.pengganti_dari=d.id AND x.status='disahkan') AS digantikan
      FROM sdl_ren_dokumen d`
