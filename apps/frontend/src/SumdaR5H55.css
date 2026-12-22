@@ -1,62 +1,242 @@
-.sdl-km__tabel{font-variant-numeric:tabular-nums}
-.sdl-km__tabel th,.sdl-km__tabel td{white-space:nowrap;padding:7px 8px;vertical-align:top}
-.sdl-km__tabel td{font-size:12.5px}
-.sdl-km__tabel .sdl-km__nama{white-space:normal;min-width:140px}
-.sdl-km__tabel td.sdl-km__nama{font-weight:600}
-.sdl-km__tabel .sdl-km__jab{white-space:normal;min-width:150px;max-width:230px}
-.sdl-km__tabel .sdl-km__ket{white-space:normal;min-width:110px;max-width:190px}
-.sdl-km__tabel .sdl-km__tr{white-space:normal;min-width:120px;max-width:160px;overflow-wrap:anywhere}
-.sdl-km__master{font-size:12px;white-space:nowrap}
-.sdl-km__master>span{display:block}
+.sdl-km__tabel {
+  font-variant-numeric: tabular-nums;
+}
+.sdl-km__tabel th,
+.sdl-km__tabel td {
+  white-space: nowrap;
+  padding: 7px 8px;
+  vertical-align: top;
+}
+.sdl-km__tabel td {
+  font-size: 12.5px;
+}
+.sdl-km__tabel .sdl-km__nama {
+  white-space: normal;
+  min-width: 140px;
+}
+.sdl-km__tabel td.sdl-km__nama {
+  font-weight: 600;
+}
+.sdl-km__tabel .sdl-km__jab {
+  white-space: normal;
+  min-width: 150px;
+  max-width: 230px;
+}
+.sdl-km__tabel .sdl-km__ket {
+  white-space: normal;
+  min-width: 110px;
+  max-width: 190px;
+}
+.sdl-km__tabel .sdl-km__tr {
+  white-space: normal;
+  min-width: 120px;
+  max-width: 160px;
+  overflow-wrap: anywhere;
+}
+.sdl-km__master {
+  font-size: 12px;
+  white-space: nowrap;
+}
+.sdl-km__master > span {
+  display: block;
+}
 
-.sdl-km__jenis{font-size:11.5px;font-weight:750;letter-spacing:.02em}
-.sdl-km__jenis.is-masuk{color:#2f6b3a}
-.sdl-km__jenis.is-keluar{color:#2f5d8a}
-.sdl-km__jenis.is-pensiun{color:#6b5a12}
-.sdl-km__jenis.is-meninggal{color:var(--muted)}
-.sdl-km__jenis.is-ptdh{color:#9b2c22}
-.sdl-km__tl{display:inline-block !important;margin-top:2px;font-size:11.5px;font-weight:700;color:var(--ink);border-bottom:2px solid var(--gold,#c9a227)}
-.sdl-km__tllink{font-size:12.5px;font-weight:700}
-.sdl-km__tllink:hover{text-decoration:underline;text-decoration-color:var(--gold,#c9a227);text-underline-offset:3px}
+.sdl-km__jenis {
+  font-size: 11.5px;
+  font-weight: 750;
+  letter-spacing: 0.02em;
+}
+.sdl-km__jenis.is-masuk {
+  color: #2f6b3a;
+}
+.sdl-km__jenis.is-keluar {
+  color: #2f5d8a;
+}
+.sdl-km__jenis.is-pensiun {
+  color: #6b5a12;
+}
+.sdl-km__jenis.is-meninggal {
+  color: var(--muted);
+}
+.sdl-km__jenis.is-ptdh {
+  color: #9b2c22;
+}
+.sdl-km__tl {
+  display: inline-block !important;
+  margin-top: 2px;
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--ink);
+  border-bottom: 2px solid var(--gold, #c9a227);
+}
+.sdl-km__tllink {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+.sdl-km__tllink:hover {
+  text-decoration: underline;
+  text-decoration-color: var(--gold, #c9a227);
+  text-underline-offset: 3px;
+}
 
-.sdl-km__bulan{display:flex;align-items:center;gap:8px;font-size:12.5px;font-weight:650}
-.sdl-km__bulan input{font:inherit;font-size:13px;color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:8px;padding:5px 8px;font-variant-numeric:tabular-nums}
-.sdl-km__judul{margin:0;font-size:14px}
-.sdl-km__judul small{font-weight:500;color:var(--muted);font-size:12px;margin-left:6px}
-.sdl-km__ditutup{margin:0;padding:8px 12px;font-size:12.5px;border:1px solid var(--border);border-left:3px solid var(--gold,#c9a227);border-radius:8px;background:var(--card)}
+.sdl-km__bulan {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.sdl-km__bulan input {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 5px 8px;
+  font-variant-numeric: tabular-nums;
+}
+.sdl-km__judul {
+  margin: 0;
+  font-size: 14px;
+}
+.sdl-km__judul small {
+  font-weight: 500;
+  color: var(--muted);
+  font-size: 12px;
+  margin-left: 6px;
+}
+.sdl-km__ditutup {
+  margin: 0;
+  padding: 8px 12px;
+  font-size: 12.5px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--gold, #c9a227);
+  border-radius: 8px;
+  background: var(--card);
+}
 
-.sdl-progar__fields.sdl-km__form .sdl-km__lebar{grid-column:1/-1}
-.sdl-km__hapus{margin-right:auto;color:#9b2c22 !important}
-:root[data-theme=dark] .sdl-km__hapus{color:#f0a39b !important}
-.sdl-progar__fields.sdl-km__form select{font:inherit;font-size:13px;color:var(--ink);background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px 10px}
+.sdl-progar__fields.sdl-km__form .sdl-km__lebar {
+  grid-column: 1/-1;
+}
+.sdl-km__hapus {
+  margin-right: auto;
+  color: #9b2c22 !important;
+}
+:root[data-theme='dark'] .sdl-km__hapus {
+  color: #f0a39b !important;
+}
+.sdl-progar__fields.sdl-km__form select {
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 9px 10px;
+}
 
-.sdl-ls__tabel tr.sdl-ls__grup th{background:var(--subtle);text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:800;color:var(--ink);text-align:left;padding:8px 12px;border-top:1px solid var(--border)}
-.sdl-ls__tabel tr.sdl-ls__grup th span{font-weight:500;color:var(--muted)}
-.sdl-ls__tabel tr.sdl-ls__grup.is-berakhir th,.sdl-ls__tabel tr.sdl-ls__grup.is-periksa th{box-shadow:inset 3px 0 0 #9b2c22}
-.sdl-ls__tabel tr.sdl-ls__grup.is-segera_berakhir th{box-shadow:inset 3px 0 0 var(--gold,#c9a227)}
-.sdl-ls__lewat{color:#9b2c22}
-.sdl-km__tabel td.sdl-ls__otomatis{color:var(--muted);font-style:italic}
-.sdl-ls__status{font-size:12px;font-weight:700}
-.sdl-ls__status.is-berakhir,.sdl-ls__status.is-periksa{color:#9b2c22}
-.sdl-ls__status.is-segera_berakhir{color:#8a6a10}
-.sdl-ls__status.is-belum_mulai,.sdl-ls__status.is-tanpa_sprin{color:var(--muted)}
-.sdl-ls__riwayat footer{display:flex;gap:8px;justify-content:flex-end}
-.sdl-sumda__dialog:has(.sdl-ls__riwayat){width:min(900px,100%)}
-.sdl-ls__riwayat header p{line-height:1.5}
-.sdl-ls__catatan{margin:-6px 0 0;font-size:12px}
+.sdl-ls__tabel tr.sdl-ls__grup th {
+  background: var(--subtle);
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--ink);
+  text-align: left;
+  padding: 8px 12px;
+  border-top: 1px solid var(--border);
+}
+.sdl-ls__tabel tr.sdl-ls__grup th span {
+  font-weight: 500;
+  color: var(--muted);
+}
+.sdl-ls__tabel tr.sdl-ls__grup.is-berakhir th,
+.sdl-ls__tabel tr.sdl-ls__grup.is-periksa th {
+  box-shadow: inset 3px 0 0 #9b2c22;
+}
+.sdl-ls__tabel tr.sdl-ls__grup.is-segera_berakhir th {
+  box-shadow: inset 3px 0 0 var(--gold, #c9a227);
+}
+.sdl-ls__lewat {
+  color: #9b2c22;
+}
+.sdl-km__tabel td.sdl-ls__otomatis {
+  color: var(--muted);
+  font-style: italic;
+}
+.sdl-ls__status {
+  font-size: 12px;
+  font-weight: 700;
+}
+.sdl-ls__status.is-berakhir,
+.sdl-ls__status.is-periksa {
+  color: #9b2c22;
+}
+.sdl-ls__status.is-segera_berakhir {
+  color: #8a6a10;
+}
+.sdl-ls__status.is-belum_mulai,
+.sdl-ls__status.is-tanpa_sprin {
+  color: var(--muted);
+}
+.sdl-ls__riwayat footer {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+.sdl-sumda__dialog:has(.sdl-ls__riwayat) {
+  width: min(900px, 100%);
+}
+.sdl-ls__riwayat header p {
+  line-height: 1.5;
+}
+.sdl-ls__catatan {
+  margin: -6px 0 0;
+  font-size: 12px;
+}
 
-:root[data-theme=dark] .sdl-km__jenis.is-masuk{color:#8fd19b}
-:root[data-theme=dark] .sdl-km__jenis.is-keluar{color:#9cc2e6}
-:root[data-theme=dark] .sdl-km__jenis.is-pensiun{color:#e3c46a}
-:root[data-theme=dark] .sdl-km__jenis.is-ptdh,:root[data-theme=dark] .sdl-ls__lewat,
-:root[data-theme=dark] .sdl-ls__status.is-berakhir,:root[data-theme=dark] .sdl-ls__status.is-periksa{color:#f0a39b}
-:root[data-theme=dark] .sdl-ls__status.is-segera_berakhir{color:#e3c46a}
+:root[data-theme='dark'] .sdl-km__jenis.is-masuk {
+  color: #8fd19b;
+}
+:root[data-theme='dark'] .sdl-km__jenis.is-keluar {
+  color: #9cc2e6;
+}
+:root[data-theme='dark'] .sdl-km__jenis.is-pensiun {
+  color: #e3c46a;
+}
+:root[data-theme='dark'] .sdl-km__jenis.is-ptdh,
+:root[data-theme='dark'] .sdl-ls__lewat,
+:root[data-theme='dark'] .sdl-ls__status.is-berakhir,
+:root[data-theme='dark'] .sdl-ls__status.is-periksa {
+  color: #f0a39b;
+}
+:root[data-theme='dark'] .sdl-ls__status.is-segera_berakhir {
+  color: #e3c46a;
+}
 
-@media (max-width:720px){
-  .sdl-km__tabel .sdl-km__nama{position:sticky;left:0;z-index:1;box-shadow:1px 0 0 var(--border);min-width:130px}
-  .sdl-km__tabel td.sdl-km__nama{background:var(--card)}
-  .sdl-km__tabel thead .sdl-km__nama{z-index:2}
-  .sdl-ls__tabel tr.sdl-ls__grup th{position:sticky;left:0}
-  .sdl-km__bulan{flex:1 1 100%}
-  .sdl-progar__fields.sdl-sumda__grid.sdl-km__form{grid-template-columns:minmax(0,1fr)}
+@media (max-width: 720px) {
+  .sdl-km__tabel .sdl-km__nama {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    box-shadow: 1px 0 0 var(--border);
+    min-width: 130px;
+  }
+  .sdl-km__tabel td.sdl-km__nama {
+    background: var(--card);
+  }
+  .sdl-km__tabel thead .sdl-km__nama {
+    z-index: 2;
+  }
+  .sdl-ls__tabel tr.sdl-ls__grup th {
+    position: sticky;
+    left: 0;
+  }
+  .sdl-km__bulan {
+    flex: 1 1 100%;
+  }
+  .sdl-progar__fields.sdl-sumda__grid.sdl-km__form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

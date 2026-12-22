@@ -23,7 +23,10 @@ export function clickRow(open: () => void, opts: { label: string; active?: boole
     },
     onKeyDown: (e: KeyboardEvent<HTMLTableRowElement>) => {
       if (opts.disabled || e.target !== e.currentTarget) return
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open() }
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault()
+        open()
+      }
     },
   }
 }

@@ -1,14 +1,58 @@
-export type RouteView = 'portal' | 'executive' | 'arahan' | 'inbox' | 'tasks' | 'workspace' | 'roadmap' | 'security' | 'roles' | 'users' | 'master' | 'delegations' | 'profile' | 'login-preview'
+export type RouteView =
+  | 'portal'
+  | 'executive'
+  | 'arahan'
+  | 'inbox'
+  | 'tasks'
+  | 'workspace'
+  | 'roadmap'
+  | 'security'
+  | 'roles'
+  | 'users'
+  | 'master'
+  | 'delegations'
+  | 'profile'
+  | 'login-preview'
 export type RouteUnit = 'urmin' | 'ren' | 'sumda' | 'binfung'
 export type RouteSub = 'progar' | 'pagu' | 'sdm' | 'logistik' | 'pengadaan'
-export type RouteScreen = { view: RouteView; unit?: RouteUnit; menu?: string; tab?: string; recordID?: string; create?: boolean; sub?: RouteSub }
+export type RouteScreen = {
+  view: RouteView
+  unit?: RouteUnit
+  menu?: string
+  tab?: string
+  recordID?: string
+  create?: boolean
+  sub?: RouteSub
+}
 
-const UNIT_SLUG: Record<RouteUnit, string> = { urmin: 'urmin', ren: 'subbagren', sumda: 'subbagsumda', binfung: 'subbagbinfung' }
-const SUB_SLUG: Record<RouteSub, string> = { progar: 'progar', pagu: 'dalgar', sdm: 'sdm', logistik: 'logistik', pengadaan: 'pengadaan' }
-const UNIT_SUBS: Partial<Record<RouteUnit, RouteSub[]>> = { ren: ['progar', 'pagu'], sumda: ['sdm', 'logistik', 'pengadaan'] }
+const UNIT_SLUG: Record<RouteUnit, string> = {
+  urmin: 'urmin',
+  ren: 'subbagren',
+  sumda: 'subbagsumda',
+  binfung: 'subbagbinfung',
+}
+const SUB_SLUG: Record<RouteSub, string> = {
+  progar: 'progar',
+  pagu: 'dalgar',
+  sdm: 'sdm',
+  logistik: 'logistik',
+  pengadaan: 'pengadaan',
+}
+const UNIT_SUBS: Partial<Record<RouteUnit, RouteSub[]>> = {
+  ren: ['progar', 'pagu'],
+  sumda: ['sdm', 'logistik', 'pengadaan'],
+}
 const VIEW_PATH: Partial<Record<RouteView, string>> = {
-  executive: 'dashboard', arahan: 'arahan', roadmap: 'roadmap', security: 'admin/kewenangan', roles: 'admin/role',
-  users: 'admin/pengguna', master: 'admin/master-data', delegations: 'delegasi', profile: 'profil', 'login-preview': 'login-preview',
+  executive: 'dashboard',
+  arahan: 'arahan',
+  roadmap: 'roadmap',
+  security: 'admin/kewenangan',
+  roles: 'admin/role',
+  users: 'admin/pengguna',
+  master: 'admin/master-data',
+  delegations: 'delegasi',
+  profile: 'profil',
+  'login-preview': 'login-preview',
 }
 const UNIT_VIEW_SLUG = { inbox: 'inbox', tasks: 'tugas' } as const
 const enc = encodeURIComponent
@@ -31,10 +75,20 @@ export function screenToUrl(s: RouteScreen): string {
 }
 
 export function urlToScreen(pathname: string, search: string, menuIds: (u: RouteUnit) => string[]): RouteScreen | null {
-  const seg = pathname.split('/').filter(Boolean).map((x) => { try { return decodeURIComponent(x) } catch { return x } })
+  const seg = pathname
+    .split('/')
+    .filter(Boolean)
+    .map((x) => {
+      try {
+        return decodeURIComponent(x)
+      } catch {
+        return x
+      }
+    })
   const q = new URLSearchParams(search)
   const extra: Partial<RouteScreen> = {}
-  const id = q.get('id'); if (id) extra.recordID = id
+  const id = q.get('id')
+  if (id) extra.recordID = id
   if (q.get('baru') === '1') extra.create = true
   if (!seg.length) return { view: 'portal', ...extra }
   const joined = seg.join('/')
@@ -53,7 +107,10 @@ export function urlToScreen(pathname: string, search: string, menuIds: (u: Route
   const subs = UNIT_SUBS[unit]
   if (subs) {
     const sub = subs.find((x) => SUB_SLUG[x] === rest[0])
-    if (sub) { out.sub = sub; rest = rest.slice(1) }
+    if (sub) {
+      out.sub = sub
+      rest = rest.slice(1)
+    }
   }
   if (rest[0]) {
     const ids = menuIds(unit)

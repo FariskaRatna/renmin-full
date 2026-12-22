@@ -1,0 +1,22 @@
+node_modules/
+dist/
+package-lock.json
+*.md
+
+# Backend dirapikan terpisah; migrasi SQL tidak boleh berubah (checksum)
+apps/backend/
+apps/backend-express/
+db/
+
+# Memengaruhi produksi/deploy
+apps/frontend/vite.config.ts
+infra/
+scripts/
+.github/
+.claude/
+
+# Bahan acuan
+docs/
+design/
+mockup/
+panduan/
