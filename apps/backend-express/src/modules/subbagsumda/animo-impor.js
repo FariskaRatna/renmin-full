@@ -21,14 +21,42 @@ const KUERI = new Set(['mode', 'sheet', 'sidik', 'harap'])
 const kunciNrp = (s) => String(s).trim().toLowerCase()
 
 export const KOLOM_ANIMO = Object.freeze({
-  NRP: 'nrp', 'NRP/NIP': 'nrp', NAMA: 'nama', PANGKAT: 'pangkat', JABATAN: 'jabatan',
-  'TMT PANGKAT': 'tmtPangkat', 'DIKUM AKHIR': 'dikumAkhir', DIKUM: 'riwayat',
+  NRP: 'nrp',
+  'NRP/NIP': 'nrp',
+  NAMA: 'nama',
+  PANGKAT: 'pangkat',
+  JABATAN: 'jabatan',
+  'TMT PANGKAT': 'tmtPangkat',
+  'DIKUM AKHIR': 'dikumAkhir',
+  DIKUM: 'riwayat',
 })
 const WAJIB_ANIMO = ['nrp', 'nama', 'pangkat', 'tmtPangkat', 'dikumAkhir']
 const DIABAIKAN_ANIMO = new Set(['NO'])
 /** Kode pangkat Polri (migrasi 021) untuk pembacaan tanpa DB (pembanding); router memakai master aktif. */
-const KODE_POLRI_BAWAAN = new Set(['BHARADA', 'BHARATU', 'BHARAKA', 'ABRIPDA', 'ABRIPTU', 'ABRIP', 'BRIPDA', 'BRIPTU', 'BRIGPOL', 'BRIPKA',
-  'AIPDA', 'AIPTU', 'IPDA', 'IPTU', 'AKP', 'KOMPOL', 'AKBP', 'KOMBES', 'BRIGJEN', 'IRJEN', 'KOMJEN', 'JENDERAL'])
+const KODE_POLRI_BAWAAN = new Set([
+  'BHARADA',
+  'BHARATU',
+  'BHARAKA',
+  'ABRIPDA',
+  'ABRIPTU',
+  'ABRIP',
+  'BRIPDA',
+  'BRIPTU',
+  'BRIGPOL',
+  'BRIPKA',
+  'AIPDA',
+  'AIPTU',
+  'IPDA',
+  'IPTU',
+  'AKP',
+  'KOMPOL',
+  'AKBP',
+  'KOMBES',
+  'BRIGJEN',
+  'IRJEN',
+  'KOMJEN',
+  'JENDERAL',
+])
 
 const handle = makeHandle({ sdl_sumda_animo_nrp_idx: 'duplicate_nrp' })
 
@@ -87,10 +115,19 @@ export function bacaAnimo(buf, { sheet = SHEET_ANIMO, kodePolri = KODE_POLRI_BAW
     throw new HttpError(400, 'bukan_xlsx')
   }
   const blok = blokRiwayat(x.rows)
-  const judul = cariJudul(x.rows, { kolom: KOLOM_ANIMO, wajib: WAJIB_ANIMO, diabaikan: DIABAIKAN_ANIMO, kolomMaks: blok ? blok.sampai : Infinity })
+  const judul = cariJudul(x.rows, {
+    kolom: KOLOM_ANIMO,
+    wajib: WAJIB_ANIMO,
+    diabaikan: DIABAIKAN_ANIMO,
+    kolomMaks: blok ? blok.sampai : Infinity,
+  })
   // Sel isi di kanan blok penuh hanya galat bila kolom itu memang tidak berjudul (bukan awal tabel ringkasan).
   const barisJudul = x.rows.get(judul.barisJudul)
-  const riwayat = blok && { ...blok, lanjutTanpaJudul: blok.sampai - blok.dari + 1 === MAKS_RIWAYAT && !(barisJudul.get(blok.sampai + 1)?.v ?? '').trim() }
+  const riwayat = blok && {
+    ...blok,
+    lanjutTanpaJudul:
+      blok.sampai - blok.dari + 1 === MAKS_RIWAYAT && !(barisJudul.get(blok.sampai + 1)?.v ?? '').trim(),
+  }
   const ctx = { kodePolri, date1904: x.date1904 }
   const kolNrp = [...judul.peta].find(([, f]) => f === 'nrp')[0]
   const kolNama = [...judul.peta].find(([, f]) => f === 'nama')[0]
@@ -121,8 +158,13 @@ export function bacaAnimo(buf, { sheet = SHEET_ANIMO, kodePolri = KODE_POLRI_BAW
     }
   }
   return {
-    sheet: x.sheet, sheets: x.sheets,
-    kolom: { dikenali: judul.dikenali, diabaikan: judul.diabaikan, riwayat: blok ? { dari: blok.dari, sampai: blok.sampai } : null },
+    sheet: x.sheet,
+    sheets: x.sheets,
+    kolom: {
+      dikenali: judul.dikenali,
+      diabaikan: judul.diabaikan,
+      riwayat: blok ? { dari: blok.dari, sampai: blok.sampai } : null,
+    },
     hasil,
   }
 }
@@ -132,10 +174,13 @@ const sama = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null)
 
 /** Klasifikasi snapshot: baru/berubah/sama/hilang/tertahan + galat. `lock` = di dalam transaksi simpan. */
 async function klasifikasiAnimo(db, baca, { lock = false } = {}) {
-  const ada = (await db.query(
-    `SELECT id::text, lower(btrim(nrp)) AS k, nrp, nama, pangkat, jabatan, tmt_pangkat::text AS "tmtPangkat",
+  const ada = (
+    await db.query(
+      `SELECT id::text, lower(btrim(nrp)) AS k, nrp, nama, pangkat, jabatan, tmt_pangkat::text AS "tmtPangkat",
             dikum_akhir AS "dikumAkhir", riwayat_dikum AS "riwayatDikum", version
-       FROM sdl_sumda_animo ORDER BY id${lock ? ' FOR UPDATE' : ''}`)).rows
+       FROM sdl_sumda_animo ORDER BY id${lock ? ' FOR UPDATE' : ''}`,
+    )
+  ).rows
   const tersimpan = new Map(ada.map((r) => [r.k, r]))
   const sah = baca.hasil.filter((h) => h.isi)
   const galat = baca.hasil.filter((h) => h.galat).map((h) => ({ baris: h.baris, nrp: h.nrp, ...h.galat }))
@@ -144,9 +189,13 @@ async function klasifikasiAnimo(db, baca, { lock = false } = {}) {
   const out = { baru: [], berubah: [], sama: 0, hilang: [], tertahan: 0, galat }
   for (const h of sah) {
     const cur = tersimpan.get(kunciNrp(h.isi.nrp))
-    if (!cur) { out.baru.push({ baris: h.baris, isi: h.isi }); continue }
+    if (!cur) {
+      out.baru.push({ baris: h.baris, isi: h.isi })
+      continue
+    }
     const fields = ISIAN.filter((f) => !sama(cur[f], h.isi[f])).map((f) => ({ kolom: f, lama: cur[f], baru: h.isi[f] }))
-    if (fields.length) out.berubah.push({ baris: h.baris, id: cur.id, version: cur.version, nrp: h.isi.nrp, isi: h.isi, fields })
+    if (fields.length)
+      out.berubah.push({ baris: h.baris, id: cur.id, version: cur.version, nrp: h.isi.nrp, isi: h.isi, fields })
     else out.sama++
   }
   for (const [k, r] of tersimpan) {
@@ -158,13 +207,31 @@ async function klasifikasiAnimo(db, baca, { lock = false } = {}) {
   return out
 }
 
-const ringkasan = (k, baris) => ({ baris, baru: k.baru.length, berubah: k.berubah.length, sama: k.sama, hilang: k.hilang.length, tertahan: k.tertahan, galat: k.galat.length })
+const ringkasan = (k, baris) => ({
+  baris,
+  baru: k.baru.length,
+  berubah: k.berubah.length,
+  sama: k.sama,
+  hilang: k.hilang.length,
+  tertahan: k.tertahan,
+  galat: k.galat.length,
+})
 function jejakDari(k) {
-  const isi = [...k.hilang.map((h) => `h:${h.id}:${h.version}`), ...k.berubah.map((b) => `u:${b.id}:${b.version}`)].sort().join('|')
+  const isi = [...k.hilang.map((h) => `h:${h.id}:${h.version}`), ...k.berubah.map((b) => `u:${b.id}:${b.version}`)]
+    .sort()
+    .join('|')
   return createHash('sha256').update(isi).digest('hex').slice(0, 16)
 }
 const harapDari = (r, k) => `${r.baru}.${r.berubah}.${r.sama}.${r.hilang}.${r.galat}.${jejakDari(k)}`
-const keJson = (i) => ({ nrp: i.nrp, nama: i.nama, pangkat: i.pangkat, jabatan: i.jabatan, tmt: i.tmtPangkat, dikum: i.dikumAkhir, riwayat: i.riwayatDikum })
+const keJson = (i) => ({
+  nrp: i.nrp,
+  nama: i.nama,
+  pangkat: i.pangkat,
+  jabatan: i.jabatan,
+  tmt: i.tmtPangkat,
+  dikum: i.dikumAkhir,
+  riwayat: i.riwayatDikum,
+})
 const RECORD = 'nrp text, nama text, pangkat text, jabatan text, tmt date, dikum text, riwayat jsonb'
 // Urutan riwayat dijaga eksplisit (WITH ORDINALITY), tidak bergantung pada urutan keluaran fungsi.
 const RIWAYAT_SQL = 'ARRAY(SELECT e FROM jsonb_array_elements_text(x.riwayat) WITH ORDINALITY AS t(e, o) ORDER BY o)'
@@ -179,7 +246,8 @@ async function simpanAnimo(c, k, actor) {
       `INSERT INTO sdl_sumda_animo(nrp,nama,pangkat,jabatan,tmt_pangkat,dikum_akhir,riwayat_dikum,created_by,updated_by)
        SELECT x.nrp, x.nama, x.pangkat, x.jabatan, x.tmt, x.dikum, ${RIWAYAT_SQL}, $2::uuid, $2::uuid
          FROM jsonb_to_recordset($1::jsonb) AS x(${RECORD})`,
-      [JSON.stringify(k.baru.map((b) => keJson(b.isi))), actor])
+      [JSON.stringify(k.baru.map((b) => keJson(b.isi))), actor],
+    )
   }
   if (k.berubah.length) {
     const r = await c.query(
@@ -187,88 +255,146 @@ async function simpanAnimo(c, k, actor) {
               dikum_akhir=x.dikum, riwayat_dikum=${RIWAYAT_SQL}, version=a.version+1, updated_by=$2::uuid, updated_at=now()
          FROM jsonb_to_recordset($1::jsonb) AS x(id uuid, v int, ${RECORD})
         WHERE a.id=x.id AND a.version=x.v`,
-      [JSON.stringify(k.berubah.map((b) => ({ id: b.id, v: b.version, ...keJson(b.isi) }))), actor])
+      [JSON.stringify(k.berubah.map((b) => ({ id: b.id, v: b.version, ...keJson(b.isi) }))), actor],
+    )
     if (r.rowCount !== k.berubah.length) throw new HttpError(409, 'pratinjau_kedaluwarsa')
   }
 }
 
 export function pasangImporAnimo(router, { pool, need, P }) {
-  router.get('/impor/contoh', handle(async (req, res) => {
-    await need(req, P.create)
-    await need(req, P.update)
-    const judul = ['NO', 'NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'TMT PANGKAT', 'DIKUM AKHIR', 'DIKUM']
-    const xlsx = buildXlsx([
-      { name: SHEET_ANIMO, widths: [...judul.map((j) => Math.max(10, j.length + 2)), 10, 10, 10, 10, 10, 10, 10],
-        rows: [judul.map((j) => ({ v: j, bold: true })), ['1', 'CONTOH NAMA', 'BRIGPOL', '93100245', 'BANIT', '01/01/2022', 'SMA', 'SD', 'SMP', 'SMA']] },
-      { name: 'Petunjuk', widths: [28, 90], rows: [
-        [{ v: 'Kolom', bold: true }, { v: 'Isian', bold: true }],
-        ['NAMA, NRP, PANGKAT', 'Wajib. NRP ditulis sebagai teks. Pangkat bintara: BRIPDA, BRIPTU, BRIGPOL, BRIPKA, AIPDA, AIPTU.'],
-        ['TMT PANGKAT', 'Tanggal Excel atau teks dd/mm/yyyy. Boleh kosong (tidak masuk rekap: data kurang).'],
-        ['DIKUM AKHIR', 'SD, SMP, SMA (MA/SMK/STM/SLTA), D1–D4, S1, S2, S3. Boleh kosong (data kurang).'],
-        ['DIKUM + kolom di kanannya', 'Riwayat dikum berurutan, satu jenjang per kolom, paling banyak 16 kolom, tanpa judul selain DIKUM.'],
-        ['NO', 'Diabaikan.'],
-        ['Ganti utuh', 'Isi berkas MENGGANTIKAN daftar Animo. NRP yang tidak ada di berkas akan DIHAPUS dari daftar (terlihat di pratinjau).'],
-        ['Baris galat', 'Tidak disimpan. NRP yang sudah tersimpan dan barisnya galat tetap dipertahankan (tertahan).'],
-      ] },
-    ])
-    res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    res.set('Content-Disposition', contentDisposition('attachment', 'contoh-impor-animo-sip.xlsx'))
-    res.set('X-Content-Type-Options', 'nosniff')
-    res.set('Cache-Control', 'no-store')
-    res.status(200).end(xlsx)
-  }))
+  router.get(
+    '/impor/contoh',
+    handle(async (req, res) => {
+      await need(req, P.create)
+      await need(req, P.update)
+      const judul = ['NO', 'NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'TMT PANGKAT', 'DIKUM AKHIR', 'DIKUM']
+      const xlsx = buildXlsx([
+        {
+          name: SHEET_ANIMO,
+          widths: [...judul.map((j) => Math.max(10, j.length + 2)), 10, 10, 10, 10, 10, 10, 10],
+          rows: [
+            judul.map((j) => ({ v: j, bold: true })),
+            ['1', 'CONTOH NAMA', 'BRIGPOL', '93100245', 'BANIT', '01/01/2022', 'SMA', 'SD', 'SMP', 'SMA'],
+          ],
+        },
+        {
+          name: 'Petunjuk',
+          widths: [28, 90],
+          rows: [
+            [
+              { v: 'Kolom', bold: true },
+              { v: 'Isian', bold: true },
+            ],
+            [
+              'NAMA, NRP, PANGKAT',
+              'Wajib. NRP ditulis sebagai teks. Pangkat bintara: BRIPDA, BRIPTU, BRIGPOL, BRIPKA, AIPDA, AIPTU.',
+            ],
+            ['TMT PANGKAT', 'Tanggal Excel atau teks dd/mm/yyyy. Boleh kosong (tidak masuk rekap: data kurang).'],
+            ['DIKUM AKHIR', 'SD, SMP, SMA (MA/SMK/STM/SLTA), D1–D4, S1, S2, S3. Boleh kosong (data kurang).'],
+            [
+              'DIKUM + kolom di kanannya',
+              'Riwayat dikum berurutan, satu jenjang per kolom, paling banyak 16 kolom, tanpa judul selain DIKUM.',
+            ],
+            ['NO', 'Diabaikan.'],
+            [
+              'Ganti utuh',
+              'Isi berkas MENGGANTIKAN daftar Animo. NRP yang tidak ada di berkas akan DIHAPUS dari daftar (terlihat di pratinjau).',
+            ],
+            [
+              'Baris galat',
+              'Tidak disimpan. NRP yang sudah tersimpan dan barisnya galat tetap dipertahankan (tertahan).',
+            ],
+          ],
+        },
+      ])
+      res.set('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+      res.set('Content-Disposition', contentDisposition('attachment', 'contoh-impor-animo-sip.xlsx'))
+      res.set('X-Content-Type-Options', 'nosniff')
+      res.set('Cache-Control', 'no-store')
+      res.status(200).end(xlsx)
+    }),
+  )
 
-  router.post('/impor', handle(async (req, res) => {
-    await need(req, P.read)
-    await need(req, P.create)
-    await need(req, P.update)
-    for (const [k, v] of Object.entries(req.query)) if (!KUERI.has(k) || typeof v !== 'string') throw new HttpError(400, 'invalid_input')
-    const mode = req.query.mode
-    if (mode !== 'pratinjau' && mode !== 'simpan') throw new HttpError(400, 'invalid_input')
-    const sheet = teks(req.query.sheet ?? '', 0, 31) || SHEET_ANIMO
-    if (mode === 'simpan' && (!/^[0-9a-f]{64}$/.test(req.query.sidik ?? '') || !/^\d{1,5}(\.\d{1,5}){4}\.[0-9a-f]{16}$/.test(req.query.harap ?? ''))) {
-      throw new HttpError(400, 'invalid_input')
-    }
-    const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: BODY_LIMITS.SUMDA_IMPOR, maxFileBytes: MAKS_BERKAS, maxFiles: 2 })
-    if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
-    if (up.fileCount !== 1 || !up.file) throw new HttpError(400, 'one_file_required')
-    if (!SAFE_NAME.test(up.file.filename.trim())) throw new HttpError(400, 'invalid_file_type')
-    const buf = up.file.buffer
-    const sidik = createHash('sha256').update(buf).digest('hex')
-    if (mode === 'simpan' && sidik !== req.query.sidik) throw new HttpError(409, 'berkas_berubah')
-    const kodePolri = new Set((await pool.query('SELECT code FROM sdl_polri_rank_master WHERE is_active')).rows.map((r) => r.code))
-    const baca = bacaAnimo(buf, { sheet, kodePolri })
-    const jumlahBaris = baca.hasil.length
-
-    if (mode === 'pratinjau') {
-      const k = await klasifikasiAnimo(pool, baca)
-      const r = ringkasan(k, jumlahBaris)
-      const nrpSah = baca.hasil.filter((h) => h.isi).map((h) => kunciNrp(h.isi.nrp))
-      const diMaster = Number((await pool.query(
-        'SELECT count(DISTINCT lower(btrim(nrp))) AS n FROM sdl_sumda_personel WHERE deleted_at IS NULL AND lower(btrim(nrp)) = ANY($1)', [nrpSah])).rows[0].n)
-      respond(res, 200, {
-        sidik, harap: harapDari(r, k), sheet: baca.sheet, sheets: baca.sheets, kolom: baca.kolom, ringkasan: r,
-        galat: k.galat.slice(0, MAKS_GALAT), galatTerpotong: k.galat.length > MAKS_GALAT,
-        perubahan: k.berubah.slice(0, MAKS_PERUBAHAN).map((b) => ({ baris: b.baris, nrp: b.nrp, kolom: b.fields })),
-        hilang: k.hilang.slice(0, MAKS_PERUBAHAN).map((h) => ({ nrp: h.nrp, nama: h.nama })),
-        belumDiMaster: nrpSah.length - diMaster,
+  router.post(
+    '/impor',
+    handle(async (req, res) => {
+      await need(req, P.read)
+      await need(req, P.create)
+      await need(req, P.update)
+      for (const [k, v] of Object.entries(req.query))
+        if (!KUERI.has(k) || typeof v !== 'string') throw new HttpError(400, 'invalid_input')
+      const mode = req.query.mode
+      if (mode !== 'pratinjau' && mode !== 'simpan') throw new HttpError(400, 'invalid_input')
+      const sheet = teks(req.query.sheet ?? '', 0, 31) || SHEET_ANIMO
+      if (
+        mode === 'simpan' &&
+        (!/^[0-9a-f]{64}$/.test(req.query.sidik ?? '') ||
+          !/^\d{1,5}(\.\d{1,5}){4}\.[0-9a-f]{16}$/.test(req.query.harap ?? ''))
+      ) {
+        throw new HttpError(400, 'invalid_input')
+      }
+      const up = await readSingleFile(req, {
+        fieldName: 'file',
+        maxBodyBytes: BODY_LIMITS.SUMDA_IMPOR,
+        maxFileBytes: MAKS_BERKAS,
+        maxFiles: 2,
       })
-      return
-    }
+      if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
+      if (up.fileCount !== 1 || !up.file) throw new HttpError(400, 'one_file_required')
+      if (!SAFE_NAME.test(up.file.filename.trim())) throw new HttpError(400, 'invalid_file_type')
+      const buf = up.file.buffer
+      const sidik = createHash('sha256').update(buf).digest('hex')
+      if (mode === 'simpan' && sidik !== req.query.sidik) throw new HttpError(409, 'berkas_berubah')
+      const kodePolri = new Set(
+        (await pool.query('SELECT code FROM sdl_polri_rank_master WHERE is_active')).rows.map((r) => r.code),
+      )
+      const baca = bacaAnimo(buf, { sheet, kodePolri })
+      const jumlahBaris = baca.hasil.length
 
-    if (!baca.hasil.some((h) => h.isi)) throw new HttpError(400, 'tidak_ada_baris_sah') // K29
-    const out = await withTransaction(pool, async (c) => {
-      await c.query("SET LOCAL statement_timeout = '10s'")
-      await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_animo_impor'))")
-      const k = await klasifikasiAnimo(c, baca, { lock: true })
-      const r = ringkasan(k, jumlahBaris)
-      if (harapDari(r, k) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
-      await simpanAnimo(c, k, req.actor)
-      // K21/K36: satu event ringkasan, tanpa nama/NRP.
-      await c.query('INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
-        [req.actor, 'subbagsumda.animo.impor', 'subbagsumda.animo', sidik, r])
-      return r
-    })
-    respond(res, 200, out)
-  }))
+      if (mode === 'pratinjau') {
+        const k = await klasifikasiAnimo(pool, baca)
+        const r = ringkasan(k, jumlahBaris)
+        const nrpSah = baca.hasil.filter((h) => h.isi).map((h) => kunciNrp(h.isi.nrp))
+        const diMaster = Number(
+          (
+            await pool.query(
+              'SELECT count(DISTINCT lower(btrim(nrp))) AS n FROM sdl_sumda_personel WHERE deleted_at IS NULL AND lower(btrim(nrp)) = ANY($1)',
+              [nrpSah],
+            )
+          ).rows[0].n,
+        )
+        respond(res, 200, {
+          sidik,
+          harap: harapDari(r, k),
+          sheet: baca.sheet,
+          sheets: baca.sheets,
+          kolom: baca.kolom,
+          ringkasan: r,
+          galat: k.galat.slice(0, MAKS_GALAT),
+          galatTerpotong: k.galat.length > MAKS_GALAT,
+          perubahan: k.berubah.slice(0, MAKS_PERUBAHAN).map((b) => ({ baris: b.baris, nrp: b.nrp, kolom: b.fields })),
+          hilang: k.hilang.slice(0, MAKS_PERUBAHAN).map((h) => ({ nrp: h.nrp, nama: h.nama })),
+          belumDiMaster: nrpSah.length - diMaster,
+        })
+        return
+      }
+
+      if (!baca.hasil.some((h) => h.isi)) throw new HttpError(400, 'tidak_ada_baris_sah') // K29
+      const out = await withTransaction(pool, async (c) => {
+        await c.query("SET LOCAL statement_timeout = '10s'")
+        await c.query("SELECT pg_advisory_xact_lock(hashtext('sdl_sumda_animo_impor'))")
+        const k = await klasifikasiAnimo(c, baca, { lock: true })
+        const r = ringkasan(k, jumlahBaris)
+        if (harapDari(r, k) !== req.query.harap) throw new HttpError(409, 'pratinjau_kedaluwarsa')
+        await simpanAnimo(c, k, req.actor)
+        // K21/K36: satu event ringkasan, tanpa nama/NRP.
+        await c.query(
+          'INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id,metadata) VALUES($1,$2,$3,$4,$5)',
+          [req.actor, 'subbagsumda.animo.impor', 'subbagsumda.animo', sidik, r],
+        )
+        return r
+      })
+      respond(res, 200, out)
+    }),
+  )
 }

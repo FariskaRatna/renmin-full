@@ -89,20 +89,63 @@ async function collectAdminMetrics(pool, collector) {
 
   add('users_total', 'Akun Terdaftar', 'AKUN', 'Seluruh akun yang tercatat', 'users', 'system', total)
   add('users_active', 'Akun Aktif', 'AKUN', 'Akun yang aktif saat ini', 'users', 'system', active)
-  add('users_rotate', 'Wajib Ganti Password', 'AKUN', 'Akun aktif yang belum menyelesaikan pergantian password', 'users', 'system', rotate)
+  add(
+    'users_rotate',
+    'Wajib Ganti Password',
+    'AKUN',
+    'Akun aktif yang belum menyelesaikan pergantian password',
+    'users',
+    'system',
+    rotate,
+  )
   add('grants_active', 'Akses Aktif', 'GRANT', 'Grant kewenangan yang masih berlaku', 'roles', 'system', grants)
-  add('grants_expiring', 'Akses Segera Berakhir', 'GRANT', 'Grant yang berakhir dalam 7 hari', 'roles', 'system', expiring)
+  add(
+    'grants_expiring',
+    'Akses Segera Berakhir',
+    'GRANT',
+    'Grant yang berakhir dalam 7 hari',
+    'roles',
+    'system',
+    expiring,
+  )
 
-  flag('users_rotate', 'warning', 'Akun membutuhkan tindakan', 'Pastikan pergantian password selesai sebelum akun digunakan.', 'users', 'Administrasi', rotate)
-  flag('grants_expiring', 'warning', 'Grant akses mendekati kedaluwarsa', 'Periksa kebutuhan perpanjangan atau pencabutan akses.', 'roles', 'Hak Akses', expiring)
+  flag(
+    'users_rotate',
+    'warning',
+    'Akun membutuhkan tindakan',
+    'Pastikan pergantian password selesai sebelum akun digunakan.',
+    'users',
+    'Administrasi',
+    rotate,
+  )
+  flag(
+    'grants_expiring',
+    'warning',
+    'Grant akses mendekati kedaluwarsa',
+    'Periksa kebutuhan perpanjangan atau pencabutan akses.',
+    'roles',
+    'Hak Akses',
+    expiring,
+  )
 }
 
 async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
   const { add, flag } = collector
 
-  const incoming = await countOrNull(pool, "SELECT count(*) FROM sdl_urmin_incoming WHERE status='registered' AND created_at >= $1", [since])
-  const outgoing = await countOrNull(pool, "SELECT count(*) FROM sdl_urmin_registry WHERE kind='surat_keluar' AND deleted_at IS NULL AND created_at >= $1", [since])
-  const tasks = await countOrNull(pool, "SELECT count(*) FROM sdl_urmin_disposition_tasks WHERE status IN ('pending','in_progress')")
+  const incoming = await countOrNull(
+    pool,
+    "SELECT count(*) FROM sdl_urmin_incoming WHERE status='registered' AND created_at >= $1",
+    [since],
+  )
+  const outgoing = await countOrNull(
+    pool,
+    "SELECT count(*) FROM sdl_urmin_registry WHERE kind='surat_keluar' AND deleted_at IS NULL AND created_at >= $1",
+    [since],
+  )
+  const tasks = await countOrNull(
+    pool,
+    "SELECT count(*) FROM sdl_urmin_disposition_tasks WHERE status IN ('pending','in_progress')",
+  )
   const overdue = await countOrNull(
     pool,
     "SELECT count(*) FROM sdl_urmin_disposition_tasks WHERE status IN ('pending','in_progress') AND due_date<(now() AT TIME ZONE 'Asia/Jakarta')::date",
@@ -120,10 +163,34 @@ async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
   add('outgoing', 'Surat Keluar', 'SURAT', 'Terdaftar pada periode terpilih', 'urmin', 'urmin', outgoing)
   add('active_tasks', 'Disposisi Berjalan', 'TUGAS', 'Kondisi aktif saat ini', 'urmin', 'urmin', tasks)
   add('overdue_tasks', 'Disposisi Terlambat', 'TUGAS', 'Melewati tenggat dan belum selesai', 'urmin', 'urmin', overdue)
-  add('awaiting_leader', 'Menunggu Arahan Kabag', 'SURAT', 'Surat masuk yang belum ditindaklanjuti Kabag', 'urmin', 'urmin', awaiting)
+  add(
+    'awaiting_leader',
+    'Menunggu Arahan Kabag',
+    'SURAT',
+    'Surat masuk yang belum ditindaklanjuti Kabag',
+    'urmin',
+    'urmin',
+    awaiting,
+  )
 
-  flag('overdue_tasks', 'danger', 'Disposisi melewati tenggat', 'Tinjau tugas yang terlambat dan tentukan tindak lanjut.', 'urmin', 'URMIN', overdue)
-  flag('awaiting_leader', 'warning', 'Surat menunggu arahan', 'Buka Inbox URMIN untuk menindaklanjuti surat yang menunggu.', 'urmin', 'URMIN', awaiting)
+  flag(
+    'overdue_tasks',
+    'danger',
+    'Disposisi melewati tenggat',
+    'Tinjau tugas yang terlambat dan tentukan tindak lanjut.',
+    'urmin',
+    'URMIN',
+    overdue,
+  )
+  flag(
+    'awaiting_leader',
+    'warning',
+    'Surat menunggu arahan',
+    'Buka Inbox URMIN untuk menindaklanjuti surat yang menunggu.',
+    'urmin',
+    'URMIN',
+    awaiting,
+  )
 
   // Metrik arahan hanya ditambahkan kalau pemanggil lolos guard operasional.
   if (leaderId) {
@@ -143,14 +210,54 @@ async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
       [leaderId],
     )
     add('unack', 'Arahan Belum Diterima', 'PENERIMA', 'Konfirmasi staf yang belum masuk', 'arahan', 'arahan', unack)
-    add('urgent_directives', 'Arahan Melewati Tenggat', 'PENERIMA', 'Penerima belum konfirmasi dan tenggat terlewati', 'arahan', 'arahan', urgent)
-    flag('urgent_directives', 'danger', 'Arahan perlu eskalasi', 'Tenggat telah lewat dan konfirmasi belum diterima.', 'arahan', 'Arahan Pimpinan', urgent)
-    flag('unack', 'warning', 'Konfirmasi arahan belum lengkap', 'Pantau penerima yang belum mengonfirmasi instruksi.', 'arahan', 'Arahan Pimpinan', unack)
+    add(
+      'urgent_directives',
+      'Arahan Melewati Tenggat',
+      'PENERIMA',
+      'Penerima belum konfirmasi dan tenggat terlewati',
+      'arahan',
+      'arahan',
+      urgent,
+    )
+    flag(
+      'urgent_directives',
+      'danger',
+      'Arahan perlu eskalasi',
+      'Tenggat telah lewat dan konfirmasi belum diterima.',
+      'arahan',
+      'Arahan Pimpinan',
+      urgent,
+    )
+    flag(
+      'unack',
+      'warning',
+      'Konfirmasi arahan belum lengkap',
+      'Pantau penerima yang belum mengonfirmasi instruksi.',
+      'arahan',
+      'Arahan Pimpinan',
+      unack,
+    )
   }
 
   const pendingBudget = await countOrNull(pool, "SELECT count(*) FROM sdl_subbagren_pagu WHERE status='pending'")
-  add('pagu_pending', 'Pagu Menunggu Verifikasi', 'ITEM', 'Pengajuan dengan status menunggu', 'ren', 'ren', pendingBudget)
-  flag('pagu_pending', 'warning', 'Pagu perlu verifikasi', 'Tinjau antrean perencanaan dan pengendalian anggaran.', 'ren', 'SUBBAGREN', pendingBudget)
+  add(
+    'pagu_pending',
+    'Pagu Menunggu Verifikasi',
+    'ITEM',
+    'Pengajuan dengan status menunggu',
+    'ren',
+    'ren',
+    pendingBudget,
+  )
+  flag(
+    'pagu_pending',
+    'warning',
+    'Pagu perlu verifikasi',
+    'Tinjau antrean perencanaan dan pengendalian anggaran.',
+    'ren',
+    'SUBBAGREN',
+    pendingBudget,
+  )
 
   const assets = await countOrNull(
     pool,
@@ -159,8 +266,24 @@ async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
       WHERE s.deleted_at IS NULL AND s.kind='inventaris'
         AND lower(trim(s.fields->>'kondisi')) IN ('rusak','rusak berat','rusak ringan','tidak layak')`,
   )
-  add('assets_care', 'Inventaris Perlu Perhatian', 'ASET', 'Kondisi rusak atau tidak layak pada register', 'sumda', 'sumda', assets)
-  flag('assets_care', 'warning', 'Inventaris perlu penanganan', 'Periksa data kondisi aset dan kebutuhan pemeliharaan.', 'sumda', 'SUBBAGSUMDA', assets)
+  add(
+    'assets_care',
+    'Inventaris Perlu Perhatian',
+    'ASET',
+    'Kondisi rusak atau tidak layak pada register',
+    'sumda',
+    'sumda',
+    assets,
+  )
+  flag(
+    'assets_care',
+    'warning',
+    'Inventaris perlu penanganan',
+    'Periksa data kondisi aset dan kebutuhan pemeliharaan.',
+    'sumda',
+    'SUBBAGSUMDA',
+    assets,
+  )
 
   // R5H38: metrik 'sop_draft' (SOP Belum Final) dihapus atas arahan pemilik 2026-12-06 — menu SOP diganti Perkasatfung.
 }
@@ -193,73 +316,79 @@ export function createExecutiveRouter({ pool, config }) {
     }
   }
 
-  router.get('/access', handle(async (req, res) => {
-    let access
-    try {
-      access = await resolveAccess(pool, req, config)
-    } catch {
-      writeJson(res, 503, { error: 'summary_unavailable' })
-      return
-    }
-    if (access.kind === '') {
-      writeJson(res, 403, { error: 'access_denied' })
-      return
-    }
-    writeJson(res, 200, { kind: access.kind })
-  }))
+  router.get(
+    '/access',
+    handle(async (req, res) => {
+      let access
+      try {
+        access = await resolveAccess(pool, req, config)
+      } catch {
+        writeJson(res, 503, { error: 'summary_unavailable' })
+        return
+      }
+      if (access.kind === '') {
+        writeJson(res, 403, { error: 'access_denied' })
+        return
+      }
+      writeJson(res, 200, { kind: access.kind })
+    }),
+  )
 
-  router.get('/overview', handle(async (req, res) => {
-    let access
-    try {
-      access = await resolveAccess(pool, req, config)
-    } catch {
-      writeJson(res, 503, { error: 'summary_unavailable' })
-      return
-    }
-    if (access.kind === '') {
-      writeJson(res, 403, { error: 'access_denied' })
-      return
-    }
+  router.get(
+    '/overview',
+    handle(async (req, res) => {
+      let access
+      try {
+        access = await resolveAccess(pool, req, config)
+      } catch {
+        writeJson(res, 503, { error: 'summary_unavailable' })
+        return
+      }
+      if (access.kind === '') {
+        writeJson(res, 403, { error: 'access_denied' })
+        return
+      }
 
-    let period = String(req.query.period ?? '').trim()
-    let since = new Date(Date.UTC(2000, 0, 1))
-    if (period === '') period = '90d'
-    if (period in PERIOD_OFFSETS) {
-      since = new Date(Date.now() - PERIOD_OFFSETS[period] * 24 * 60 * 60 * 1000)
-    } else if (period !== 'all') {
-      writeJson(res, 400, { error: 'invalid_period' })
-      return
-    }
+      let period = String(req.query.period ?? '').trim()
+      let since = new Date(Date.UTC(2000, 0, 1))
+      if (period === '') period = '90d'
+      if (period in PERIOD_OFFSETS) {
+        since = new Date(Date.now() - PERIOD_OFFSETS[period] * 24 * 60 * 60 * 1000)
+      } else if (period !== 'all') {
+        writeJson(res, 400, { error: 'invalid_period' })
+        return
+      }
 
-    const collector = createCollector()
-    let trendResult = { trend: null, trendAvailable: false }
+      const collector = createCollector()
+      let trendResult = { trend: null, trendAvailable: false }
 
-    if (access.kind === 'admin') {
-      await collectAdminMetrics(pool, collector)
-    } else {
-      const operational = await authorizeOperational(pool, req, config)
-      await collectLeaderMetrics(pool, collector, {
-        since,
-        leaderId: operational.status === 200 ? operational.userId : undefined,
+      if (access.kind === 'admin') {
+        await collectAdminMetrics(pool, collector)
+      } else {
+        const operational = await authorizeOperational(pool, req, config)
+        await collectLeaderMetrics(pool, collector, {
+          since,
+          leaderId: operational.status === 200 ? operational.userId : undefined,
+        })
+        trendResult = await collectTrend(pool)
+      }
+
+      const available = collector.metrics.filter((metric) => metric.value !== null).length
+
+      writeJson(res, 200, {
+        kind: access.kind,
+        generatedAt: goTime(),
+        period,
+        metrics: collector.metrics,
+        attention: collector.attention,
+        trend: trendResult.trend,
+        trendAvailable: trendResult.trendAvailable,
+        sourcesAvailable: available,
+        sourcesTotal: collector.metrics.length,
+        asOf: 'live',
       })
-      trendResult = await collectTrend(pool)
-    }
-
-    const available = collector.metrics.filter((metric) => metric.value !== null).length
-
-    writeJson(res, 200, {
-      kind: access.kind,
-      generatedAt: goTime(),
-      period,
-      metrics: collector.metrics,
-      attention: collector.attention,
-      trend: trendResult.trend,
-      trendAvailable: trendResult.trendAvailable,
-      sourcesAvailable: available,
-      sourcesTotal: collector.metrics.length,
-      asOf: 'live',
-    })
-  }))
+    }),
+  )
 
   return router
 }

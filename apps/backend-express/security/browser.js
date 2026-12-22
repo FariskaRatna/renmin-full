@@ -131,12 +131,7 @@ export class Browser {
 
   async login(username, expected) {
     const captcha = await this.captcha()
-    const r = await this.call(
-      'POST',
-      '/api/v1/auth/login',
-      { username, password: FIXTURE_PASSWORD, captcha },
-      true,
-    )
+    const r = await this.call('POST', '/api/v1/auth/login', { username, password: FIXTURE_PASSWORD, captcha }, true)
     if (r.status !== expected) {
       throw new Error(`login ${username}: HTTP ${r.status} diharapkan ${expected}: ${r.text}`)
     }

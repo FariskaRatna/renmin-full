@@ -23,10 +23,7 @@ export class HarnessDb {
   }
 
   async userIdByUsername(username) {
-    const row = await this.#one(
-      'SELECT id::text AS id FROM sdl_users WHERE lower(username)=lower($1)',
-      [username],
-    )
+    const row = await this.#one('SELECT id::text AS id FROM sdl_users WHERE lower(username)=lower($1)', [username])
     return row?.id
   }
 
@@ -65,10 +62,9 @@ export class HarnessDb {
   /** Cabut semua sesi yang dicetak harness, supaya tidak tertinggal di database. */
   async revokeMintedSessions() {
     if (this.#mintedTokens.length === 0) return
-    await this.#pool.query(
-      'UPDATE sdl_sessions SET revoked_at=NOW() WHERE token_hash = ANY($1::char(64)[])',
-      [this.#mintedTokens],
-    )
+    await this.#pool.query('UPDATE sdl_sessions SET revoked_at=NOW() WHERE token_hash = ANY($1::char(64)[])', [
+      this.#mintedTokens,
+    ])
   }
 
   async loadFixtures() {
@@ -84,7 +80,10 @@ export class HarnessDb {
       ['distributionId', 'SELECT id::text AS v FROM sdl_urmin_distributions ORDER BY sent_at, id LIMIT 1'],
       ['dispositionTaskId', 'SELECT id::text AS v FROM sdl_urmin_disposition_tasks ORDER BY created_at LIMIT 1'],
       // Kunci primernya register_id (1:1 dengan register), bukan kolom id sendiri.
-      ['outgoingId', 'SELECT register_id::text AS v FROM sdl_outgoing_workflows ORDER BY updated_at, register_id LIMIT 1'],
+      [
+        'outgoingId',
+        'SELECT register_id::text AS v FROM sdl_outgoing_workflows ORDER BY updated_at, register_id LIMIT 1',
+      ],
       ['unitWorkRecordId', 'SELECT id::text AS v FROM sdl_unit_work_records ORDER BY created_at LIMIT 1'],
       ['unitWorkFileId', 'SELECT id::text AS v FROM sdl_unit_work_files ORDER BY created_at LIMIT 1'],
       ['unitWorkTaskId', 'SELECT id::text AS v FROM sdl_unit_work_tasks ORDER BY created_at LIMIT 1'],
@@ -111,24 +110,33 @@ export class HarnessDb {
         [title],
       ]),
 
-      ['paguVerifyId',
+      [
+        'paguVerifyId',
         'SELECT id::text AS v FROM sdl_subbagren_pagu WHERE authorization_number=$1 LIMIT 1',
-        ['DIPA-2026-9002']],
-      ['paguRecordId',
+        ['DIPA-2026-9002'],
+      ],
+      [
+        'paguRecordId',
         'SELECT id::text AS v FROM sdl_subbagren_pagu WHERE authorization_number=$1 LIMIT 1',
-        ['DIPA-2026-9003']],
-      ['realisasiChainId',
+        ['DIPA-2026-9003'],
+      ],
+      [
+        'realisasiChainId',
         'SELECT id::text AS v FROM sdl_subbagren_realisasi WHERE evidence_reference=$1 LIMIT 1',
-        ['SP2D-2026-900001']],
-      ['realisasiEvidenceUploadId',
+        ['SP2D-2026-900001'],
+      ],
+      [
+        'realisasiEvidenceUploadId',
         'SELECT id::text AS v FROM sdl_subbagren_realisasi WHERE evidence_reference=$1 LIMIT 1',
-        ['SP2D-2026-900002']],
-      ['evidenceChainId',
+        ['SP2D-2026-900002'],
+      ],
+      [
+        'evidenceChainId',
         'SELECT id::text AS v FROM sdl_subbagren_evidence WHERE filename=$1 LIMIT 1',
-        ['bukti-rantai-uji.pdf']],
+        ['bukti-rantai-uji.pdf'],
+      ],
 
-      ['directiveRecipientId',
-        "SELECT id::text AS v FROM sdl_users WHERE lower(username)='ka-urmin'"],
+      ['directiveRecipientId', "SELECT id::text AS v FROM sdl_users WHERE lower(username)='ka-urmin'"],
 
       ...[
         ['incomingEditId', '011/UJI/2026'],
@@ -142,27 +150,29 @@ export class HarnessDb {
         [number],
       ]),
 
-      ['distributionRecipientId',
-        "SELECT id::text AS v FROM sdl_users WHERE lower(username)='kabagrenmin'"],
+      ['distributionRecipientId', "SELECT id::text AS v FROM sdl_users WHERE lower(username)='kabagrenmin'"],
 
-      ['inboxDistributionId',
+      [
+        'inboxDistributionId',
         'SELECT id::text AS v FROM sdl_urmin_distributions WHERE reason=$1 LIMIT 1',
-        ['Diteruskan ke Kasubbagren untuk uji rantai kotak masuk.']],
+        ['Diteruskan ke Kasubbagren untuk uji rantai kotak masuk.'],
+      ],
 
-      ['jenisSuratCode',
-        'SELECT code AS v FROM sdl_surat_jenis WHERE lower(name)=$1 LIMIT 1',
-        ['nota dinas']],
+      ['jenisSuratCode', 'SELECT code AS v FROM sdl_surat_jenis WHERE lower(name)=$1 LIMIT 1', ['nota dinas']],
 
-      ['dispositionFileId',
+      [
+        'dispositionFileId',
         'SELECT id::text AS v FROM sdl_urmin_disposition_files WHERE filename=$1 LIMIT 1',
-        ['bukti-tindak-lanjut.pdf']],
+        ['bukti-tindak-lanjut.pdf'],
+      ],
 
-      ['arahanIncomingId',
+      [
+        'arahanIncomingId',
         'SELECT id::text AS v FROM sdl_urmin_incoming WHERE letter_number=$1 LIMIT 1',
-        ['017/UJI/2026']],
+        ['017/UJI/2026'],
+      ],
 
-      ['dispositionAssigneeId',
-        "SELECT id::text AS v FROM sdl_users WHERE lower(username)='op-subbagren'"],
+      ['dispositionAssigneeId', "SELECT id::text AS v FROM sdl_users WHERE lower(username)='op-subbagren'"],
 
       ...[
         ['dispositionHistoryId', 'Uji riwayat disposisi: laporkan hasil telaah berkas.'],
@@ -180,8 +190,7 @@ export class HarnessDb {
         [instruction],
       ]),
 
-      ['dispositionForwardTargetId',
-        "SELECT id::text AS v FROM sdl_users WHERE lower(username)='staf-subbagren'"],
+      ['dispositionForwardTargetId', "SELECT id::text AS v FROM sdl_users WHERE lower(username)='staf-subbagren'"],
 
       ...[
         ['workUpdateId', 'Berkas uji penyuntingan unit-work'],
@@ -190,11 +199,7 @@ export class HarnessDb {
         ['workReceiveId', 'Berkas uji penerimaan tugas unit-work'],
         ['workCompleteId', 'Berkas uji penyelesaian tugas unit-work'],
         ['workCancelId', 'Berkas uji pembatalan tugas unit-work'],
-      ].map(([key, title]) => [
-        key,
-        'SELECT id::text AS v FROM sdl_unit_work_records WHERE title=$1 LIMIT 1',
-        [title],
-      ]),
+      ].map(([key, title]) => [key, 'SELECT id::text AS v FROM sdl_unit_work_records WHERE title=$1 LIMIT 1', [title]]),
 
       ...[
         ['taskReceiveId', 'Mohon terima tugas ini sebagai uji transisi pending ke received.'],
@@ -206,8 +211,7 @@ export class HarnessDb {
         [instruction],
       ]),
 
-      ['workAssigneeId',
-        "SELECT id::text AS v FROM sdl_users WHERE lower(username)='staf-urmin'"],
+      ['workAssigneeId', "SELECT id::text AS v FROM sdl_users WHERE lower(username)='staf-urmin'"],
 
       ...[
         ['registryUpdateId', 'SK-2026-911'],

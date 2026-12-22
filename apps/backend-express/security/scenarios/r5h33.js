@@ -5,14 +5,15 @@ import { awalanUji, nrpUji } from '../nomor-uji.js'
 // R5H37 K4/K8: NRP uji = angka sintetis berbulan 27 (awalan 992799), label lama dipertahankan sebagai kunci.
 const N = (label) => nrpUji(awalanUji('99'), label)
 
-
 const PER = '/api/v1/subbagsumda/personel'
 const IMPOR = `${PER}/impor`
 const JUDUL = ['NAMA', 'PANGKAT', 'NRP', 'JABATAN', 'BAGIAN', 'AGAMA', 'STATUS']
 
-const berkas = (rows) => buildXlsx([{ name: 'DATA KGB DAN SL', rows: [JUDUL.map((v) => ({ v, bold: true })), ...rows] }])
+const berkas = (rows) =>
+  buildXlsx([{ name: 'DATA KGB DAN SL', rows: [JUDUL.map((v) => ({ v, bold: true })), ...rows] }])
 
-const sheetXml = (nama) => '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>NAMA</t></is></c><c r="B1" t="inlineStr"><is><t>PANGKAT</t></is></c><c r="C1" t="inlineStr"><is><t>NRP</t></is></c></row>' +
+const sheetXml = (nama) =>
+  '<worksheet><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>NAMA</t></is></c><c r="B1" t="inlineStr"><is><t>PANGKAT</t></is></c><c r="C1" t="inlineStr"><is><t>NRP</t></is></c></row>' +
   `<row r="2"><c r="A2" t="inlineStr"><is><t>${nama}</t></is></c><c r="B2" t="inlineStr"><is><t>BRIPDA</t></is></c><c r="C2" t="inlineStr"><is><t>SEC-IMP-X1</t></is></c></row></sheetData></worksheet>`
 
 export async function verifyR5H33SumdaPersonelImpor({ env }) {
@@ -20,12 +21,25 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   const C = 'subbagsumda.personel.create'
   const U = 'subbagsumda.personel.update'
   // `penuh` juga memegang laporan.export untuk membuktikan penetralan formula di CSV.
-  const roles = { br_r5h33_penuh: [R, C, U, 'subbagsumda.laporan.export'], br_r5h33_buat: [R, C], br_r5h33_ubah: [R, U], br_r5h33_baca: [R] }
-  for (const [role, perms] of Object.entries(roles)) { await env.createRole(role, role); await env.grantPermissions(role, perms) }
+  const roles = {
+    br_r5h33_penuh: [R, C, U, 'subbagsumda.laporan.export'],
+    br_r5h33_buat: [R, C],
+    br_r5h33_ubah: [R, U],
+    br_r5h33_baca: [R],
+  }
+  for (const [role, perms] of Object.entries(roles)) {
+    await env.createRole(role, role)
+    await env.grantPermissions(role, perms)
+  }
   // Batas CAPTCHA 60/menit per IP lintas skenario (pola x6/x7).
   await env.pool.query("UPDATE sdl_captcha_challenges SET created_at=created_at-interval '2 minutes'")
   const users = {}
-  for (const [name, role] of [['penuh_r5h33', 'br_r5h33_penuh'], ['buat_r5h33', 'br_r5h33_buat'], ['ubah_r5h33', 'br_r5h33_ubah'], ['baca_r5h33', 'br_r5h33_baca']]) {
+  for (const [name, role] of [
+    ['penuh_r5h33', 'br_r5h33_penuh'],
+    ['buat_r5h33', 'br_r5h33_buat'],
+    ['ubah_r5h33', 'br_r5h33_ubah'],
+    ['baca_r5h33', 'br_r5h33_baca'],
+  ]) {
     users[name] = await env.createUser(name)
     await env.attachUnit(users[name].id, 'subbagsumda')
     await env.grant(users[name].id, role, 'subbagsumda', 'unit', { reason: 'Isolated R5H33 grant only' })
@@ -39,7 +53,10 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   await env.grant(tanpaUnit.id, 'br_r5h33_penuh', 'subbagsumda', 'unit', { reason: 'Isolated R5H33 grant only' })
   const anon = await env.newBrowser()
   const [penuh, buat, ubah, baca, sLuar, sTanpaUnit] = await Promise.all(
-    ['penuh_r5h33', 'buat_r5h33', 'ubah_r5h33', 'baca_r5h33', 'luar_r5h33', 'tanpaunit_r5h33'].map((u) => env.newSession(u)))
+    ['penuh_r5h33', 'buat_r5h33', 'ubah_r5h33', 'baca_r5h33', 'luar_r5h33', 'tanpaunit_r5h33'].map((u) =>
+      env.newSession(u),
+    ),
+  )
   const sa = await env.loginSuperadmin()
   const json = (r) => JSON.parse(r.text)
   const pratinjau = (s, data, csrf = true) => s.upload(`${IMPOR}?mode=pratinjau`, { filename: 'data.xlsx', data, csrf })
@@ -49,20 +66,32 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   status(await anon.call('GET', `${PER}/opsi`), 401, 'anonim GET opsi')
   status(await sa.call('GET', `${IMPOR}/contoh`), 403, 'Superadmin GET contoh')
   status(await sa.call('GET', `${PER}/opsi`), 403, 'Superadmin GET opsi')
-  status(await sa.upload(`${IMPOR}?mode=pratinjau`, { filename: 'data.xlsx', data: sah }), 403, 'Superadmin pratinjau impor')
+  status(
+    await sa.upload(`${IMPOR}?mode=pratinjau`, { filename: 'data.xlsx', data: sah }),
+    403,
+    'Superadmin pratinjau impor',
+  )
   status(await sa.call('POST', `${PER}/opsi/bagian`, { name: 'Bagian SA' }, true), 403, 'Superadmin tambah opsi')
   status(await pratinjau(sLuar, sah), 403, 'grant unit lain pratinjau impor')
   status(await pratinjau(sTanpaUnit, sah), 403, 'grant subbagsumda tanpa keanggotaan unit')
   status(await sTanpaUnit.call('GET', `${PER}/opsi`), 403, 'tanpa keanggotaan unit GET opsi')
 
-  for (const [s, label] of [[buat, 'create saja'], [ubah, 'update saja'], [baca, 'baca saja']]) {
+  for (const [s, label] of [
+    [buat, 'create saja'],
+    [ubah, 'update saja'],
+    [baca, 'baca saja'],
+  ]) {
     status(await pratinjau(s, sah), 403, `${label}: pratinjau impor`)
     status(await s.call('GET', `${IMPOR}/contoh`), 403, `${label}: unduh contoh`)
   }
   contains(await penuh.call('GET', `${PER}/capabilities`), '"canImport":true', 'penuh: canImport')
   contains(await buat.call('GET', `${PER}/capabilities`), '"canImport":false', 'create saja: canImport false')
   // 403 SEBELUM body dibaca: berkas di atas batas 5 MB dari akun tanpa hak tetap 403, bukan 413.
-  status(await pratinjau(baca, Buffer.concat([sah, Buffer.alloc(6 << 20)])), 403, 'tanpa hak + berkas > batas → 403 (hak dicek sebelum body)')
+  status(
+    await pratinjau(baca, Buffer.concat([sah, Buffer.alloc(6 << 20)])),
+    403,
+    'tanpa hak + berkas > batas → 403 (hak dicek sebelum body)',
+  )
   status(await pratinjau(penuh, Buffer.concat([sah, Buffer.alloc(6 << 20)])), 413, 'berhak + berkas > batas → 413')
   // Opsi master (K27): baca R, kelola U.
   status(await baca.call('GET', `${PER}/opsi`), 200, 'baca saja GET opsi')
@@ -72,18 +101,41 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
   status(await ubah.call('POST', `${PER}/opsi/bagian`, { name: 'Bagian Ubah 2' }, false), 403, 'tambah opsi tanpa CSRF')
 
   status(await pratinjau(penuh, sah, false), 403, 'pratinjau tanpa CSRF')
-  const p = await pratinjau(penuh, sah); status(p, 200, 'pratinjau sah')
+  const p = await pratinjau(penuh, sah)
+  status(p, 200, 'pratinjau sah')
   const pj = json(p)
-  status(await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pj.sidik}&harap=${pj.harap}`, { filename: 'data.xlsx', data: sah, csrf: false }), 403, 'simpan tanpa CSRF')
-  status(await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pj.sidik}&harap=${pj.harap}`, { filename: 'data.xlsx', data: sah }), 200, 'simpan sah')
+  status(
+    await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pj.sidik}&harap=${pj.harap}`, {
+      filename: 'data.xlsx',
+      data: sah,
+      csrf: false,
+    }),
+    403,
+    'simpan tanpa CSRF',
+  )
+  status(
+    await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pj.sidik}&harap=${pj.harap}`, {
+      filename: 'data.xlsx',
+      data: sah,
+    }),
+    200,
+    'simpan sah',
+  )
 
   contains(await pratinjau(penuh, Buffer.from('bukan zip sama sekali')), 'bukan_xlsx', 'bukan zip → 400')
   const lembar = sheetXml('Uji Zip')
   const utuh = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar }])
   contains(await pratinjau(penuh, utuh.subarray(0, utuh.length - 40)), 'bukan_xlsx', 'zip terpotong → 400')
-  contains(await pratinjau(penuh, zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar, flags: 1 }])), 'bukan_xlsx', 'entri terenkripsi → 400')
+  contains(
+    await pratinjau(penuh, zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: lembar, flags: 1 }])),
+    'bukan_xlsx',
+    'entri terenkripsi → 400',
+  )
   const isiBom = Buffer.alloc(200 << 20, 0x20)
-  for (const [label, usize] of [['header jujur', undefined], ['header berbohong', 100]]) {
+  for (const [label, usize] of [
+    ['header jujur', undefined],
+    ['header berbohong', 100],
+  ]) {
     const bom = zip([...wb(), { name: 'xl/worksheets/sheet1.xml', raw: isiBom, deflate: true, usize }])
     equal(bom.length < 1 << 20, true, `zip bom ${label} < 1 MB terkirim`)
     const t0 = Date.now()
@@ -91,10 +143,26 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
     equal(Date.now() - t0 < 3000, true, `zip bom ${label} ditolak < 3 dtk (inflate dibatasi)`)
   }
   for (const [label, entri] of [
-    ['<si> tanpa penutup', { name: 'xl/sharedStrings.xml', raw: Buffer.from('<sst>' + '<si>'.repeat(1 << 20)), deflate: true }],
-    ['<c> tanpa penutup', { name: 'xl/worksheets/sheet1.xml', raw: Buffer.from('<worksheet><sheetData>' + '<c r="A1">'.repeat(1 << 20)), deflate: true }],
+    [
+      '<si> tanpa penutup',
+      { name: 'xl/sharedStrings.xml', raw: Buffer.from('<sst>' + '<si>'.repeat(1 << 20)), deflate: true },
+    ],
+    [
+      '<c> tanpa penutup',
+      {
+        name: 'xl/worksheets/sheet1.xml',
+        raw: Buffer.from('<worksheet><sheetData>' + '<c r="A1">'.repeat(1 << 20)),
+        deflate: true,
+      },
+    ],
   ]) {
-    const isi = zip([...wb(), ...(entri.name.includes('worksheets') ? [] : [{ name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji Pindai') }]), entri])
+    const isi = zip([
+      ...wb(),
+      ...(entri.name.includes('worksheets')
+        ? []
+        : [{ name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji Pindai') }]),
+      entri,
+    ])
     equal(isi.length < 64 << 10, true, `XML jahat ${label} < 64 KB terkirim`)
     const t0 = Date.now()
     const [r, st] = await Promise.all([pratinjau(penuh, isi), anon.call('GET', '/api/v1/system/status')])
@@ -103,36 +171,81 @@ export async function verifyR5H33SumdaPersonelImpor({ env }) {
     status(st, 200, `status sistem tetap menjawab selama XML jahat ${label}`)
   }
   const entity = zip([
-    { name: 'xl/workbook.xml', text: '<?xml version="1.0"?><!DOCTYPE w [<!ENTITY a "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">]><workbook><sheets><sheet name="DATA KGB DAN SL" sheetId="1" r:id="rId1"/></sheets></workbook>' },
-    wb()[1], { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji &a;&a;&a; Entitas') },
+    {
+      name: 'xl/workbook.xml',
+      text: '<?xml version="1.0"?><!DOCTYPE w [<!ENTITY a "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">]><workbook><sheets><sheet name="DATA KGB DAN SL" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    },
+    wb()[1],
+    { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji &a;&a;&a; Entitas') },
   ])
   const pe = await pratinjau(penuh, entity)
   equal(/AAAAAAAAAAAAAAAAAAAA/.test(pe.text), false, 'entity XML kustom tidak diekspansi')
-  contains(await pratinjau(penuh, zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji &#x110000; Kode') }])), 'bukan_xlsx', 'titik kode di luar Unicode → 400')
-  contains(await pratinjau(penuh, zip([...wb('../../../etc/passwd'), { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji Traversal') }])), 'bukan_xlsx', 'relasi sheet keluar folder → 400')
+  contains(
+    await pratinjau(penuh, zip([...wb(), { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji &#x110000; Kode') }])),
+    'bukan_xlsx',
+    'titik kode di luar Unicode → 400',
+  )
+  contains(
+    await pratinjau(
+      penuh,
+      zip([...wb('../../../etc/passwd'), { name: 'xl/worksheets/sheet1.xml', text: sheetXml('Uji Traversal') }]),
+    ),
+    'bukan_xlsx',
+    'relasi sheet keluar folder → 400',
+  )
   // NRP ganda tidak disimpan; formula disimpan sebagai teks (rumus tidak dievaluasi).
-  const ganda = berkas([['Personel Ganda Satu', 'BRIPDA', N('SEC-IMP-002'), '', '', '', ''], ['Personel Ganda Dua', 'BRIPDA', ` ${N('SEC-IMP-002')} `, '', '', '', ''],
-    ['=HYPERLINK("http://contoh.invalid","klik")', 'BRIPDA', N('SEC-IMP-003'), '', '', '', '']])
+  const ganda = berkas([
+    ['Personel Ganda Satu', 'BRIPDA', N('SEC-IMP-002'), '', '', '', ''],
+    ['Personel Ganda Dua', 'BRIPDA', ` ${N('SEC-IMP-002')} `, '', '', '', ''],
+    ['=HYPERLINK("http://contoh.invalid","klik")', 'BRIPDA', N('SEC-IMP-003'), '', '', '', ''],
+  ])
   const pg = json(await pratinjau(penuh, ganda))
   equal(pg.galat.filter((g) => g.kode === 'nrp_ganda').length, 2, 'NRP ganda (beda spasi tepi) → kedua baris galat')
-  status(await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pg.sidik}&harap=${pg.harap}`, { filename: 'data.xlsx', data: ganda }), 200, 'simpan baris sah saja')
-  equal((await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_personel WHERE btrim(nrp)=$1', [N('SEC-IMP-002')])).rows[0].n, 0, 'NRP ganda tidak tersimpan')
+  status(
+    await penuh.upload(`${IMPOR}?mode=simpan&sidik=${pg.sidik}&harap=${pg.harap}`, {
+      filename: 'data.xlsx',
+      data: ganda,
+    }),
+    200,
+    'simpan baris sah saja',
+  )
+  equal(
+    (await env.pool.query('SELECT count(*)::int AS n FROM sdl_sumda_personel WHERE btrim(nrp)=$1', [N('SEC-IMP-002')]))
+      .rows[0].n,
+    0,
+    'NRP ganda tidak tersimpan',
+  )
   const f = (await env.pool.query('SELECT nama FROM sdl_sumda_personel WHERE nrp=$1', [N('SEC-IMP-003')])).rows[0]
   equal(f?.nama, '=HYPERLINK("http://contoh.invalid","klik")', 'formula tersimpan sebagai teks')
   const csv = await penuh.call('GET', '/api/v1/subbagsumda/laporan/ekspor/personel')
   status(csv, 200, 'ekspor personel')
-  contains(csv, `"'=HYPERLINK(""http://contoh.invalid"",""klik"")"`, 'ekspor CSV menetralkan formula dengan awalan \'')
+  contains(csv, `"'=HYPERLINK(""http://contoh.invalid"",""klik"")"`, "ekspor CSV menetralkan formula dengan awalan '")
   // Data pribadi (K40) tidak muncul di daftar.
   const daftar = await baca.call('GET', `${PER}?size=100`)
   equal(/"agama"|"statusPernikahan"|"tanggalLahir"/.test(daftar.text), false, 'daftar tanpa data pribadi')
 
   const id = users.penuh_r5h33.id
-  await env.pool.query("UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1", [id])
-  try { status(await pratinjau(penuh, sah), 403, 'grant kedaluwarsa') } finally { await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id]) }
+  await env.pool.query(
+    "UPDATE sdl_access_grants SET granted_at=now()-interval '2 hours', expires_at=now()-interval '1 minute' WHERE user_id=$1",
+    [id],
+  )
+  try {
+    status(await pratinjau(penuh, sah), 403, 'grant kedaluwarsa')
+  } finally {
+    await env.pool.query('UPDATE sdl_access_grants SET expires_at=NULL WHERE user_id=$1', [id])
+  }
   await env.pool.query("UPDATE sdl_roles SET is_active=FALSE WHERE role_key='br_r5h33_penuh'")
-  try { status(await pratinjau(penuh, sah), 403, 'role nonaktif') } finally { await env.pool.query("UPDATE sdl_roles SET is_active=TRUE WHERE role_key='br_r5h33_penuh'") }
+  try {
+    status(await pratinjau(penuh, sah), 403, 'role nonaktif')
+  } finally {
+    await env.pool.query("UPDATE sdl_roles SET is_active=TRUE WHERE role_key='br_r5h33_penuh'")
+  }
   await env.pool.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [id])
-  try { status(await penuh.call('GET', `${IMPOR}/contoh`), 403, 'must_change_password GET contoh') } finally { await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [id]) }
+  try {
+    status(await penuh.call('GET', `${IMPOR}/contoh`), 403, 'must_change_password GET contoh')
+  } finally {
+    await env.pool.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [id])
+  }
   status(await pratinjau(penuh, sah), 200, 'akun pulih')
   await env.revokeGrants(id, 'br_r5h33_penuh')
   status(await pratinjau(penuh, sah), 403, 'grant dicabut')

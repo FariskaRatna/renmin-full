@@ -49,7 +49,24 @@ export function kelompokPangkat(jenis, pangkatKode, rankGroup) {
     const g = String(pangkatKode).split('/')[0]
     return g === 'IV' ? 'PEMBINA' : g === 'III' ? 'PENATA' : g === 'II' ? 'PENGATUR' : 'JURU'
   }
-  return rankGroup === 'Perwira Tinggi' ? 'PATI' : rankGroup === 'Perwira Menengah' ? 'PAMEN'
-    : rankGroup === 'Perwira Pertama' ? 'PAMA' : rankGroup === 'Bintara' ? 'BINTARA' : 'TAMTAMA'
+  return rankGroup === 'Perwira Tinggi'
+    ? 'PATI'
+    : rankGroup === 'Perwira Menengah'
+      ? 'PAMEN'
+      : rankGroup === 'Perwira Pertama'
+        ? 'PAMA'
+        : rankGroup === 'Bintara'
+          ? 'BINTARA'
+          : 'TAMTAMA'
 }
-export const URUTAN_KELOMPOK = Object.freeze(['PATI', 'PAMEN', 'PAMA', 'BINTARA', 'TAMTAMA', 'PEMBINA', 'PENATA', 'PENGATUR', 'JURU'])
+export const URUTAN_KELOMPOK = Object.freeze([
+  'PATI',
+  'PAMEN',
+  'PAMA',
+  'BINTARA',
+  'TAMTAMA',
+  'PEMBINA',
+  'PENATA',
+  'PENGATUR',
+  'JURU',
+])

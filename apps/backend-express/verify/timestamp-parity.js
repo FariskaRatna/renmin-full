@@ -7,8 +7,16 @@ const EXPRESS_BASE = process.env.SDL_VERIFY_EXPRESS_BASE ?? 'http://api-express:
 const ORIGIN = process.env.SDL_HARNESS_ORIGIN ?? 'http://127.0.0.1:5174'
 
 const PROBES = [
-  { label: 'dispositions (acceptedAt/completedAt dari now())', actor: 'op-subbagren', path: '/api/v1/urmin/dispositions/' },
-  { label: 'unit-work detail (+ event jam dinding)', actor: 'ka-urmin', path: '/api/v1/unit-work/urmin/records/{unitWorkRecordId}' },
+  {
+    label: 'dispositions (acceptedAt/completedAt dari now())',
+    actor: 'op-subbagren',
+    path: '/api/v1/urmin/dispositions/',
+  },
+  {
+    label: 'unit-work detail (+ event jam dinding)',
+    actor: 'ka-urmin',
+    path: '/api/v1/unit-work/urmin/records/{unitWorkRecordId}',
+  },
   { label: 'urmin registry list', actor: 'ka-urmin', path: '/api/v1/urmin/registry/?kind=surat_keluar' },
   { label: 'surat masuk list', actor: 'ka-urmin', path: '/api/v1/urmin/surat-masuk/' },
   { label: 'usulan list', actor: 'kasubbagren', path: '/api/v1/subbagren/usulan/' },
@@ -73,7 +81,10 @@ async function main() {
       let path = probe.path
       let missing
       for (const [, key] of path.matchAll(/\{(\w+)\}/g)) {
-        if (!fixtures[key]) { missing = key; break }
+        if (!fixtures[key]) {
+          missing = key
+          break
+        }
         path = path.replace(`{${key}}`, encodeURIComponent(fixtures[key]))
       }
       if (missing) {
@@ -82,7 +93,10 @@ async function main() {
       }
 
       const bodies = {}
-      for (const [name, base] of [['go', GO_BASE], ['express', EXPRESS_BASE]]) {
+      for (const [name, base] of [
+        ['go', GO_BASE],
+        ['express', EXPRESS_BASE],
+      ]) {
         const client = new HttpClient(clientConfig(base))
         client.setCookie('sdl_session', token)
         const response = await client.request('GET', path)
@@ -98,13 +112,15 @@ async function main() {
           skippedProbes++
           process.stdout.write(
             `  LEWAT  ${probe.label} — ${bodies.go.error} di KEDUA backend;` +
-            ' jalankan `harness seed-docs` lebih dulu\n',
+              ' jalankan `harness seed-docs` lebih dulu\n',
           )
           continue
         }
         compared++
         differing++
-        process.stdout.write(`  GAGAL  ${probe.label} — go:${bodies.go.error ?? 'ok'} express:${bodies.express.error ?? 'ok'}\n`)
+        process.stdout.write(
+          `  GAGAL  ${probe.label} — go:${bodies.go.error ?? 'ok'} express:${bodies.express.error ?? 'ok'}\n`,
+        )
         continue
       }
 
@@ -143,7 +159,10 @@ async function main() {
       const token = await db.mintSession(userId)
 
       const seen = {}
-      for (const [name, base] of [['go', GO_BASE], ['express', EXPRESS_BASE]]) {
+      for (const [name, base] of [
+        ['go', GO_BASE],
+        ['express', EXPRESS_BASE],
+      ]) {
         const client = new HttpClient(clientConfig(base))
         client.setCookie('sdl_session', token)
         const response = await client.request('GET', probe.path)
@@ -166,14 +185,16 @@ async function main() {
       const goValue = seen.go.value
       const expressValue = seen.express.value
       const bothOk =
-        typeof goValue === 'string' && GO_RFC3339NANO.test(goValue) &&
-        typeof expressValue === 'string' && GO_RFC3339NANO.test(expressValue)
+        typeof goValue === 'string' &&
+        GO_RFC3339NANO.test(goValue) &&
+        typeof expressValue === 'string' &&
+        GO_RFC3339NANO.test(expressValue)
       if (!bothOk) {
         differing++
         process.stdout.write(
           `  BEDA   ${probe.label}\n` +
-          `           go      : ${seen.go.error ?? JSON.stringify(goValue)}\n` +
-          `           express : ${seen.express.error ?? JSON.stringify(expressValue)}\n`,
+            `           go      : ${seen.go.error ?? JSON.stringify(goValue)}\n` +
+            `           express : ${seen.express.error ?? JSON.stringify(expressValue)}\n`,
         )
         continue
       }
@@ -194,13 +215,12 @@ async function main() {
   }
 
   process.stdout.write(`\n${'='.repeat(60)}\n`)
-  const note = skippedProbes > 0
-    ? ` ${skippedProbes} probe dilewati — cakupan sebagian, jalankan ulang sesudah seed-docs.`
-    : ''
+  const note =
+    skippedProbes > 0 ? ` ${skippedProbes} probe dilewati — cakupan sebagian, jalankan ulang sesudah seed-docs.` : ''
   if (differing === 0) {
     process.stdout.write(
       `D4 LULUS — ${compared} timestamp diperiksa: yang dari database identik byte per byte, ` +
-      `yang dari jam server sama formatnya (presisi tidak bisa disamakan).${note}\n`,
+        `yang dari jam server sama formatnya (presisi tidak bisa disamakan).${note}\n`,
     )
     process.exit(0)
   }

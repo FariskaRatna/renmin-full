@@ -85,8 +85,8 @@ async function main() {
     const result = await seedDocuments(databaseUrl, Buffer.from(raw, 'hex'))
     process.stdout.write(
       `Selesai. ${result.tables} tabel dokumen direset, fixture deterministik siap.\n` +
-      `         ${result.grantedPermissions} permission role ditambahkan (khusus harness, bukan konfigurasi produksi).\n` +
-      'Jalankan lagi sebelum compare supaya kedua backend berangkat dari keadaan sama.\n',
+        `         ${result.grantedPermissions} permission role ditambahkan (khusus harness, bukan konfigurasi produksi).\n` +
+        'Jalankan lagi sebelum compare supaya kedua backend berangkat dari keadaan sama.\n',
     )
     return
   }

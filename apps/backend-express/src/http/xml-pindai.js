@@ -9,7 +9,10 @@ export function* elemen(xml, tag) {
     i = xml.indexOf(buka, i)
     if (i === -1) return
     const j = i + buka.length
-    if (!BATAS.has(xml.charCodeAt(j))) { i = j; continue } // `<sheets` bukan `<sheet`
+    if (!BATAS.has(xml.charCodeAt(j))) {
+      i = j
+      continue
+    } // `<sheets` bukan `<sheet`
     const gt = xml.indexOf('>', j)
     if (gt === -1) return
     if (xml.charCodeAt(gt - 1) === 47) {
@@ -34,7 +37,10 @@ export function pertama(xml, tag) {
 export function tanpa(xml, tag) {
   let out = ''
   let i = 0
-  for (const e of elemen(xml, tag)) { out += xml.slice(i, e.start); i = e.end }
+  for (const e of elemen(xml, tag)) {
+    out += xml.slice(i, e.start)
+    i = e.end
+  }
   return out + xml.slice(i)
 }
 

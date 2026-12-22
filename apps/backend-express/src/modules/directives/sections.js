@@ -1,7 +1,13 @@
 export const SECTIONS = [
   { key: 'kasubbagren', label: 'Kasubbagren', kind: 'jabatan', unit: 'subbagren', role: 'br_kasubbagren' },
   { key: 'kasubbagsumda', label: 'Kasubbagsumda', kind: 'jabatan', unit: 'subbagsumda', role: 'br_kasubbagsumda' },
-  { key: 'kasubbagbinfung', label: 'Kasubbagbinfung', kind: 'jabatan', unit: 'subbagbinfung', role: 'br_kasubbagbinfung' },
+  {
+    key: 'kasubbagbinfung',
+    label: 'Kasubbagbinfung',
+    kind: 'jabatan',
+    unit: 'subbagbinfung',
+    role: 'br_kasubbagbinfung',
+  },
   { key: 'kasubbagurmin', label: 'Kaurmin', kind: 'jabatan', unit: 'urmin', role: 'br_ka_urmin' },
   { key: 'subbagren', label: 'Subbagren', kind: 'bagian', unit: 'subbagren', role: '' },
   { key: 'subbagsumda', label: 'Subbagsumda', kind: 'bagian', unit: 'subbagsumda', role: '' },
@@ -62,7 +68,12 @@ const SECTION_HOLDERS_SQL = `SELECT s.section_key AS section_key,u.id::text AS i
  ORDER BY s.section_key,u.display_name`
 
 function sectionArgs() {
-  return [SECTIONS.map((s) => s.key), SECTIONS.map((s) => s.kind), SECTIONS.map((s) => s.unit), SECTIONS.map((s) => s.role)]
+  return [
+    SECTIONS.map((s) => s.key),
+    SECTIONS.map((s) => s.kind),
+    SECTIONS.map((s) => s.unit),
+    SECTIONS.map((s) => s.role),
+  ]
 }
 
 export async function readSections(runner, actor) {
@@ -159,22 +170,17 @@ const HANDOVER_INSERT_SQL = `INSERT INTO sdl_urmin_distributions(incoming_id,sen
 export class HandOverRefused extends Error {}
 
 export async function handOverLetter(client, { incoming, actor, title, targets }) {
-  const letter = await client.query(
-    'SELECT classification FROM sdl_urmin_incoming WHERE id=$1::uuid',
-    [incoming],
-  )
+  const letter = await client.query('SELECT classification FROM sdl_urmin_incoming WHERE id=$1::uuid', [incoming])
   if (letter.rows.length === 0) throw new Error('letter_vanished_mid_transaction')
   const classification = letter.rows[0].classification
 
   const reason = `Arahan Kabagrenmin: ${title}`
 
   for (const target of targets) {
-    const eligible = await client.query(DISTRIBUTION_ELIGIBLE_SQL,
-      [target.userId, target.unit, classification])
+    const eligible = await client.query(DISTRIBUTION_ELIGIBLE_SQL, [target.userId, target.unit, classification])
     if (eligible.rows[0].ok !== true) continue
 
-    const inserted = await client.query(HANDOVER_INSERT_SQL,
-      [incoming, actor, target.unit, target.userId, reason])
+    const inserted = await client.query(HANDOVER_INSERT_SQL, [incoming, actor, target.unit, target.userId, reason])
     if (inserted.rows.length === 0) continue
     const distId = inserted.rows[0].id
 

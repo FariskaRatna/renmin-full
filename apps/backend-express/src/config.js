@@ -20,9 +20,19 @@ function readS3(env) {
   if (!endpoint && !bucket && !accessKey && !secretKey) return { s3: undefined, issue: 'not_configured' }
   if (!endpoint || !bucket || !accessKey || !secretKey) return { s3: undefined, issue: 'incomplete' }
   let url
-  try { url = new URL(endpoint) } catch { return { s3: undefined, issue: 'endpoint_invalid' } }
-  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password ||
-      (url.pathname !== '/' && url.pathname !== '') || url.search || url.hash) {
+  try {
+    url = new URL(endpoint)
+  } catch {
+    return { s3: undefined, issue: 'endpoint_invalid' }
+  }
+  if (
+    !['http:', 'https:'].includes(url.protocol) ||
+    url.username ||
+    url.password ||
+    (url.pathname !== '/' && url.pathname !== '') ||
+    url.search ||
+    url.hash
+  ) {
     return { s3: undefined, issue: 'endpoint_invalid' }
   }
   if (!/^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$/.test(bucket)) return { s3: undefined, issue: 'bucket_invalid' }
@@ -49,7 +59,10 @@ export function loadConfig(env = process.env) {
   let allowedOrigins = ['http://127.0.0.1:5174', 'http://localhost:5174']
   const rawOrigins = (env.SDL_ALLOWED_ORIGINS ?? '').trim()
   if (rawOrigins !== '') {
-    allowedOrigins = rawOrigins.split(',').map((o) => o.trim()).filter(Boolean)
+    allowedOrigins = rawOrigins
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean)
   }
 
   const fileStorage = (env.SDL_FILE_STORAGE ?? '').trim() || 'db'

@@ -4,7 +4,14 @@ import test from 'node:test'
 import { klasifikasi } from '../src/modules/subbagsumda/absen-impor.js'
 import { kunciNama } from '../src/modules/subbagsumda/absen-urai.js'
 
-const PIMPINAN = { id: '11111111-1111-4111-8111-111111111111', nama: 'PIMPINAN', nama_singkat: '', urutan: 1, version: 1, alias: ['SPRI', 'Staf  Pribadi'] }
+const PIMPINAN = {
+  id: '11111111-1111-4111-8111-111111111111',
+  nama: 'PIMPINAN',
+  nama_singkat: '',
+  urutan: 1,
+  version: 1,
+  alias: ['SPRI', 'Staf  Pribadi'],
+}
 
 function dbTiruan(bagian) {
   return {
@@ -17,10 +24,17 @@ function dbTiruan(bagian) {
 
 const urai = (bagian) => ({
   bagian: bagian.map(([nama, namaSingkat = null]) => ({
-    kunci: kunciNama(nama), nama, namaSingkat, urutan: null, sheets: [namaSingkat ?? nama],
+    kunci: kunciNama(nama),
+    nama,
+    namaSingkat,
+    urutan: null,
+    sheets: [namaSingkat ?? nama],
     jabatan: [{ kunci: 'kasubbag', jabatan: 'KASUBBAG', nivelering: '', dsp: 1, ke: 1 }],
   })),
-  orang: [], galat: [], peringatan: [], hitung: { baris: 1, slot: 1, terisi: 0, lowong: 1 },
+  orang: [],
+  galat: [],
+  peringatan: [],
+  hitung: { baris: 1, slot: 1, terisi: 0, lowong: 1 },
 })
 
 test('R5H54 D3: bagian baru bernama sama dengan alias bagian lain → peringatan nama_bagian_alias, impor tetap masuk', async () => {
@@ -45,7 +59,10 @@ test('R5H54 D3: nama singkat sama dengan alias bagian lain → tidak dipakai + p
 test('R5H54 D3: alias milik bagian itu sendiri bukan bentrok; tanpa alias perilaku lama utuh', async () => {
   const sendiri = await klasifikasi(dbTiruan([PIMPINAN]), urai([['PIMPINAN', 'SPRI']]))
   assert.deepEqual(sendiri.galat, [])
-  assert.equal(sendiri.peringatan.some((p) => p.kode === 'nama_singkat_alias'), false)
+  assert.equal(
+    sendiri.peringatan.some((p) => p.kode === 'nama_singkat_alias'),
+    false,
+  )
   assert.equal(sendiri.bagian[0].namaSingkat, 'SPRI')
   const tanpaAlias = await klasifikasi(dbTiruan([{ ...PIMPINAN, alias: [] }]), urai([['SPRI', 'SPRI2']]))
   assert.deepEqual(tanpaAlias.galat, [])

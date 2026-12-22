@@ -84,7 +84,12 @@ export async function verifyR3D3Leadership({ env, op, sa }) {
   const url = `/api/v1/urmin/dispositions/${rootID}`
 
   status(
-    await manager.browser.call('POST', `${url}/submit-final`, { reason: 'Attempt before any work is complete', version: 1 }, true),
+    await manager.browser.call(
+      'POST',
+      `${url}/submit-final`,
+      { reason: 'Attempt before any work is complete', version: 1 },
+      true,
+    ),
     409,
     'ajukan final sebelum pekerjaan selesai',
   )
@@ -99,17 +104,32 @@ export async function verifyR3D3Leadership({ env, op, sa }) {
   status(await sa.call('GET', '/api/v1/urmin/dispositions/leadership'), 403, 'dasbor oleh SA')
 
   status(
-    await worker.browser.call('POST', `${url}/accept`, { reason: 'Operator begins disposition task', version: 1 }, true),
+    await worker.browser.call(
+      'POST',
+      `${url}/accept`,
+      { reason: 'Operator begins disposition task', version: 1 },
+      true,
+    ),
     200,
     'terima tugas',
   )
   status(
-    await worker.browser.call('POST', `${url}/complete`, { reason: 'Operator completed all requested paperwork', version: 2 }, true),
+    await worker.browser.call(
+      'POST',
+      `${url}/complete`,
+      { reason: 'Operator completed all requested paperwork', version: 2 },
+      true,
+    ),
     200,
     'selesaikan tugas',
   )
   status(
-    await manager.browser.call('POST', `${url}/review`, { decision: 'approved', reason: 'All work has been checked by manager', version: 3 }, true),
+    await manager.browser.call(
+      'POST',
+      `${url}/review`,
+      { decision: 'approved', reason: 'All work has been checked by manager', version: 3 },
+      true,
+    ),
     200,
     'telaah penerbit',
   )
@@ -120,12 +140,22 @@ export async function verifyR3D3Leadership({ env, op, sa }) {
     'ajukan final oleh non-pihak',
   )
   status(
-    await manager.browser.call('POST', `${url}/submit-final`, { reason: 'Submit completed reviews to Kabagrenmin', version: 3 }, true),
+    await manager.browser.call(
+      'POST',
+      `${url}/submit-final`,
+      { reason: 'Submit completed reviews to Kabagrenmin', version: 3 },
+      true,
+    ),
     201,
     'ajukan final',
   )
   status(
-    await manager.browser.call('POST', `${url}/submit-final`, { reason: 'Repeat same final approval submission', version: 3 }, true),
+    await manager.browser.call(
+      'POST',
+      `${url}/submit-final`,
+      { reason: 'Repeat same final approval submission', version: 3 },
+      true,
+    ),
     409,
     'ajukan final dua kali',
   )
@@ -135,13 +165,23 @@ export async function verifyR3D3Leadership({ env, op, sa }) {
   contains(pending, '"progressPercent":90', 'progres seharusnya 90 sebelum keputusan')
 
   status(
-    await lead.browser.call('POST', `${url}/decide-final`, { decision: 'approved', reason: 'Executive approval after review', version: 1 }, true),
+    await lead.browser.call(
+      'POST',
+      `${url}/decide-final`,
+      { decision: 'approved', reason: 'Executive approval after review', version: 1 },
+      true,
+    ),
     403,
     'putuskan tanpa permission approve',
   )
   await env.grantPermissions('br_kabagrenmin', ['urmin.disposisi.final.approve'])
   status(
-    await lead.browser.call('POST', `${url}/decide-final`, { decision: 'approved', reason: 'Try without CSRF integrity', version: 1 }, false),
+    await lead.browser.call(
+      'POST',
+      `${url}/decide-final`,
+      { decision: 'approved', reason: 'Try without CSRF integrity', version: 1 },
+      false,
+    ),
     403,
     'putuskan tanpa CSRF',
   )
@@ -150,18 +190,33 @@ export async function verifyR3D3Leadership({ env, op, sa }) {
     reason: 'Prove self-approval blocked',
   })
   status(
-    await manager.browser.call('POST', `${url}/decide-final`, { decision: 'approved', reason: 'Illicit self approval by original issuer', version: 1 }, true),
+    await manager.browser.call(
+      'POST',
+      `${url}/decide-final`,
+      { decision: 'approved', reason: 'Illicit self approval by original issuer', version: 1 },
+      true,
+    ),
     403,
     'penerbit menyetujui kasusnya sendiri',
   )
 
   status(
-    await lead.browser.call('POST', `${url}/decide-final`, { decision: 'approved', reason: 'Kabagrenmin independently approves complete case', version: 1 }, true),
+    await lead.browser.call(
+      'POST',
+      `${url}/decide-final`,
+      { decision: 'approved', reason: 'Kabagrenmin independently approves complete case', version: 1 },
+      true,
+    ),
     200,
     'pimpinan memutuskan',
   )
   status(
-    await lead.browser.call('POST', `${url}/decide-final`, { decision: 'revision_requested', reason: 'Attempt to overturn immutable approval', version: 1 }, true),
+    await lead.browser.call(
+      'POST',
+      `${url}/decide-final`,
+      { decision: 'revision_requested', reason: 'Attempt to overturn immutable approval', version: 1 },
+      true,
+    ),
     409,
     'membatalkan keputusan final',
   )

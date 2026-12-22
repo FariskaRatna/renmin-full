@@ -18,7 +18,10 @@ const HASIL_PER_SUMBER = 10
 /** Sumber peraturan arsip (R5H41/R5H43): judul + tentang + soft delete. */
 function sumberPeraturan(J, kolom, label) {
   return Object.freeze({
-    T: J.T, kolom, label, argHak: J.argHak,
+    T: J.T,
+    kolom,
+    label,
+    argHak: J.argHak,
     judul: (a) => `${a}.judul`,
     aktif: (a) => `${a}.dihapus_at IS NULL`,
     /** Syarat JOIN detail (yang terhapus tetap di-JOIN untuk tanda sumberDihapus). */
@@ -33,7 +36,10 @@ export const SUMBER = Object.freeze({
   dokumen_hukum: sumberPeraturan(JENIS_DOKUMEN_HUKUM, 'dokumen_hukum_id', 'Dokumen Hukum'),
   // R5H45 L7: Perkap Sah. Judul salinan disusun dari nomor + tahun (wajib terisi saat Sah, CHECK sah_nomor 080).
   perkap: Object.freeze({
-    T: 'sdl_binfung_perkasatfung', kolom: 'perkap_id', label: 'Perkap', argHak: MENU.perkap.argHak,
+    T: 'sdl_binfung_perkasatfung',
+    kolom: 'perkap_id',
+    label: 'Perkap',
+    argHak: MENU.perkap.argHak,
     judul: (a) => `('Perkap No. ' || ${a}.nomor || ' Tahun ' || ${a}.tahun)`,
     aktif: (a) => `${a}.hierarki='perkap' AND ${a}.status='sah'`,
     cocok: (a) => `${a}.hierarki='perkap' AND ${a}.status='sah'`,
@@ -84,10 +90,18 @@ export function bacaDaftarRujukan(v, { bolehButir = false } = {}) {
 export async function bacaButir(c, perkasatfungId) {
   const r = await c.query(
     `SELECT id::text,sumber,teks,perpol_id::text,dokumen_hukum_id::text,perkap_id::text,judul_salin,tentang_salin,created_by::text,created_at
-       FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id=$1::uuid ORDER BY urutan`, [perkasatfungId])
+       FROM sdl_binfung_perkasatfung_rujukan WHERE perkasatfung_id=$1::uuid ORDER BY urutan`,
+    [perkasatfungId],
+  )
   return r.rows.map((x) => ({
-    id: x.id, sumber: x.sumber, teks: x.teks, sumberId: x.perpol_id ?? x.dokumen_hukum_id ?? x.perkap_id ?? null,
-    judul: x.judul_salin, tentang: x.tentang_salin, createdBy: x.created_by, createdAt: x.created_at,
+    id: x.id,
+    sumber: x.sumber,
+    teks: x.teks,
+    sumberId: x.perpol_id ?? x.dokumen_hukum_id ?? x.perkap_id ?? null,
+    judul: x.judul_salin,
+    tentang: x.tentang_salin,
+    createdBy: x.created_by,
+    createdAt: x.created_at,
   }))
 }
 
@@ -106,7 +120,9 @@ export async function siapkanDaftar(c, actor, daftar, lama = [], { diriId = null
     const r = await c.query(
       `SELECT d.id::text,${S.judul('d')} AS judul,d.tentang FROM ${S.T} d
         WHERE d.id = ANY($1::uuid[]) AND ${S.aktif('d')} AND ${hakBaca('$2', '$3')}${diri}
-        ORDER BY d.id FOR SHARE OF d`, [ids, ...S.argHak(actor), ...(diriId === null ? [] : [diriId])])
+        ORDER BY d.id FOR SHARE OF d`,
+      [ids, ...S.argHak(actor), ...(diriId === null ? [] : [diriId])],
+    )
     if (r.rowCount !== ids.length) throw galatTidakDitemukan()
     for (const x of r.rows) salinan.set(`${sumber}:${x.id}`, x)
   }
@@ -169,9 +185,21 @@ export async function tulisDaftar(c, perkasatfungId, daftar, actor) {
       `INSERT INTO sdl_binfung_perkasatfung_rujukan(id,perkasatfung_id,urutan,sumber,teks,perpol_id,dokumen_hukum_id,perkap_id,
                                                     judul_salin,tentang_salin,created_by,created_at)
        VALUES(COALESCE($1::uuid, gen_random_uuid()),$2::uuid,$3,$4,$5,$6::uuid,$7::uuid,$8::uuid,$9,$10,$11,COALESCE($12::timestamptz, now()))`,
-      [b.id ?? null, perkasatfungId, i + 1, b.sumber, b.teks, b.sumber === 'perpol' ? b.sumberId : null,
-        b.sumber === 'dokumen_hukum' ? b.sumberId : null, b.sumber === 'perkap' ? b.sumberId : null,
-        b.judul, b.tentang, b.createdBy ?? actor, b.createdAt ?? null])
+      [
+        b.id ?? null,
+        perkasatfungId,
+        i + 1,
+        b.sumber,
+        b.teks,
+        b.sumber === 'perpol' ? b.sumberId : null,
+        b.sumber === 'dokumen_hukum' ? b.sumberId : null,
+        b.sumber === 'perkap' ? b.sumberId : null,
+        b.judul,
+        b.tentang,
+        b.createdBy ?? actor,
+        b.createdAt ?? null,
+      ],
+    )
   }
 }
 
@@ -181,14 +209,16 @@ export function ringkasanRujukan(d) {
   const bagian = []
   if (d.dihapus.length) bagian.push(`dihapus: ${d.dihapus.map((b) => labelButir(b)).join('; ')}`)
   if (d.ditambah.length) bagian.push(`ditambahkan: ${d.ditambah.map((b) => labelButir(b)).join('; ')}`)
-  const s = bagian.length === 0 ? 'Urutan rujukan diubah' : `Rujukan ${bagian.join(' · ')}${d.urutan ? ' · urutan diubah' : ''}`
+  const s =
+    bagian.length === 0 ? 'Urutan rujukan diubah' : `Rujukan ${bagian.join(' · ')}${d.urutan ? ' · urutan diubah' : ''}`
   const t = [...s]
   return t.length <= MAKS_RINGKASAN ? s : `${t.slice(0, MAKS_RINGKASAN - 1).join('')}…`
 }
 
 export async function catatRiwayatRujukan(c, perkasatfungId, lama, baru, d, actor) {
-  await riwayat(c, perkasatfungId, 'ubah', ringkasanRujukan(d), actor,
-    { detail: { rujukan: { lama: bernomor(lama) || null, baru: bernomor(baru) || null } } })
+  await riwayat(c, perkasatfungId, 'ubah', ringkasanRujukan(d), actor, {
+    detail: { rujukan: { lama: bernomor(lama) || null, baru: bernomor(baru) || null } },
+  })
 }
 
 /** Audit tanpa teks bebas: hanya hitungan (R13 kontrak). */
@@ -201,8 +231,13 @@ export function metaAudit(daftar) {
 export async function muatRujukan(c, perkasatfungId, actor) {
   const ents = Object.values(SUMBER)
   const args = [perkasatfungId, String(actor)]
-  const hak = ents.map((S, i) => { args.push(S.argHak(actor)[1]); return `${hakBaca('$2', `$${args.length}`)} AS h${i}` })
-  const join = ents.map((S, i) => `LEFT JOIN ${S.T} s${i} ON hak.h${i} AND s${i}.id=b.${S.kolom} AND ${S.cocok(`s${i}`)}`)
+  const hak = ents.map((S, i) => {
+    args.push(S.argHak(actor)[1])
+    return `${hakBaca('$2', `$${args.length}`)} AS h${i}`
+  })
+  const join = ents.map(
+    (S, i) => `LEFT JOIN ${S.T} s${i} ON hak.h${i} AND s${i}.id=b.${S.kolom} AND ${S.cocok(`s${i}`)}`,
+  )
   const pilih = (f) => `CASE ${ents.map((S, i) => `WHEN s${i}.id IS NOT NULL THEN ${f(S, `s${i}`)}`).join(' ')} END`
   const r = await c.query(
     `WITH hak AS (SELECT ${hak.join(', ')})
@@ -213,12 +248,19 @@ export async function muatRujukan(c, perkasatfungId, actor) {
       CROSS JOIN hak
       ${join.join('\n      ')}
       WHERE b.perkasatfung_id=$1::uuid
-      ORDER BY b.urutan`, args)
+      ORDER BY b.urutan`,
+    args,
+  )
   return r.rows.map((x) => {
     const arsip = x.sumber !== 'teks'
     const out = {
-      id: x.id, urutan: x.urutan, sumber: x.sumber, sumberLabel: arsip ? SUMBER[x.sumber].label : LABEL_TEKS,
-      teks: x.teks ?? '', judul: x.judul_salin ?? '', tentang: x.tentang_salin ?? '',
+      id: x.id,
+      urutan: x.urutan,
+      sumber: x.sumber,
+      sumberLabel: arsip ? SUMBER[x.sumber].label : LABEL_TEKS,
+      teks: x.teks ?? '',
+      judul: x.judul_salin ?? '',
+      tentang: x.tentang_salin ?? '',
     }
     if (arsip && x.s_id !== null) {
       out.sumberDihapus = x.s_dihapus
@@ -237,51 +279,69 @@ export function pasangRuteRujukan(router, { pool, need, json, dok }) {
   const { M, ambilDok, audit, kunciDok } = dok
   const P = M.P
   /** J2/R9: cari lintas sumber per kata; tiap sumber hanya bila pengisi boleh membacanya (di SQL). */
-  router.get('/rujukan/cari', handle(async (req, res) => {
-    await need(req, P.manage)
-    for (const k of Object.keys(req.query)) {
-      if (k !== 'q' || typeof req.query[k] !== 'string') throw new HttpError(400, 'invalid_input')
-    }
-    const q = teks(req.query.q ?? '', 2, 100)
-    const kata = q.split(/\s+/).filter(Boolean).slice(0, MAKS_KATA_CARI)
-    const args = [String(req.actor)]
-    const pola = kata.map((k) => { args.push(`%${escapeLike(k)}%`); return `$${args.length}` })
-    const bagian = Object.entries(SUMBER).map(([kode, S]) => {
-      args.push(S.argHak(req.actor)[1])
-      const hak = hakBaca('$1', `$${args.length}`)
-      const cocok = pola.map((p) => `(${S.judul('d')} || ' ' || d.tentang) ILIKE ${p}`).join(' AND ')
-      return `(SELECT '${kode}'::text AS sumber,d.id::text,${S.judul('d')} AS judul,d.tentang FROM ${S.T} d
+  router.get(
+    '/rujukan/cari',
+    handle(async (req, res) => {
+      await need(req, P.manage)
+      for (const k of Object.keys(req.query)) {
+        if (k !== 'q' || typeof req.query[k] !== 'string') throw new HttpError(400, 'invalid_input')
+      }
+      const q = teks(req.query.q ?? '', 2, 100)
+      const kata = q.split(/\s+/).filter(Boolean).slice(0, MAKS_KATA_CARI)
+      const args = [String(req.actor)]
+      const pola = kata.map((k) => {
+        args.push(`%${escapeLike(k)}%`)
+        return `$${args.length}`
+      })
+      const bagian = Object.entries(SUMBER).map(([kode, S]) => {
+        args.push(S.argHak(req.actor)[1])
+        const hak = hakBaca('$1', `$${args.length}`)
+        const cocok = pola.map((p) => `(${S.judul('d')} || ' ' || d.tentang) ILIKE ${p}`).join(' AND ')
+        return `(SELECT '${kode}'::text AS sumber,d.id::text,${S.judul('d')} AS judul,d.tentang FROM ${S.T} d
                 WHERE ${S.aktif('d')} AND ${hak} AND ${cocok}
                 ORDER BY ${S.urut('d')} LIMIT ${HASIL_PER_SUMBER})`
-    })
-    const rows = (await pool.query(bagian.join(' UNION ALL '), args)).rows
-    respond(res, 200, {
-      items: rows.map((x) => ({ sumber: x.sumber, sumberLabel: SUMBER[x.sumber].label, id: x.id, judul: x.judul, tentang: x.tentang })),
-    })
-  }))
+      })
+      const rows = (await pool.query(bagian.join(' UNION ALL '), args)).rows
+      respond(res, 200, {
+        items: rows.map((x) => ({
+          sumber: x.sumber,
+          sumberLabel: SUMBER[x.sumber].label,
+          id: x.id,
+          judul: x.judul,
+          tentang: x.tentang,
+        })),
+      })
+    }),
+  )
 
   /** J1/J8/J9: ganti seluruh daftar. Sah → 409; tanpa perubahan → tanpa riwayat dan version tetap. */
-  router.put('/:id/rujukan', json, handle(async (req, res) => {
-    await need(req, P.manage)
-    const id = idParam(req.params.id)
-    const b = body(req, ['rujukan', 'version'])
-    const version = versiBody(b.version)
-    const daftar = bacaDaftarRujukan(b.rujukan, { bolehButir: true })
-    const item = await withTransaction(pool, async (c) => {
-      await kunciDok(c, id, { version })
-      const lama = await bacaButir(c, id)
-      const baru = await siapkanDaftar(c, req.actor, daftar, lama, { diriId: id })
-      const d = diffRujukan(lama, baru)
-      if (!d.berubah) return ambilDok(c, id, req.actor)
-      await tulisDaftar(c, id, baru, req.actor)
-      const u = await c.query(
-        `UPDATE sdl_binfung_perkasatfung SET rujukan=$2,updated_by=$3,updated_at=now(),version=version+1
-          WHERE id=$1::uuid AND hierarki=$5 AND status<>'sah' AND version=$4`, [id, teksLama(baru), req.actor, version, M.hierarki])
-      if (u.rowCount !== 1) throw new HttpError(409, 'perkasatfung_sah')
-      await catatRiwayatRujukan(c, id, lama, baru, d, req.actor)
-      await audit(c, req.actor, 'rujukan.update', id, { ...metaAudit(baru), version: version + 1 })
-      return ambilDok(c, id, req.actor)
-    })
-    respond(res, 200, { item })
-  }))
+  router.put(
+    '/:id/rujukan',
+    json,
+    handle(async (req, res) => {
+      await need(req, P.manage)
+      const id = idParam(req.params.id)
+      const b = body(req, ['rujukan', 'version'])
+      const version = versiBody(b.version)
+      const daftar = bacaDaftarRujukan(b.rujukan, { bolehButir: true })
+      const item = await withTransaction(pool, async (c) => {
+        await kunciDok(c, id, { version })
+        const lama = await bacaButir(c, id)
+        const baru = await siapkanDaftar(c, req.actor, daftar, lama, { diriId: id })
+        const d = diffRujukan(lama, baru)
+        if (!d.berubah) return ambilDok(c, id, req.actor)
+        await tulisDaftar(c, id, baru, req.actor)
+        const u = await c.query(
+          `UPDATE sdl_binfung_perkasatfung SET rujukan=$2,updated_by=$3,updated_at=now(),version=version+1
+          WHERE id=$1::uuid AND hierarki=$5 AND status<>'sah' AND version=$4`,
+          [id, teksLama(baru), req.actor, version, M.hierarki],
+        )
+        if (u.rowCount !== 1) throw new HttpError(409, 'perkasatfung_sah')
+        await catatRiwayatRujukan(c, id, lama, baru, d, req.actor)
+        await audit(c, req.actor, 'rujukan.update', id, { ...metaAudit(baru), version: version + 1 })
+        return ambilDok(c, id, req.actor)
+      })
+      respond(res, 200, { item })
+    }),
+  )
 }

@@ -64,13 +64,37 @@ export async function verifyR4A1Usulan({ env, sa }) {
     classification: 'biasa',
     reason: 'Perubahan estimasi sesuai telaah awal',
   }
-  status(await w.call('PATCH', detail, { ...update, version: 10, title: 'Usulan berubah untuk audit', outputTarget: 'Dokumen keluaran yang baru dibuat', proposedBudget: 1000000, reason: 'Perbarui draft dummy untuk test' }, true), 409, 'versi basi')
+  status(
+    await w.call(
+      'PATCH',
+      detail,
+      {
+        ...update,
+        version: 10,
+        title: 'Usulan berubah untuk audit',
+        outputTarget: 'Dokumen keluaran yang baru dibuat',
+        proposedBudget: 1000000,
+        reason: 'Perbarui draft dummy untuk test',
+      },
+      true,
+    ),
+    409,
+    'versi basi',
+  )
   status(await w.call('PATCH', detail, update, true), 200, 'sunting draf')
 
   // 404, bukan 403: permission `submit` belum ada.
-  status(await w.call('POST', `${detail}/submit`, { version: 2, reason: 'Ajukan usulan internal untuk penelaahan' }, true), 404, 'ajukan tanpa permission')
+  status(
+    await w.call('POST', `${detail}/submit`, { version: 2, reason: 'Ajukan usulan internal untuk penelaahan' }, true),
+    404,
+    'ajukan tanpa permission',
+  )
   await env.grantPermissions('br_r4a1_test', ['subbagren.usulan.submit'])
-  status(await w.call('POST', `${detail}/submit`, { version: 2, reason: 'Ajukan usulan internal untuk penelaahan' }, true), 200, 'ajukan usulan')
+  status(
+    await w.call('POST', `${detail}/submit`, { version: 2, reason: 'Ajukan usulan internal untuk penelaahan' }, true),
+    200,
+    'ajukan usulan',
+  )
 
   // Sudah diajukan = tidak bisa disunting lagi.
   status(await w.call('PATCH', detail, update, true), 404, 'sunting sesudah diajukan')

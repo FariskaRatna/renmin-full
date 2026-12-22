@@ -5,7 +5,11 @@ export const SUBJEK = 'subbagsumda.pengadaan.rutin'
 
 /** K4: lima kategori, mengikuti judul tabel I Excel RPD. Urutan objek = urutan tampil. */
 export const KATEGORI_RUTIN = Object.freeze({
-  PEMELIHARAAN: 'Pemeliharaan', SEWA: 'Sewa', ATK: 'ATK', KONSUMSI_TAHANAN: 'Konsumsi/Perawatan Tahanan', BAHAN: 'Bahan',
+  PEMELIHARAAN: 'Pemeliharaan',
+  SEWA: 'Sewa',
+  ATK: 'ATK',
+  KONSUMSI_TAHANAN: 'Konsumsi/Perawatan Tahanan',
+  BAHAN: 'Bahan',
 })
 export const MAKS_ITEM = 500
 export const TAHUN_MIN = 2000
@@ -67,7 +71,17 @@ export function versi(v) {
 }
 
 /** Isian K3 untuk POST (tahun wajib) dan PATCH (tahun tidak boleh diubah, K-R6). */
-export const FIELD_ITEM = ['kategori', 'uraian', 'noKontrak', 'volume', 'satuan', 'pagu', 'nilaiKontrak', 'catatan', 'urut']
+export const FIELD_ITEM = [
+  'kategori',
+  'uraian',
+  'noKontrak',
+  'volume',
+  'satuan',
+  'pagu',
+  'nilaiKontrak',
+  'catatan',
+  'urut',
+]
 export function nilaiItem(b) {
   return {
     kategori: kategori(b.kategori),
@@ -87,7 +101,8 @@ export function nilaiBulan(list) {
   const out = new Array(12)
   for (const e of list) {
     if (!e || typeof e !== 'object' || Array.isArray(e)) throw new HttpError(400, 'invalid_input')
-    for (const k of Object.keys(e)) if (!['bulan', 'rencana', 'realisasi'].includes(k)) throw new HttpError(400, 'invalid_body')
+    for (const k of Object.keys(e))
+      if (!['bulan', 'rencana', 'realisasi'].includes(k)) throw new HttpError(400, 'invalid_body')
     const m = e.bulan
     if (!Number.isSafeInteger(m) || m < 1 || m > 12 || out[m - 1]) throw new HttpError(400, 'invalid_input')
     out[m - 1] = { bulan: m, rencana: rupiah(e.rencana), realisasi: rupiah(e.realisasi) }
@@ -111,7 +126,10 @@ export function tafsirVolume(sel) {
   if (/^\d{1,3}(\.\d{3})+$/.test(angka)) angka = angka.replace(/\./g, '')
   else if (/^\d+,\d{1,3}$/.test(angka)) angka = angka.replace(',', '.')
   else if (!/^\d+(\.\d{1,3})?$/.test(angka)) return { galat: 'volume_tidak_sah' }
-  const v = angka.replace(/^0+(?=\d)/, '').replace(/(\.\d*?)0+$/, '$1').replace(/\.$/, '')
+  const v = angka
+    .replace(/^0+(?=\d)/, '')
+    .replace(/(\.\d*?)0+$/, '$1')
+    .replace(/\.$/, '')
   if (!VOLUME_RE.test(v)) return { galat: 'volume_tidak_sah' }
   const sat = (m[2] ?? '').replace(/ {2,}/g, ' ').toUpperCase()
   if (!SATUAN_RE.test(sat)) return { galat: 'satuan_tidak_sah' }
@@ -124,7 +142,8 @@ export function rupiahSel(sel) {
   if (sel.num) {
     const n = Number(sel.v)
     const b = Math.round(n)
-    if (!Number.isFinite(n) || Math.abs(n - b) > 1e-6 || !Number.isSafeInteger(b) || b < 0 || b >= 1e15) return { galat: 'nilai_tidak_sah' }
+    if (!Number.isFinite(n) || Math.abs(n - b) > 1e-6 || !Number.isSafeInteger(b) || b < 0 || b >= 1e15)
+      return { galat: 'nilai_tidak_sah' }
     return String(b)
   }
   const t = sel.v.replace(/\p{Zs}/gu, '').replace(/^Rp\.?/i, '')
@@ -167,18 +186,38 @@ export function mapItem(r) {
   const rencana = r.rencana ?? []
   const realisasi = r.realisasi ?? []
   return {
-    id: r.id, tahun: r.tahun, urut: r.urut, kategori: r.kategori, kategoriLabel: KATEGORI_RUTIN[r.kategori],
-    uraian: r.uraian, noKontrak: r.no_kontrak, volume: r.volume, satuan: r.satuan, pagu: r.pagu, nilaiKontrak: r.nilai_kontrak,
+    id: r.id,
+    tahun: r.tahun,
+    urut: r.urut,
+    kategori: r.kategori,
+    kategoriLabel: KATEGORI_RUTIN[r.kategori],
+    uraian: r.uraian,
+    noKontrak: r.no_kontrak,
+    volume: r.volume,
+    satuan: r.satuan,
+    pagu: r.pagu,
+    nilaiKontrak: r.nilai_kontrak,
     catatan: r.catatan,
     bulan: BULAN.map((_, i) => ({ bulan: i + 1, rencana: rencana[i] ?? '0', realisasi: realisasi[i] ?? '0' })),
-    totalRpd: r.total_rpd, totalRealisasi: r.total_realisasi, sisaPagu: r.sisa_pagu, melebihiPagu: r.melebihi === true,
+    totalRpd: r.total_rpd,
+    totalRealisasi: r.total_realisasi,
+    sisaPagu: r.sisa_pagu,
+    melebihiPagu: r.melebihi === true,
     penyerapan: r.penyerapan ?? null,
-    kontrak: r.filename ? { filename: r.filename, size: r.size_bytes, uploadedAt: r.berkas_at, uploadedByName: r.berkas_name ?? '' } : null,
-    version: r.version, createdAt: r.created_at, createdByName: r.created_name ?? '', updatedAt: r.updated_at, updatedByName: r.updated_name ?? '',
+    kontrak: r.filename
+      ? { filename: r.filename, size: r.size_bytes, uploadedAt: r.berkas_at, uploadedByName: r.berkas_name ?? '' }
+      : null,
+    version: r.version,
+    createdAt: r.created_at,
+    createdByName: r.created_name ?? '',
+    updatedAt: r.updated_at,
+    updatedByName: r.updated_name ?? '',
   }
 }
 
-export const subtotalSql = (where) => `WITH it AS (SELECT i.id,i.pagu,i.nilai_kontrak FROM sdl_sumda_rutin_item i WHERE ${where}),
+export const subtotalSql = (
+  where,
+) => `WITH it AS (SELECT i.id,i.pagu,i.nilai_kontrak FROM sdl_sumda_rutin_item i WHERE ${where}),
   bt AS (SELECT x.item_id, sum(x.rencana) AS r FROM sdl_sumda_rutin_bulan x JOIN it ON it.id=x.item_id GROUP BY x.item_id),
   bl AS (SELECT x.bulan, sum(x.rencana) AS r, sum(x.realisasi) AS z FROM sdl_sumda_rutin_bulan x JOIN it ON it.id=x.item_id GROUP BY x.bulan),
   s AS (SELECT (SELECT count(*) FROM it)::int AS jumlah, (SELECT coalesce(sum(pagu),0) FROM it) AS pagu,
@@ -194,8 +233,14 @@ export const subtotalSql = (where) => `WITH it AS (SELECT i.id,i.pagu,i.nilai_ko
 
 export function mapSubtotal(r) {
   return {
-    jumlah: r.jumlah, pagu: r.pagu, nilaiKontrak: r.nilai_kontrak, totalRpd: r.total_rpd, totalRealisasi: r.total_realisasi,
-    sisaPagu: r.sisa_pagu, penyerapan: r.penyerapan ?? null, melebihiPagu: r.melebihi,
+    jumlah: r.jumlah,
+    pagu: r.pagu,
+    nilaiKontrak: r.nilai_kontrak,
+    totalRpd: r.total_rpd,
+    totalRealisasi: r.total_realisasi,
+    sisaPagu: r.sisa_pagu,
+    penyerapan: r.penyerapan ?? null,
+    melebihiPagu: r.melebihi,
     bulan: BULAN.map((_, i) => ({ bulan: i + 1, rencana: r.rencana[i], realisasi: r.realisasi[i] })),
   }
 }

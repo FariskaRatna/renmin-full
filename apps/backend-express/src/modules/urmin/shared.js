@@ -167,7 +167,9 @@ export function createDecision(pool) {
   return async function decision(user, permission, doc) {
     try {
       const result = await evaluateForUser(
-        pool, user, permission,
+        pool,
+        user,
+        permission,
         { unit: 'urmin', creatorId: doc.createdBy, classification: doc.classification, status: doc.status },
         new Date(),
       )
@@ -179,10 +181,7 @@ export function createDecision(pool) {
 }
 
 export async function loadIncoming(runner, id, forUpdate = false) {
-  const { rows } = await runner.query(
-    `${INCOMING_COLUMNS} WHERE id::text=$1${forUpdate ? ' FOR UPDATE' : ''}`,
-    [id],
-  )
+  const { rows } = await runner.query(`${INCOMING_COLUMNS} WHERE id::text=$1${forUpdate ? ' FOR UPDATE' : ''}`, [id])
   return rows.length === 0 ? undefined : mapIncoming(rows[0])
 }
 
@@ -243,9 +242,8 @@ export async function validateFile(filename, blob) {
 
   if (lower.endsWith('.pdf')) {
     const tail = blob.subarray(Math.max(0, blob.length - 2048))
-    const valid = detected === 'application/pdf' &&
-      blob.subarray(0, 5).toString('latin1') === '%PDF-' &&
-      tail.includes('%%EOF')
+    const valid =
+      detected === 'application/pdf' && blob.subarray(0, 5).toString('latin1') === '%PDF-' && tail.includes('%%EOF')
     return valid ? 'application/pdf' : undefined
   }
 

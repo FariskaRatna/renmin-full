@@ -174,7 +174,12 @@ export async function profileAvatarAndValidation({ env, op, outsider }) {
   status(await anon.call('GET', '/api/v1/auth/profile/avatar'), 401, 'avatar anonim')
 
   status(
-    await op.call('PATCH', '/api/v1/auth/profile', { displayName: 'Operator Test Updated', phone: '+62 812 3456' }, true),
+    await op.call(
+      'PATCH',
+      '/api/v1/auth/profile',
+      { displayName: 'Operator Test Updated', phone: '+62 812 3456' },
+      true,
+    ),
     200,
     'perbarui profil',
   )
@@ -219,12 +224,7 @@ export async function otpToggleAndSessionRevocation({ env, op, sa }) {
   )
   equal(audit.rows[0].n, 1, 'jejak audit perubahan kebijakan OTP')
 
-  const protectedSA = await sa.call(
-    'PATCH',
-    `/api/v1/admin/users/${env.users.get('sa_r2d5').id}/otp`,
-    body,
-    true,
-  )
+  const protectedSA = await sa.call('PATCH', `/api/v1/admin/users/${env.users.get('sa_r2d5').id}/otp`, body, true)
   notSuccess(protectedSA, 'OTP Superadmin ternyata bisa diubah')
 }
 

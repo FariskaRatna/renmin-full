@@ -89,9 +89,11 @@ async function main() {
     let id = await queueDisposition(client, taskId, assignee)
     await deliverOne(client, stubMailer('ok'))
     let state = await row(client, OUTBOX, id)
-    check('.invalid -> failed permanen',
+    check(
+      '.invalid -> failed permanen',
       state.status === 'failed' && state.error_code === 'recipient_unavailable' && state.attempts === 1,
-      JSON.stringify(state))
+      JSON.stringify(state),
+    )
 
     // Mulai sini alamatnya dibuat terkirim. Aman: seluruhnya di-ROLLBACK.
     await client.query("UPDATE sdl_users SET email='staf-urmin@uji.example' WHERE id=$1", [assignee])
@@ -100,41 +102,57 @@ async function main() {
     id = await queueDisposition(client, taskId, assignee)
     await deliverOne(client, stubMailer('fail'))
     state = await row(client, OUTBOX, id)
-    check('SMTP gagal -> queued, attempts 1, backoff ~60 detik',
-      state.status === 'queued' && state.attempts === 1 &&
-      state.error_code === 'smtp_delivery_failed' && state.lease_until === null &&
-      state.delay_seconds > 50 && state.delay_seconds <= 60,
-      JSON.stringify(state))
+    check(
+      'SMTP gagal -> queued, attempts 1, backoff ~60 detik',
+      state.status === 'queued' &&
+        state.attempts === 1 &&
+        state.error_code === 'smtp_delivery_failed' &&
+        state.lease_until === null &&
+        state.delay_seconds > 50 &&
+        state.delay_seconds <= 60,
+      JSON.stringify(state),
+    )
 
     const sender = stubMailer('ok')
     await deliverOne(client, sender)
     state = await row(client, OUTBOX, id)
-    check('available_at di masa depan -> tidak diklaim',
+    check(
+      'available_at di masa depan -> tidak diklaim',
       state.attempts === 1 && state.status === 'queued' && sender.sent.length === 0,
-      JSON.stringify(state))
+      JSON.stringify(state),
+    )
 
     await client.query(`UPDATE ${OUTBOX} SET available_at=now() WHERE id=$1::uuid`, [id])
     const delivered = stubMailer('ok')
     await deliverOne(client, delivered)
     state = await row(client, OUTBOX, id)
-    check('jatuh tempo -> sent, lease dilepas',
-      state.status === 'sent' && state.attempts === 2 &&
-      state.sent_at !== null && state.lease_until === null && state.error_code === null,
-      JSON.stringify(state))
-    check('subjek dan badan pesan sesuai peta message()',
+    check(
+      'jatuh tempo -> sent, lease dilepas',
+      state.status === 'sent' &&
+        state.attempts === 2 &&
+        state.sent_at !== null &&
+        state.lease_until === null &&
+        state.error_code === null,
+      JSON.stringify(state),
+    )
+    check(
+      'subjek dan badan pesan sesuai peta message()',
       delivered.sent.length === 1 &&
-      delivered.sent[0].subject === 'Tugas Baru - SIERA DELTA LIMA' &&
-      delivered.sent[0].body === 'Anda menerima penugasan disposisi baru.',
-      JSON.stringify(delivered.sent))
+        delivered.sent[0].subject === 'Tugas Baru - SIERA DELTA LIMA' &&
+        delivered.sent[0].body === 'Anda menerima penugasan disposisi baru.',
+      JSON.stringify(delivered.sent),
+    )
 
     await client.query(`DELETE FROM ${OUTBOX} WHERE id=$1::uuid`, [id])
     id = await queueDisposition(client, taskId, assignee)
     await client.query(`UPDATE ${OUTBOX} SET attempts=5 WHERE id=$1::uuid`, [id])
     await deliverOne(client, stubMailer('fail'))
     state = await row(client, OUTBOX, id)
-    check('percobaan ke-6 gagal -> failed, tidak dijadwal lagi',
+    check(
+      'percobaan ke-6 gagal -> failed, tidak dijadwal lagi',
       state.status === 'failed' && state.attempts === 6 && state.error_code === 'smtp_delivery_failed',
-      JSON.stringify(state))
+      JSON.stringify(state),
+    )
 
     await client.query(
       `UPDATE ${OUTBOX} SET status='sending',attempts=6,lease_until=now()-interval '5 minutes',error_code=NULL
@@ -143,9 +161,11 @@ async function main() {
     )
     await deliverOne(client, stubMailer('ok'))
     state = await row(client, OUTBOX, id)
-    check("'sending' basi dengan 6 percobaan -> delivery_interrupted",
+    check(
+      "'sending' basi dengan 6 percobaan -> delivery_interrupted",
       state.status === 'failed' && state.error_code === 'delivery_interrupted',
-      JSON.stringify(state))
+      JSON.stringify(state),
+    )
 
     const { rows: intakeRows } = await client.query(
       `INSERT INTO ${INTAKE}(distribution_id,recipient_user) VALUES($1,$2) RETURNING id::text AS id`,
@@ -155,9 +175,11 @@ async function main() {
     await client.query('UPDATE sdl_users SET must_change_password=TRUE WHERE id=$1', [assignee])
     await deliverIntakeOne(client, stubMailer('ok'))
     state = await row(client, INTAKE, intakeId)
-    check('intake + must_change_password -> gagal permanen',
+    check(
+      'intake + must_change_password -> gagal permanen',
       state.status === 'failed' && state.error_code === 'recipient_unavailable',
-      JSON.stringify(state))
+      JSON.stringify(state),
+    )
 
     await client.query('UPDATE sdl_users SET must_change_password=FALSE WHERE id=$1', [assignee])
     await client.query(
@@ -167,11 +189,14 @@ async function main() {
     const intakeSender = stubMailer('ok')
     await deliverIntakeOne(client, intakeSender)
     state = await row(client, INTAKE, intakeId)
-    check('intake siap -> sent dengan subjek surat masuk',
-      state.status === 'sent' && state.attempts === 1 &&
-      intakeSender.sent.length === 1 &&
-      intakeSender.sent[0].subject === 'Surat Masuk Baru - SIERA DELTA LIMA',
-      JSON.stringify({ state, sent: intakeSender.sent }))
+    check(
+      'intake siap -> sent dengan subjek surat masuk',
+      state.status === 'sent' &&
+        state.attempts === 1 &&
+        intakeSender.sent.length === 1 &&
+        intakeSender.sent[0].subject === 'Surat Masuk Baru - SIERA DELTA LIMA',
+      JSON.stringify({ state, sent: intakeSender.sent }),
+    )
   } finally {
     await client.query('ROLLBACK')
     client.release()

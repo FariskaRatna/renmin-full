@@ -10,10 +10,16 @@ const AKTOR = '11111111-1111-4111-8111-111111111111'
 const ITEM = '22222222-2222-4222-8222-222222222222'
 
 function poolTiruan(tolak) {
-  const data = []; const hakDicek = []
+  const data = []
+  const hakDicek = []
   const query = async (sql, params = []) => {
     const s = sql.trimStart()
-    if (s.startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string' && params[1].startsWith('subbagsumda.')) {
+    if (
+      s.startsWith('SELECT EXISTS(') &&
+      params.length === 2 &&
+      typeof params[1] === 'string' &&
+      params[1].startsWith('subbagsumda.')
+    ) {
       hakDicek.push(params[1])
       return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] }
     }
@@ -22,22 +28,49 @@ function poolTiruan(tolak) {
     if (sql.includes('AS berjalan')) return { rowCount: 1, rows: [{ berjalan: 2026, ada: [2027] }] }
     return { rowCount: 0, rows: [] }
   }
-  const pool = { query, async connect() { return { query, release() {} } } }
+  const pool = {
+    query,
+    async connect() {
+      return { query, release() {} }
+    },
+  }
   return { pool, data, hakDicek }
 }
 
 async function jalankan(path, { method = 'GET', tolak = [], body, mentah } = {}) {
   const { pool, data, hakDicek } = poolTiruan(tolak)
-  const store = { async ambil() { throw new Error('object storage tidak boleh disentuh') }, async simpan() { throw new Error('tidak boleh') } }
+  const store = {
+    async ambil() {
+      throw new Error('object storage tidak boleh disentuh')
+    },
+    async simpan() {
+      throw new Error('tidak boleh')
+    },
+  }
   const app = express()
-  app.use((req, _res, next) => { req.actor = AKTOR; next() })
+  app.use((req, _res, next) => {
+    req.actor = AKTOR
+    next()
+  })
   app.use('/rt', createSumdaRutinRouter({ pool, config: {}, files: store }))
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
   try {
-    const headers = mentah ? { 'content-type': 'multipart/form-data; boundary=x' } : body ? { 'content-type': 'application/json' } : {}
-    const res = await fetch(`http://127.0.0.1:${server.address().port}/rt${path}`, { method, headers, body: mentah ?? (body ? JSON.stringify(body) : undefined) })
+    const headers = mentah
+      ? { 'content-type': 'multipart/form-data; boundary=x' }
+      : body
+        ? { 'content-type': 'application/json' }
+        : {}
+    const res = await fetch(`http://127.0.0.1:${server.address().port}/rt${path}`, {
+      method,
+      headers,
+      body: mentah ?? (body ? JSON.stringify(body) : undefined),
+    })
     return { status: res.status, teks: method === 'HEAD' ? '' : await res.text(), data, hakDicek }
-  } finally { await new Promise((resolve) => server.close(resolve)) }
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
+  }
 }
 
 test('R5H50 baca tanpa read dan manage -> 403 sebelum query data apa pun', async () => {
@@ -90,7 +123,12 @@ test('R5H50 HEAD kontrak -> 405 tanpa cek hak, tanpa query, tanpa audit', async 
 })
 
 test('R5H50 rute: path tak dikenal dan metode tak dipasang berhenti di notFound router rutin', async () => {
-  for (const [method, path] of [['GET', '/x/y/z'], ['PATCH', '/'], ['PUT', '/opsi'], ['GET', `/${ITEM}/bulan`]]) {
+  for (const [method, path] of [
+    ['GET', '/x/y/z'],
+    ['PATCH', '/'],
+    ['PUT', '/opsi'],
+    ['GET', `/${ITEM}/bulan`],
+  ]) {
     const r = await jalankan(path, { method })
     assert.equal(r.status, 404, `${method} ${path}`)
     assert.equal(r.teks, '404 page not found\n', `${method} ${path}`)

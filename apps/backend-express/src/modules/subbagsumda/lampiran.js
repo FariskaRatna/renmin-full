@@ -21,22 +21,37 @@ export function disposisi(nama) {
 
 /** Satu PDF (<= 5 MB) dari multipart `file`, sudah diperiksa dan disegel. Kunci tidak sah -> 503 (fail-closed). */
 export async function bacaPdf(req, evidenceKey) {
-  const up = await readSingleFile(req, { fieldName: 'file', maxBodyBytes: BODY_LIMITS.SUMDA_LAMPIRAN, maxFileBytes: MAKS_PDF, maxFiles: 2 })
+  const up = await readSingleFile(req, {
+    fieldName: 'file',
+    maxBodyBytes: BODY_LIMITS.SUMDA_LAMPIRAN,
+    maxFileBytes: MAKS_PDF,
+    maxFiles: 2,
+  })
   if (up.bodyExceeded || up.error === 'too_large') throw new HttpError(413, 'file_too_large')
   if (up.fileCount !== 1 || !up.file) throw new HttpError(400, 'one_file_required')
   const blob = up.file.buffer
   const filename = up.file.filename.trim()
   const tail = blob.subarray(Math.max(0, blob.length - 2048))
-  const isPdf = SAFE_PDF_NAME.test(filename) && blob.length > 0 && detectFileType(blob) === 'application/pdf' &&
-    blob.subarray(0, 5).toString('latin1') === '%PDF-' && tail.includes('%%EOF')
+  const isPdf =
+    SAFE_PDF_NAME.test(filename) &&
+    blob.length > 0 &&
+    detectFileType(blob) === 'application/pdf' &&
+    blob.subarray(0, 5).toString('latin1') === '%PDF-' &&
+    tail.includes('%%EOF')
   if (!isPdf) throw new HttpError(400, 'invalid_file_type')
   // Review R5H29 S2: PDF terenkripsi atau rusak (tanpa halaman terbaca) ditolak, pola unitwork/pdf-sign.js.
   try {
     const doc = await PDFDocument.load(blob, { ignoreEncryption: true, updateMetadata: false })
     if (doc.isEncrypted || doc.getPageCount() < 1) throw new Error('pdf_tidak_terbaca')
-  } catch { throw new HttpError(400, 'invalid_file_type') }
+  } catch {
+    throw new HttpError(400, 'invalid_file_type')
+  }
   let sealed
-  try { sealed = sealEvidence(evidenceKey, blob) } catch { throw new HttpError(503, 'evidence_encryption_unavailable') }
+  try {
+    sealed = sealEvidence(evidenceKey, blob)
+  } catch {
+    throw new HttpError(503, 'evidence_encryption_unavailable')
+  }
   // R5H38 (aditif): field multipart lain ikut dikembalikan; pemanggil Sumda lama mengabaikannya.
   return { blob, filename, sealed, digest: createHash('sha256').update(blob).digest('hex'), fields: up.fields ?? {} }
 }
@@ -49,7 +64,11 @@ function petakan(error) {
 
 export async function simpanLampiran(store, table, sealed, fn) {
   let s
-  try { s = await store.simpan(table, sealed) } catch (error) { throw petakan(error) }
+  try {
+    s = await store.simpan(table, sealed)
+  } catch (error) {
+    throw petakan(error)
+  }
   try {
     return await fn(s)
   } catch (error) {
@@ -60,15 +79,24 @@ export async function simpanLampiran(store, table, sealed, fn) {
 
 export async function bukaPdfDari(store, table, row, evidenceKey) {
   let tersegel
-  try { tersegel = await store.ambil(table, row.storage_key, row.body) } catch (error) { throw petakan(error) }
+  try {
+    tersegel = await store.ambil(table, row.storage_key, row.body)
+  } catch (error) {
+    throw petakan(error)
+  }
   return bukaPdf({ body: tersegel, sha256: row.sha256 }, evidenceKey)
 }
 
 /** Buka segel baris lampiran `{body, sha256}` dan periksa keutuhannya. */
 export function bukaPdf(row, evidenceKey) {
   let plain
-  try { plain = openEvidence(evidenceKey, row.body) } catch { throw new HttpError(503, 'evidence_integrity_failure') }
-  if (createHash('sha256').update(plain).digest('hex') !== row.sha256) throw new HttpError(503, 'evidence_integrity_failure')
+  try {
+    plain = openEvidence(evidenceKey, row.body)
+  } catch {
+    throw new HttpError(503, 'evidence_integrity_failure')
+  }
+  if (createHash('sha256').update(plain).digest('hex') !== row.sha256)
+    throw new HttpError(503, 'evidence_integrity_failure')
   return plain
 }
 

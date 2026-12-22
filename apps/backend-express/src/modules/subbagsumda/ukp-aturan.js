@@ -1,6 +1,12 @@
 export const PANGKAT_UKP = Object.freeze(['IPDA', 'IPTU', 'AKP', 'KOMPOL', 'AKBP'])
 /** [asal, tujuan]; kode rank master (021): KOMBES, bukan "KOMBES POL" (T7). */
-export const TRANSISI = Object.freeze([['IPDA', 'IPTU'], ['IPTU', 'AKP'], ['AKP', 'KOMPOL'], ['KOMPOL', 'AKBP'], ['AKBP', 'KOMBES']])
+export const TRANSISI = Object.freeze([
+  ['IPDA', 'IPTU'],
+  ['IPTU', 'AKP'],
+  ['AKP', 'KOMPOL'],
+  ['KOMPOL', 'AKBP'],
+  ['AKBP', 'KOMBES'],
+])
 export const PANGKAT_DSP = Object.freeze(TRANSISI.map(([, t]) => t))
 /** PAMA: butir berkas p12 (uji beladiri) hanya untuk mereka (K5, R14). */
 export const PANGKAT_PAMA = Object.freeze(['IPDA', 'IPTU', 'AKP'])
@@ -8,17 +14,49 @@ export const PANGKAT_PAMA = Object.freeze(['IPDA', 'IPTU', 'AKP'])
 export const STATUS_DIKUM = Object.freeze(['Dinas', 'Non Dinas'])
 /** A = Unggul/A, B = Baik Sekali/B, C = Baik/C (K2). */
 export const AKREDITASI = Object.freeze(['A', 'B', 'C'])
-export const ESELON = Object.freeze(['I.A', 'I.B', 'II.A', 'II.B.1', 'II.B.2', 'II.B.3', 'III.A.1', 'III.A.2', 'III.B.1', 'III.B.2', 'IV.A', 'IV.B'])
-export const ESELON_MINIMAL = Object.freeze({ KOMBES: 'II.B.3', AKBP: 'III.A.2', KOMPOL: 'III.B', AKP: 'IV.A', IPTU: 'IV.B' })
+export const ESELON = Object.freeze([
+  'I.A',
+  'I.B',
+  'II.A',
+  'II.B.1',
+  'II.B.2',
+  'II.B.3',
+  'III.A.1',
+  'III.A.2',
+  'III.B.1',
+  'III.B.2',
+  'IV.A',
+  'IV.B',
+])
+export const ESELON_MINIMAL = Object.freeze({
+  KOMBES: 'II.B.3',
+  AKBP: 'III.A.2',
+  KOMPOL: 'III.B',
+  AKP: 'IV.A',
+  IPTU: 'IV.B',
+})
 
 /** K1a + R5: satu daftar setara Sespimmen untuk AKBP dan KOMPOL, termasuk yang lebih tinggi. */
-const SESPIM = new Set(['SESPIMMEN', 'SESKO TNI', 'SESKO AD', 'SESKO AL', 'SESKO AU', 'PKN TK II', 'DIKLATPIM TK.II',
-  'SESPIMTI', 'LEMHANNAS', 'SUB SPESIALIS'])
+const SESPIM = new Set([
+  'SESPIMMEN',
+  'SESKO TNI',
+  'SESKO AD',
+  'SESKO AL',
+  'SESKO AU',
+  'PKN TK II',
+  'DIKLATPIM TK.II',
+  'SESPIMTI',
+  'LEMHANNAS',
+  'SUB SPESIALIS',
+])
 const STIK = new Set(['PTIK', 'S1 STIK PTIK', 'SESPIMMA', 'PKN TK III', 'DIKLATPIM TK.III', 'SPESIALIS'])
 
 /** Huruf besar + spasi tunggal. R6: alias penulisan menunggu hasil kueri produksi R15. */
 export function normSyarat(s) {
-  return String(s ?? '').toUpperCase().replace(/\s+/g, ' ').trim()
+  return String(s ?? '')
+    .toUpperCase()
+    .replace(/\s+/g, ' ')
+    .trim()
 }
 
 /** R7: jenjang dari awal teks dikum (`S2`, `S-2`, `S2 HUKUM`); selainnya null. */
@@ -31,7 +69,8 @@ export function fiturPendidikan({ dikbangAkhir, dikum, dikumStatus, dikumAkredit
   const kb = normSyarat(dikbangAkhir)
   const jenjang = jenjangDikum(dikum)
   const dinas = dikumStatus === 'Dinas'
-  const nonDinasB = (n) => jenjang === n && dikumStatus === 'Non Dinas' && (dikumAkreditasi === 'A' || dikumAkreditasi === 'B')
+  const nonDinasB = (n) =>
+    jenjang === n && dikumStatus === 'Non Dinas' && (dikumAkreditasi === 'A' || dikumAkreditasi === 'B')
   const s3Dinas = jenjang === 3 && dinas
   return {
     jenjang,
@@ -55,7 +94,13 @@ export const ATURAN_UKP = Object.freeze([
   { pangkat: 'KOMPOL', cabang: 'ptik', cocok: (f) => f.stik, mdp: 21, mddp: 8 },
   { pangkat: 'KOMPOL', cabang: 's2_non_dinas', cocok: (f) => f.nonDinasB2 || f.nonDinasB3, mdp: 24, mddp: 9 }, // R2
   { pangkat: 'KOMPOL', cabang: 'lain', cocok: SEMUA, mdp: 27, mddp: 10 },
-  { pangkat: 'AKP', cabang: 's2_s3', cocok: (f) => f.s2Dinas || f.s3Dinas || f.nonDinasB3 || f.sespim, mdp: 13, mddp: 5 },
+  {
+    pangkat: 'AKP',
+    cabang: 's2_s3',
+    cocok: (f) => f.s2Dinas || f.s3Dinas || f.nonDinasB3 || f.sespim,
+    mdp: 13,
+    mddp: 5,
+  },
   { pangkat: 'AKP', cabang: 'ptik', cocok: (f) => f.stik, mdp: 13, mddp: 5 },
   { pangkat: 'AKP', cabang: 's2_non_dinas', cocok: (f) => f.nonDinasB2, mdp: 15, mddp: 7 },
   { pangkat: 'AKP', cabang: 'lain', cocok: SEMUA, mdp: 17, mddp: 9 },
@@ -64,15 +109,42 @@ export const ATURAN_UKP = Object.freeze([
 ])
 
 export const CATATAN_ATURAN = Object.freeze([
-  { kode: 'p1', teks: 'Aturan mengikuti Pedoman Cek UKP (Perkap 3/2016; Perpol 11/2018 Pasal 16). Tanggal UKP = periode 1 Januari atau 1 Juli pada atau setelah MDP dan MDDP terpenuhi.' },
-  { kode: 'p2', teks: 'Setara Sespimmen: SESPIMMEN, SESKO TNI/AD/AL/AU, PKN TK II, DIKLATPIM TK.II, SESPIMTI, LEMHANNAS, SUB SPESIALIS, dan S3 Dinas.' },
-  { kode: 'p3', teks: 'S2/S3 dinilai dari status pendidikan (Dinas/Non Dinas) dan akreditasi di Master Personel. Selama kosong, S2/S3 diperlakukan sebagai Non Dikbang dan ditandai "data pendidikan kurang". S2 STIK PTIK otomatis S2 Dinas.' },
-  { kode: 'p4', teks: 'Non Dinas hanya dihitung bila akreditasi A (Unggul) atau B (Baik Sekali); S3 Non Dinas untuk AKBP diperlakukan seperti S2 Non Dinas.' },
-  { kode: 'p5', teks: '"S2 Dinas yang disetarakan" tidak dapat dibaca dari data Master, sehingga tidak dihitung otomatis.' },
-  { kode: 'p6', teks: 'Syarat eselon jabatan diperiksa tetapi tidak menggeser tanggal. Minimal IPDA → IPTU memakai IV.B sesuai pedoman (Perpol 11/2018 Pasal 16 menulis IV.A).' },
-  { kode: 'd', teks: 'Animo BRIPKA, AIPDA, dan AIPTU memakai rumus yang berbeda dari BRIGPOL (lihat halaman Animo SIP).' },
-  { kode: 'e', teks: 'PENSIUN dihitung setiap tahun dari tanggal lahir + 60 tahun (Excel hanya mengisi tahun genap secara manual).' },
-  { kode: 'g', teks: 'Baris rekap memakai RILL dan DSP pangkat tujuan; ± = ± tahun sebelumnya + UKP − PENSIUN (K17, menunggu konfirmasi pengguna).' },
+  {
+    kode: 'p1',
+    teks: 'Aturan mengikuti Pedoman Cek UKP (Perkap 3/2016; Perpol 11/2018 Pasal 16). Tanggal UKP = periode 1 Januari atau 1 Juli pada atau setelah MDP dan MDDP terpenuhi.',
+  },
+  {
+    kode: 'p2',
+    teks: 'Setara Sespimmen: SESPIMMEN, SESKO TNI/AD/AL/AU, PKN TK II, DIKLATPIM TK.II, SESPIMTI, LEMHANNAS, SUB SPESIALIS, dan S3 Dinas.',
+  },
+  {
+    kode: 'p3',
+    teks: 'S2/S3 dinilai dari status pendidikan (Dinas/Non Dinas) dan akreditasi di Master Personel. Selama kosong, S2/S3 diperlakukan sebagai Non Dikbang dan ditandai "data pendidikan kurang". S2 STIK PTIK otomatis S2 Dinas.',
+  },
+  {
+    kode: 'p4',
+    teks: 'Non Dinas hanya dihitung bila akreditasi A (Unggul) atau B (Baik Sekali); S3 Non Dinas untuk AKBP diperlakukan seperti S2 Non Dinas.',
+  },
+  {
+    kode: 'p5',
+    teks: '"S2 Dinas yang disetarakan" tidak dapat dibaca dari data Master, sehingga tidak dihitung otomatis.',
+  },
+  {
+    kode: 'p6',
+    teks: 'Syarat eselon jabatan diperiksa tetapi tidak menggeser tanggal. Minimal IPDA → IPTU memakai IV.B sesuai pedoman (Perpol 11/2018 Pasal 16 menulis IV.A).',
+  },
+  {
+    kode: 'd',
+    teks: 'Animo BRIPKA, AIPDA, dan AIPTU memakai rumus yang berbeda dari BRIGPOL (lihat halaman Animo SIP).',
+  },
+  {
+    kode: 'e',
+    teks: 'PENSIUN dihitung setiap tahun dari tanggal lahir + 60 tahun (Excel hanya mengisi tahun genap secara manual).',
+  },
+  {
+    kode: 'g',
+    teks: 'Baris rekap memakai RILL dan DSP pangkat tujuan; ± = ± tahun sebelumnya + UKP − PENSIUN (K17, menunggu konfirmasi pengguna).',
+  },
 ])
 
 const ISO = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -109,7 +181,9 @@ export function periodeBerikut(iso) {
 
 export function periodeSah(iso) {
   const t = urai(iso)
-  return !!t && t.d === 1 && (t.m === 1 || t.m === 7) && t.y >= 2000 && t.y <= 2100 && tanggalExcel(t.y, t.m, t.d) === iso
+  return (
+    !!t && t.d === 1 && (t.m === 1 || t.m === 7) && t.y >= 2000 && t.y <= 2100 && tanggalExcel(t.y, t.m, t.d) === iso
+  )
 }
 
 const maks = (a, b) => (a >= b ? a : b)
@@ -119,12 +193,16 @@ export function peringkatEselon(e) {
   const i = ESELON.indexOf(e)
   if (i >= 0) return i
   let r = null
-  ESELON.forEach((x, j) => { if (x.startsWith(`${e}.`)) r = j })
+  ESELON.forEach((x, j) => {
+    if (x.startsWith(`${e}.`)) r = j
+  })
   return r
 }
 
 export function normEselon(teks) {
-  const t = String(teks ?? '').toUpperCase().replace(/[\s.\-/]+/g, '')
+  const t = String(teks ?? '')
+    .toUpperCase()
+    .replace(/[\s.\-/]+/g, '')
   const m = /^(IV|V|I{1,3})([AB])([1-9])?$/.exec(t)
   if (!m) return null
   const kode = [m[1], m[2], m[3]].filter(Boolean).join('.')
@@ -136,7 +214,8 @@ export function syaratEselon(nivelering, minimal) {
   if (String(nivelering ?? '').trim() === '') return 'kosong'
   const e = normEselon(nivelering)
   if (!e) return 'tidak_dikenal'
-  const a = peringkatEselon(e); const b = peringkatEselon(minimal)
+  const a = peringkatEselon(e)
+  const b = peringkatEselon(minimal)
   return a <= b ? 'memenuhi' : 'belum'
 }
 
@@ -155,15 +234,35 @@ function kurangPendidikanDari(pangkat, aturan, p) {
   return out
 }
 
-export function prediksiUkp({ pangkat, dikbangAkhir, dikum, dikumStatus = '', dikumAkreditasi = '', nivelering = '',
-  tmtMds, tmtPangkatPerwira, tmtPangkatTerakhir }) {
+export function prediksiUkp({
+  pangkat,
+  dikbangAkhir,
+  dikum,
+  dikumStatus = '',
+  dikumAkreditasi = '',
+  nivelering = '',
+  tmtMds,
+  tmtPangkatPerwira,
+  tmtPangkatTerakhir,
+}) {
   const pangkatTujuan = TRANSISI.find(([a]) => a === pangkat)?.[1] ?? null
   const pendidikan = { dikbangAkhir, dikum, dikumStatus, dikumAkreditasi }
   const aturan = PANGKAT_UKP.includes(pangkat) ? aturanUntuk(pangkat, pendidikan) : null
   const eselonMinimal = ESELON_MINIMAL[pangkatTujuan] ?? null
-  const kosong = { cabang: aturan?.cabang ?? null, dasarMdp: null, mdp: null, mddp: null, tmtBerikutnya: null,
-    tahunBerikutnya: null, pangkatTujuan, kurang: [], kurangPendidikan: kurangPendidikanDari(pangkat, aturan, pendidikan),
-    eselon: normEselon(nivelering), eselonMinimal, syaratEselon: syaratEselon(nivelering, eselonMinimal) }
+  const kosong = {
+    cabang: aturan?.cabang ?? null,
+    dasarMdp: null,
+    mdp: null,
+    mddp: null,
+    tmtBerikutnya: null,
+    tahunBerikutnya: null,
+    pangkatTujuan,
+    kurang: [],
+    kurangPendidikan: kurangPendidikanDari(pangkat, aturan, pendidikan),
+    eselon: normEselon(nivelering),
+    eselonMinimal,
+    syaratEselon: syaratEselon(nivelering, eselonMinimal),
+  }
   if (!aturan || aturan.tidakBisa) return { ...kosong, keterangan: 'tidak_bisa' }
 
   const mds = urai(tmtMds) ? tmtMds : ''
@@ -176,8 +275,15 @@ export function prediksiUkp({ pangkat, dikbangAkhir, dikum, dikumStatus = '', di
   const mdp = tambahTahunExcel(mds || tmtPangkatPerwira, aturan.mdp)
   const mddp = tambahTahunExcel(tmtPangkatTerakhir, aturan.mddp)
   const tmtBerikutnya = periodeBerikut(maks(mdp, mddp))
-  return { ...kosong, dasarMdp, mdp, mddp, tmtBerikutnya, tahunBerikutnya: Number(tmtBerikutnya.slice(0, 4)),
-    keterangan: 'ok' }
+  return {
+    ...kosong,
+    dasarMdp,
+    mdp,
+    mddp,
+    tmtBerikutnya,
+    tahunBerikutnya: Number(tmtBerikutnya.slice(0, 4)),
+    keterangan: 'ok',
+  }
 }
 
 export function rekapUkp({ prediksi, rill, dsp, pensiun, tahun }) {
@@ -191,14 +297,26 @@ export function rekapUkp({ prediksi, rill, dsp, pensiun, tahun }) {
       selisih = selisih === null ? null : selisih + ukp - pen
       return { tahun: y, ukp, pensiun: pen, selisih }
     })
-    return { transisi: `${asal}>${tujuan}`, asal, tujuan, rill: r, dsp: d ? d.jumlah : null, dspVersion: d ? d.version : 0,
-      selisih: d ? r - d.jumlah : null, perTahun }
+    return {
+      transisi: `${asal}>${tujuan}`,
+      asal,
+      tujuan,
+      rill: r,
+      dsp: d ? d.jumlah : null,
+      dspVersion: d ? d.version : 0,
+      selisih: d ? r - d.jumlah : null,
+      perTahun,
+    }
   })
 }
 
 /** [asal, tujuan, MDDP tahun]; AIPTU → IPDA lewat SIP/Animo (R5H34), bukan UKP reguler. */
 export const TRANSISI_BINTARA = Object.freeze([
-  ['BRIPDA', 'BRIPTU', 5], ['BRIPTU', 'BRIGPOL', 5], ['BRIGPOL', 'BRIPKA', 6], ['BRIPKA', 'AIPDA', 6], ['AIPDA', 'AIPTU', 5],
+  ['BRIPDA', 'BRIPTU', 5],
+  ['BRIPTU', 'BRIGPOL', 5],
+  ['BRIGPOL', 'BRIPKA', 6],
+  ['BRIPKA', 'AIPDA', 6],
+  ['AIPDA', 'AIPTU', 5],
 ])
 export const PANGKAT_BINTARA = Object.freeze(TRANSISI_BINTARA.map(([a]) => a))
 export const PERCEPATAN_DIKJUR_BULAN = 6
@@ -206,31 +324,67 @@ export const PERCEPATAN_IJAZAH_BULAN = 12
 export const PERCEPATAN_MAKS_BULAN = 18
 
 export const CATATAN_BINTARA = Object.freeze([
-  { kode: 'b1', teks: 'MDDP bintara dihitung dari TMT pangkat terakhir; tanggal UKP = periode 1 Januari atau 1 Juli pada atau setelahnya.' },
-  { kode: 'b2', teks: 'Percepatan (Perpol 11/2018 Pasal 16 ayat 3) berlaku sekali dalam golongan bintara dan kumulatif: Dikjur ≥ 1 bulan = 6 bulan; ijazah S1/S2/S3 akreditasi minimal B = 1 tahun; paling banyak 1,5 tahun.' },
+  {
+    kode: 'b1',
+    teks: 'MDDP bintara dihitung dari TMT pangkat terakhir; tanggal UKP = periode 1 Januari atau 1 Juli pada atau setelahnya.',
+  },
+  {
+    kode: 'b2',
+    teks: 'Percepatan (Perpol 11/2018 Pasal 16 ayat 3) berlaku sekali dalam golongan bintara dan kumulatif: Dikjur ≥ 1 bulan = 6 bulan; ijazah S1/S2/S3 akreditasi minimal B = 1 tahun; paling banyak 1,5 tahun.',
+  },
   { kode: 'b3', teks: 'Percepatan yang sudah dipakai ditandai di Master Personel dan tidak dihitung lagi.' },
 ])
 
-export function prediksiBintara({ pangkat, tmtPangkatTerakhir, dikum, dikumAkreditasi = '', dikjur = '',
-  percepatanDikjurDipakai = false, percepatanIjazahDipakai = false }) {
+export function prediksiBintara({
+  pangkat,
+  tmtPangkatTerakhir,
+  dikum,
+  dikumAkreditasi = '',
+  dikjur = '',
+  percepatanDikjurDipakai = false,
+  percepatanIjazahDipakai = false,
+}) {
   const t = TRANSISI_BINTARA.find(([a]) => a === pangkat)
-  if (!t) return { pangkatTujuan: null, mddp: null, tmtReguler: null, percepatan: { dikjur: false, ijazah: false, bulan: 0 },
-    tmtPercepatan: null, keterangan: 'tidak_bisa', kurang: [] }
+  if (!t)
+    return {
+      pangkatTujuan: null,
+      mddp: null,
+      tmtReguler: null,
+      percepatan: { dikjur: false, ijazah: false, bulan: 0 },
+      tmtPercepatan: null,
+      keterangan: 'tidak_bisa',
+      kurang: [],
+    }
   const [, pangkatTujuan, mddp] = t
   const j = jenjangDikum(dikum)
   const pDikjur = String(dikjur ?? '').trim() !== '' && !percepatanDikjurDipakai
-  const pIjazah = (j === 1 || j === 2 || j === 3) && (dikumAkreditasi === 'A' || dikumAkreditasi === 'B') && !percepatanIjazahDipakai
-  const bulan = Math.min(PERCEPATAN_MAKS_BULAN, (pDikjur ? PERCEPATAN_DIKJUR_BULAN : 0) + (pIjazah ? PERCEPATAN_IJAZAH_BULAN : 0))
+  const pIjazah =
+    (j === 1 || j === 2 || j === 3) && (dikumAkreditasi === 'A' || dikumAkreditasi === 'B') && !percepatanIjazahDipakai
+  const bulan = Math.min(
+    PERCEPATAN_MAKS_BULAN,
+    (pDikjur ? PERCEPATAN_DIKJUR_BULAN : 0) + (pIjazah ? PERCEPATAN_IJAZAH_BULAN : 0),
+  )
   const percepatan = { dikjur: pDikjur, ijazah: pIjazah, bulan }
   if (!urai(tmtPangkatTerakhir)) {
-    return { pangkatTujuan, mddp: null, tmtReguler: null, percepatan, tmtPercepatan: null, keterangan: 'data_kurang',
-      kurang: ['tmtPangkatTerakhir'] }
+    return {
+      pangkatTujuan,
+      mddp: null,
+      tmtReguler: null,
+      percepatan,
+      tmtPercepatan: null,
+      keterangan: 'data_kurang',
+      kurang: ['tmtPangkatTerakhir'],
+    }
   }
   const mddpTanggal = tambahTahunExcel(tmtPangkatTerakhir, mddp)
   return {
-    pangkatTujuan, mddp: mddpTanggal, tmtReguler: periodeBerikut(mddpTanggal), percepatan,
+    pangkatTujuan,
+    mddp: mddpTanggal,
+    tmtReguler: periodeBerikut(mddpTanggal),
+    percepatan,
     tmtPercepatan: bulan > 0 ? periodeBerikut(tambahBulanExcel(tmtPangkatTerakhir, mddp * 12 - bulan)) : null,
-    keterangan: 'ok', kurang: [],
+    keterangan: 'ok',
+    kurang: [],
   }
 }
 
@@ -275,6 +429,9 @@ export function daftarBerkas(pangkat) {
   const g = golonganUkp(pangkat)
   if (!g) return null
   const pamen = g === 'perwira' && !PANGKAT_PAMA.includes(pangkat)
-  return (g === 'perwira' ? BERKAS_PERWIRA : BERKAS_BINTARA)
-    .map((b) => ({ kode: b.kode, label: b.label, terkunci: !!(b.khususPama && pamen) }))
+  return (g === 'perwira' ? BERKAS_PERWIRA : BERKAS_BINTARA).map((b) => ({
+    kode: b.kode,
+    label: b.label,
+    terkunci: !!(b.khususPama && pamen),
+  }))
 }

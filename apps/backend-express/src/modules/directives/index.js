@@ -2,13 +2,7 @@ import { Router } from 'express'
 
 import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
-import {
-  deleteDraftFile,
-  getDirectiveFile,
-  listDraftFiles,
-  listSentFiles,
-  uploadDraftFile,
-} from './attachments.js'
+import { deleteDraftFile, getDirectiveFile, listDraftFiles, listSentFiles, uploadDraftFile } from './attachments.js'
 import { deleteDraft, getDraft, putDraft } from './draft.js'
 import { registerTindakLanjut } from './tindak-lanjut.js'
 import {
@@ -37,14 +31,7 @@ import {
   validPriority,
   validText,
 } from './shared.js'
-import {
-  appendSheet,
-  DISPOSITION_OPTIONS_SQL,
-  normalizeSheet,
-  sheetAllowed,
-  sheetArg,
-  validSheet,
-} from './sheet.js'
+import { appendSheet, DISPOSITION_OPTIONS_SQL, normalizeSheet, sheetAllowed, sheetArg, validSheet } from './sheet.js'
 
 const CREATE_SCHEMA = {
   title: 'string',
@@ -132,73 +119,88 @@ export function createDirectivesRouter({ pool, config, files }) {
     }
   }
 
-  router.get('/meta', handle(async (req, res) => {
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-    respond(res, 200, { canIssue: check.kabag })
-  }))
+  router.get(
+    '/meta',
+    handle(async (req, res) => {
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
+      respond(res, 200, { canIssue: check.kabag })
+    }),
+  )
 
-  router.get('/candidates', handle(async (req, res) => {
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-    if (!check.kabag) {
-      deny(res, 403)
-      return
-    }
-    let rows
-    try {
-      ;({ rows } = await pool.query(CANDIDATES_SQL, [req.actor]))
-    } catch {
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, { items: rows.map(mapRecipient) })
-  }))
+  router.get(
+    '/candidates',
+    handle(async (req, res) => {
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
+      if (!check.kabag) {
+        deny(res, 403)
+        return
+      }
+      let rows
+      try {
+        ;({ rows } = await pool.query(CANDIDATES_SQL, [req.actor]))
+      } catch {
+        deny(res, 503)
+        return
+      }
+      respond(res, 200, { items: rows.map(mapRecipient) })
+    }),
+  )
 
-  router.get('/sections', handle(async (req, res) => {
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-    if (!check.kabag) {
-      deny(res, 403)
-      return
-    }
-    let items
-    try {
-      items = await readSections(pool, req.actor)
-    } catch {
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, { items })
-  }))
+  router.get(
+    '/sections',
+    handle(async (req, res) => {
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
+      if (!check.kabag) {
+        deny(res, 403)
+        return
+      }
+      let items
+      try {
+        items = await readSections(pool, req.actor)
+      } catch {
+        deny(res, 503)
+        return
+      }
+      respond(res, 200, { items })
+    }),
+  )
 
-  router.get('/letters', handle(async (req, res) => {
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-    if (!check.kabag) {
-      deny(res, 403)
-      return
-    }
-    let rows
-    try {
-      ;({ rows } = await pool.query(LINKABLE_LETTERS_SQL, [req.actor]))
-    } catch {
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, { items: rows.map(mapLinkableLetter) })
-  }))
+  router.get(
+    '/letters',
+    handle(async (req, res) => {
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
+      if (!check.kabag) {
+        deny(res, 403)
+        return
+      }
+      let rows
+      try {
+        ;({ rows } = await pool.query(LINKABLE_LETTERS_SQL, [req.actor]))
+      } catch {
+        deny(res, 503)
+        return
+      }
+      respond(res, 200, { items: rows.map(mapLinkableLetter) })
+    }),
+  )
 
-  router.get('/disposition-options', handle(async (req, res) => {
-    let rows
-    try {
-      ;({ rows } = await pool.query(DISPOSITION_OPTIONS_SQL))
-    } catch {
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, { items: rows.map((row) => ({ code: row.code, name: row.name })) })
-  }))
+  router.get(
+    '/disposition-options',
+    handle(async (req, res) => {
+      let rows
+      try {
+        ;({ rows } = await pool.query(DISPOSITION_OPTIONS_SQL))
+      } catch {
+        deny(res, 503)
+        return
+      }
+      respond(res, 200, { items: rows.map((row) => ({ code: row.code, name: row.name })) })
+    }),
+  )
 
   router.get('/draft/attachments', handle(listDraftFiles({ pool, config })))
   router.post('/draft/attachments', fileBody, handle(uploadDraftFile({ pool, config, files })))
@@ -208,227 +210,247 @@ export function createDirectivesRouter({ pool, config, files }) {
   router.put('/draft', json, handle(putDraft({ pool, config })))
   router.delete('/draft', smallJson, handle(deleteDraft({ pool, config })))
 
-  router.get('/inbox', handle(async (req, res) => {
-    let items
-    try {
-      const { rows } = await pool.query(
-        `${LIST_SQL} WHERE EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients rr
-            WHERE rr.directive_id=d.id AND rr.recipient_id=$1::uuid)
-          ORDER BY d.created_at DESC LIMIT 150`,
-        [req.actor],
-      )
-      items = rows.map(mapSummary)
-
-      const mine = await pool.query(
-        `SELECT directive_id::text AS id,read_at,acknowledged_at
-           FROM sdl_leadership_directive_recipients WHERE recipient_id=$1::uuid ORDER BY directive_id`,
-        [req.actor],
-      )
-      const byId = new Map(mine.rows.map((row) => [row.id, row]))
-      for (const item of items) {
-        const row = byId.get(item.id)
-        if (!row) continue
-        // omitempty: field hanya muncul kalau stempelnya benar-benar ada.
-        if (row.read_at !== null) item.myReadAt = row.read_at
-        if (row.acknowledged_at !== null) item.myAcknowledgedAt = row.acknowledged_at
-      }
-      items.forEach((item, index) => appendSheet(appendIncomingId(item, rows[index]), rows[index]))
-    } catch {
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, { items })
-  }))
-
-  router.get('/sent', handle(async (req, res) => {
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-    if (!check.kabag) {
-      deny(res, 403)
-      return
-    }
-    let rows
-    try {
-      ;({ rows } = await pool.query(
-        `${LIST_SQL} WHERE d.issuer_id=$1::uuid ORDER BY d.created_at DESC LIMIT 150`,
-        [req.actor],
-      ))
-    } catch {
-      deny(res, 503)
-      return
-    }
-    let items
-    try {
-      items = rows.map((row) => appendSheet(appendIncomingId(mapSummary(row), row), row))
-    } catch {
-      // Lembar rusak di database: Go gagal di scan() dan menjawab 503.
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, { items })
-  }))
-
-  router.get('/notifications', handle(async (req, res) => {
-    let unread
-    try {
-      const { rows } = await pool.query(
-        `SELECT COUNT(*)::int AS n FROM sdl_leadership_directive_recipients
-          WHERE recipient_id=$1::uuid AND read_at IS NULL`,
-        [req.actor],
-      )
-      unread = rows[0].n
-    } catch {
-      deny(res, 503)
-      return
-    }
-
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-
-    let ackUnseen = 0
-    if (check.kabag) {
+  router.get(
+    '/inbox',
+    handle(async (req, res) => {
+      let items
       try {
         const { rows } = await pool.query(
-          `SELECT COUNT(*)::int AS n FROM sdl_leadership_directive_recipients rr
-             JOIN sdl_leadership_directives d ON d.id=rr.directive_id
-            WHERE d.issuer_id=$1::uuid AND rr.acknowledged_at IS NOT NULL AND rr.issuer_seen_at IS NULL`,
+          `${LIST_SQL} WHERE EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients rr
+            WHERE rr.directive_id=d.id AND rr.recipient_id=$1::uuid)
+          ORDER BY d.created_at DESC LIMIT 150`,
           [req.actor],
         )
-        ackUnseen = rows[0].n
+        items = rows.map(mapSummary)
+
+        const mine = await pool.query(
+          `SELECT directive_id::text AS id,read_at,acknowledged_at
+           FROM sdl_leadership_directive_recipients WHERE recipient_id=$1::uuid ORDER BY directive_id`,
+          [req.actor],
+        )
+        const byId = new Map(mine.rows.map((row) => [row.id, row]))
+        for (const item of items) {
+          const row = byId.get(item.id)
+          if (!row) continue
+          // omitempty: field hanya muncul kalau stempelnya benar-benar ada.
+          if (row.read_at !== null) item.myReadAt = row.read_at
+          if (row.acknowledged_at !== null) item.myAcknowledgedAt = row.acknowledged_at
+        }
+        items.forEach((item, index) => appendSheet(appendIncomingId(item, rows[index]), rows[index]))
       } catch {
         deny(res, 503)
         return
       }
-    }
+      respond(res, 200, { items })
+    }),
+  )
 
-    respond(res, 200, {
-      unread,
-      newAcknowledgements: ackUnseen,
-      total: unread + ackUnseen,
-      canIssue: check.kabag,
-    })
-  }))
+  router.get(
+    '/sent',
+    handle(async (req, res) => {
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
+      if (!check.kabag) {
+        deny(res, 403)
+        return
+      }
+      let rows
+      try {
+        ;({ rows } = await pool.query(`${LIST_SQL} WHERE d.issuer_id=$1::uuid ORDER BY d.created_at DESC LIMIT 150`, [
+          req.actor,
+        ]))
+      } catch {
+        deny(res, 503)
+        return
+      }
+      let items
+      try {
+        items = rows.map((row) => appendSheet(appendIncomingId(mapSummary(row), row), row))
+      } catch {
+        // Lembar rusak di database: Go gagal di scan() dan menjawab 503.
+        deny(res, 503)
+        return
+      }
+      respond(res, 200, { items })
+    }),
+  )
 
-  router.post('/', json, handle(async (req, res) => {
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-    if (!check.kabag) {
-      deny(res, 403)
-      return
-    }
+  router.get(
+    '/notifications',
+    handle(async (req, res) => {
+      let unread
+      try {
+        const { rows } = await pool.query(
+          `SELECT COUNT(*)::int AS n FROM sdl_leadership_directive_recipients
+          WHERE recipient_id=$1::uuid AND read_at IS NULL`,
+          [req.actor],
+        )
+        unread = rows[0].n
+      } catch {
+        deny(res, 503)
+        return
+      }
 
-    const decoded = decodeTyped(req, CREATE_SCHEMA)
-    if (!decoded.ok || !validCreate(decoded.value, new Date())) {
-      deny(res, 400)
-      return
-    }
-    const p = decoded.value
-    if (p.draftRevision !== undefined && p.draftRevision < 1) {
-      deny(res, 400)
-      return
-    }
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
 
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        if (p.draftRevision !== undefined) {
-          const draft = await client.query(
-            'SELECT revision FROM sdl_leadership_directive_drafts WHERE issuer_id=$1::uuid FOR UPDATE',
+      let ackUnseen = 0
+      if (check.kabag) {
+        try {
+          const { rows } = await pool.query(
+            `SELECT COUNT(*)::int AS n FROM sdl_leadership_directive_recipients rr
+             JOIN sdl_leadership_directives d ON d.id=rr.directive_id
+            WHERE d.issuer_id=$1::uuid AND rr.acknowledged_at IS NOT NULL AND rr.issuer_seen_at IS NULL`,
             [req.actor],
           )
-          if (draft.rows.length === 0 || Number(draft.rows[0].revision) !== p.draftRevision) {
-            return { kind: 'draft_conflict' }
+          ackUnseen = rows[0].n
+        } catch {
+          deny(res, 503)
+          return
+        }
+      }
+
+      respond(res, 200, {
+        unread,
+        newAcknowledgements: ackUnseen,
+        total: unread + ackUnseen,
+        canIssue: check.kabag,
+      })
+    }),
+  )
+
+  router.post(
+    '/',
+    json,
+    handle(async (req, res) => {
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
+      if (!check.kabag) {
+        deny(res, 403)
+        return
+      }
+
+      const decoded = decodeTyped(req, CREATE_SCHEMA)
+      if (!decoded.ok || !validCreate(decoded.value, new Date())) {
+        deny(res, 400)
+        return
+      }
+      const p = decoded.value
+      if (p.draftRevision !== undefined && p.draftRevision < 1) {
+        deny(res, 400)
+        return
+      }
+
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          if (p.draftRevision !== undefined) {
+            const draft = await client.query(
+              'SELECT revision FROM sdl_leadership_directive_drafts WHERE issuer_id=$1::uuid FOR UPDATE',
+              [req.actor],
+            )
+            if (draft.rows.length === 0 || Number(draft.rows[0].revision) !== p.draftRevision) {
+              return { kind: 'draft_conflict' }
+            }
           }
-        }
 
-        let targets
-        if ((p.sections ?? []).length > 0) {
-          try {
-            targets = await resolveSections(client, p.sections, req.actor)
-          } catch (error) {
-            if (error instanceof SectionVacant) return { kind: 'invalid' }
-            throw error
+          let targets
+          if ((p.sections ?? []).length > 0) {
+            try {
+              targets = await resolveSections(client, p.sections, req.actor)
+            } catch (error) {
+              if (error instanceof SectionVacant) return { kind: 'invalid' }
+              throw error
+            }
+          } else {
+            targets = (p.recipients ?? []).map((id) => ({ userId: id, section: null, unit: null }))
           }
-        } else {
-          targets = (p.recipients ?? []).map((id) => ({ userId: id, section: null, unit: null }))
-        }
 
-        for (const target of targets) {
-          const valid = await client.query(RECIPIENT_VALID_SQL, [target.userId, req.actor])
-          if (valid.rows[0].ok !== true) return { kind: 'invalid' }
-        }
+          for (const target of targets) {
+            const valid = await client.query(RECIPIENT_VALID_SQL, [target.userId, req.actor])
+            if (valid.rows[0].ok !== true) return { kind: 'invalid' }
+          }
 
-        if (p.incomingId !== undefined) {
-          const linkable = await client.query(LETTER_LINK_SQL, [p.incomingId, req.actor])
-          if (linkable.rows[0].ok !== true) return { kind: 'invalid' }
-        }
+          if (p.incomingId !== undefined) {
+            const linkable = await client.query(LETTER_LINK_SQL, [p.incomingId, req.actor])
+            if (linkable.rows[0].ok !== true) return { kind: 'invalid' }
+          }
 
-        const sheet = normalizeSheet(p.sheet)
-        if (!(await sheetAllowed(client, sheet, p.incomingId, targets))) return { kind: 'invalid' }
+          const sheet = normalizeSheet(p.sheet)
+          if (!(await sheetAllowed(client, sheet, p.incomingId, targets))) return { kind: 'invalid' }
 
-        const created = await client.query(
-          `INSERT INTO sdl_leadership_directives(issuer_id,title,body,kind,priority,due_at,incoming_id,sheet)
+          const created = await client.query(
+            `INSERT INTO sdl_leadership_directives(issuer_id,title,body,kind,priority,due_at,incoming_id,sheet)
            VALUES($1::uuid,$2,$3,$4,$5,$6,$7::uuid,$8::jsonb) RETURNING id::text AS id`,
-          [req.actor, p.title.trim(), p.body.trim(), p.kind, p.priority, p.dueAt ?? null,
-            p.incomingId ?? null, sheetArg(sheet)],
-        )
-        const id = created.rows[0].id
-
-        for (const target of targets) {
-          await client.query(
-            `INSERT INTO sdl_leadership_directive_recipients(directive_id,recipient_id,section_key)
-             VALUES($1::uuid,$2::uuid,$3)`,
-            [id, target.userId, target.section ?? null],
+            [
+              req.actor,
+              p.title.trim(),
+              p.body.trim(),
+              p.kind,
+              p.priority,
+              p.dueAt ?? null,
+              p.incomingId ?? null,
+              sheetArg(sheet),
+            ],
           )
-        }
-        await client.query(
-          `INSERT INTO sdl_leadership_directive_events(directive_id,actor_id,event_key)
-           VALUES($1::uuid,$2::uuid,'sent')`,
-          [id, req.actor],
-        )
+          const id = created.rows[0].id
 
-        if (p.incomingId !== undefined && (p.sections ?? []).length > 0) {
-          try {
-            await handOverLetter(client, {
-              incoming: p.incomingId,
-              actor: req.actor,
-              title: p.title.trim(),
-              targets,
-            })
-          } catch (error) {
-            if (error instanceof HandOverRefused) return { kind: 'invalid' }
-            throw error
+          for (const target of targets) {
+            await client.query(
+              `INSERT INTO sdl_leadership_directive_recipients(directive_id,recipient_id,section_key)
+             VALUES($1::uuid,$2::uuid,$3)`,
+              [id, target.userId, target.section ?? null],
+            )
           }
-        }
-
-        if (p.draftRevision !== undefined) {
           await client.query(
-            `UPDATE sdl_leadership_directive_files SET directive_id=$1::uuid
-              WHERE issuer_id=$2::uuid AND directive_id IS NULL`,
+            `INSERT INTO sdl_leadership_directive_events(directive_id,actor_id,event_key)
+           VALUES($1::uuid,$2::uuid,'sent')`,
             [id, req.actor],
           )
-          await client.query(
-            'DELETE FROM sdl_leadership_directive_drafts WHERE issuer_id=$1::uuid AND revision=$2',
-            [req.actor, p.draftRevision],
-          )
-        }
-        return { kind: 'created', id }
-      })
-    } catch {
-      deny(res, 503)
-      return
-    }
 
-    if (outcome.kind === 'draft_conflict') {
-      respond(res, 409, { error: 'draft_conflict' })
-      return
-    }
-    if (outcome.kind === 'invalid') {
-      deny(res, 400)
-      return
-    }
-    respond(res, 201, { id: outcome.id })
-  }))
+          if (p.incomingId !== undefined && (p.sections ?? []).length > 0) {
+            try {
+              await handOverLetter(client, {
+                incoming: p.incomingId,
+                actor: req.actor,
+                title: p.title.trim(),
+                targets,
+              })
+            } catch (error) {
+              if (error instanceof HandOverRefused) return { kind: 'invalid' }
+              throw error
+            }
+          }
+
+          if (p.draftRevision !== undefined) {
+            await client.query(
+              `UPDATE sdl_leadership_directive_files SET directive_id=$1::uuid
+              WHERE issuer_id=$2::uuid AND directive_id IS NULL`,
+              [id, req.actor],
+            )
+            await client.query('DELETE FROM sdl_leadership_directive_drafts WHERE issuer_id=$1::uuid AND revision=$2', [
+              req.actor,
+              p.draftRevision,
+            ])
+          }
+          return { kind: 'created', id }
+        })
+      } catch {
+        deny(res, 503)
+        return
+      }
+
+      if (outcome.kind === 'draft_conflict') {
+        respond(res, 409, { error: 'draft_conflict' })
+        return
+      }
+      if (outcome.kind === 'invalid') {
+        deny(res, 400)
+        return
+      }
+      respond(res, 201, { id: outcome.id })
+    }),
+  )
 
   router.get('/:id/attachments', handle(listSentFiles({ pool, config })))
 
@@ -437,161 +459,169 @@ export function createDirectivesRouter({ pool, config, files }) {
      AND r.fields->>'rujukanArahanId'=$1 AND COALESCE(r.fields->>'nomorSurat','')<>''
    ORDER BY r.created_at,r.id LIMIT 1`
 
-  router.get('/:id', handle(async (req, res) => {
-    const id = req.params.id
-    if (!UUID_RE.test(id)) {
-      deny(res, 404)
-      return
-    }
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-
-    let item
-    try {
-      const { rows } = await pool.query(
-        `${LIST_SQL} WHERE d.id=$1::uuid AND (
-            EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients rr
-                    WHERE rr.directive_id=d.id AND rr.recipient_id=$2::uuid)
-            OR (d.issuer_id=$2::uuid AND $3::boolean))`,
-        [id, req.actor, check.kabag],
-      )
-      if (rows.length === 0) {
+  router.get(
+    '/:id',
+    handle(async (req, res) => {
+      const id = req.params.id
+      if (!UUID_RE.test(id)) {
         deny(res, 404)
         return
       }
-      item = mapSummary(rows[0])
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
 
-      const mine = await pool.query(
-        `SELECT read_at,acknowledged_at FROM sdl_leadership_directive_recipients
+      let item
+      try {
+        const { rows } = await pool.query(
+          `${LIST_SQL} WHERE d.id=$1::uuid AND (
+            EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients rr
+                    WHERE rr.directive_id=d.id AND rr.recipient_id=$2::uuid)
+            OR (d.issuer_id=$2::uuid AND $3::boolean))`,
+          [id, req.actor, check.kabag],
+        )
+        if (rows.length === 0) {
+          deny(res, 404)
+          return
+        }
+        item = mapSummary(rows[0])
+
+        const mine = await pool.query(
+          `SELECT read_at,acknowledged_at FROM sdl_leadership_directive_recipients
           WHERE directive_id=$1::uuid AND recipient_id=$2::uuid`,
-        [id, req.actor],
-      )
-      if (mine.rows.length > 0) {
-        if (mine.rows[0].read_at !== null) item.myReadAt = mine.rows[0].read_at
-        if (mine.rows[0].acknowledged_at !== null) item.myAcknowledgedAt = mine.rows[0].acknowledged_at
-      }
+          [id, req.actor],
+        )
+        if (mine.rows.length > 0) {
+          if (mine.rows[0].read_at !== null) item.myReadAt = mine.rows[0].read_at
+          if (mine.rows[0].acknowledged_at !== null) item.myAcknowledgedAt = mine.rows[0].acknowledged_at
+        }
 
-      // Daftar penerima beserta statusnya hanya untuk penerbitnya sendiri.
-      if (check.kabag && item.issuerId === req.actor) {
-        const recipients = await pool.query(
-          `SELECT rr.recipient_id::text AS id,u.display_name AS name,
+        // Daftar penerima beserta statusnya hanya untuk penerbitnya sendiri.
+        if (check.kabag && item.issuerId === req.actor) {
+          const recipients = await pool.query(
+            `SELECT rr.recipient_id::text AS id,u.display_name AS name,
              COALESCE((SELECT uu.unit_key FROM sdl_user_units uu WHERE uu.user_id=u.id
                         ORDER BY uu.is_primary DESC,uu.unit_key LIMIT 1),'') AS unit,
              rr.section_key,rr.read_at,rr.acknowledged_at
              FROM sdl_leadership_directive_recipients rr
              JOIN sdl_users u ON u.id=rr.recipient_id
             WHERE rr.directive_id=$1::uuid ORDER BY u.display_name`,
-          [id],
-        )
-        // omitempty pada slice: daftar kosong HILANG dari respons, bukan [].
-        if (recipients.rows.length > 0) {
-          item.recipients = recipients.rows.map(mapRecipient)
+            [id],
+          )
+          // omitempty pada slice: daftar kosong HILANG dari respons, bukan [].
+          if (recipients.rows.length > 0) {
+            item.recipients = recipients.rows.map(mapRecipient)
+          }
         }
+        // Paling akhir, sesudah my* DAN recipients.
+        appendIncomingId(item, rows[0])
+        appendSheet(item, rows[0])
+        const agenda = await pool.query(AGENDA_SURAT_SQL, [id])
+        if (agenda.rows.length > 0) item.agendaSurat = agenda.rows[0].nomor
+      } catch {
+        deny(res, 503)
+        return
       }
-      // Paling akhir, sesudah my* DAN recipients.
-      appendIncomingId(item, rows[0])
-      appendSheet(item, rows[0])
-      const agenda = await pool.query(AGENDA_SURAT_SQL, [id])
-      if (agenda.rows.length > 0) item.agendaSurat = agenda.rows[0].nomor
-    } catch {
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, item)
-  }))
+      respond(res, 200, item)
+    }),
+  )
 
-  const event = (kind) => handle(async (req, res) => {
-    const id = req.params.id
-    if (!UUID_RE.test(id)) {
-      deny(res, 404)
-      return
-    }
+  const event = (kind) =>
+    handle(async (req, res) => {
+      const id = req.params.id
+      if (!UUID_RE.test(id)) {
+        deny(res, 404)
+        return
+      }
 
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const found = await client.query(
-          `SELECT EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          const found = await client.query(
+            `SELECT EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients
              WHERE directive_id=$1::uuid AND recipient_id=$2::uuid) AS ok`,
-          [id, req.actor],
-        )
-        if (found.rows[0].ok !== true) return { status: 404 }
+            [id, req.actor],
+          )
+          if (found.rows[0].ok !== true) return { status: 404 }
 
-        const sql = kind === 'read'
-          ? `WITH changed AS (UPDATE sdl_leadership_directive_recipients SET read_at=NOW()
+          const sql =
+            kind === 'read'
+              ? `WITH changed AS (UPDATE sdl_leadership_directive_recipients SET read_at=NOW()
                WHERE directive_id=$1::uuid AND recipient_id=$2::uuid AND read_at IS NULL RETURNING 1)
              SELECT EXISTS(SELECT 1 FROM changed) AS changed`
-          : `WITH changed AS (UPDATE sdl_leadership_directive_recipients
+              : `WITH changed AS (UPDATE sdl_leadership_directive_recipients
                SET read_at=COALESCE(read_at,NOW()),acknowledged_at=NOW()
                WHERE directive_id=$1::uuid AND recipient_id=$2::uuid AND acknowledged_at IS NULL RETURNING 1)
              SELECT EXISTS(SELECT 1 FROM changed) AS changed`
-        const updated = await client.query(sql, [id, req.actor])
-        const changed = updated.rows[0].changed === true
+          const updated = await client.query(sql, [id, req.actor])
+          const changed = updated.rows[0].changed === true
 
-        if (changed) {
-          await client.query(
-            `INSERT INTO sdl_leadership_directive_events(directive_id,actor_id,recipient_id,event_key)
+          if (changed) {
+            await client.query(
+              `INSERT INTO sdl_leadership_directive_events(directive_id,actor_id,recipient_id,event_key)
              VALUES($1::uuid,$2::uuid,$2::uuid,$3)`,
-            [id, req.actor, kind],
-          )
-        }
-        return { status: 200, changed }
-      })
-    } catch {
-      deny(res, 503)
-      return
-    }
+              [id, req.actor, kind],
+            )
+          }
+          return { status: 200, changed }
+        })
+      } catch {
+        deny(res, 503)
+        return
+      }
 
-    if (outcome.status !== 200) {
-      deny(res, outcome.status)
-      return
-    }
-    respond(res, 200, { updated: outcome.changed })
-  })
+      if (outcome.status !== 200) {
+        deny(res, outcome.status)
+        return
+      }
+      respond(res, 200, { updated: outcome.changed })
+    })
 
   router.post('/:id/read', handle(event('read')))
 
   router.post('/:id/acknowledge', handle(event('acknowledged')))
 
-  router.post('/:id/ack-seen', handle(async (req, res) => {
-    const id = req.params.id
-    if (!UUID_RE.test(id)) {
-      deny(res, 404)
-      return
-    }
-    const check = await kabagOrFail(res, req.actor)
-    if (!check.ok) return
-    if (!check.kabag) {
-      deny(res, 403)
-      return
-    }
+  router.post(
+    '/:id/ack-seen',
+    handle(async (req, res) => {
+      const id = req.params.id
+      if (!UUID_RE.test(id)) {
+        deny(res, 404)
+        return
+      }
+      const check = await kabagOrFail(res, req.actor)
+      if (!check.ok) return
+      if (!check.kabag) {
+        deny(res, 403)
+        return
+      }
 
-    let changed
-    try {
-      changed = await withTransaction(pool, async (client) => {
-        const seen = await client.query(
-          `UPDATE sdl_leadership_directive_recipients rr SET issuer_seen_at=NOW()
+      let changed
+      try {
+        changed = await withTransaction(pool, async (client) => {
+          const seen = await client.query(
+            `UPDATE sdl_leadership_directive_recipients rr SET issuer_seen_at=NOW()
              FROM sdl_leadership_directives d
             WHERE rr.directive_id=d.id AND d.id=$1::uuid AND d.issuer_id=$2::uuid
               AND rr.acknowledged_at IS NOT NULL AND rr.issuer_seen_at IS NULL`,
-          [id, req.actor],
-        )
-        const any = seen.rowCount > 0
-        if (any) {
-          await client.query(
-            `INSERT INTO sdl_leadership_directive_events(directive_id,actor_id,event_key)
-             VALUES($1::uuid,$2::uuid,'ack_seen')`,
             [id, req.actor],
           )
-        }
-        return any
-      })
-    } catch {
-      deny(res, 503)
-      return
-    }
-    respond(res, 200, { updated: changed })
-  }))
+          const any = seen.rowCount > 0
+          if (any) {
+            await client.query(
+              `INSERT INTO sdl_leadership_directive_events(directive_id,actor_id,event_key)
+             VALUES($1::uuid,$2::uuid,'ack_seen')`,
+              [id, req.actor],
+            )
+          }
+          return any
+        })
+      } catch {
+        deny(res, 503)
+        return
+      }
+      respond(res, 200, { updated: changed })
+    }),
+  )
 
   // R5H23 (migrasi 066, Express saja): tindak lanjut penerima arahan.
   registerTindakLanjut(router, { pool, config, files })

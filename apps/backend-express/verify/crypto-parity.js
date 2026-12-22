@@ -26,14 +26,22 @@ function runGo(commands) {
   const stdout = execFileSync(
     'docker',
     [
-      'run', '--rm', '-i',
-      '-v', `${GO_BACKEND}:/src:ro`,
-      '-v', `${HERE}:/work:ro`,
-      '-v', 'sdl_verify_gomodcache:/go/pkg/mod',
-      '-e', 'GOTOOLCHAIN=local',
-      '-e', 'GOFLAGS=-mod=mod',
+      'run',
+      '--rm',
+      '-i',
+      '-v',
+      `${GO_BACKEND}:/src:ro`,
+      '-v',
+      `${HERE}:/work:ro`,
+      '-v',
+      'sdl_verify_gomodcache:/go/pkg/mod',
+      '-e',
+      'GOTOOLCHAIN=local',
+      '-e',
+      'GOFLAGS=-mod=mod',
       GO_IMAGE,
-      'sh', '-ec',
+      'sh',
+      '-ec',
       'cp -r /src /build && mkdir -p /build/cmd/crosscheck' +
         ' && cp /work/crosscheck.go /build/cmd/crosscheck/' +
         ' && cp /work/notification-shim.go /build/internal/auth/' +
@@ -113,11 +121,7 @@ async function main() {
   for (let i = 0; i < PASSWORDS.length; i++) {
     const ok = next('verify')
     const wrong = next('verify')
-    check(
-      `Go menerima hash Node #${i + 1}`,
-      ok === 'true' && wrong === 'false',
-      `benar=${ok} salah=${wrong}`,
-    )
+    check(`Go menerima hash Node #${i + 1}`, ok === 'true' && wrong === 'false', `benar=${ok} salah=${wrong}`)
   }
 
   process.stdout.write('\n2. argon2id — hash buatan Go diverifikasi Node\n')
@@ -158,7 +162,11 @@ async function main() {
     const goValue = next('sign')
     const nodeValue = signature(secret, purpose, value)
     nodeSignatures.push(nodeValue)
-    check(`sign("${purpose}", "${value}")`, goValue === nodeValue, goValue === nodeValue ? '' : `go=${goValue} node=${nodeValue}`)
+    check(
+      `sign("${purpose}", "${value}")`,
+      goValue === nodeValue,
+      goValue === nodeValue ? '' : `go=${goValue} node=${nodeValue}`,
+    )
   }
   const abC = nodeSignatures[SIGN_CASES.findIndex(([p, v]) => p === 'ab' && v === 'c')]
   const aBc = nodeSignatures[SIGN_CASES.findIndex(([p, v]) => p === 'a' && v === 'bc')]
@@ -179,7 +187,11 @@ async function main() {
   } catch (error) {
     nodeOpened = Buffer.from(`ERROR ${error.message}`)
   }
-  check('Node mendekripsi blob buatan Go', nodeOpened.equals(plaintext), nodeOpened.toString('utf8').startsWith('ERROR') ? nodeOpened.toString('utf8') : '')
+  check(
+    'Node mendekripsi blob buatan Go',
+    nodeOpened.equals(plaintext),
+    nodeOpened.toString('utf8').startsWith('ERROR') ? nodeOpened.toString('utf8') : '',
+  )
 
   const goSealed = Buffer.from(goSealedHex, 'hex')
   check('amplop Go diawali "SDL1"', goSealed.subarray(0, 4).toString('ascii') === 'SDL1')

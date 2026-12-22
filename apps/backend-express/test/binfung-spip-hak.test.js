@@ -16,15 +16,21 @@ function poolTiruan(tolak = [], baris = () => null) {
   const hakDicek = []
   const pool = {
     async query(sql, params = []) {
-      const cekHak = sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
-      if (cekHak) { hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] } }
+      const cekHak =
+        sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
+      if (cekHak) {
+        hakDicek.push(params[1])
+        return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] }
+      }
       tercatat.push({ sql, params })
       const x = baris(sql)
       if (x) return { rowCount: 1, rows: [x] }
       if (sql.includes('count(*)::int AS n')) return { rowCount: 1, rows: [{ n: 0 }] }
       return { rowCount: 0, rows: [] }
     },
-    async connect() { throw new Error('transaksi tidak boleh dimulai') },
+    async connect() {
+      throw new Error('transaksi tidak boleh dimulai')
+    },
   }
   return { pool, tercatat, hakDicek }
 }
@@ -32,12 +38,19 @@ function poolTiruan(tolak = [], baris = () => null) {
 async function jalankan(path, { method = 'GET', tolak = [], body, baris } = {}) {
   const { pool, tercatat, hakDicek } = poolTiruan(tolak, baris)
   const app = express()
-  app.use((req, _res, next) => { req.actor = AKTOR; next() })
+  app.use((req, _res, next) => {
+    req.actor = AKTOR
+    next()
+  })
   app.use('/spip', createSpipRouter({ pool, config: {}, files: {} }))
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/spip${path}`, {
-      method, headers: body ? { 'content-type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined,
+      method,
+      headers: body ? { 'content-type': 'application/json' } : {},
+      body: body ? JSON.stringify(body) : undefined,
     })
     return { status: res.status, tercatat, hakDicek }
   } finally {
@@ -82,7 +95,10 @@ test('detail dan riwayat kegiatan: hak baca diulang di WHERE (ambilKegiatan)', a
     const r = await jalankan(path)
     assert.equal(r.status, 404, path)
     periksaHakDiWhere(r, 'FROM sdl_binfung_spip_kegiatan k', 2, 3)
-    assert.ok(!r.tercatat.some((t) => t.sql.includes('sdl_binfung_spip_riwayat')), 'riwayat tidak dibaca sebelum hak lolos')
+    assert.ok(
+      !r.tercatat.some((t) => t.sql.includes('sdl_binfung_spip_riwayat')),
+      'riwayat tidak dibaca sebelum hak lolos',
+    )
   }
 })
 
@@ -113,10 +129,14 @@ test('daftar master (organisasi, uraian): hak baca read/manage/master di WHERE',
 
 test('rute master: tanpa spip.master -> 403 tanpa query data', async () => {
   const rute = [
-    ['POST', '/organisasi', { nama: 'Bag X', jenis: 'bag' }], ['PATCH', `/organisasi/${ORG}`, { nama: 'Bag Y', version: 1 }],
-    ['DELETE', `/organisasi/${ORG}?version=1`], ['POST', '/uraian', { kode: '1.1', judul: 'Uraian' }],
-    ['PATCH', `/uraian/${ORG}`, { judul: 'Uraian', version: 1 }], ['DELETE', `/uraian/${ORG}?version=1`],
-    ['POST', `/uraian/${ORG}/butir`, { nomor: 1, teks: 'Butir' }], ['PATCH', `/butir/${ORG}`, { teks: 'Butir', version: 1 }],
+    ['POST', '/organisasi', { nama: 'Bag X', jenis: 'bag' }],
+    ['PATCH', `/organisasi/${ORG}`, { nama: 'Bag Y', version: 1 }],
+    ['DELETE', `/organisasi/${ORG}?version=1`],
+    ['POST', '/uraian', { kode: '1.1', judul: 'Uraian' }],
+    ['PATCH', `/uraian/${ORG}`, { judul: 'Uraian', version: 1 }],
+    ['DELETE', `/uraian/${ORG}?version=1`],
+    ['POST', `/uraian/${ORG}/butir`, { nomor: 1, teks: 'Butir' }],
+    ['PATCH', `/butir/${ORG}`, { teks: 'Butir', version: 1 }],
     ['DELETE', `/butir/${ORG}?version=1`],
   ]
   for (const [method, path, body] of rute) {
@@ -130,8 +150,11 @@ test('rute master: tanpa spip.master -> 403 tanpa query data', async () => {
 test('rute kegiatan dan berkas: tanpa spip.manage -> 403 tanpa query data', async () => {
   const rute = [
     ['POST', '/kegiatan', { tahun: 2026, organisasiId: ORG, butirId: ORG, nama: 'Rapat', klasifikasi: 'undangan' }],
-    ['PATCH', `/kegiatan/${KEG}`, { nama: 'Rapat 2', version: 1 }], ['POST', `/kegiatan/${KEG}/tarik`, { version: 1 }],
-    ['POST', `/kegiatan/${KEG}/berkas`], ['POST', `/kegiatan/${KEG}/berkas/${BRK}/versi`], ['POST', `/kegiatan/${KEG}/berkas/${BRK}/tarik`, {}],
+    ['PATCH', `/kegiatan/${KEG}`, { nama: 'Rapat 2', version: 1 }],
+    ['POST', `/kegiatan/${KEG}/tarik`, { version: 1 }],
+    ['POST', `/kegiatan/${KEG}/berkas`],
+    ['POST', `/kegiatan/${KEG}/berkas/${BRK}/versi`],
+    ['POST', `/kegiatan/${KEG}/berkas/${BRK}/tarik`, {}],
   ]
   for (const [method, path, body] of rute) {
     const r = await jalankan(path, { method, body, tolak: [P.manage] })
@@ -143,7 +166,9 @@ test('rute kegiatan dan berkas: tanpa spip.manage -> 403 tanpa query data', asyn
 
 test('review D1: riwayat — kedua query riwayat mengulang hak baca di WHERE (bukan hanya ambilKegiatan)', async () => {
   // Kegiatan "ada" agar rute sampai ke query riwayat.
-  const r = await jalankan(`/kegiatan/${KEG}/riwayat`, { baris: (sql) => (sql.includes('FROM sdl_binfung_spip_kegiatan k') ? { id: KEG, ditarik_at: null } : null) })
+  const r = await jalankan(`/kegiatan/${KEG}/riwayat`, {
+    baris: (sql) => (sql.includes('FROM sdl_binfung_spip_kegiatan k') ? { id: KEG, ditarik_at: null } : null),
+  })
   assert.equal(r.status, 200)
   const q = r.tercatat.filter((t) => t.sql.includes('sdl_binfung_spip_riwayat'))
   assert.equal(q.length, 2, 'count + daftar riwayat')

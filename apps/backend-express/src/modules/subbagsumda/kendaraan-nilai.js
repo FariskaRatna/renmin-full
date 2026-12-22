@@ -121,15 +121,34 @@ export function nilaiKendaraan(b) {
     catatan: teks(b.catatan, 0, 2000, { multiline: true }),
   }
 }
-export const FIELD_KENDARAAN = Object.freeze(['golongan', 'jenis', 'merekTipe', 'nopolDinas', 'nomorMesin', 'nomorRangka', 'tahun', 'cc',
-  'kondisi', 'bbm', 'kodeBarang', 'nup', 'subsatker', 'luarSatker', 'tanggalPajak', 'tanggalStnk', 'jadwalServis', 'catatan'])
+export const FIELD_KENDARAAN = Object.freeze([
+  'golongan',
+  'jenis',
+  'merekTipe',
+  'nopolDinas',
+  'nomorMesin',
+  'nomorRangka',
+  'tahun',
+  'cc',
+  'kondisi',
+  'bbm',
+  'kodeBarang',
+  'nup',
+  'subsatker',
+  'luarSatker',
+  'tanggalPajak',
+  'tanggalStnk',
+  'jadwalServis',
+  'catatan',
+])
 export const FIELD_PEMEGANG = Object.freeze(['pemegangPersonelId', 'pemegangTeks', 'pemegangJabatan'])
 
 /** K10: personel (UUID) ATAU teks bebas, tidak keduanya; jabatan hanya bila ada pemegang. */
 export function nilaiPemegang(b) {
   let personelId = null
   if (b.pemegangPersonelId !== undefined && b.pemegangPersonelId !== null && b.pemegangPersonelId !== '') {
-    if (typeof b.pemegangPersonelId !== 'string' || !UUID_RE.test(b.pemegangPersonelId)) throw new HttpError(400, 'invalid_input')
+    if (typeof b.pemegangPersonelId !== 'string' || !UUID_RE.test(b.pemegangPersonelId))
+      throw new HttpError(400, 'invalid_input')
     personelId = b.pemegangPersonelId.toLowerCase()
   }
   const t = teks(b.pemegangTeks, 0, 200)
@@ -142,7 +161,12 @@ export function nilaiPemegang(b) {
 /** Personel pemegang baru: ada (400), Aktif dan belum terarsip (409). FOR SHARE, sesudah kunci kendaraan (T24). */
 export async function cekPemegang(c, personelId) {
   if (!personelId) return
-  const p = (await c.query('SELECT status, deleted_at IS NOT NULL AS terarsip FROM sdl_sumda_personel WHERE id=$1::uuid FOR SHARE', [personelId])).rows[0]
+  const p = (
+    await c.query(
+      'SELECT status, deleted_at IS NOT NULL AS terarsip FROM sdl_sumda_personel WHERE id=$1::uuid FOR SHARE',
+      [personelId],
+    )
+  ).rows[0]
   if (!p) throw new HttpError(400, 'invalid_input')
   if (p.status !== 'Aktif' || p.terarsip) throw new HttpError(409, 'personel_tidak_aktif')
 }

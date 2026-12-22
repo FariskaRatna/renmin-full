@@ -13,15 +13,21 @@ function poolTiruan(tolak = [], baris = () => null) {
   const hakDicek = []
   const pool = {
     async query(sql, params = []) {
-      const cekHak = sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
-      if (cekHak) { hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] } }
+      const cekHak =
+        sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string'
+      if (cekHak) {
+        hakDicek.push(params[1])
+        return { rowCount: 1, rows: [{ ok: !tolak.includes(params[1]) }] }
+      }
       tercatat.push({ sql, params })
       const x = baris(sql)
       if (x) return { rowCount: 1, rows: [x] }
       if (sql.includes('count(*)::int AS n')) return { rowCount: 1, rows: [{ n: 0 }] }
       return { rowCount: 0, rows: [] }
     },
-    async connect() { throw new Error('transaksi tidak boleh dimulai') },
+    async connect() {
+      throw new Error('transaksi tidak boleh dimulai')
+    },
   }
   return { pool, tercatat, hakDicek }
 }
@@ -29,13 +35,24 @@ function poolTiruan(tolak = [], baris = () => null) {
 async function jalankan(path, { method = 'GET', tolak = [], body, baris, mentah } = {}) {
   const { pool, tercatat, hakDicek } = poolTiruan(tolak, baris)
   const app = express()
-  app.use((req, _res, next) => { req.actor = AKTOR; next() })
+  app.use((req, _res, next) => {
+    req.actor = AKTOR
+    next()
+  })
   app.use('/abk', createAbkRouter({ pool, config: {}, files: {} }))
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
   try {
-    const headers = mentah ? { 'content-type': 'multipart/form-data; boundary=x' } : body ? { 'content-type': 'application/json' } : {}
+    const headers = mentah
+      ? { 'content-type': 'multipart/form-data; boundary=x' }
+      : body
+        ? { 'content-type': 'application/json' }
+        : {}
     const res = await fetch(`http://127.0.0.1:${server.address().port}/abk${path}`, {
-      method, headers, body: mentah ?? (body ? JSON.stringify(body) : undefined),
+      method,
+      headers,
+      body: mentah ?? (body ? JSON.stringify(body) : undefined),
     })
     return { status: res.status, tercatat, hakDicek }
   } finally {
@@ -67,7 +84,9 @@ test('detail: header lalu baris, keduanya hakBaca($2,$3); tanpa header -> 404 ta
   assert.equal(r.status, 404)
   periksa(r, 'FROM sdl_binfung_abk_impor i', 2, 3)
   assert.ok(!r.tercatat.some((t) => t.sql.includes('FROM sdl_binfung_abk_baris b JOIN')), 'baris tidak dibaca')
-  const ada = await jalankan(`/impor/${IMP}`, { baris: (sql) => (sql.includes('jumlah_kurang90') ? { id: IMP, ditarik_at: null } : null) })
+  const ada = await jalankan(`/impor/${IMP}`, {
+    baris: (sql) => (sql.includes('jumlah_kurang90') ? { id: IMP, ditarik_at: null } : null),
+  })
   assert.equal(ada.status, 200)
   periksa(ada, 'FROM sdl_binfung_abk_baris b JOIN sdl_binfung_abk_impor i', 2, 3)
 })

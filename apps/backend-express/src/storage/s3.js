@@ -24,12 +24,26 @@ export function uriEncode(value, keepSlash = false) {
   return out
 }
 
-export function signV4({ method, path, query = {}, headers, payloadHash, accessKey, secretKey, region, service = 's3' }) {
+export function signV4({
+  method,
+  path,
+  query = {},
+  headers,
+  payloadHash,
+  accessKey,
+  secretKey,
+  region,
+  service = 's3',
+}) {
   const amzDate = headers['x-amz-date']
   const day = amzDate.slice(0, 8)
-  const canonicalQuery = Object.keys(query).sort()
-    .map((k) => `${uriEncode(k)}=${uriEncode(query[k])}`).join('&')
-  const names = Object.keys(headers).map((h) => h.toLowerCase()).sort()
+  const canonicalQuery = Object.keys(query)
+    .sort()
+    .map((k) => `${uriEncode(k)}=${uriEncode(query[k])}`)
+    .join('&')
+  const names = Object.keys(headers)
+    .map((h) => h.toLowerCase())
+    .sort()
   const canonicalHeaders = names.map((h) => `${h}:${String(headers[h]).trim().replace(/\s+/g, ' ')}\n`).join('')
   const signedHeaders = names.join(';')
   const canonicalRequest = [method, path, canonicalQuery, canonicalHeaders, signedHeaders, payloadHash].join('\n')
@@ -45,11 +59,19 @@ export function signV4({ method, path, query = {}, headers, payloadHash, accessK
 }
 
 function amzNow(now) {
-  return new Date(now).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '')
+  return new Date(now)
+    .toISOString()
+    .replace(/[-:]/g, '')
+    .replace(/\.\d{3}/, '')
 }
 
 function xmlDecode(s) {
-  return s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&')
+  return s
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, '&')
 }
 
 export function createS3Client(cfg, opts = {}) {
@@ -67,15 +89,37 @@ export function createS3Client(cfg, opts = {}) {
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzNow(now()),
     }
-    const { authorization } = signV4({ method, path, query, headers, payloadHash, accessKey: cfg.accessKey, secretKey: cfg.secretKey, region })
-    const qs = Object.keys(query).sort().map((k) => `${uriEncode(k)}=${uriEncode(query[k])}`).join('&')
+    const { authorization } = signV4({
+      method,
+      path,
+      query,
+      headers,
+      payloadHash,
+      accessKey: cfg.accessKey,
+      secretKey: cfg.secretKey,
+      region,
+    })
+    const qs = Object.keys(query)
+      .sort()
+      .map((k) => `${uriEncode(k)}=${uriEncode(query[k])}`)
+      .join('&')
     const url = `${endpoint.protocol}//${endpoint.host}${path}${qs ? `?${qs}` : ''}`
-    const sendHeaders = { 'x-amz-content-sha256': headers['x-amz-content-sha256'], 'x-amz-date': headers['x-amz-date'], authorization }
+    const sendHeaders = {
+      'x-amz-content-sha256': headers['x-amz-content-sha256'],
+      'x-amz-date': headers['x-amz-date'],
+      authorization,
+    }
     if (body) sendHeaders['content-type'] = 'application/octet-stream'
     let res
     try {
       // redirect:'error' (review S1): balasan 3xx dari endpoint tidak pernah diikuti ke host lain.
-      res = await fetchImpl(url, { method, headers: sendHeaders, body, redirect: 'error', signal: AbortSignal.timeout(t ?? timeoutMs) })
+      res = await fetchImpl(url, {
+        method,
+        headers: sendHeaders,
+        body,
+        redirect: 'error',
+        signal: AbortSignal.timeout(t ?? timeoutMs),
+      })
     } catch (error) {
       throw new S3Error(`s3 ${method} failed: ${error?.name === 'TimeoutError' ? 'timeout' : 'network'}`)
     }
@@ -83,7 +127,9 @@ export function createS3Client(cfg, opts = {}) {
   }
 
   async function drain(res) {
-    try { await res.arrayBuffer() } catch { }
+    try {
+      await res.arrayBuffer()
+    } catch {}
   }
 
   return {
@@ -98,8 +144,14 @@ export function createS3Client(cfg, opts = {}) {
     /** Buffer isi objek, atau null bila objek tidak ada (404). */
     async get(key) {
       const res = await request('GET', key)
-      if (res.status === 404) { await drain(res); return null }
-      if (!res.ok) { await drain(res); throw new S3Error(`s3 GET status ${res.status}`, res.status) }
+      if (res.status === 404) {
+        await drain(res)
+        return null
+      }
+      if (!res.ok) {
+        await drain(res)
+        throw new S3Error(`s3 GET status ${res.status}`, res.status)
+      }
       try {
         return Buffer.from(await res.arrayBuffer())
       } catch {

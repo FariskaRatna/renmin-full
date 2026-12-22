@@ -9,8 +9,18 @@ const VALID_KINDS = new Set(['berita', 'pengumuman', 'sop', 'peraturan', 'agenda
 const VALID_UNITS = new Set(['urmin', 'subbagren', 'subbagsumda', 'subbagbinfung'])
 
 const PAYLOAD_FIELDS = [
-  'id', 'kind', 'title', 'summary', 'body', 'ownerUnit',
-  'coverUrl', 'referenceNo', 'startsAt', 'pinned', 'published', 'version',
+  'id',
+  'kind',
+  'title',
+  'summary',
+  'body',
+  'ownerUnit',
+  'coverUrl',
+  'referenceNo',
+  'startsAt',
+  'pinned',
+  'published',
+  'version',
 ]
 
 const COLUMNS = `id::text AS id,kind,title,summary,body,owner_unit,cover_url,
@@ -135,27 +145,30 @@ export function createPortalRouter({ pool, config }) {
     }
   }
 
-  router.get('/', handle(async (req, res) => {
-    const managing = req.query.manage === '1'
-    const canEdit = await isEditor(pool, req.actor)
-    if (managing && !canEdit) {
-      send(res, 403, { error: 'access_denied' })
-      return
-    }
+  router.get(
+    '/',
+    handle(async (req, res) => {
+      const managing = req.query.manage === '1'
+      const canEdit = await isEditor(pool, req.actor)
+      if (managing && !canEdit) {
+        send(res, 403, { error: 'access_denied' })
+        return
+      }
 
-    try {
-      // Draft TIDAK PERNAH terlihat oleh pembaca portal biasa maupun Superadmin.
-      const { rows } = managing
-        ? await pool.query(`SELECT ${COLUMNS} FROM sdl_portal_posts ORDER BY updated_at DESC LIMIT 300`)
-        : await pool.query(
-            `SELECT ${COLUMNS} FROM sdl_portal_posts WHERE published=TRUE
+      try {
+        // Draft TIDAK PERNAH terlihat oleh pembaca portal biasa maupun Superadmin.
+        const { rows } = managing
+          ? await pool.query(`SELECT ${COLUMNS} FROM sdl_portal_posts ORDER BY updated_at DESC LIMIT 300`)
+          : await pool.query(
+              `SELECT ${COLUMNS} FROM sdl_portal_posts WHERE published=TRUE
               ORDER BY pinned DESC,updated_at DESC LIMIT 300`,
-          )
-      send(res, 200, { items: rows.map(toPost), editor: canEdit })
-    } catch {
-      send(res, 503, { error: 'unavailable' })
-    }
-  }))
+            )
+        send(res, 200, { items: rows.map(toPost), editor: canEdit })
+      } catch {
+        send(res, 503, { error: 'unavailable' })
+      }
+    }),
+  )
 
   /** POST dan PUT memakai handler yang sama, persis seperti di Go. */
   const save = handle(async (req, res) => {

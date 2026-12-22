@@ -107,7 +107,9 @@ export function createPermitted(pool) {
   return async function permitted(user, permission, p) {
     try {
       const decision = await evaluateForUser(
-        pool, user, permission,
+        pool,
+        user,
+        permission,
         { unit: 'subbagren', creatorId: p.createdBy, classification: p.classification, status: p.status },
         new Date(),
       )

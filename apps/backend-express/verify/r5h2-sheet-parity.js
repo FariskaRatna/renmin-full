@@ -48,7 +48,11 @@ const CASES = [
   ['teks null -> ""', 'input', withSheet({ letterFrom: null, subject: null })],
   ['kunci asing di dalam sheet', 'input', withSheet({ extra: 1 })],
   ['kunci asing di luar sheet', 'input', JSON.stringify({ sheet: base, other: 1 })],
-  ['kunci ganda: yang terakhir menang', 'input', '{"sheet":{"classification":"x","classification":"biasa","derajat":"biasa"}}'],
+  [
+    'kunci ganda: yang terakhir menang',
+    'input',
+    '{"sheet":{"classification":"x","classification":"biasa","derajat":"biasa"}}',
+  ],
   ['sheet berupa array', 'input', JSON.stringify({ sheet: [] })],
   ['sheet berupa string', 'input', JSON.stringify({ sheet: 'x' })],
   ['sheet berupa angka', 'input', JSON.stringify({ sheet: 1 })],
@@ -109,11 +113,24 @@ const CASES = [
   ['tanggal TIDAK di-trim', 'input', withSheet({ letterDate: ' 2026-11-01' })],
   ['HTML dan kutip', 'input', withSheet({ subject: '<b>A & B</b> "c"' })],
   ['U+2028 di dalam teks', 'input', withSheet({ dispositionNote: 'x y' }), 'escape U+2028 oleh encoder Go'],
-  ['surrogate tunggal -> U+FFFD', 'input', '{"sheet":{"classification":"biasa","derajat":"biasa","subject":"a\\ud800b"}}'],
-  ['kunci beda kapitalisasi', 'input', JSON.stringify({ sheet: { ...base, LetterFrom: 'x', letterFrom: undefined } }), 'kunci tidak peka huruf besar di Go'],
+  [
+    'surrogate tunggal -> U+FFFD',
+    'input',
+    '{"sheet":{"classification":"biasa","derajat":"biasa","subject":"a\\ud800b"}}',
+  ],
+  [
+    'kunci beda kapitalisasi',
+    'input',
+    JSON.stringify({ sheet: { ...base, LetterFrom: 'x', letterFrom: undefined } }),
+    'kunci tidak peka huruf besar di Go',
+  ],
 
   ['tersimpan lengkap', 'stored', JSON.stringify(normalizeSheet({ ...base, dispositions: base.dispositions }))],
-  ['tersimpan urutan kunci acak', 'stored', '{"agendaNo":null,"subject":"s","derajat":"biasa","classification":"biasa","letterFrom":"f","dispositions":["A1"]}'],
+  [
+    'tersimpan urutan kunci acak',
+    'stored',
+    '{"agendaNo":null,"subject":"s","derajat":"biasa","classification":"biasa","letterFrom":"f","dispositions":["A1"]}',
+  ],
   ['tersimpan objek kosong', 'stored', '{}'],
   ['tersimpan kunci asing diabaikan', 'stored', '{"classification":"biasa","bogus":1}'],
   ['tersimpan dispositions null', 'stored', '{"dispositions":null}'],
@@ -146,15 +163,23 @@ function runGo(cases) {
     const stdout = execFileSync(
       'docker',
       [
-        'run', '--rm',
-        '-v', `${GO_BACKEND}:/src:ro`,
-        '-v', `${HERE}:/work:ro`,
-        '-v', `${dir}:/cases:ro`,
-        '-e', 'GOTOOLCHAIN=local',
-        '-e', 'GOFLAGS=-mod=mod',
-        '-e', 'R5H2_CASES=/cases/cases.txt',
+        'run',
+        '--rm',
+        '-v',
+        `${GO_BACKEND}:/src:ro`,
+        '-v',
+        `${HERE}:/work:ro`,
+        '-v',
+        `${dir}:/cases:ro`,
+        '-e',
+        'GOTOOLCHAIN=local',
+        '-e',
+        'GOFLAGS=-mod=mod',
+        '-e',
+        'R5H2_CASES=/cases/cases.txt',
         GO_IMAGE,
-        'sh', '-ec',
+        'sh',
+        '-ec',
         'cp -r /src /build && cp /work/r5h2_sheet_parity_test.go /build/internal/directives/ && cd /build && go test ./internal/directives/ -run TestR5H2SheetParity -count=1 -v',
       ],
       {
@@ -164,7 +189,10 @@ function runGo(cases) {
         stdio: ['ignore', 'pipe', 'inherit'],
       },
     )
-    return stdout.split('\n').filter((line) => line.startsWith('R5H2\t')).map((line) => line.slice(5))
+    return stdout
+      .split('\n')
+      .filter((line) => line.startsWith('R5H2\t'))
+      .map((line) => line.slice(5))
   } finally {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -217,7 +245,9 @@ if (process.argv.includes('--node-only')) {
       process.stdout.write(`      node : ${actual.slice(0, 300)}\n`)
     }
   }
-  process.stdout.write(`\n${CASES.length - known} kasus dibandingkan, ${known} deviasi yang diketahui dilaporkan terpisah.\n`)
+  process.stdout.write(
+    `\n${CASES.length - known} kasus dibandingkan, ${known} deviasi yang diketahui dilaporkan terpisah.\n`,
+  )
 }
 
 process.stdout.write(`\n${'='.repeat(60)}\n`)

@@ -14,10 +14,40 @@ const HIERARKI = new Set(['perkadensus', 'perkap', 'sop'])
 const ASLI = 'perkap'
 
 const BARIS = {
-  id: DOK, hierarki: ASLI, status: 'konsep', version: 1, nomor: null, tahun: null, tentang: 'Uji', jumlah_tahapan: 0, jumlah_rujukan: 0,
-  jenis: 'rapat', nama: 'Rapat uji', tanggal: '2026-03-01', catatan: '', isian: {}, ditarik_at: null, lamp_ada: true, lamp_ditarik: null,
-  lamp_jenis: 'materi', tahap_jenis: 'rapat', tahap_ditarik: null, aktif: 0, semua: 0, versi: 1, m: 0, n: 0, ada: false, ok: true,
-  filename: 'a.pdf', sha256: '', body: null, storage_key: null, peristiwa: 'buat', ringkasan: 'x', detail: {},
+  id: DOK,
+  hierarki: ASLI,
+  status: 'konsep',
+  version: 1,
+  nomor: null,
+  tahun: null,
+  tentang: 'Uji',
+  jumlah_tahapan: 0,
+  jumlah_rujukan: 0,
+  jenis: 'rapat',
+  nama: 'Rapat uji',
+  tanggal: '2026-03-01',
+  catatan: '',
+  isian: {},
+  ditarik_at: null,
+  lamp_ada: true,
+  lamp_ditarik: null,
+  lamp_jenis: 'materi',
+  tahap_jenis: 'rapat',
+  tahap_ditarik: null,
+  aktif: 0,
+  semua: 0,
+  versi: 1,
+  m: 0,
+  n: 0,
+  ada: false,
+  ok: true,
+  filename: 'a.pdf',
+  sha256: '',
+  body: null,
+  storage_key: null,
+  peristiwa: 'buat',
+  ringkasan: 'x',
+  detail: {},
 }
 
 function poolTiruan(asli = ASLI) {
@@ -25,29 +55,55 @@ function poolTiruan(asli = ASLI) {
   const hakDicek = []
   const jawab = async (sql, params = []) => {
     if (sql.trimStart().startsWith('SELECT EXISTS(') && params.length === 2 && typeof params[1] === 'string') {
-      hakDicek.push(params[1]); return { rowCount: 1, rows: [{ ok: true }] }
+      hakDicek.push(params[1])
+      return { rowCount: 1, rows: [{ ok: true }] }
     }
     if (/^(BEGIN|COMMIT|ROLLBACK)/.test(sql.trim())) return { rowCount: 0, rows: [] }
     tercatat.push({ sql, params })
-    const dipakai = (i) => sql.split(`hierarki=$${i + 1}`).slice(1).some((sisa) => !/^\d/.test(sisa))
+    const dipakai = (i) =>
+      sql
+        .split(`hierarki=$${i + 1}`)
+        .slice(1)
+        .some((sisa) => !/^\d/.test(sisa))
     const h = params.filter((p, i) => typeof p === 'string' && HIERARKI.has(p) && dipakai(i))
     if (h.length > 0 && !h.every((x) => x === asli)) return { rowCount: 0, rows: [] }
     return { rowCount: 1, rows: [{ ...BARIS, hierarki: asli }] }
   }
-  const pool = { query: jawab, async connect() { return { query: jawab, release() {} } } }
+  const pool = {
+    query: jawab,
+    async connect() {
+      return { query: jawab, release() {} }
+    },
+  }
   return { pool, tercatat, hakDicek }
 }
 
 async function jalankan(M, method, path, { json, multipart, asli } = {}) {
   const { pool, tercatat, hakDicek } = poolTiruan(asli)
   const app = express()
-  app.use((req, _res, next) => { req.actor = AKTOR; next() })
-  const files = { async simpan() { return { body: null, storageKey: 'x' } }, async ambil() { throw new Error('tidak boleh diambil') } }
+  app.use((req, _res, next) => {
+    req.actor = AKTOR
+    next()
+  })
+  const files = {
+    async simpan() {
+      return { body: null, storageKey: 'x' }
+    },
+    async ambil() {
+      throw new Error('tidak boleh diambil')
+    },
+  }
   app.use('/m', createDokumenRouter(M, { pool, config: { evidenceKey: Buffer.alloc(32, 1) }, files }))
-  const server = await new Promise((resolve) => { const s = app.listen(0, '127.0.0.1', () => resolve(s)) })
+  const server = await new Promise((resolve) => {
+    const s = app.listen(0, '127.0.0.1', () => resolve(s))
+  })
   try {
-    let body; const headers = {}
-    if (json) { body = JSON.stringify(json); headers['content-type'] = 'application/json' }
+    let body
+    const headers = {}
+    if (json) {
+      body = JSON.stringify(json)
+      headers['content-type'] = 'application/json'
+    }
     if (multipart) {
       const fd = new FormData()
       fd.append('file', new Blob([Buffer.from('%PDF-1.4\n%%EOF\n')], { type: 'application/pdf' }), 'a.pdf')
@@ -62,7 +118,8 @@ async function jalankan(M, method, path, { json, multipart, asli } = {}) {
 
 const L = `/${DOK}/tahapan/${TAHAP}/lampiran/${LAMP}`
 const RUTE = [
-  ['GET', `/${DOK}`], ['GET', `/${DOK}/riwayat`],
+  ['GET', `/${DOK}`],
+  ['GET', `/${DOK}/riwayat`],
   ['PATCH', `/${DOK}`, { json: { tentang: 'Tentang baru', version: 1 } }],
   ['DELETE', `/${DOK}?version=1`],
   ['POST', `/${DOK}/sahkan`, { json: { version: 1 } }],
@@ -71,7 +128,9 @@ const RUTE = [
   ['POST', `/${DOK}/tahapan/${TAHAP}/tarik`, { json: { version: 1 } }],
   ['POST', `/${DOK}/tahapan/${TAHAP}/lampiran`, { multipart: true }],
   ['POST', `${L}/versi`, { multipart: true }],
-  ['GET', `${L}/versi`], ['GET', `${L}/versi/1/berkas`], ['GET', `${L}/versi/terbaru/berkas`],
+  ['GET', `${L}/versi`],
+  ['GET', `${L}/versi/1/berkas`],
+  ['GET', `${L}/versi/terbaru/berkas`],
   ['POST', `${L}/tarik`, { json: {} }],
   ['PUT', `/${DOK}/rujukan`, { json: { rujukan: [], version: 1 } }],
 ]
@@ -83,7 +142,10 @@ for (const lain of [MENU.perkasatfung, MENU.sop]) {
       const r = await jalankan(lain, method, path, opsi)
       assert.equal(r.status, 404, r.text)
       assert.ok(!r.tercatat.some((t) => TULIS.test(t.sql)), 'tidak ada INSERT/UPDATE/DELETE (termasuk audit unduh)')
-      assert.ok(r.hakDicek.every((k) => k.startsWith(`subbagbinfung.${lain.kunci}.`)), `hanya hak menu ${lain.kunci}: ${r.hakDicek}`)
+      assert.ok(
+        r.hakDicek.every((k) => k.startsWith(`subbagbinfung.${lain.kunci}.`)),
+        `hanya hak menu ${lain.kunci}: ${r.hakDicek}`,
+      )
     })
   }
 }
@@ -92,7 +154,10 @@ for (const [method, path, opsi] of RUTE) {
   test(`R5H45 kontrol positif menu Perkap: ${method} ${path.replaceAll(DOK, ':id')} tidak 404`, async () => {
     const r = await jalankan(MENU.perkap, method, path, opsi)
     assert.notEqual(r.status, 404, r.text)
-    assert.ok(r.hakDicek.every((k) => k.startsWith('subbagbinfung.perkap.')), `${r.hakDicek}`)
+    assert.ok(
+      r.hakDicek.every((k) => k.startsWith('subbagbinfung.perkap.')),
+      `${r.hakDicek}`,
+    )
   })
 }
 
@@ -103,7 +168,11 @@ for (const M of Object.values(MENU)) {
     assert.equal(r.tercatat.length, 2)
     for (const { sql, params } of r.tercatat) {
       assert.ok(sql.includes('p.hierarki=$1') && params[0] === M.hierarki, sql)
-      assert.ok(sql.includes('ANY($3::text[])') && params[1] === AKTOR && [...params[2]].sort().join() === [M.P.manage, M.P.read].sort().join())
+      assert.ok(
+        sql.includes('ANY($3::text[])') &&
+          params[1] === AKTOR &&
+          [...params[2]].sort().join() === [M.P.manage, M.P.read].sort().join(),
+      )
     }
   })
 
@@ -112,7 +181,11 @@ for (const M of Object.values(MENU)) {
     const ins = r.tercatat.find((t) => t.sql.includes('INSERT INTO sdl_binfung_perkasatfung('))
     assert.ok(ins && ins.params[0] === M.hierarki, 'INSERT hierarki')
     assert.ok(r.tercatat.some((t) => t.sql.includes('_riwayat') && t.params.includes(M.teksBuat)))
-    assert.ok(r.tercatat.some((t) => t.sql.includes('sdl_audit_events') && t.params[2] === M.SUBJEK && t.params[1] === `${M.SUBJEK}.create`))
+    assert.ok(
+      r.tercatat.some(
+        (t) => t.sql.includes('sdl_audit_events') && t.params[2] === M.SUBJEK && t.params[1] === `${M.SUBJEK}.create`,
+      ),
+    )
     assert.deepEqual(r.hakDicek, [M.P.manage])
   })
 
@@ -134,5 +207,8 @@ test('R5H45 cekMenu menolak objek menu buatan (fail-closed)', () => {
   assert.throws(() => cekMenu({ ...MENU.perkap }))
   assert.throws(() => createDokumenRouter({ ...MENU.sop, hierarki: 'perkap' }, { pool: {}, config: {}, files: {} }))
   assert.equal(cekMenu(MENU.sop), MENU.sop)
-  assert.deepEqual(Object.values(MENU).map((m) => m.hierarki), ['perkap', 'perkadensus', 'sop'])
+  assert.deepEqual(
+    Object.values(MENU).map((m) => m.hierarki),
+    ['perkap', 'perkadensus', 'sop'],
+  )
 })

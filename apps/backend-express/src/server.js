@@ -95,7 +95,13 @@ async function main() {
   const s3Status = files.client
     ? files.client.headBucket(2000).then((ok) => (ok ? 'reachable' : 'unreachable'))
     : Promise.resolve(config.s3Issue || 'not_configured')
-  void s3Status.then((s3) => log('INFO', 'file storage', { mode: files.mode, s3, ...(config.fileKeyIssue ? { fileKey: config.fileKeyIssue } : {}) }))
+  void s3Status.then((s3) =>
+    log('INFO', 'file storage', {
+      mode: files.mode,
+      s3,
+      ...(config.fileKeyIssue ? { fileKey: config.fileKeyIssue } : {}),
+    }),
+  )
   const { host, port } = parseAddr(config.httpAddr)
 
   const stopEmailWorker = startEmailWorker({ pool, config, mailer, log })

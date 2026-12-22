@@ -3,10 +3,15 @@ import { OPSI_DROPDOWN, opsiDropdownInUse } from '../src/modules/unitwork/opsi-d
 
 export async function siapkanMaster(sql, { jabatan = [], bagian = [] }) {
   const kode = []
-  for (const [set, prefix, names] of [['sumda-jabatan', 'JB', jabatan], ['sumda-bagian', 'BG', bagian]]) {
+  for (const [set, prefix, names] of [
+    ['sumda-jabatan', 'JB', jabatan],
+    ['sumda-bagian', 'BG', bagian],
+  ]) {
     for (const name of names) {
-      const r = await sql.query('INSERT INTO sdl_opsi_dropdown(set_key,code,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING code',
-        [set, kodeOpsi(prefix, name), name])
+      const r = await sql.query(
+        'INSERT INTO sdl_opsi_dropdown(set_key,code,name) VALUES($1,$2,$3) ON CONFLICT DO NOTHING RETURNING code',
+        [set, kodeOpsi(prefix, name), name],
+      )
       if (r.rowCount) kode.push([set, r.rows[0].code])
     }
   }
@@ -27,23 +32,33 @@ export async function hapusMaster(sql, kode) {
 }
 
 export async function potretDaftar(sql) {
-  const r = await sql.query('SELECT set_key, code FROM sdl_opsi_dropdown WHERE set_key = ANY($1)', [[...SET_PERSONEL.keys()]])
+  const r = await sql.query('SELECT set_key, code FROM sdl_opsi_dropdown WHERE set_key = ANY($1)', [
+    [...SET_PERSONEL.keys()],
+  ])
   return new Set(r.rows.map((x) => `${x.set_key}\t${x.code}`))
 }
 export async function hapusTambahan(sql, potret, sets = ['sumda-dikpol', 'sumda-dikbang', 'sumda-dikum']) {
   const r = await sql.query('SELECT set_key, code FROM sdl_opsi_dropdown WHERE set_key = ANY($1)', [sets])
-  await hapusMaster(sql, r.rows.filter((x) => !potret.has(`${x.set_key}\t${x.code}`)).map((x) => [x.set_key, x.code]))
+  await hapusMaster(
+    sql,
+    r.rows.filter((x) => !potret.has(`${x.set_key}\t${x.code}`)).map((x) => [x.set_key, x.code]),
+  )
 }
 
 const SET_PAKAI = new Map(OPSI_DROPDOWN.filter((o) => o.pakai).map((o) => [o.set, o]))
 export async function potretSet(sql, set) {
   if (!SET_PAKAI.has(set)) throw new Error(`set bukan daftar ber-pakai: ${set}`)
-  return new Set((await sql.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1', [set])).rows.map((r) => r.code))
+  return new Set(
+    (await sql.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1', [set])).rows.map((r) => r.code),
+  )
 }
 export async function siapkanPilihan(sql, set, prefix, names) {
   for (const name of names) {
-    await sql.query(`INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1::text,$2::text,$3::text
-      WHERE NOT EXISTS(SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1::text AND lower(name)=lower($3::text)) ON CONFLICT DO NOTHING`, [set, kodeOpsi(prefix, name), name])
+    await sql.query(
+      `INSERT INTO sdl_opsi_dropdown(set_key,code,name) SELECT $1::text,$2::text,$3::text
+      WHERE NOT EXISTS(SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1::text AND lower(name)=lower($3::text)) ON CONFLICT DO NOTHING`,
+      [set, kodeOpsi(prefix, name), name],
+    )
   }
 }
 export async function hapusPilihanBaru(sql, set, potret) {

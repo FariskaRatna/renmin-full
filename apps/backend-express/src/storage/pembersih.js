@@ -25,7 +25,12 @@ export async function sapuSekali({ pool, client, log = () => {}, now = Date.now 
           const page = await client.list(`${spec.prefix}/`, next)
           next = page.next
           const tua = page.items
-            .filter((o) => STORAGE_KEY_PATTERN.test(o.key) && o.key.startsWith(`${spec.prefix}/`) && o.lastModified.getTime() < batas)
+            .filter(
+              (o) =>
+                STORAGE_KEY_PATTERN.test(o.key) &&
+                o.key.startsWith(`${spec.prefix}/`) &&
+                o.lastModified.getTime() < batas,
+            )
             .map((o) => o.key)
           ringkasan.diperiksa += tua.length
           if (tua.length === 0) continue
@@ -64,7 +69,8 @@ export function startFileCleaner({ pool, files, log }) {
   const cycle = async () => {
     try {
       const r = await sapuSekali({ pool, client: files.client, log })
-      if (!r.terkunci) log('INFO', 'file storage cleaner finished', { deleted: r.dihapus, checked: r.diperiksa, skipped: r.dilewati })
+      if (!r.terkunci)
+        log('INFO', 'file storage cleaner finished', { deleted: r.dihapus, checked: r.diperiksa, skipped: r.dilewati })
     } catch {
       log('WARN', 'file storage cleaner failed', { kind: 'database_or_storage' })
     }

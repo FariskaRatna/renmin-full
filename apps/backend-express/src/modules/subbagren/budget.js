@@ -122,9 +122,8 @@ export async function validateEvidence(rawName, blob) {
   if (lower.endsWith('.pdf')) {
     // Penanda akhir dicari di 2048 byte terakhir saja, seperti di Go.
     const tail = blob.subarray(Math.max(0, blob.length - 2048))
-    const valid = detected === 'application/pdf' &&
-      blob.subarray(0, 5).toString('latin1') === '%PDF-' &&
-      tail.includes('%%EOF')
+    const valid =
+      detected === 'application/pdf' && blob.subarray(0, 5).toString('latin1') === '%PDF-' && tail.includes('%%EOF')
     return valid ? 'application/pdf' : undefined
   }
 
@@ -202,10 +201,12 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
        VALUES($1,$2,$3,$4,$5)`,
       [subjectType, id, user, action, reason.trim()],
     )
-    await client.query(
-      `INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id) VALUES($1,$2,$3,$4)`,
-      [user, `subbagren.anggaran.${action}`, `subbagren.${subjectType}`, id],
-    )
+    await client.query(`INSERT INTO sdl_audit_events(actor_id,event_key,subject_type,subject_id) VALUES($1,$2,$3,$4)`, [
+      user,
+      `subbagren.anggaran.${action}`,
+      `subbagren.${subjectType}`,
+      id,
+    ])
   }
 
   async function evidenceEvent(client, id, user, action, reason) {
@@ -225,10 +226,9 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     if (found.rows.length === 0) return { ok: false, status: 404, code: 'not_found' }
     const item = mapRealisasi(found.rows[0])
 
-    const parent = await pool.query(
-      'SELECT proposal_id::text AS proposal_id FROM sdl_subbagren_pagu WHERE id=$1',
-      [item.paguId],
-    )
+    const parent = await pool.query('SELECT proposal_id::text AS proposal_id FROM sdl_subbagren_pagu WHERE id=$1', [
+      item.paguId,
+    ])
     if (parent.rows.length === 0) return { ok: false, status: 503, code: 'unavailable' }
 
     const proposal = await budgetProposal(parent.rows[0].proposal_id)
@@ -262,947 +262,1003 @@ export function createBudgetRouter({ pool, config, files: store = createFileStor
     ['verifyRealization', 'subbagren.anggaran.realisasi.verify'],
   ]
 
-  router.get('/capabilities', handle(async (req, res) => {
-    const user = req.actor
-    const sample = { createdBy: user, classification: 'biasa', status: 'submitted' }
-    try {
-      const result = {}
-      for (const [label, key] of CAPABILITY_KEYS) {
-        result[label] = await permitted(user, key, sample)
-      }
-      respond(res, 200, result)
-    } catch (error) {
-      if (!failFrom(res, error)) throw error
-    }
-  }))
-
-  router.get('/reconciliation', handle(async (req, res) => {
-    const year = readYear(req, res)
-    if (year === undefined) return
-    const user = req.actor
-
-    try {
-      const sentinel = { createdBy: user, classification: 'biasa', status: 'submitted' }
-      if (!(await budgetAuth(user, 'subbagren.anggaran.reconcile', sentinel))) {
-        fail(res, 404, 'not_found')
-        return
-      }
-
-      let pagus
+  router.get(
+    '/capabilities',
+    handle(async (req, res) => {
+      const user = req.actor
+      const sample = { createdBy: user, classification: 'biasa', status: 'submitted' }
       try {
-        const { rows } = await pool.query(
-          `${PAGU_COLUMNS} WHERE p.fiscal_year=$1 ORDER BY b.created_at DESC,b.id DESC LIMIT 201`,
-          [year],
-        )
-        pagus = rows.map(mapPagu)
-      } catch {
-        fail(res, 503, 'unavailable')
-        return
+        const result = {}
+        for (const [label, key] of CAPABILITY_KEYS) {
+          result[label] = await permitted(user, key, sample)
+        }
+        respond(res, 200, result)
+      } catch (error) {
+        if (!failFrom(res, error)) throw error
       }
+    }),
+  )
 
-      const totals = new Map()
-      let limited = pagus.length > 200
+  router.get(
+    '/reconciliation',
+    handle(async (req, res) => {
+      const year = readYear(req, res)
+      if (year === undefined) return
+      const user = req.actor
 
-      for (let i = 0; i < pagus.length && i < 200; i += 1) {
-        const b = pagus[i]
-        const proposal = await budgetProposal(b.proposalId)
-        if (!proposal) {
-          fail(res, 503, 'unavailable')
+      try {
+        const sentinel = { createdBy: user, classification: 'biasa', status: 'submitted' }
+        if (!(await budgetAuth(user, 'subbagren.anggaran.reconcile', sentinel))) {
+          fail(res, 404, 'not_found')
           return
         }
-        if (!(await permitted(user, 'subbagren.usulan.read', proposal))) continue
-        if (!(await permitted(user, 'subbagren.anggaran.read', proposal))) continue
 
-        const unit = proposal.sourceUnit
-        let counters = totals.get(unit)
-        if (!counters) {
-          counters = { pagu: 0n, verified: 0n, pending: 0, rejected: 0, missing: 0, waiting: 0, declined: 0 }
-          totals.set(unit, counters)
-        }
-        if (b.status === 'verified') counters.pagu += BigInt(b.amount)
-
-        let rows
+        let pagus
         try {
-          const result = await pool.query(
-            `SELECT t.amount,t.status,
-                    COALESCE((SELECT ee.status FROM sdl_subbagren_evidence ee
-                               WHERE ee.realisasi_id=t.id ORDER BY ee.created_at DESC,ee.id DESC LIMIT 1),'missing') AS proof
-               FROM sdl_subbagren_realisasi t WHERE t.pagu_id=$1
-              ORDER BY t.created_at DESC,t.id DESC LIMIT 201`,
-            [b.id],
+          const { rows } = await pool.query(
+            `${PAGU_COLUMNS} WHERE p.fiscal_year=$1 ORDER BY b.created_at DESC,b.id DESC LIMIT 201`,
+            [year],
           )
-          rows = result.rows
+          pagus = rows.map(mapPagu)
         } catch {
           fail(res, 503, 'unavailable')
           return
         }
 
-        for (let n = 0; n < rows.length; n += 1) {
-          // Baris ke-201 hanya menandai bahwa data terpotong; ia tidak dihitung.
-          if (n + 1 > 200) {
-            limited = true
-            break
+        const totals = new Map()
+        let limited = pagus.length > 200
+
+        for (let i = 0; i < pagus.length && i < 200; i += 1) {
+          const b = pagus[i]
+          const proposal = await budgetProposal(b.proposalId)
+          if (!proposal) {
+            fail(res, 503, 'unavailable')
+            return
           }
-          const row = rows[n]
-          if (row.status === 'verified') counters.verified += BigInt(row.amount)
-          if (row.status === 'pending') counters.pending += 1
-          if (row.status === 'rejected') counters.rejected += 1
-          if (row.proof === 'missing') counters.missing += 1
-          if (row.proof === 'pending') counters.waiting += 1
-          if (row.proof === 'rejected') counters.declined += 1
+          if (!(await permitted(user, 'subbagren.usulan.read', proposal))) continue
+          if (!(await permitted(user, 'subbagren.anggaran.read', proposal))) continue
+
+          const unit = proposal.sourceUnit
+          let counters = totals.get(unit)
+          if (!counters) {
+            counters = { pagu: 0n, verified: 0n, pending: 0, rejected: 0, missing: 0, waiting: 0, declined: 0 }
+            totals.set(unit, counters)
+          }
+          if (b.status === 'verified') counters.pagu += BigInt(b.amount)
+
+          let rows
+          try {
+            const result = await pool.query(
+              `SELECT t.amount,t.status,
+                    COALESCE((SELECT ee.status FROM sdl_subbagren_evidence ee
+                               WHERE ee.realisasi_id=t.id ORDER BY ee.created_at DESC,ee.id DESC LIMIT 1),'missing') AS proof
+               FROM sdl_subbagren_realisasi t WHERE t.pagu_id=$1
+              ORDER BY t.created_at DESC,t.id DESC LIMIT 201`,
+              [b.id],
+            )
+            rows = result.rows
+          } catch {
+            fail(res, 503, 'unavailable')
+            return
+          }
+
+          for (let n = 0; n < rows.length; n += 1) {
+            // Baris ke-201 hanya menandai bahwa data terpotong; ia tidak dihitung.
+            if (n + 1 > 200) {
+              limited = true
+              break
+            }
+            const row = rows[n]
+            if (row.status === 'verified') counters.verified += BigInt(row.amount)
+            if (row.status === 'pending') counters.pending += 1
+            if (row.status === 'rejected') counters.rejected += 1
+            if (row.proof === 'missing') counters.missing += 1
+            if (row.proof === 'pending') counters.waiting += 1
+            if (row.proof === 'rejected') counters.declined += 1
+          }
+        }
+
+        const units = [...totals.keys()].sort().map((unit) => {
+          const c = totals.get(unit)
+          return {
+            unit,
+            paguVerified: String(c.pagu),
+            realizationVerified: String(c.verified),
+            pendingTransactions: c.pending,
+            rejectedTransactions: c.rejected,
+            missingEvidence: c.missing,
+            pendingEvidence: c.waiting,
+            rejectedEvidence: c.declined,
+          }
+        })
+
+        respond(res, 200, {
+          basis: 'verified_only_scoped',
+          limited,
+          note: 'Requires original-source reconciliation and external DIPA/SP2D validation',
+          officialLRA: false,
+          units,
+          year,
+        })
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
         }
       }
+    }),
+  )
 
-      const units = [...totals.keys()].sort().map((unit) => {
-        const c = totals.get(unit)
-        return {
-          unit,
-          paguVerified: String(c.pagu),
-          realizationVerified: String(c.verified),
-          pendingTransactions: c.pending,
-          rejectedTransactions: c.rejected,
-          missingEvidence: c.missing,
-          pendingEvidence: c.waiting,
-          rejectedEvidence: c.declined,
-        }
-      })
+  router.get(
+    '/',
+    handle(async (req, res) => {
+      const year = readYear(req, res)
+      if (year === undefined) return
+      const user = req.actor
 
-      respond(res, 200, {
-        basis: 'verified_only_scoped',
-        limited,
-        note: 'Requires original-source reconciliation and external DIPA/SP2D validation',
-        officialLRA: false,
-        units,
-        year,
-      })
-    } catch (error) {
-      if (!failFrom(res, error)) {
-        fail(res, 503, 'unavailable')
-      }
-    }
-  }))
-
-  router.get('/', handle(async (req, res) => {
-    const year = readYear(req, res)
-    if (year === undefined) return
-    const user = req.actor
-
-    try {
-      const sentinel = { createdBy: user, classification: 'biasa', status: 'submitted' }
-      if (!(await permitted(user, 'subbagren.anggaran.read', sentinel))) {
-        fail(res, 403, 'access_denied')
-        return
-      }
-
-      let pagus
       try {
-        const { rows } = await pool.query(
-          `${PAGU_COLUMNS} WHERE p.fiscal_year=$1 ORDER BY b.created_at DESC LIMIT 201`,
-          [year],
-        )
-        pagus = rows.map(mapPagu)
-      } catch {
-        fail(res, 503, 'unavailable')
+        const sentinel = { createdBy: user, classification: 'biasa', status: 'submitted' }
+        if (!(await permitted(user, 'subbagren.anggaran.read', sentinel))) {
+          fail(res, 403, 'access_denied')
+          return
+        }
+
+        let pagus
+        try {
+          const { rows } = await pool.query(
+            `${PAGU_COLUMNS} WHERE p.fiscal_year=$1 ORDER BY b.created_at DESC LIMIT 201`,
+            [year],
+          )
+          pagus = rows.map(mapPagu)
+        } catch {
+          fail(res, 503, 'unavailable')
+          return
+        }
+
+        const items = []
+        const realizations = []
+        let totalPagu = 0n
+        let totalUsed = 0n
+
+        for (const pagu of pagus) {
+          const proposal = await budgetProposal(pagu.proposalId)
+          if (!proposal) {
+            fail(res, 503, 'unavailable')
+            return
+          }
+          if (!(await permitted(user, 'subbagren.usulan.read', proposal))) continue
+          if (!(await permitted(user, 'subbagren.anggaran.read', proposal))) continue
+
+          let used
+          let children
+          try {
+            const sum = await pool.query(
+              "SELECT COALESCE(SUM(amount),0)::bigint AS used FROM sdl_subbagren_realisasi WHERE pagu_id=$1 AND status='verified'",
+              [pagu.id],
+            )
+            used = BigInt(sum.rows[0].used)
+            const result = await pool.query(
+              `${REALISASI_COLUMNS} WHERE t.pagu_id=$1 ORDER BY t.created_at DESC LIMIT 201`,
+              [pagu.id],
+            )
+            children = result.rows
+          } catch {
+            fail(res, 503, 'unavailable')
+            return
+          }
+
+          for (const row of children) {
+            if (realizations.length < 200) realizations.push(mapRealisasi(row))
+          }
+
+          pagu.verifiedRealization = String(used)
+          pagu.remaining = '0'
+          if (pagu.status === 'verified') {
+            const amount = BigInt(pagu.amount)
+            pagu.remaining = String(amount - used)
+            totalPagu += amount
+            totalUsed += used
+          }
+          items.push(pagu)
+        }
+
+        respond(res, 200, {
+          basis: 'verified_only',
+          limited: pagus.length === 201 || realizations.length >= 200,
+          note: 'evidence_files_require_independent_review; reconciliation_not_official_LRA',
+          pagus: items,
+          realizations,
+          totals: {
+            paguVerified: String(totalPagu),
+            realizationVerified: String(totalUsed),
+            remaining: String(totalPagu - totalUsed),
+          },
+          year,
+        })
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
+        }
+      }
+    }),
+  )
+
+  router.post(
+    '/pagu',
+    json,
+    handle(async (req, res) => {
+      const decoded = typedDecode(req, PAGU_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
+      }
+      const input = decoded.value
+      const date = parseDateOnly(input.authorizationDate)
+      const tomorrow = Date.now() + 24 * 60 * 60 * 1000
+      if (
+        !amountOk(input.amount) ||
+        !textOk(input.authorizationNumber, 6, 160) ||
+        !textOk(input.authorizationIssuer, 5, 160) ||
+        !validReason(input.reason) ||
+        date === undefined ||
+        date.getTime() > tomorrow
+      ) {
+        fail(res, 400, 'invalid_input')
         return
       }
 
-      const items = []
-      const realizations = []
-      let totalPagu = 0n
-      let totalUsed = 0n
+      const user = req.actor
+      try {
+        const proposal = await budgetProposal(input.proposalId)
+        if (!proposal) {
+          fail(res, 404, 'not_found')
+          return
+        }
+        if (!(await budgetAuth(user, 'subbagren.anggaran.pagu.register', proposal))) {
+          fail(res, 404, 'not_found')
+          return
+        }
+        if (proposal.status !== 'submitted') {
+          fail(res, 409, 'proposal_not_submitted')
+          return
+        }
+        // Pagu hanya boleh berdiri di atas usulan yang sudah lolos review internal.
+        const review = await loadReviewCase(pool, proposal.id)
+        if (review.status !== 'approved') {
+          fail(res, 409, 'internal_review_required')
+          return
+        }
 
-      for (const pagu of pagus) {
+        let outcome
+        try {
+          outcome = await withTransaction(pool, async (client) => {
+            const inserted = await client.query(
+              `INSERT INTO sdl_subbagren_pagu(proposal_id,amount,authorization_number,authorization_issuer,authorization_date,created_by)
+             VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(proposal_id) DO NOTHING RETURNING id::text AS id`,
+              [
+                proposal.id,
+                input.amount,
+                input.authorizationNumber.trim(),
+                input.authorizationIssuer.trim(),
+                input.authorizationDate,
+                user,
+              ],
+            )
+            if (inserted.rows.length === 0) return { kind: 'duplicate' }
+
+            const id = inserted.rows[0].id
+            await budgetEvent(client, 'pagu', id, user, 'registered', input.reason)
+            return { kind: 'ok', id }
+          })
+        } catch {
+          fail(res, 503, 'unavailable')
+          return
+        }
+
+        if (outcome.kind === 'duplicate') {
+          fail(res, 409, 'pagu_already_registered')
+          return
+        }
+        respond(res, 201, {
+          id: outcome.id,
+          note: 'requires_independent_document_verification',
+          status: 'pending',
+        })
+      } catch (error) {
+        if (!failFrom(res, error)) throw error
+      }
+    }),
+  )
+
+  router.post(
+    '/pagu/:id/review',
+    json,
+    handle(async (req, res) => {
+      const decoded = typedDecode(req, CHECK_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
+      }
+      const input = decoded.value
+      if (
+        input.version < 1 ||
+        !validReason(input.reason) ||
+        (input.decision !== 'verified' && input.decision !== 'rejected')
+      ) {
+        fail(res, 400, 'invalid_input')
+        return
+      }
+
+      const id = req.params.id
+      const user = req.actor
+
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          const locked = await client.query(
+            `SELECT proposal_id::text AS proposal_id,created_by::text AS created_by,status,version
+             FROM sdl_subbagren_pagu WHERE id::text=$1 FOR UPDATE`,
+            [id],
+          )
+          if (locked.rows.length === 0) return { kind: 'not_found' }
+          const row = locked.rows[0]
+
+          const proposal = await budgetProposal(row.proposal_id)
+          if (!proposal) return { kind: 'unavailable' }
+          if (!(await budgetAuth(user, 'subbagren.anggaran.pagu.verify', proposal))) {
+            return { kind: 'not_found' }
+          }
+          // Maker-checker: pendaftar pagu tidak boleh memverifikasi pagunya sendiri.
+          if (row.created_by === user) return { kind: 'self' }
+
+          const version = Number(row.version)
+          if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
+
+          await client.query(
+            `UPDATE sdl_subbagren_pagu SET status=$1,reviewed_by=$2,review_reason=$3,reviewed_at=now(),version=version+1
+            WHERE id::text=$4`,
+            [input.decision, user, input.reason.trim(), id],
+          )
+          await budgetEvent(client, 'pagu', id, user, input.decision, input.reason)
+          return { kind: 'ok', version: version + 1 }
+        })
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
+        }
+        return
+      }
+
+      if (outcome.kind === 'not_found') {
+        fail(res, 404, 'not_found')
+        return
+      }
+      if (outcome.kind === 'unavailable') {
+        fail(res, 503, 'unavailable')
+        return
+      }
+      if (outcome.kind === 'self') {
+        fail(res, 403, 'self_verification_denied')
+        return
+      }
+      if (outcome.kind === 'conflict') {
+        fail(res, 409, 'version_or_status_conflict')
+        return
+      }
+      respond(res, 200, { id, status: input.decision, version: outcome.version })
+    }),
+  )
+
+  router.post(
+    '/realisasi',
+    json,
+    handle(async (req, res) => {
+      const decoded = typedDecode(req, REALISASI_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
+      }
+      const input = decoded.value
+      const date = parseDateOnly(input.transactionDate)
+      if (
+        !amountOk(input.amount) ||
+        date === undefined ||
+        date.getTime() > Date.now() ||
+        !textOk(input.evidenceReference, 8, 200) ||
+        !textOk(input.description, 8, 500) ||
+        !validReason(input.reason)
+      ) {
+        fail(res, 400, 'invalid_input')
+        return
+      }
+
+      const user = req.actor
+      try {
+        const pagu = await paguById(input.paguId)
+        if (!pagu) {
+          fail(res, 404, 'not_found')
+          return
+        }
         const proposal = await budgetProposal(pagu.proposalId)
         if (!proposal) {
           fail(res, 503, 'unavailable')
           return
         }
-        if (!(await permitted(user, 'subbagren.usulan.read', proposal))) continue
-        if (!(await permitted(user, 'subbagren.anggaran.read', proposal))) continue
+        if (!(await budgetAuth(user, 'subbagren.anggaran.realisasi.record', proposal))) {
+          fail(res, 404, 'not_found')
+          return
+        }
+        if (pagu.status !== 'verified') {
+          fail(res, 409, 'pagu_not_verified')
+          return
+        }
+        // Transaksi harus jatuh di tahun anggaran pagunya.
+        if (date.getUTCFullYear() !== pagu.fiscalYear) {
+          fail(res, 400, 'transaction_year_mismatch')
+          return
+        }
 
-        let used
-        let children
+        let id
         try {
-          const sum = await pool.query(
-            "SELECT COALESCE(SUM(amount),0)::bigint AS used FROM sdl_subbagren_realisasi WHERE pagu_id=$1 AND status='verified'",
-            [pagu.id],
-          )
-          used = BigInt(sum.rows[0].used)
-          const result = await pool.query(
-            `${REALISASI_COLUMNS} WHERE t.pagu_id=$1 ORDER BY t.created_at DESC LIMIT 201`,
-            [pagu.id],
-          )
-          children = result.rows
+          id = await withTransaction(pool, async (client) => {
+            const inserted = await client.query(
+              `INSERT INTO sdl_subbagren_realisasi(pagu_id,amount,transaction_date,evidence_reference,description,created_by)
+             VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text AS id`,
+              [
+                pagu.id,
+                input.amount,
+                input.transactionDate,
+                input.evidenceReference.trim(),
+                input.description.trim(),
+                user,
+              ],
+            )
+            const newId = inserted.rows[0].id
+            await budgetEvent(client, 'realisasi', newId, user, 'recorded', input.reason)
+            return newId
+          })
         } catch {
           fail(res, 503, 'unavailable')
           return
         }
 
-        for (const row of children) {
-          if (realizations.length < 200) realizations.push(mapRealisasi(row))
-        }
+        respond(res, 201, { id, note: 'not_in_verified_realization', status: 'pending' })
+      } catch (error) {
+        if (!failFrom(res, error)) throw error
+      }
+    }),
+  )
 
-        pagu.verifiedRealization = String(used)
-        pagu.remaining = '0'
-        if (pagu.status === 'verified') {
-          const amount = BigInt(pagu.amount)
-          pagu.remaining = String(amount - used)
-          totalPagu += amount
-          totalUsed += used
-        }
-        items.push(pagu)
+  router.post(
+    '/realisasi/:id/review',
+    json,
+    handle(async (req, res) => {
+      const decoded = typedDecode(req, CHECK_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
+      }
+      const input = decoded.value
+      if (
+        input.version < 1 ||
+        !validReason(input.reason) ||
+        (input.decision !== 'verified' && input.decision !== 'rejected')
+      ) {
+        fail(res, 400, 'invalid_input')
+        return
       }
 
-      respond(res, 200, {
-        basis: 'verified_only',
-        limited: pagus.length === 201 || realizations.length >= 200,
-        note: 'evidence_files_require_independent_review; reconciliation_not_official_LRA',
-        pagus: items,
-        realizations,
-        totals: {
-          paguVerified: String(totalPagu),
-          realizationVerified: String(totalUsed),
-          remaining: String(totalPagu - totalUsed),
-        },
-        year,
-      })
-    } catch (error) {
-      if (!failFrom(res, error)) {
+      const id = req.params.id
+      const user = req.actor
+
+      let pra = null
+      if (input.decision === 'verified') {
+        try {
+          const auth = await evidenceAuth(user, 'subbagren.anggaran.realisasi.verify', id)
+          if (auth.ok) {
+            pra = await praAmbilBukti(
+              "SELECT storage_key FROM sdl_subbagren_evidence WHERE realisasi_id::text=$1 AND status='approved'",
+              [id],
+            )
+          }
+        } catch {
+          pra = null
+        }
+      }
+
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          const parent = await client.query(
+            'SELECT pagu_id::text AS pagu_id FROM sdl_subbagren_realisasi WHERE id::text=$1',
+            [id],
+          )
+          if (parent.rows.length === 0) return { kind: 'not_found' }
+          const paguId = parent.rows[0].pagu_id
+
+          const paguRow = await client.query(
+            'SELECT proposal_id::text AS proposal_id,status,amount FROM sdl_subbagren_pagu WHERE id::text=$1 FOR UPDATE',
+            [paguId],
+          )
+          if (paguRow.rows.length === 0) return { kind: 'unavailable' }
+          const paguStatus = paguRow.rows[0].status
+          const paguAmount = BigInt(paguRow.rows[0].amount)
+
+          const proposal = await budgetProposal(paguRow.rows[0].proposal_id)
+          if (!proposal) return { kind: 'unavailable' }
+          if (!(await budgetAuth(user, 'subbagren.anggaran.realisasi.verify', proposal))) {
+            return { kind: 'not_found' }
+          }
+
+          const locked = await client.query(
+            'SELECT amount,status,created_by::text AS created_by,version FROM sdl_subbagren_realisasi WHERE id::text=$1 FOR UPDATE',
+            [id],
+          )
+          if (locked.rows.length === 0) return { kind: 'unavailable' }
+          const row = locked.rows[0]
+          const amount = BigInt(row.amount)
+          const version = Number(row.version)
+
+          if (row.created_by === user) return { kind: 'self' }
+          if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
+          if (paguStatus !== 'verified') return { kind: 'pagu_unverified' }
+
+          if (input.decision === 'verified') {
+            const approved = await client.query(
+              "SELECT body,sha256,storage_key FROM sdl_subbagren_evidence WHERE realisasi_id=$1 AND status='approved'",
+              [id],
+            )
+            if (approved.rows.length === 0) return { kind: 'evidence_required' }
+
+            // Integritas diperiksa ULANG di sini, tidak dipercaya dari saat unggah.
+            const tersegel = isiDalamTransaksi(approved.rows[0], pra)
+            if (tersegel.kind) return tersegel
+            let plain
+            try {
+              plain = openEvidence(evidenceKey, tersegel.data)
+            } catch {
+              return { kind: 'integrity' }
+            }
+            if (sha256Hex(plain) !== approved.rows[0].sha256) return { kind: 'integrity' }
+
+            const sum = await client.query(
+              "SELECT COALESCE(SUM(amount),0)::bigint AS used FROM sdl_subbagren_realisasi WHERE pagu_id=$1 AND status='verified'",
+              [paguId],
+            )
+            const used = BigInt(sum.rows[0].used)
+            if (used > paguAmount || amount > paguAmount - used) return { kind: 'insufficient' }
+          }
+
+          await client.query(
+            `UPDATE sdl_subbagren_realisasi SET status=$1,reviewed_by=$2,review_reason=$3,reviewed_at=now(),version=version+1
+            WHERE id::text=$4`,
+            [input.decision, user, input.reason.trim(), id],
+          )
+          await budgetEvent(client, 'realisasi', id, user, input.decision, input.reason)
+          return { kind: 'ok', version: version + 1 }
+        })
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
+        }
+        return
+      }
+
+      if (outcome.kind === 'storage') {
+        fail(res, 503, 'file_storage_unavailable')
+        return
+      }
+      const conflicts = {
+        conflict: 'version_or_status_conflict',
+        pagu_unverified: 'pagu_not_verified',
+        evidence_required: 'approved_evidence_required',
+        integrity: 'evidence_integrity_failure',
+        insufficient: 'insufficient_remaining_pagu',
+      }
+      if (outcome.kind === 'not_found') {
+        fail(res, 404, 'not_found')
+        return
+      }
+      if (outcome.kind === 'unavailable') {
         fail(res, 503, 'unavailable')
+        return
       }
-    }
-  }))
+      if (outcome.kind === 'self') {
+        fail(res, 403, 'self_verification_denied')
+        return
+      }
+      if (conflicts[outcome.kind]) {
+        fail(res, 409, conflicts[outcome.kind])
+        return
+      }
+      respond(res, 200, { id, status: input.decision, version: outcome.version })
+    }),
+  )
 
-  router.post('/pagu', json, handle(async (req, res) => {
-    const decoded = typedDecode(req, PAGU_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const input = decoded.value
-    const date = parseDateOnly(input.authorizationDate)
-    const tomorrow = Date.now() + 24 * 60 * 60 * 1000
-    if (
-      !amountOk(input.amount) ||
-      !textOk(input.authorizationNumber, 6, 160) ||
-      !textOk(input.authorizationIssuer, 5, 160) ||
-      !validReason(input.reason) ||
-      date === undefined || date.getTime() > tomorrow
-    ) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
+  router.get(
+    '/realisasi/:id/evidence',
+    handle(async (req, res) => {
+      const id = req.params.id
+      try {
+        const auth = await evidenceAuth(req.actor, 'subbagren.anggaran.bukti.read', id)
+        if (!auth.ok) {
+          fail(res, auth.status, auth.code)
+          return
+        }
 
-    const user = req.actor
-    try {
-      const proposal = await budgetProposal(input.proposalId)
-      if (!proposal) {
-        fail(res, 404, 'not_found')
+        const { rows } = await pool.query(
+          `SELECT id::text AS id,realisasi_id::text AS realisasi_id,filename,mime_type,size_bytes,sha256,status,
+                uploaded_by::text AS uploaded_by,reviewer_id::text AS reviewer_id,review_reason,version,created_at
+           FROM sdl_subbagren_evidence WHERE realisasi_id=$1 ORDER BY created_at DESC,id DESC LIMIT 11`,
+          [id],
+        )
+        const items = rows.map(mapEvidence)
+        respond(res, 200, { items, limited: items.length > 10 })
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
+        }
+      }
+    }),
+  )
+
+  router.post(
+    '/realisasi/:id/evidence',
+    handle(async (req, res) => {
+      const id = req.params.id
+      const user = req.actor
+
+      let parent
+      try {
+        const auth = await evidenceAuth(user, 'subbagren.anggaran.bukti.upload', id)
+        if (!auth.ok) {
+          fail(res, auth.status, auth.code)
+          return
+        }
+        parent = auth.item
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
+        }
         return
       }
-      if (!(await budgetAuth(user, 'subbagren.anggaran.pagu.register', proposal))) {
-        fail(res, 404, 'not_found')
+
+      if (parent.status !== 'pending') {
+        fail(res, 409, 'realization_not_pending')
         return
       }
-      if (proposal.status !== 'submitted') {
-        fail(res, 409, 'proposal_not_submitted')
+
+      // Body baru dibaca SETELAH otorisasi lolos, sama seperti di Go.
+      const upload = await readSingleFile(req, {
+        fieldName: 'file',
+        maxBodyBytes: MAX_EVIDENCE_BYTES + 65536,
+        maxFileBytes: MAX_EVIDENCE_BYTES,
+        maxFiles: 2,
+      })
+
+      if (upload.bodyExceeded) {
+        fail(res, 413, 'invalid_upload')
         return
       }
-      // Pagu hanya boleh berdiri di atas usulan yang sudah lolos review internal.
-      const review = await loadReviewCase(pool, proposal.id)
-      if (review.status !== 'approved') {
-        fail(res, 409, 'internal_review_required')
+
+      const reason = upload.fields?.reason ?? ''
+      if (!validReason(reason)) {
+        fail(res, 400, 'invalid_reason')
+        return
+      }
+      if (upload.fileCount !== 1) {
+        fail(res, 400, 'one_file_required')
+        return
+      }
+      if (upload.error === 'too_large') {
+        fail(res, 413, 'file_too_large')
+        return
+      }
+      if (!upload.file) {
+        fail(res, 400, 'file_required')
+        return
+      }
+
+      const blob = upload.file.buffer
+      const filename = upload.file.filename.trim()
+      const media = await validateEvidence(filename, blob)
+      if (!media) {
+        fail(res, 400, 'invalid_file_type')
+        return
+      }
+
+      const digest = sha256Hex(blob)
+      let sealed
+      try {
+        sealed = sealEvidence(evidenceKey, blob)
+      } catch {
+        fail(res, 503, 'evidence_encryption_unavailable')
+        return
+      }
+
+      // R6C K8: amplop SDL1 disimpan SEBELUM transaksi; objek dibatalkan bila hasilnya bukan 'ok'.
+      let stored
+      try {
+        stored = await store.simpan(EVIDENCE_TABLE, sealed)
+      } catch (error) {
+        const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+        if (!mapped) throw error
+        fail(res, mapped.status, mapped.code)
         return
       }
 
       let outcome
       try {
         outcome = await withTransaction(pool, async (client) => {
-          const inserted = await client.query(
-            `INSERT INTO sdl_subbagren_pagu(proposal_id,amount,authorization_number,authorization_issuer,authorization_date,created_by)
-             VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(proposal_id) DO NOTHING RETURNING id::text AS id`,
-            [proposal.id, input.amount, input.authorizationNumber.trim(),
-              input.authorizationIssuer.trim(), input.authorizationDate, user],
-          )
-          if (inserted.rows.length === 0) return { kind: 'duplicate' }
+          const locked = await client.query('SELECT status FROM sdl_subbagren_realisasi WHERE id=$1 FOR UPDATE', [id])
+          if (locked.rows.length === 0) return { kind: 'unavailable' }
+          if (locked.rows[0].status !== 'pending') return { kind: 'not_pending' }
 
-          const id = inserted.rows[0].id
-          await budgetEvent(client, 'pagu', id, user, 'registered', input.reason)
-          return { kind: 'ok', id }
+          // Dua unggahan bersamaan tidak boleh sama-sama menjadi bukti aktif.
+          const active = await client.query(
+            "SELECT EXISTS(SELECT 1 FROM sdl_subbagren_evidence WHERE realisasi_id=$1 AND status IN ('pending','approved')) AS active",
+            [id],
+          )
+          if (active.rows[0].active) return { kind: 'active_exists' }
+
+          const inserted = await client.query(
+            `INSERT INTO sdl_subbagren_evidence(realisasi_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,storage_key)
+           VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text AS id`,
+            [id, user, filename, media, blob.length, digest, stored.body, stored.storageKey],
+          )
+          const proofId = inserted.rows[0].id
+          await evidenceEvent(client, proofId, user, 'uploaded', reason)
+          return { kind: 'ok', id: proofId }
         })
-      } catch {
+      } catch (error) {
+        await stored.batalkan(error)
         fail(res, 503, 'unavailable')
         return
       }
+      if (outcome.kind !== 'ok') await stored.batalkan()
 
-      if (outcome.kind === 'duplicate') {
-        fail(res, 409, 'pagu_already_registered')
+      if (outcome.kind === 'unavailable') {
+        fail(res, 503, 'unavailable')
+        return
+      }
+      if (outcome.kind === 'not_pending') {
+        fail(res, 409, 'realization_not_pending')
+        return
+      }
+      if (outcome.kind === 'active_exists') {
+        fail(res, 409, 'active_evidence_exists')
         return
       }
       respond(res, 201, {
         id: outcome.id,
-        note: 'requires_independent_document_verification',
+        note: 'file_private_independent_review_required',
+        sha256: digest,
         status: 'pending',
       })
-    } catch (error) {
-      if (!failFrom(res, error)) throw error
-    }
-  }))
+    }),
+  )
 
-  router.post('/pagu/:id/review', json, handle(async (req, res) => {
-    const decoded = typedDecode(req, CHECK_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const input = decoded.value
-    if (
-      input.version < 1 || !validReason(input.reason) ||
-      (input.decision !== 'verified' && input.decision !== 'rejected')
-    ) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
+  router.get(
+    '/realisasi/:id/evidence/:proofId/download',
+    handle(async (req, res) => {
+      const { id, proofId } = req.params
+      const user = req.actor
 
-    const id = req.params.id
-    const user = req.actor
-
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const locked = await client.query(
-          `SELECT proposal_id::text AS proposal_id,created_by::text AS created_by,status,version
-             FROM sdl_subbagren_pagu WHERE id::text=$1 FOR UPDATE`,
-          [id],
-        )
-        if (locked.rows.length === 0) return { kind: 'not_found' }
-        const row = locked.rows[0]
-
-        const proposal = await budgetProposal(row.proposal_id)
-        if (!proposal) return { kind: 'unavailable' }
-        if (!(await budgetAuth(user, 'subbagren.anggaran.pagu.verify', proposal))) {
-          return { kind: 'not_found' }
-        }
-        // Maker-checker: pendaftar pagu tidak boleh memverifikasi pagunya sendiri.
-        if (row.created_by === user) return { kind: 'self' }
-
-        const version = Number(row.version)
-        if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
-
-        await client.query(
-          `UPDATE sdl_subbagren_pagu SET status=$1,reviewed_by=$2,review_reason=$3,reviewed_at=now(),version=version+1
-            WHERE id::text=$4`,
-          [input.decision, user, input.reason.trim(), id],
-        )
-        await budgetEvent(client, 'pagu', id, user, input.decision, input.reason)
-        return { kind: 'ok', version: version + 1 }
-      })
-    } catch (error) {
-      if (!failFrom(res, error)) {
-        fail(res, 503, 'unavailable')
-      }
-      return
-    }
-
-    if (outcome.kind === 'not_found') {
-      fail(res, 404, 'not_found')
-      return
-    }
-    if (outcome.kind === 'unavailable') {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    if (outcome.kind === 'self') {
-      fail(res, 403, 'self_verification_denied')
-      return
-    }
-    if (outcome.kind === 'conflict') {
-      fail(res, 409, 'version_or_status_conflict')
-      return
-    }
-    respond(res, 200, { id, status: input.decision, version: outcome.version })
-  }))
-
-  router.post('/realisasi', json, handle(async (req, res) => {
-    const decoded = typedDecode(req, REALISASI_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const input = decoded.value
-    const date = parseDateOnly(input.transactionDate)
-    if (
-      !amountOk(input.amount) ||
-      date === undefined || date.getTime() > Date.now() ||
-      !textOk(input.evidenceReference, 8, 200) ||
-      !textOk(input.description, 8, 500) ||
-      !validReason(input.reason)
-    ) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
-
-    const user = req.actor
-    try {
-      const pagu = await paguById(input.paguId)
-      if (!pagu) {
-        fail(res, 404, 'not_found')
-        return
-      }
-      const proposal = await budgetProposal(pagu.proposalId)
-      if (!proposal) {
-        fail(res, 503, 'unavailable')
-        return
-      }
-      if (!(await budgetAuth(user, 'subbagren.anggaran.realisasi.record', proposal))) {
-        fail(res, 404, 'not_found')
-        return
-      }
-      if (pagu.status !== 'verified') {
-        fail(res, 409, 'pagu_not_verified')
-        return
-      }
-      // Transaksi harus jatuh di tahun anggaran pagunya.
-      if (date.getUTCFullYear() !== pagu.fiscalYear) {
-        fail(res, 400, 'transaction_year_mismatch')
-        return
-      }
-
-      let id
       try {
-        id = await withTransaction(pool, async (client) => {
-          const inserted = await client.query(
-            `INSERT INTO sdl_subbagren_realisasi(pagu_id,amount,transaction_date,evidence_reference,description,created_by)
-             VALUES($1,$2,$3,$4,$5,$6) RETURNING id::text AS id`,
-            [pagu.id, input.amount, input.transactionDate, input.evidenceReference.trim(),
-              input.description.trim(), user],
-          )
-          const newId = inserted.rows[0].id
-          await budgetEvent(client, 'realisasi', newId, user, 'recorded', input.reason)
-          return newId
+        const auth = await evidenceAuth(user, 'subbagren.anggaran.bukti.read', id)
+        if (!auth.ok) {
+          fail(res, auth.status, auth.code)
+          return
+        }
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
+        }
+        return
+      }
+
+      let row
+      try {
+        const { rows } = await pool.query(
+          'SELECT filename,mime_type,sha256,body,storage_key FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2',
+          [proofId, id],
+        )
+        if (rows.length === 0) {
+          fail(res, 404, 'not_found')
+          return
+        }
+        row = rows[0]
+      } catch {
+        // id yang bukan UUID membuat pembandingan gagal di Postgres, bukan 404.
+        fail(res, 503, 'unavailable')
+        return
+      }
+
+      // R6C: isi tersegel diambil SETELAH evidenceAuth (Engine A) dan baris ditemukan (K15).
+      let tersegel
+      try {
+        tersegel = await store.ambil(EVIDENCE_TABLE, row.storage_key, row.body)
+      } catch (error) {
+        const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
+        if (!mapped) throw error
+        fail(res, mapped.status, mapped.code)
+        return
+      }
+
+      let plain
+      try {
+        plain = openEvidence(evidenceKey, tersegel)
+      } catch {
+        fail(res, 503, 'evidence_integrity_failure')
+        return
+      }
+      if (sha256Hex(plain) !== row.sha256) {
+        fail(res, 503, 'evidence_integrity_failure')
+        return
+      }
+
+      // Setiap unduhan tercatat. Tidak ada URL publik untuk berkas ini.
+      try {
+        await withTransaction(pool, async (client) => {
+          await evidenceEvent(client, proofId, user, 'downloaded', 'Authorized file download')
         })
       } catch {
         fail(res, 503, 'unavailable')
         return
       }
 
-      respond(res, 201, { id, note: 'not_in_verified_realization', status: 'pending' })
-    } catch (error) {
-      if (!failFrom(res, error)) throw error
-    }
-  }))
+      res.set('Content-Type', 'application/octet-stream')
+      res.set('Content-Disposition', contentDisposition('attachment', row.filename))
+      res.set('X-Content-Type-Options', 'nosniff')
+      res.set('Content-Security-Policy', 'sandbox')
+      res.set('Cache-Control', 'no-store')
+      res.status(200).end(plain)
+    }),
+  )
 
-  router.post('/realisasi/:id/review', json, handle(async (req, res) => {
-    const decoded = typedDecode(req, CHECK_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const input = decoded.value
-    if (
-      input.version < 1 || !validReason(input.reason) ||
-      (input.decision !== 'verified' && input.decision !== 'rejected')
-    ) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
-
-    const id = req.params.id
-    const user = req.actor
-
-    let pra = null
-    if (input.decision === 'verified') {
-      try {
-        const auth = await evidenceAuth(user, 'subbagren.anggaran.realisasi.verify', id)
-        if (auth.ok) {
-          pra = await praAmbilBukti("SELECT storage_key FROM sdl_subbagren_evidence WHERE realisasi_id::text=$1 AND status='approved'", [id])
-        }
-      } catch {
-        pra = null
+  router.post(
+    '/realisasi/:id/evidence/:proofId/review',
+    json,
+    handle(async (req, res) => {
+      const decoded = typedDecode(req, EVIDENCE_REVIEW_SCHEMA)
+      if (!decoded.ok) {
+        fail(res, 400, 'invalid_body')
+        return
       }
-    }
+      const input = decoded.value
+      if (
+        input.version < 1 ||
+        (input.decision !== 'approved' && input.decision !== 'rejected') ||
+        !validReason(input.reason)
+      ) {
+        fail(res, 400, 'invalid_input')
+        return
+      }
 
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const parent = await client.query(
-          'SELECT pagu_id::text AS pagu_id FROM sdl_subbagren_realisasi WHERE id::text=$1',
-          [id],
-        )
-        if (parent.rows.length === 0) return { kind: 'not_found' }
-        const paguId = parent.rows[0].pagu_id
+      const { id, proofId } = req.params
+      const user = req.actor
 
-        const paguRow = await client.query(
-          'SELECT proposal_id::text AS proposal_id,status,amount FROM sdl_subbagren_pagu WHERE id::text=$1 FOR UPDATE',
-          [paguId],
-        )
-        if (paguRow.rows.length === 0) return { kind: 'unavailable' }
-        const paguStatus = paguRow.rows[0].status
-        const paguAmount = BigInt(paguRow.rows[0].amount)
-
-        const proposal = await budgetProposal(paguRow.rows[0].proposal_id)
-        if (!proposal) return { kind: 'unavailable' }
-        if (!(await budgetAuth(user, 'subbagren.anggaran.realisasi.verify', proposal))) {
-          return { kind: 'not_found' }
+      // Otorisasi SEBELUM penguncian; grant diperiksa hidup untuk setiap mutasi.
+      try {
+        const auth = await evidenceAuth(user, 'subbagren.anggaran.bukti.verify', id)
+        if (!auth.ok) {
+          fail(res, auth.status, auth.code)
+          return
         }
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
+        }
+        return
+      }
 
-        const locked = await client.query(
-          'SELECT amount,status,created_by::text AS created_by,version FROM sdl_subbagren_realisasi WHERE id::text=$1 FOR UPDATE',
-          [id],
-        )
-        if (locked.rows.length === 0) return { kind: 'unavailable' }
-        const row = locked.rows[0]
-        const amount = BigInt(row.amount)
-        const version = Number(row.version)
+      // R6C review W2: isi bukti diambil SETELAH evidenceAuth di atas dan sebelum transaksi.
+      let pra = null
+      if (input.decision === 'approved') {
+        try {
+          pra = await praAmbilBukti('SELECT storage_key FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2', [
+            proofId,
+            id,
+          ])
+        } catch {
+          pra = null
+        }
+      }
 
-        if (row.created_by === user) return { kind: 'self' }
-        if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
-        if (paguStatus !== 'verified') return { kind: 'pagu_unverified' }
-
-        if (input.decision === 'verified') {
-          const approved = await client.query(
-            "SELECT body,sha256,storage_key FROM sdl_subbagren_evidence WHERE realisasi_id=$1 AND status='approved'",
+      let outcome
+      try {
+        outcome = await withTransaction(pool, async (client) => {
+          const parent = await client.query(
+            'SELECT pagu_id::text AS pagu_id FROM sdl_subbagren_realisasi WHERE id=$1',
             [id],
           )
-          if (approved.rows.length === 0) return { kind: 'evidence_required' }
+          if (parent.rows.length === 0) return { kind: 'unavailable' }
 
-          // Integritas diperiksa ULANG di sini, tidak dipercaya dari saat unggah.
-          const tersegel = isiDalamTransaksi(approved.rows[0], pra)
-          if (tersegel.kind) return tersegel
-          let plain
-          try {
-            plain = openEvidence(evidenceKey, tersegel.data)
-          } catch {
-            return { kind: 'integrity' }
-          }
-          if (sha256Hex(plain) !== approved.rows[0].sha256) return { kind: 'integrity' }
+          // Urutan kunci sama dengan verifikasi realisasi: pagu -> realisasi -> bukti.
+          const pagu = await client.query('SELECT status FROM sdl_subbagren_pagu WHERE id=$1 FOR UPDATE', [
+            parent.rows[0].pagu_id,
+          ])
+          if (pagu.rows.length === 0) return { kind: 'unavailable' }
 
-          const sum = await client.query(
-            "SELECT COALESCE(SUM(amount),0)::bigint AS used FROM sdl_subbagren_realisasi WHERE pagu_id=$1 AND status='verified'",
-            [paguId],
+          const realisasi = await client.query(
+            'SELECT status,created_by::text AS created_by FROM sdl_subbagren_realisasi WHERE id=$1 FOR UPDATE',
+            [id],
           )
-          const used = BigInt(sum.rows[0].used)
-          if (used > paguAmount || amount > paguAmount - used) return { kind: 'insufficient' }
+          if (realisasi.rows.length === 0) return { kind: 'unavailable' }
+
+          if (realisasi.rows[0].status !== 'pending' || pagu.rows[0].status !== 'verified') {
+            return { kind: 'not_pending' }
+          }
+
+          const locked = await client.query(
+            `SELECT status,uploaded_by::text AS uploaded_by,version,sha256,body,storage_key
+             FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2 FOR UPDATE`,
+            [proofId, id],
+          )
+          if (locked.rows.length === 0) return { kind: 'not_found' }
+          const row = locked.rows[0]
+          const version = Number(row.version)
+
+          if (row.uploaded_by === user || realisasi.rows[0].created_by === user) return { kind: 'self' }
+          if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
+
+          if (input.decision === 'approved') {
+            const tersegel = isiDalamTransaksi(row, pra)
+            if (tersegel.kind) return tersegel
+            let plain
+            try {
+              plain = openEvidence(evidenceKey, tersegel.data)
+            } catch {
+              return { kind: 'integrity' }
+            }
+            if (sha256Hex(plain) !== row.sha256) return { kind: 'integrity' }
+          }
+
+          await client.query(
+            `UPDATE sdl_subbagren_evidence SET status=$1,reviewer_id=$2,review_reason=$3,reviewed_at=now(),version=version+1
+            WHERE id=$4`,
+            [input.decision, user, input.reason.trim(), proofId],
+          )
+          await evidenceEvent(client, proofId, user, input.decision, input.reason)
+          return { kind: 'ok', version: version + 1 }
+        })
+      } catch (error) {
+        if (!failFrom(res, error)) {
+          fail(res, 503, 'unavailable')
         }
-
-        await client.query(
-          `UPDATE sdl_subbagren_realisasi SET status=$1,reviewed_by=$2,review_reason=$3,reviewed_at=now(),version=version+1
-            WHERE id::text=$4`,
-          [input.decision, user, input.reason.trim(), id],
-        )
-        await budgetEvent(client, 'realisasi', id, user, input.decision, input.reason)
-        return { kind: 'ok', version: version + 1 }
-      })
-    } catch (error) {
-      if (!failFrom(res, error)) {
-        fail(res, 503, 'unavailable')
-      }
-      return
-    }
-
-    if (outcome.kind === 'storage') {
-      fail(res, 503, 'file_storage_unavailable')
-      return
-    }
-    const conflicts = {
-      conflict: 'version_or_status_conflict',
-      pagu_unverified: 'pagu_not_verified',
-      evidence_required: 'approved_evidence_required',
-      integrity: 'evidence_integrity_failure',
-      insufficient: 'insufficient_remaining_pagu',
-    }
-    if (outcome.kind === 'not_found') {
-      fail(res, 404, 'not_found')
-      return
-    }
-    if (outcome.kind === 'unavailable') {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    if (outcome.kind === 'self') {
-      fail(res, 403, 'self_verification_denied')
-      return
-    }
-    if (conflicts[outcome.kind]) {
-      fail(res, 409, conflicts[outcome.kind])
-      return
-    }
-    respond(res, 200, { id, status: input.decision, version: outcome.version })
-  }))
-
-  router.get('/realisasi/:id/evidence', handle(async (req, res) => {
-    const id = req.params.id
-    try {
-      const auth = await evidenceAuth(req.actor, 'subbagren.anggaran.bukti.read', id)
-      if (!auth.ok) {
-        fail(res, auth.status, auth.code)
         return
       }
 
-      const { rows } = await pool.query(
-        `SELECT id::text AS id,realisasi_id::text AS realisasi_id,filename,mime_type,size_bytes,sha256,status,
-                uploaded_by::text AS uploaded_by,reviewer_id::text AS reviewer_id,review_reason,version,created_at
-           FROM sdl_subbagren_evidence WHERE realisasi_id=$1 ORDER BY created_at DESC,id DESC LIMIT 11`,
-        [id],
-      )
-      const items = rows.map(mapEvidence)
-      respond(res, 200, { items, limited: items.length > 10 })
-    } catch (error) {
-      if (!failFrom(res, error)) {
+      if (outcome.kind === 'unavailable') {
         fail(res, 503, 'unavailable')
-      }
-    }
-  }))
-
-  router.post('/realisasi/:id/evidence', handle(async (req, res) => {
-    const id = req.params.id
-    const user = req.actor
-
-    let parent
-    try {
-      const auth = await evidenceAuth(user, 'subbagren.anggaran.bukti.upload', id)
-      if (!auth.ok) {
-        fail(res, auth.status, auth.code)
         return
       }
-      parent = auth.item
-    } catch (error) {
-      if (!failFrom(res, error)) {
-        fail(res, 503, 'unavailable')
-      }
-      return
-    }
-
-    if (parent.status !== 'pending') {
-      fail(res, 409, 'realization_not_pending')
-      return
-    }
-
-    // Body baru dibaca SETELAH otorisasi lolos, sama seperti di Go.
-    const upload = await readSingleFile(req, {
-      fieldName: 'file',
-      maxBodyBytes: MAX_EVIDENCE_BYTES + 65536,
-      maxFileBytes: MAX_EVIDENCE_BYTES,
-      maxFiles: 2,
-    })
-
-    if (upload.bodyExceeded) {
-      fail(res, 413, 'invalid_upload')
-      return
-    }
-
-    const reason = upload.fields?.reason ?? ''
-    if (!validReason(reason)) {
-      fail(res, 400, 'invalid_reason')
-      return
-    }
-    if (upload.fileCount !== 1) {
-      fail(res, 400, 'one_file_required')
-      return
-    }
-    if (upload.error === 'too_large') {
-      fail(res, 413, 'file_too_large')
-      return
-    }
-    if (!upload.file) {
-      fail(res, 400, 'file_required')
-      return
-    }
-
-    const blob = upload.file.buffer
-    const filename = upload.file.filename.trim()
-    const media = await validateEvidence(filename, blob)
-    if (!media) {
-      fail(res, 400, 'invalid_file_type')
-      return
-    }
-
-    const digest = sha256Hex(blob)
-    let sealed
-    try {
-      sealed = sealEvidence(evidenceKey, blob)
-    } catch {
-      fail(res, 503, 'evidence_encryption_unavailable')
-      return
-    }
-
-    // R6C K8: amplop SDL1 disimpan SEBELUM transaksi; objek dibatalkan bila hasilnya bukan 'ok'.
-    let stored
-    try {
-      stored = await store.simpan(EVIDENCE_TABLE, sealed)
-    } catch (error) {
-      const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
-      if (!mapped) throw error
-      fail(res, mapped.status, mapped.code)
-      return
-    }
-
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const locked = await client.query(
-          'SELECT status FROM sdl_subbagren_realisasi WHERE id=$1 FOR UPDATE',
-          [id],
-        )
-        if (locked.rows.length === 0) return { kind: 'unavailable' }
-        if (locked.rows[0].status !== 'pending') return { kind: 'not_pending' }
-
-        // Dua unggahan bersamaan tidak boleh sama-sama menjadi bukti aktif.
-        const active = await client.query(
-          "SELECT EXISTS(SELECT 1 FROM sdl_subbagren_evidence WHERE realisasi_id=$1 AND status IN ('pending','approved')) AS active",
-          [id],
-        )
-        if (active.rows[0].active) return { kind: 'active_exists' }
-
-        const inserted = await client.query(
-          `INSERT INTO sdl_subbagren_evidence(realisasi_id,uploaded_by,filename,mime_type,size_bytes,sha256,body,storage_key)
-           VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id::text AS id`,
-          [id, user, filename, media, blob.length, digest, stored.body, stored.storageKey],
-        )
-        const proofId = inserted.rows[0].id
-        await evidenceEvent(client, proofId, user, 'uploaded', reason)
-        return { kind: 'ok', id: proofId }
-      })
-    } catch (error) {
-      await stored.batalkan(error)
-      fail(res, 503, 'unavailable')
-      return
-    }
-    if (outcome.kind !== 'ok') await stored.batalkan()
-
-    if (outcome.kind === 'unavailable') {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    if (outcome.kind === 'not_pending') {
-      fail(res, 409, 'realization_not_pending')
-      return
-    }
-    if (outcome.kind === 'active_exists') {
-      fail(res, 409, 'active_evidence_exists')
-      return
-    }
-    respond(res, 201, {
-      id: outcome.id,
-      note: 'file_private_independent_review_required',
-      sha256: digest,
-      status: 'pending',
-    })
-  }))
-
-  router.get('/realisasi/:id/evidence/:proofId/download', handle(async (req, res) => {
-    const { id, proofId } = req.params
-    const user = req.actor
-
-    try {
-      const auth = await evidenceAuth(user, 'subbagren.anggaran.bukti.read', id)
-      if (!auth.ok) {
-        fail(res, auth.status, auth.code)
-        return
-      }
-    } catch (error) {
-      if (!failFrom(res, error)) {
-        fail(res, 503, 'unavailable')
-      }
-      return
-    }
-
-    let row
-    try {
-      const { rows } = await pool.query(
-        'SELECT filename,mime_type,sha256,body,storage_key FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2',
-        [proofId, id],
-      )
-      if (rows.length === 0) {
+      if (outcome.kind === 'not_found') {
         fail(res, 404, 'not_found')
         return
       }
-      row = rows[0]
-    } catch {
-      // id yang bukan UUID membuat pembandingan gagal di Postgres, bukan 404.
-      fail(res, 503, 'unavailable')
-      return
-    }
-
-    // R6C: isi tersegel diambil SETELAH evidenceAuth (Engine A) dan baris ditemukan (K15).
-    let tersegel
-    try {
-      tersegel = await store.ambil(EVIDENCE_TABLE, row.storage_key, row.body)
-    } catch (error) {
-      const mapped = fileErrorResponse(error, 'evidence_integrity_failure')
-      if (!mapped) throw error
-      fail(res, mapped.status, mapped.code)
-      return
-    }
-
-    let plain
-    try {
-      plain = openEvidence(evidenceKey, tersegel)
-    } catch {
-      fail(res, 503, 'evidence_integrity_failure')
-      return
-    }
-    if (sha256Hex(plain) !== row.sha256) {
-      fail(res, 503, 'evidence_integrity_failure')
-      return
-    }
-
-    // Setiap unduhan tercatat. Tidak ada URL publik untuk berkas ini.
-    try {
-      await withTransaction(pool, async (client) => {
-        await evidenceEvent(client, proofId, user, 'downloaded', 'Authorized file download')
-      })
-    } catch {
-      fail(res, 503, 'unavailable')
-      return
-    }
-
-    res.set('Content-Type', 'application/octet-stream')
-    res.set('Content-Disposition', contentDisposition('attachment', row.filename))
-    res.set('X-Content-Type-Options', 'nosniff')
-    res.set('Content-Security-Policy', 'sandbox')
-    res.set('Cache-Control', 'no-store')
-    res.status(200).end(plain)
-  }))
-
-  router.post('/realisasi/:id/evidence/:proofId/review', json, handle(async (req, res) => {
-    const decoded = typedDecode(req, EVIDENCE_REVIEW_SCHEMA)
-    if (!decoded.ok) {
-      fail(res, 400, 'invalid_body')
-      return
-    }
-    const input = decoded.value
-    if (
-      input.version < 1 ||
-      (input.decision !== 'approved' && input.decision !== 'rejected') ||
-      !validReason(input.reason)
-    ) {
-      fail(res, 400, 'invalid_input')
-      return
-    }
-
-    const { id, proofId } = req.params
-    const user = req.actor
-
-    // Otorisasi SEBELUM penguncian; grant diperiksa hidup untuk setiap mutasi.
-    try {
-      const auth = await evidenceAuth(user, 'subbagren.anggaran.bukti.verify', id)
-      if (!auth.ok) {
-        fail(res, auth.status, auth.code)
+      if (outcome.kind === 'self') {
+        fail(res, 403, 'self_verification_denied')
         return
       }
-    } catch (error) {
-      if (!failFrom(res, error)) {
-        fail(res, 503, 'unavailable')
+      if (outcome.kind === 'not_pending') {
+        fail(res, 409, 'realization_not_pending')
+        return
       }
-      return
-    }
-
-    // R6C review W2: isi bukti diambil SETELAH evidenceAuth di atas dan sebelum transaksi.
-    let pra = null
-    if (input.decision === 'approved') {
-      try {
-        pra = await praAmbilBukti('SELECT storage_key FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2', [proofId, id])
-      } catch {
-        pra = null
+      if (outcome.kind === 'conflict') {
+        fail(res, 409, 'version_or_status_conflict')
+        return
       }
-    }
-
-    let outcome
-    try {
-      outcome = await withTransaction(pool, async (client) => {
-        const parent = await client.query(
-          'SELECT pagu_id::text AS pagu_id FROM sdl_subbagren_realisasi WHERE id=$1',
-          [id],
-        )
-        if (parent.rows.length === 0) return { kind: 'unavailable' }
-
-        // Urutan kunci sama dengan verifikasi realisasi: pagu -> realisasi -> bukti.
-        const pagu = await client.query(
-          'SELECT status FROM sdl_subbagren_pagu WHERE id=$1 FOR UPDATE',
-          [parent.rows[0].pagu_id],
-        )
-        if (pagu.rows.length === 0) return { kind: 'unavailable' }
-
-        const realisasi = await client.query(
-          'SELECT status,created_by::text AS created_by FROM sdl_subbagren_realisasi WHERE id=$1 FOR UPDATE',
-          [id],
-        )
-        if (realisasi.rows.length === 0) return { kind: 'unavailable' }
-
-        if (realisasi.rows[0].status !== 'pending' || pagu.rows[0].status !== 'verified') {
-          return { kind: 'not_pending' }
-        }
-
-        const locked = await client.query(
-          `SELECT status,uploaded_by::text AS uploaded_by,version,sha256,body,storage_key
-             FROM sdl_subbagren_evidence WHERE id=$1 AND realisasi_id=$2 FOR UPDATE`,
-          [proofId, id],
-        )
-        if (locked.rows.length === 0) return { kind: 'not_found' }
-        const row = locked.rows[0]
-        const version = Number(row.version)
-
-        if (row.uploaded_by === user || realisasi.rows[0].created_by === user) return { kind: 'self' }
-        if (row.status !== 'pending' || version !== input.version) return { kind: 'conflict' }
-
-        if (input.decision === 'approved') {
-          const tersegel = isiDalamTransaksi(row, pra)
-          if (tersegel.kind) return tersegel
-          let plain
-          try {
-            plain = openEvidence(evidenceKey, tersegel.data)
-          } catch {
-            return { kind: 'integrity' }
-          }
-          if (sha256Hex(plain) !== row.sha256) return { kind: 'integrity' }
-        }
-
-        await client.query(
-          `UPDATE sdl_subbagren_evidence SET status=$1,reviewer_id=$2,review_reason=$3,reviewed_at=now(),version=version+1
-            WHERE id=$4`,
-          [input.decision, user, input.reason.trim(), proofId],
-        )
-        await evidenceEvent(client, proofId, user, input.decision, input.reason)
-        return { kind: 'ok', version: version + 1 }
-      })
-    } catch (error) {
-      if (!failFrom(res, error)) {
-        fail(res, 503, 'unavailable')
+      if (outcome.kind === 'integrity') {
+        fail(res, 409, 'evidence_integrity_failure')
+        return
       }
-      return
-    }
-
-    if (outcome.kind === 'unavailable') {
-      fail(res, 503, 'unavailable')
-      return
-    }
-    if (outcome.kind === 'not_found') {
-      fail(res, 404, 'not_found')
-      return
-    }
-    if (outcome.kind === 'self') {
-      fail(res, 403, 'self_verification_denied')
-      return
-    }
-    if (outcome.kind === 'not_pending') {
-      fail(res, 409, 'realization_not_pending')
-      return
-    }
-    if (outcome.kind === 'conflict') {
-      fail(res, 409, 'version_or_status_conflict')
-      return
-    }
-    if (outcome.kind === 'integrity') {
-      fail(res, 409, 'evidence_integrity_failure')
-      return
-    }
-    if (outcome.kind === 'storage') {
-      fail(res, 503, 'file_storage_unavailable')
-      return
-    }
-    respond(res, 200, { id: proofId, status: input.decision, version: outcome.version })
-  }))
+      if (outcome.kind === 'storage') {
+        fail(res, 503, 'file_storage_unavailable')
+        return
+      }
+      respond(res, 200, { id: proofId, status: input.decision, version: outcome.version })
+    }),
+  )
 
   return router
 }

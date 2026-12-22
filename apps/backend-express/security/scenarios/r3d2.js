@@ -98,7 +98,12 @@ export async function verifyR3D2Hierarchy({ env, op, sa }) {
     'teruskan saat induk masih pending',
   )
   status(
-    await worker.browser.call('POST', `${rootURL}/accept`, { reason: 'Parent task accepted before delegation', version: 1 }, true),
+    await worker.browser.call(
+      'POST',
+      `${rootURL}/accept`,
+      { reason: 'Parent task accepted before delegation', version: 1 },
+      true,
+    ),
     200,
     'terima tugas akar',
   )
@@ -186,7 +191,12 @@ export async function verifyR3D2Hierarchy({ env, op, sa }) {
   truthy(child.depth === 1, `depth ${child.depth}, diharapkan 1`)
 
   status(
-    await worker.browser.call('POST', `${rootURL}/complete`, { reason: 'Completion must be blocked until child is reviewed', version: 3 }, true),
+    await worker.browser.call(
+      'POST',
+      `${rootURL}/complete`,
+      { reason: 'Completion must be blocked until child is reviewed', version: 3 },
+      true,
+    ),
     409,
     'selesaikan induk sebelum anak ditelaah',
   )
@@ -210,44 +220,84 @@ export async function verifyR3D2Hierarchy({ env, op, sa }) {
 
   const leafURL = `/api/v1/urmin/dispositions/${leaf.id}`
   status(
-    await trainee.browser.call('POST', `${leafURL}/accept`, { reason: 'Trainee begins delegated review', version: 1 }, true),
+    await trainee.browser.call(
+      'POST',
+      `${leafURL}/accept`,
+      { reason: 'Trainee begins delegated review', version: 1 },
+      true,
+    ),
     200,
     'trainee terima',
   )
   // Plafon kedalaman: dari depth 2 tidak ada penerusan lagi.
   status(await trainee.browser.call('GET', `${leafURL}/forward-candidates`), 403, 'plafon kedalaman')
   status(
-    await trainee.browser.call('POST', `${leafURL}/complete`, { reason: 'Trainee confirmed the supporting documents', version: 2 }, true),
+    await trainee.browser.call(
+      'POST',
+      `${leafURL}/complete`,
+      { reason: 'Trainee confirmed the supporting documents', version: 2 },
+      true,
+    ),
     200,
     'trainee selesaikan',
   )
   status(
-    await junior.browser.call('POST', `${childURL}/complete`, { reason: 'Cannot finish until grandchild reviewed', version: 3 }, true),
+    await junior.browser.call(
+      'POST',
+      `${childURL}/complete`,
+      { reason: 'Cannot finish until grandchild reviewed', version: 3 },
+      true,
+    ),
     409,
     'selesaikan anak sebelum cucu ditelaah',
   )
   status(
-    await junior.browser.call('POST', `${leafURL}/review`, { decision: 'approved', reason: 'Trainee evidence meets requirements', version: 3 }, true),
+    await junior.browser.call(
+      'POST',
+      `${leafURL}/review`,
+      { decision: 'approved', reason: 'Trainee evidence meets requirements', version: 3 },
+      true,
+    ),
     200,
     'junior telaah cucu',
   )
   status(
-    await junior.browser.call('POST', `${childURL}/complete`, { reason: 'Reviewed the full nested set of findings', version: 3 }, true),
+    await junior.browser.call(
+      'POST',
+      `${childURL}/complete`,
+      { reason: 'Reviewed the full nested set of findings', version: 3 },
+      true,
+    ),
     200,
     'junior selesaikan anak',
   )
   status(
-    await worker.browser.call('POST', `${childURL}/review`, { decision: 'approved', reason: 'Junior review meets the assignment criteria', version: 4 }, true),
+    await worker.browser.call(
+      'POST',
+      `${childURL}/review`,
+      { decision: 'approved', reason: 'Junior review meets the assignment criteria', version: 4 },
+      true,
+    ),
     200,
     'worker telaah anak',
   )
   status(
-    await worker.browser.call('POST', `${rootURL}/complete`, { reason: 'All subtask outcomes have been reviewed', version: 3 }, true),
+    await worker.browser.call(
+      'POST',
+      `${rootURL}/complete`,
+      { reason: 'All subtask outcomes have been reviewed', version: 3 },
+      true,
+    ),
     200,
     'selesaikan akar',
   )
   status(
-    await manager.browser.call('POST', `${rootURL}/review`, { decision: 'approved', reason: 'Complete hierarchy reviewed and accepted', version: 4 }, true),
+    await manager.browser.call(
+      'POST',
+      `${rootURL}/review`,
+      { decision: 'approved', reason: 'Complete hierarchy reviewed and accepted', version: 4 },
+      true,
+    ),
     200,
     'penerbit telaah akar',
   )

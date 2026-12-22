@@ -25,20 +25,14 @@ export async function buildActors(config, db, wanted) {
       continue
     }
 
-    const userId =
-      key === 'superadmin'
-        ? await db.superadminUserId()
-        : await db.userIdByUsername(ACTOR_USERNAMES[key])
+    const userId = key === 'superadmin' ? await db.superadminUserId() : await db.userIdByUsername(ACTOR_USERNAMES[key])
 
     if (!userId) {
       actors.set(key, {
         key,
         client,
         available: false,
-        reason:
-          key === 'superadmin'
-            ? 'tidak ada akun superadmin'
-            : `akun ${ACTOR_USERNAMES[key]} belum di-seed`,
+        reason: key === 'superadmin' ? 'tidak ada akun superadmin' : `akun ${ACTOR_USERNAMES[key]} belum di-seed`,
       })
       continue
     }

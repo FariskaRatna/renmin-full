@@ -8,9 +8,15 @@ const MAX_TOTAL = 40 << 20
 export const anggaranBaru = () => ({ sisa: MAX_TOTAL })
 
 export class BacaError extends Error {
-  constructor(code, extra = null) { super(code); this.code = code; this.extra = extra }
+  constructor(code, extra = null) {
+    super(code)
+    this.code = code
+    this.extra = extra
+  }
 }
-const fail = (code, extra = null) => { throw new BacaError(code, extra) }
+const fail = (code, extra = null) => {
+  throw new BacaError(code, extra)
+}
 
 /** Review R5H52 W1: batas jumlah `<sheet>` di workbook, diperiksa SAAT memindai (sebelum pencocokan relasi apa pun). */
 export const MAKS_SHEET_WORKBOOK = 255
@@ -44,7 +50,8 @@ function targetSheet(peta, rid) {
 
 function eocdOf(buf) {
   if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) fail('bukan_xlsx')
-  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) return i
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--)
+    if (buf.readUInt32LE(i) === 0x06054b50) return i
   return fail('bukan_xlsx')
 }
 
@@ -57,8 +64,12 @@ function readZip(buf, wanted, budget) {
   for (let n = 0; n < count; n++) {
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) fail('bukan_xlsx')
     const flags = buf.readUInt16LE(p + 8)
-    const method = buf.readUInt16LE(p + 10); const csize = buf.readUInt32LE(p + 20); const usize = buf.readUInt32LE(p + 24)
-    const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32)
+    const method = buf.readUInt16LE(p + 10)
+    const csize = buf.readUInt32LE(p + 20)
+    const usize = buf.readUInt32LE(p + 24)
+    const nlen = buf.readUInt16LE(p + 28)
+    const xlen = buf.readUInt16LE(p + 30)
+    const clen = buf.readUInt16LE(p + 32)
     const off = buf.readUInt32LE(p + 42)
     if (p + 46 + nlen > buf.length) fail('bukan_xlsx')
     const name = buf.toString('utf8', p + 46, p + 46 + nlen)
@@ -74,7 +85,10 @@ function readZip(buf, wanted, budget) {
       const sisa = Math.min(MAX_ENTRY, budget.sisa)
       if (sisa <= 0) fail('bukan_xlsx')
       data = method === 0 ? raw : method === 8 ? inflateRawSync(raw, { maxOutputLength: sisa }) : fail('bukan_xlsx')
-    } catch (e) { if (e instanceof BacaError) throw e; fail('bukan_xlsx') }
+    } catch (e) {
+      if (e instanceof BacaError) throw e
+      fail('bukan_xlsx')
+    }
     budget.sisa -= data.length
     out.set(name, data.toString('utf8'))
   }
@@ -85,8 +99,13 @@ const ENT = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
 function unxml(s) {
   try {
     return s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, (_, e) =>
-      e[0] === '#' ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))) : ENT[e.toLowerCase()])
-  } catch { return fail('bukan_xlsx') }
+      e[0] === '#'
+        ? String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1)))
+        : ENT[e.toLowerCase()],
+    )
+  } catch {
+    return fail('bukan_xlsx')
+  }
 }
 const textOf = (xml) => unxml([...elemen(tanpa(xml, 'rPh'), 't')].map((e) => e.inner ?? '').join(''))
 
@@ -111,10 +130,18 @@ export function bacaXlsx(buf, { sheet: namaSheet, maxBaris = Infinity, budget = 
   const date1904 = ['1', 'true'].includes(String((pr && atribut(pr.attrs, 'date1904')) ?? '').toLowerCase())
   const daftar = sheetWorkbook(wb)
   const sheets = daftar.map((d) => d.name)
-  const pilih = daftar.find((d) => d.name.trim().toUpperCase() === String(namaSheet ?? '').trim().toUpperCase())
+  const pilih = daftar.find(
+    (d) =>
+      d.name.trim().toUpperCase() ===
+      String(namaSheet ?? '')
+        .trim()
+        .toUpperCase(),
+  )
   if (!pilih) fail('sheet_tidak_ditemukan', { sheets })
   const rels = first.get('xl/_rels/workbook.xml.rels') ?? fail('bukan_xlsx')
-  const rel = (pilih.rid && [...elemen(rels, 'Relationship')].find((e) => atribut(e.attrs, 'Id') === pilih.rid)) || fail('bukan_xlsx')
+  const rel =
+    (pilih.rid && [...elemen(rels, 'Relationship')].find((e) => atribut(e.attrs, 'Id') === pilih.rid)) ||
+    fail('bukan_xlsx')
   let target = atribut(rel.attrs, 'Target') || fail('bukan_xlsx')
   target = target.startsWith('/') ? target.slice(1) : `xl/${target}`
   if (!/^xl\/worksheets\/[A-Za-z0-9_]+\.xml$/.test(target)) fail('bukan_xlsx')
@@ -134,12 +161,15 @@ function barisSheet(xml, shared, maxBaris, hitung = { n: 0 }) {
     const t = atribut(c.attrs, 't')
     const type = t && /^\w+$/.test(t) ? t : 'n'
     const raw = pertama(c.inner, 'v')?.inner ?? undefined
-    let v; let galat = false
+    let v
+    let galat = false
     if (type === 's') v = shared[Number(raw)] ?? ''
     else if (type === 'inlineStr') v = textOf(c.inner)
     else if (raw === undefined) continue
-    else if (type === 'e') { v = ''; galat = true }
-    else v = unxml(raw) // n, b, str (cache hasil rumus)
+    else if (type === 'e') {
+      v = ''
+      galat = true
+    } else v = unxml(raw) // n, b, str (cache hasil rumus)
     const r = Number(ref[2])
     if (!rows.has(r)) {
       if (hitung.n >= maxBaris) fail('terlalu_banyak')
@@ -152,7 +182,10 @@ function barisSheet(xml, shared, maxBaris, hitung = { n: 0 }) {
   return rows
 }
 
-export function bacaXlsxBanyak(buf, { pilih = () => true, maxSheet = 100, maxBarisTotal = Infinity, budget = { sisa: MAX_TOTAL } } = {}) {
+export function bacaXlsxBanyak(
+  buf,
+  { pilih = () => true, maxSheet = 100, maxBarisTotal = Infinity, budget = { sisa: MAX_TOTAL } } = {},
+) {
   const first = readZip(buf, new Set(['xl/workbook.xml', 'xl/_rels/workbook.xml.rels', 'xl/sharedStrings.xml']), budget)
   const wb = first.get('xl/workbook.xml') ?? fail('bukan_xlsx')
   const pr = pertama(wb, 'workbookPr')
@@ -165,7 +198,11 @@ export function bacaXlsxBanyak(buf, { pilih = () => true, maxSheet = 100, maxBar
   const ditolak = terpilih.filter((d) => !d.target).map((d) => d.name)
   const unik = []
   const sudah = new Set()
-  for (const d of terpilih) if (d.target && !sudah.has(d.target)) { sudah.add(d.target); unik.push(d) }
+  for (const d of terpilih)
+    if (d.target && !sudah.has(d.target)) {
+      sudah.add(d.target)
+      unik.push(d)
+    }
   const shared = [...elemen(first.get('xl/sharedStrings.xml') ?? '', 'si')].map((e) => (e.inner ? textOf(e.inner) : ''))
   const hitung = { n: 0 }
   const dibaca = unik.map((d) => {

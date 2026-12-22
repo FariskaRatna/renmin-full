@@ -92,10 +92,7 @@ export async function verifyR4A3BProof({ env, sa }) {
   status(download, 200, 'unduh oleh pemeriksa')
   truthy(download.body.equals(await proofPNG()), 'byte berkas berubah saat disimpan/dibaca')
   contains(download.headers.get('content-disposition') ?? '', 'attachment', 'Content-Disposition unduhan')
-  truthy(
-    download.headers.get('x-content-type-options') === 'nosniff',
-    'header nosniff hilang pada unduhan',
-  )
+  truthy(download.headers.get('x-content-type-options') === 'nosniff', 'header nosniff hilang pada unduhan')
 
   // Pengunggah diberi permission verifikasi, lalu dibuktikan tetap ditolak.
   await env.grantPermissions('br_r4a3_maker', ['subbagren.anggaran.bukti.verify'])

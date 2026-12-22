@@ -45,7 +45,10 @@ export function readSingleFile(req, { fieldName, maxBodyBytes, maxFileBytes, max
 
     // R5H49 review D5 (aditif): bagian yang dibuang busboy karena batas ditandai `kelebihan`; pemanggil lama mengabaikannya.
     let kelebihan = false
-    for (const ev of ['fieldsLimit', 'filesLimit', 'partsLimit']) parser.on(ev, () => { kelebihan = true })
+    for (const ev of ['fieldsLimit', 'filesLimit', 'partsLimit'])
+      parser.on(ev, () => {
+        kelebihan = true
+      })
 
     parser.on('file', (name, stream, info) => {
       if (name !== fieldName) {

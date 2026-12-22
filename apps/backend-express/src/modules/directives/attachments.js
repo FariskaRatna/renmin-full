@@ -33,9 +33,8 @@ async function validDirectiveFile(name, blob) {
 
   if (lower.endsWith('.pdf')) {
     const tail = blob.subarray(Math.max(0, blob.length - 4096))
-    const valid = detected === 'application/pdf' &&
-      blob.subarray(0, 5).toString('latin1') === '%PDF-' &&
-      tail.includes('%%EOF')
+    const valid =
+      detected === 'application/pdf' && blob.subarray(0, 5).toString('latin1') === '%PDF-' && tail.includes('%%EOF')
     return valid ? 'application/pdf' : undefined
   }
 

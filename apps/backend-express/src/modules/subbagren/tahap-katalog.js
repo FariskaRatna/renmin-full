@@ -2,14 +2,34 @@ import { parseDateOnly } from './shared.js'
 
 /** Label jenis dokumen Subbagren (dipindah dari perencanaan.js untuk Master Data R5H25). */
 export const JENIS_LABEL = {
-  rancangan_renstra: 'Rancangan Renstra', renstra: 'Renstra', rancangan_renja: 'Rancangan Renja', renja: 'Renja', iku: 'IKU',
-  rkks_renbut: 'RKKS Renbut', rkks_pagu_indikatif: 'RKKS Pagu Indikatif', rkks_pagu_anggaran: 'RKKS Pagu Anggaran', rkks_pagu_alokasi: 'RKKS Pagu Alokasi',
-  rka_kl: 'RKA-K/L', dipa: 'DIPA', revisi_dipa: 'Revisi DIPA', pok: 'POK',
-  rendisgar: 'Rendisgar', rengiat: 'Rengiat', renaksi: 'Renaksi', perjanjian_kinerja: 'Perjanjian Kinerja',
-  lap_lra: 'LRA', lap_penggunaan_anggaran: 'Laporan Penggunaan Anggaran', lap_eka_pn: 'Laporan EKA PN',
-  lap_capaian_kinerja: 'Laporan Capaian Kinerja', lap_lkip: 'LKIP', lap_hibah: 'Laporan Hibah',
-  revisi_pok: 'Revisi POK', revisi_rpd: 'Revisi RPD',
-  tor_kak: 'TOR/KAK', rab: 'RAB', lainnya: 'Lainnya',
+  rancangan_renstra: 'Rancangan Renstra',
+  renstra: 'Renstra',
+  rancangan_renja: 'Rancangan Renja',
+  renja: 'Renja',
+  iku: 'IKU',
+  rkks_renbut: 'RKKS Renbut',
+  rkks_pagu_indikatif: 'RKKS Pagu Indikatif',
+  rkks_pagu_anggaran: 'RKKS Pagu Anggaran',
+  rkks_pagu_alokasi: 'RKKS Pagu Alokasi',
+  rka_kl: 'RKA-K/L',
+  dipa: 'DIPA',
+  revisi_dipa: 'Revisi DIPA',
+  pok: 'POK',
+  rendisgar: 'Rendisgar',
+  rengiat: 'Rengiat',
+  renaksi: 'Renaksi',
+  perjanjian_kinerja: 'Perjanjian Kinerja',
+  lap_lra: 'LRA',
+  lap_penggunaan_anggaran: 'Laporan Penggunaan Anggaran',
+  lap_eka_pn: 'Laporan EKA PN',
+  lap_capaian_kinerja: 'Laporan Capaian Kinerja',
+  lap_lkip: 'LKIP',
+  lap_hibah: 'Laporan Hibah',
+  revisi_pok: 'Revisi POK',
+  revisi_rpd: 'Revisi RPD',
+  tor_kak: 'TOR/KAK',
+  rab: 'RAB',
+  lainnya: 'Lainnya',
 }
 
 const f = (key, label, type, max, extra = {}) => ({ key, label, type, max, ...extra })
@@ -100,7 +120,9 @@ export const FORMS = {
   kompilasi: {
     fields: [
       f('tanggal', 'Tanggal kompilasi', 'date', 10, { half: true }),
-      f('subsatker', 'Usulan yang sudah masuk', 'textarea', 2000, { hint: 'Subsatker yang usulannya sudah diterima, satu per baris.' }),
+      f('subsatker', 'Usulan yang sudah masuk', 'textarea', 2000, {
+        hint: 'Subsatker yang usulannya sudah diterima, satu per baris.',
+      }),
       f('catatan', 'Catatan', 'textarea', 1000),
     ],
     berkas: [
@@ -129,17 +151,16 @@ export const FORMS = {
     berkas: [{ slot: 'ba', label: 'Berita Acara / Catatan Hasil Reviu', utama: true }],
   },
   draf: {
-    fields: [
-      f('tanggal', 'Tanggal', 'date', 10, { half: true }),
-      f('catatan', 'Catatan', 'textarea', 1000),
-    ],
+    fields: [f('tanggal', 'Tanggal', 'date', 10, { half: true }), f('catatan', 'Catatan', 'textarea', 1000)],
     berkas: [{ slot: 'draf', label: 'Draf dokumen', utama: true }],
   },
   laporan: {
     fields: [
       f('tanggal', 'Tanggal selesai disusun', 'date', 10, { required: true, half: true }),
       f('pengantarNomor', 'Nomor surat pengantar', 'text', 120, { half: true }),
-      f('koordinasi', 'Berkoordinasi dengan', 'text', 240, { hint: 'mis. Subsatker pelaksana PN, Paur Log, Direktorat.' }),
+      f('koordinasi', 'Berkoordinasi dengan', 'text', 240, {
+        hint: 'mis. Subsatker pelaksana PN, Paur Log, Direktorat.',
+      }),
       f('sumberData', 'Sumber data', 'text', 240, { hint: 'mis. myinterest, SAKTI, laporan Direktorat.' }),
       f('catatan', 'Catatan', 'textarea', 1000),
     ],
@@ -152,12 +173,13 @@ export const FORMS = {
   unduh_myinterest: {
     fields: [
       f('tanggal', 'Tanggal unduh', 'date', 10, { half: true }),
-      f('dasar', 'Dasar penyusunan', 'text', 240, { default: 'Surat arahan penyusunan LRA pengganti aplikasi SMAP', hint: 'Surat arahan yang menjadi dasar LRA bulanan.' }),
+      f('dasar', 'Dasar penyusunan', 'text', 240, {
+        default: 'Surat arahan penyusunan LRA pengganti aplikasi SMAP',
+        hint: 'Surat arahan yang menjadi dasar LRA bulanan.',
+      }),
       f('catatan', 'Catatan', 'textarea', 1000),
     ],
-    berkas: [
-      { slot: 'unduhan', label: 'Hasil unduhan myinterest (Excel atau PDF)', utama: true, jenis: 'office' },
-    ],
+    berkas: [{ slot: 'unduhan', label: 'Hasil unduhan myinterest (Excel atau PDF)', utama: true, jenis: 'office' }],
   },
   ttd: {
     fields: [
@@ -172,7 +194,10 @@ export const FORMS = {
   kirim: {
     fields: [
       f('tanggal', 'Tanggal kirim', 'date', 10, { required: true, half: true }),
-      f('cara', 'Cara kirim', 'select', 40, { options: ['Surat dinas (fisik)', 'Elektronik / e-mail', 'Aplikasi', 'Diantar langsung'], half: true }),
+      f('cara', 'Cara kirim', 'select', 40, {
+        options: ['Surat dinas (fisik)', 'Elektronik / e-mail', 'Aplikasi', 'Diantar langsung'],
+        half: true,
+      }),
       f('tujuan', 'Tujuan', 'text', 240, { default: 'Astamarena Kapolri' }),
       f('nomor', 'Nomor surat', 'text', 120),
     ],
@@ -185,7 +210,10 @@ export const FORMS = {
     fields: [
       f('tanggal', 'Tanggal', 'date', 10, { required: true, half: true }),
       f('pengantarNomor', 'Nomor surat pengantar', 'text', 120, { half: true }),
-      f('uraian', 'Uraian revisi', 'textarea', 2000, { required: true, hint: 'Pos yang direvisi, nilai semula dan menjadi.' }),
+      f('uraian', 'Uraian revisi', 'textarea', 2000, {
+        required: true,
+        hint: 'Pos yang direvisi, nilai semula dan menjadi.',
+      }),
       f('sakti', 'Sudah disesuaikan di SAKTI', 'select', 10, { options: ['Sudah', 'Belum'], half: true }),
     ],
     berkas: [
@@ -197,7 +225,11 @@ export const FORMS = {
   unggah_aplikasi: {
     fields: [
       f('tanggal', 'Tanggal unggah', 'date', 10, { required: true, half: true }),
-      f('aplikasi', 'Aplikasi', 'select', 40, { options: ['SAKTI', 'SatuDJA', 'Lainnya'], half: true, default: 'SAKTI' }),
+      f('aplikasi', 'Aplikasi', 'select', 40, {
+        options: ['SAKTI', 'SatuDJA', 'Lainnya'],
+        half: true,
+        default: 'SAKTI',
+      }),
       f('pihak', 'Diajukan kepada', 'text', 160),
       f('status', 'Status / nomor tiket', 'text', 160),
       f('catatan', 'Catatan koordinasi', 'textarea', 1000),
@@ -224,11 +256,19 @@ export const PEKERJAAN = {
   pokja: { label: 'Menyusun Tim Pokja', form: 'pokja' },
   rapat: { label: 'Rapat penyusunan', form: 'rapat' },
   pengesahan: { label: 'Mengajukan pengesahan', form: 'pengesahan' },
-  pengesahan_kapolri: { label: 'Pengesahan dan tanda tangan Kapolri', form: 'pengesahan', defaults: { diajukanKepada: 'Kapolri' } },
+  pengesahan_kapolri: {
+    label: 'Pengesahan dan tanda tangan Kapolri',
+    form: 'pengesahan',
+    defaults: { diajukanKepada: 'Kapolri' },
+  },
   distribusi: { label: 'Mendistribusikan kepada jajaran', form: 'distribusi' },
   terima_permintaan: { label: 'Menerima surat permintaan dari Stamarena', form: 'surat_masuk' },
   terima_undangan: { label: 'Menerima undangan dan pagu dari Stamarena', form: 'surat_masuk' },
-  terima_dipa: { label: 'Menerima DIPA dari Kemenkeu/Stamarena', form: 'surat_masuk', defaults: { dari: 'Kemenkeu / Stamarena Polri' } },
+  terima_dipa: {
+    label: 'Menerima DIPA dari Kemenkeu/Stamarena',
+    form: 'surat_masuk',
+    defaults: { dari: 'Kemenkeu / Stamarena Polri' },
+  },
   permintaan_subsatker: { label: 'Surat permintaan kepada subsatker', form: 'surat_keluar' },
   kompilasi: { label: 'Mengompilasi usulan subsatker', form: 'kompilasi' },
   penggabungan: { label: 'Menggabungkan usulan menjadi dokumen satker', form: 'draf' },
@@ -236,10 +276,22 @@ export const PEKERJAAN = {
   surat_usulan: { label: 'Surat usulan kepada Astamarena Kapolri', form: 'surat_keluar' },
   pengiriman: { label: 'Mengirim dokumen kepada Stamarena', form: 'surat_keluar' },
   input_aplikasi: { label: 'Input ke aplikasi SAKTI / e-jakstra', form: 'input_aplikasi' },
-  penelitian: { label: 'Penelitian dokumen bersama Stamarena', form: 'pemeriksaan', defaults: { pihak: 'Stamarena Polri' } },
-  reviu_apip: { label: 'Reviu bersama Tim APIP Itwasum', form: 'pemeriksaan', defaults: { pihak: 'APIP Itwasum Polri' } },
+  penelitian: {
+    label: 'Penelitian dokumen bersama Stamarena',
+    form: 'pemeriksaan',
+    defaults: { pihak: 'Stamarena Polri' },
+  },
+  reviu_apip: {
+    label: 'Reviu bersama Tim APIP Itwasum',
+    form: 'pemeriksaan',
+    defaults: { pihak: 'APIP Itwasum Polri' },
+  },
   penjabaran: { label: 'Surat penjabaran kepada Astamarena Kapolri', form: 'surat_keluar' },
-  terima_dipa_petikan: { label: 'Menerima DIPA Petikan dari Kemenkeu', form: 'surat_masuk', defaults: { dari: 'Kementerian Keuangan' } },
+  terima_dipa_petikan: {
+    label: 'Menerima DIPA Petikan dari Kemenkeu',
+    form: 'surat_masuk',
+    defaults: { dari: 'Kementerian Keuangan' },
+  },
   // R5H17: laporan DALGAR dan revisi anggaran.
   terima_undangan_rapat: { label: 'Menerima undangan rapat penyusunan', form: 'surat_masuk' },
   terima_permintaan_laporan: { label: 'Menerima surat permintaan / undangan penyusunan laporan', form: 'surat_masuk' },
@@ -248,14 +300,34 @@ export const PEKERJAAN = {
   susun_laporan: { label: 'Menyusun laporan dan surat pengantar', form: 'laporan' },
   unduh_myinterest: { label: 'Mengunduh realisasi dari myinterest', form: 'unduh_myinterest' },
   ttd_kadensus: { label: 'Mengajukan persetujuan dan tanda tangan Kadensus', form: 'ttd' },
-  rapat_pemeriksaan: { label: 'Rapat dan pemeriksaan bersama Stamarena Polri', form: 'pemeriksaan', defaults: { pihak: 'Stamarena Polri' } },
+  rapat_pemeriksaan: {
+    label: 'Rapat dan pemeriksaan bersama Stamarena Polri',
+    form: 'pemeriksaan',
+    defaults: { pihak: 'Stamarena Polri' },
+  },
   kirim_laporan: { label: 'Mengirim surat dan laporan kepada Astamarena Kapolri', form: 'kirim' },
   rapat_bahan: { label: 'Menghadiri rapat penyusunan tingkat Polri (membawa laporan satker)', form: 'rapat' },
-  terima_permintaan_revisi: { label: 'Menerima disposisi Kadensus atas permintaan revisi dari subsatker', form: 'surat_masuk', defaults: { dari: 'Sub Satker' } },
+  terima_permintaan_revisi: {
+    label: 'Menerima disposisi Kadensus atas permintaan revisi dari subsatker',
+    form: 'surat_masuk',
+    defaults: { dari: 'Sub Satker' },
+  },
   data_dukung_revisi: { label: 'Menyusun data dukung revisi dan menyesuaikan di SAKTI', form: 'data_dukung' },
-  approval_eselon1: { label: 'Unggah ke SAKTI dan approval Eselon 1 Stamarena (kode satker 654691)', form: 'unggah_aplikasi', defaults: { pihak: 'Eselon 1 Stamarena Polri' } },
-  unggah_kanwil: { label: 'Unggah surat dan data dukung ke Kanwil DJPB', form: 'unggah_aplikasi', defaults: { pihak: 'Kanwil DJPB' } },
-  penelaahan_djpb: { label: 'Penelitian, penelaahan dan penetapan Kanwil DJPB', form: 'pemeriksaan', defaults: { pihak: 'Kanwil DJPB' } },
+  approval_eselon1: {
+    label: 'Unggah ke SAKTI dan approval Eselon 1 Stamarena (kode satker 654691)',
+    form: 'unggah_aplikasi',
+    defaults: { pihak: 'Eselon 1 Stamarena Polri' },
+  },
+  unggah_kanwil: {
+    label: 'Unggah surat dan data dukung ke Kanwil DJPB',
+    form: 'unggah_aplikasi',
+    defaults: { pihak: 'Kanwil DJPB' },
+  },
+  penelaahan_djpb: {
+    label: 'Penelitian, penelaahan dan penetapan Kanwil DJPB',
+    form: 'pemeriksaan',
+    defaults: { pihak: 'Kanwil DJPB' },
+  },
   dipa_baru: { label: 'DIPA baru terbit (unduh DIPA dan RKA dari SatuDJA)', form: 'dipa_baru' },
 }
 
@@ -266,24 +338,80 @@ export const JENIS_TAHAP = {
   rancangan_renja: ['pokja', 'rapat', 'pengesahan', 'distribusi'],
   renja: ['rakor', 'pokja', 'rapat', 'pengesahan', 'distribusi'],
   iku: ['rakor', 'pokja', 'rapat', 'pengesahan', 'distribusi'],
-  rkks_renbut: ['terima_permintaan', 'permintaan_subsatker', 'kompilasi', 'surat_usulan', 'input_aplikasi', 'distribusi'],
-  rkks_pagu_indikatif: ['terima_undangan', 'permintaan_subsatker', 'kompilasi', 'penggabungan', 'input_aplikasi', 'penelitian', 'penjabaran'],
-  rkks_pagu_anggaran: ['terima_undangan', 'permintaan_subsatker', 'kompilasi', 'penggabungan', 'input_aplikasi', 'penelitian', 'reviu_apip', 'penjabaran'],
-  rkks_pagu_alokasi: ['terima_undangan', 'permintaan_subsatker', 'kompilasi', 'penggabungan', 'input_aplikasi', 'penelitian', 'reviu_apip', 'penjabaran', 'terima_dipa_petikan'],
+  rkks_renbut: [
+    'terima_permintaan',
+    'permintaan_subsatker',
+    'kompilasi',
+    'surat_usulan',
+    'input_aplikasi',
+    'distribusi',
+  ],
+  rkks_pagu_indikatif: [
+    'terima_undangan',
+    'permintaan_subsatker',
+    'kompilasi',
+    'penggabungan',
+    'input_aplikasi',
+    'penelitian',
+    'penjabaran',
+  ],
+  rkks_pagu_anggaran: [
+    'terima_undangan',
+    'permintaan_subsatker',
+    'kompilasi',
+    'penggabungan',
+    'input_aplikasi',
+    'penelitian',
+    'reviu_apip',
+    'penjabaran',
+  ],
+  rkks_pagu_alokasi: [
+    'terima_undangan',
+    'permintaan_subsatker',
+    'kompilasi',
+    'penggabungan',
+    'input_aplikasi',
+    'penelitian',
+    'reviu_apip',
+    'penjabaran',
+    'terima_dipa_petikan',
+  ],
   rendisgar: ['terima_dipa', 'penyusunan_draf', 'pengesahan', 'distribusi'],
   rengiat: ['terima_dipa', 'penyusunan_draf', 'pengesahan', 'distribusi'],
   renaksi: ['terima_dipa', 'permintaan_subsatker', 'kompilasi', 'pengesahan', 'distribusi'],
   perjanjian_kinerja: ['terima_permintaan', 'penyusunan_draf', 'pengiriman', 'pengesahan_kapolri', 'distribusi'],
   // R5H17 -- DALGAR: Laporan (no. 14-19) dan Revisi Anggaran (no. 20).
   lap_lra: ['terima_permintaan_laporan', 'unduh_myinterest', 'susun_laporan', 'ttd_kadensus', 'kirim_laporan'],
-  lap_penggunaan_anggaran: ['terima_undangan_rapat', 'susun_laporan', 'ttd_kadensus', 'rapat_pemeriksaan', 'kirim_laporan'],
+  lap_penggunaan_anggaran: [
+    'terima_undangan_rapat',
+    'susun_laporan',
+    'ttd_kadensus',
+    'rapat_pemeriksaan',
+    'kirim_laporan',
+  ],
   lap_eka_pn: ['terima_undangan_rapat', 'susun_laporan', 'rapat_pemeriksaan'],
-  lap_capaian_kinerja: ['terima_permintaan_laporan', 'permintaan_direktorat', 'kompilasi_laporan', 'susun_laporan', 'ttd_kadensus', 'kirim_laporan', 'rapat_bahan'],
+  lap_capaian_kinerja: [
+    'terima_permintaan_laporan',
+    'permintaan_direktorat',
+    'kompilasi_laporan',
+    'susun_laporan',
+    'ttd_kadensus',
+    'kirim_laporan',
+    'rapat_bahan',
+  ],
   lap_lkip: ['terima_permintaan_laporan', 'susun_laporan', 'ttd_kadensus', 'kirim_laporan', 'rapat_bahan'],
   lap_hibah: ['terima_undangan_rapat', 'susun_laporan', 'ttd_kadensus', 'rapat_pemeriksaan', 'kirim_laporan'],
   // Revisi POK selesai setelah TTD Kadensus; revisi RPD berlanjut sampai DIPA baru.
   revisi_pok: ['terima_permintaan_revisi', 'data_dukung_revisi', 'ttd_kadensus'],
-  revisi_rpd: ['terima_permintaan_revisi', 'data_dukung_revisi', 'ttd_kadensus', 'approval_eselon1', 'unggah_kanwil', 'penelaahan_djpb', 'dipa_baru'],
+  revisi_rpd: [
+    'terima_permintaan_revisi',
+    'data_dukung_revisi',
+    'ttd_kadensus',
+    'approval_eselon1',
+    'unggah_kanwil',
+    'penelaahan_djpb',
+    'dipa_baru',
+  ],
 }
 
 /** Jenis berperiode di bawah tahun anggaran (R5H17): LRA bulanan, Capaian Kinerja triwulanan. */
@@ -298,9 +426,21 @@ export function cleanPeriode(jenis, v) {
   return PERIODE_RE[kind].test(s) ? s : null
 }
 
-export const TANPA_SAH = new Set(['rkks_renbut', 'rkks_pagu_indikatif', 'rkks_pagu_anggaran', 'rkks_pagu_alokasi',
+export const TANPA_SAH = new Set([
+  'rkks_renbut',
+  'rkks_pagu_indikatif',
+  'rkks_pagu_anggaran',
+  'rkks_pagu_alokasi',
   // R5H17: laporan dan revisi anggaran DALGAR juga berakhir "Selesai".
-  'lap_lra', 'lap_penggunaan_anggaran', 'lap_eka_pn', 'lap_capaian_kinerja', 'lap_lkip', 'lap_hibah', 'revisi_pok', 'revisi_rpd'])
+  'lap_lra',
+  'lap_penggunaan_anggaran',
+  'lap_eka_pn',
+  'lap_capaian_kinerja',
+  'lap_lkip',
+  'lap_hibah',
+  'revisi_pok',
+  'revisi_rpd',
+])
 
 export const TAHAP_WAJIB = {
   revisi_rpd: { dipa_baru: 'Revisi RPD baru bisa ditandai Selesai setelah tahap ini diterima dengan PDF DIPA.' },
@@ -312,7 +452,8 @@ export function katalog(nonaktif = {}) {
   for (const [key, p] of Object.entries(PEKERJAAN)) {
     const form = FORMS[p.form]
     pekerjaan[key] = {
-      label: p.label, form: p.form,
+      label: p.label,
+      form: p.form,
       fields: form.fields.map((x) => (p.defaults?.[x.key] !== undefined ? { ...x, default: p.defaults[x.key] } : x)),
       berkas: form.berkas,
     }
@@ -331,7 +472,7 @@ export function bisaSumber(pekerjaan) {
 
 export function slotOf(pekerjaan, slot) {
   const p = PEKERJAAN[pekerjaan]
-  return p ? FORMS[p.form].berkas.find((b) => b.slot === slot) ?? null : null
+  return p ? (FORMS[p.form].berkas.find((b) => b.slot === slot) ?? null) : null
 }
 
 export function cleanIsian(pekerjaan, raw) {
@@ -343,10 +484,16 @@ export function cleanIsian(pekerjaan, raw) {
   const out = {}
   for (const fd of fields) {
     const v = raw[fd.key]
-    if (v === undefined || v === null || v === '') { if (fd.required) return null; continue }
+    if (v === undefined || v === null || v === '') {
+      if (fd.required) return null
+      continue
+    }
     if (typeof v !== 'string') return null
     const s = v.trim()
-    if (s === '') { if (fd.required) return null; continue }
+    if (s === '') {
+      if (fd.required) return null
+      continue
+    }
     if (s.length > fd.max) return null
     if (fd.type === 'date' && !parseDateOnly(s)) return null
     if (fd.type === 'number' && !/^(0|[1-9][0-9]{0,4})$/.test(s)) return null

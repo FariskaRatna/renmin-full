@@ -44,7 +44,12 @@ export async function verifyR4A2ReviewConsolidation({ env, sa }) {
   const detail = url + id
 
   status(
-    await w.call('POST', `${detail}/submit`, { version: 1, reason: 'Usulan awal diajukan untuk review internal' }, true),
+    await w.call(
+      'POST',
+      `${detail}/submit`,
+      { version: 1, reason: 'Usulan awal diajukan untuk review internal' },
+      true,
+    ),
     200,
     'ajukan usulan',
   )
@@ -95,22 +100,42 @@ export async function verifyR4A2ReviewConsolidation({ env, sa }) {
   status(await w.call('PATCH', `${detail}/revision`, revision, true), 409, 'revisi dengan versi basi')
 
   status(
-    await rev.call('POST', `${detail}/review`, { version: 4, decision: 'approved', reason: 'Persetujuan internal sebelum submit ulang' }, true),
+    await rev.call(
+      'POST',
+      `${detail}/review`,
+      { version: 4, decision: 'approved', reason: 'Persetujuan internal sebelum submit ulang' },
+      true,
+    ),
     409,
     'telaah sebelum diajukan ulang',
   )
   status(
-    await w.call('POST', `${detail}/resubmit`, { version: 4, reason: 'Mengajukan ulang usulan yang telah direvisi' }, true),
+    await w.call(
+      'POST',
+      `${detail}/resubmit`,
+      { version: 4, reason: 'Mengajukan ulang usulan yang telah direvisi' },
+      true,
+    ),
     200,
     'ajukan ulang',
   )
   status(
-    await rev.call('POST', `${detail}/review`, { version: 5, decision: 'approved', reason: 'Target internal telah ditelaah dan memenuhi kebutuhan' }, true),
+    await rev.call(
+      'POST',
+      `${detail}/review`,
+      { version: 5, decision: 'approved', reason: 'Target internal telah ditelaah dan memenuhi kebutuhan' },
+      true,
+    ),
     200,
     'setujui usulan',
   )
   status(
-    await rev.call('POST', `${detail}/review`, { version: 6, decision: 'approved', reason: 'Keputusan kedua ini tidak boleh terjadi' }, true),
+    await rev.call(
+      'POST',
+      `${detail}/review`,
+      { version: 6, decision: 'approved', reason: 'Keputusan kedua ini tidak boleh terjadi' },
+      true,
+    ),
     409,
     'keputusan kedua',
   )

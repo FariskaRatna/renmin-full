@@ -25,7 +25,8 @@ const rapat = (s) => s.split(/\s+/).filter(Boolean).join(' ')
 export async function cariPilihan(c, set, nilai, { kunci = true } = {}) {
   const r = await c.query(
     `SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 AND lower(name)=lower($2)${kunci ? ' FOR SHARE' : ''}`,
-    [set, rapat(nilai)])
+    [set, rapat(nilai)],
+  )
   return r.rows[0]?.name ?? null
 }
 
@@ -49,7 +50,11 @@ export const MAKS_DAFTAR_BACA = 1000
 /** Nama-nama daftar untuk formulir (urut seq, atau abjad untuk Jenis Kendaraan). Paling banyak MAKS_DAFTAR_BACA. */
 export async function daftarPilihan(db, set, urut = 'seq') {
   const order = urut === 'nama' ? 'lower(name), name' : 'seq, code'
-  return (await db.query(`SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY ${order} LIMIT ${MAKS_DAFTAR_BACA}`, [set])).rows.map((r) => r.name)
+  return (
+    await db.query(`SELECT name FROM sdl_opsi_dropdown WHERE set_key=$1 ORDER BY ${order} LIMIT ${MAKS_DAFTAR_BACA}`, [
+      set,
+    ])
+  ).rows.map((r) => r.name)
 }
 
 /** Nilai filter daftar: '' = tanpa filter; selainnya harus ada di daftar (-> nama kanonik), atau 400 `invalid_input`. */
@@ -63,7 +68,11 @@ export async function filterPilihan(db, set, raw) {
 
 export async function kodeBebas(c, set, prefix, names) {
   const awal = names.map((n) => kodeOpsi(prefix, n))
-  const ada = new Set((await c.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1 AND code = ANY($2)', [set, awal])).rows.map((r) => r.code))
+  const ada = new Set(
+    (await c.query('SELECT code FROM sdl_opsi_dropdown WHERE set_key=$1 AND code = ANY($2)', [set, awal])).rows.map(
+      (r) => r.code,
+    ),
+  )
   const dipakai = new Set()
   const out = []
   for (let i = 0; i < names.length; i++) {
@@ -71,7 +80,11 @@ export async function kodeBebas(c, set, prefix, names) {
     for (let n = 1; ada.has(code) || dipakai.has(code); n++) {
       if (n > 20) throw new HttpError(409, 'master_bentrok')
       code = kodeOpsi(prefix, `${names[i]}#${n}`)
-      if (!ada.has(code) && (await c.query('SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1 AND code=$2', [set, code])).rowCount) ada.add(code)
+      if (
+        !ada.has(code) &&
+        (await c.query('SELECT 1 FROM sdl_opsi_dropdown WHERE set_key=$1 AND code=$2', [set, code])).rowCount
+      )
+        ada.add(code)
     }
     dipakai.add(code)
     out.push(code)

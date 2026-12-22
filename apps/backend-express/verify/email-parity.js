@@ -18,7 +18,11 @@ const CASES = [
   ['forwarded', 'Tugas Diteruskan - SIERA DELTA LIMA', 'Ada penugasan disposisi yang diteruskan kepada Anda.'],
   ['completed', 'Tugas Selesai - SIERA DELTA LIMA', 'Hasil pekerjaan telah disampaikan dan menunggu pemeriksaan Anda.'],
   ['review_approved', 'Hasil Disetujui - SIERA DELTA LIMA', 'Hasil pekerjaan Anda telah disetujui.'],
-  ['review_revision', 'Perlu Perbaikan - SIERA DELTA LIMA', 'Hasil pekerjaan Anda memerlukan tindak lanjut. Periksa catatan pemeriksaan di aplikasi.'],
+  [
+    'review_revision',
+    'Perlu Perbaikan - SIERA DELTA LIMA',
+    'Hasil pekerjaan Anda memerlukan tindak lanjut. Periksa catatan pemeriksaan di aplikasi.',
+  ],
   [
     'intake (R5F22)',
     'Surat Masuk Baru - SIERA DELTA LIMA',
@@ -34,14 +38,22 @@ function runGo(commands) {
   const stdout = execFileSync(
     'docker',
     [
-      'run', '--rm', '-i',
-      '-v', `${GO_BACKEND}:/src:ro`,
-      '-v', `${HERE}:/work:ro`,
-      '-v', 'sdl_verify_gomodcache:/go/pkg/mod',
-      '-e', 'GOTOOLCHAIN=local',
-      '-e', 'GOFLAGS=-mod=mod',
+      'run',
+      '--rm',
+      '-i',
+      '-v',
+      `${GO_BACKEND}:/src:ro`,
+      '-v',
+      `${HERE}:/work:ro`,
+      '-v',
+      'sdl_verify_gomodcache:/go/pkg/mod',
+      '-e',
+      'GOTOOLCHAIN=local',
+      '-e',
+      'GOFLAGS=-mod=mod',
       GO_IMAGE,
-      'sh', '-ec',
+      'sh',
+      '-ec',
       'cp -r /src /build && mkdir -p /build/cmd/crosscheck' +
         ' && cp /work/crosscheck.go /build/cmd/crosscheck/' +
         ' && cp /work/notification-shim.go /build/internal/auth/' +

@@ -121,13 +121,19 @@ export function decodeTyped(req, schema) {
     const absent = raw === undefined || raw === null
 
     if (kind === 'string') {
-      if (absent) { out[field] = ''; continue }
+      if (absent) {
+        out[field] = ''
+        continue
+      }
       if (typeof raw !== 'string') return { ok: false }
       out[field] = raw
       continue
     }
     if (kind === 'string?') {
-      if (absent) { out[field] = undefined; continue }
+      if (absent) {
+        out[field] = undefined
+        continue
+      }
       if (typeof raw !== 'string') return { ok: false }
       out[field] = raw
       continue
@@ -144,7 +150,10 @@ export function decodeTyped(req, schema) {
       continue
     }
     if (kind === 'time?') {
-      if (absent) { out[field] = undefined; continue }
+      if (absent) {
+        out[field] = undefined
+        continue
+      }
       if (typeof raw !== 'string') return { ok: false }
       const parsed = parseRfc3339(raw)
       if (!parsed) return { ok: false }
@@ -152,7 +161,10 @@ export function decodeTyped(req, schema) {
       continue
     }
     if (kind === 'string[]') {
-      if (absent) { out[field] = undefined; continue }
+      if (absent) {
+        out[field] = undefined
+        continue
+      }
       if (!Array.isArray(raw)) return { ok: false }
       for (const item of raw) if (typeof item !== 'string') return { ok: false }
       out[field] = raw
