@@ -1,0 +1,182 @@
+# Peta berkas frontend
+
+Sejak 2026-12-22 `apps/frontend/src/` dikelompokkan per unit dan nama berkas tidak lagi memakai kode rilis
+(`R5H27`, `R5D`, dst.). Dokumen rilis lama tetap menyebut nama lama; cari padanannya di tabel di bawah.
+
+## Folder
+
+| Folder | Isi |
+|---|---|
+| `app/` | Kerangka aplikasi: `App.tsx`, rute URL, navigasi mobile |
+| `umum/` | Komponen bersama: notifikasi, paginasi, pratinjau lampiran, dropdown |
+| `portal/` | Halaman beranda/portal |
+| `akun/` | Login, CAPTCHA, profil |
+| `admin/` | Layar Superadmin: user, role, Master Data, roadmap |
+| `pimpinan/` | Arahan Pimpinan dan dashboard keputusan |
+| `persuratan/` | Persuratan antarunit, inbox, tanda tangan naskah |
+| `disposisi/` | Disposisi dan tindak lanjut |
+| `lintas-unit/` | Layar yang dipakai beberapa unit |
+| `urmin/` | Surat Masuk, register Surat Keluar/Agenda/Arsip, dashboard Urmin |
+| `subbagren/` | Perencanaan dan anggaran |
+| `subbagsumda/` | Personel, karier, absen, logistik, pengadaan |
+| `subbagbinfung/` | Perkasatfung, peraturan, SPIP, ABK, peta proses |
+
+`main.tsx` dan `style.css` tetap di akar `src/`.
+
+## Aturan nama
+
+- Berkas baru masuk ke folder unitnya; komponen yang dipakai beberapa unit masuk `umum/` atau `lintas-unit/`.
+- Nama menjelaskan isi, tanpa kode rilis. Kode rilis cukup di dokumen dan pesan commit.
+- Berkas di `subbagsumda/` dan `subbagbinfung/` berawalan `Sumda`/`Binfung`.
+- Urutan `import` CSS memengaruhi tampilan; jangan diurutkan ulang tanpa diperiksa.
+
+## Nama lama ke nama baru
+
+| Lama | Baru |
+|---|---|
+| `DevelopmentChecklist.tsx` | `admin/DevelopmentChecklist.tsx` |
+| `MasterDataR5G12.css` | `admin/MasterData.css` |
+| `MasterDataR5G12.tsx` | `admin/MasterData.tsx` |
+| `MasterDataTahapR5H25.css` | `admin/MasterDataTahap.css` |
+| `MasterDataTahapR5H25.tsx` | `admin/MasterDataTahap.tsx` |
+| `ProjectRoadmapR5F19.css` | `admin/ProjectRoadmap.css` |
+| `ProjectRoadmapR5F19.tsx` | `admin/ProjectRoadmap.tsx` |
+| `RoleManagement.tsx` | `admin/RoleManagement.tsx` |
+| `UserManagement.tsx` | `admin/UserManagement.tsx` |
+| `AuthPremiumR5F14.css` | `akun/AuthPremium.css` |
+| `LocalCaptcha.tsx` | `akun/LocalCaptcha.tsx` |
+| `MyProfile.tsx` | `akun/MyProfile.tsx` |
+| `App.tsx` | `app/App.tsx` |
+| `MobileNavR5F23C.css` | `app/MobileNav.css` |
+| `RouteR5H26.ts` | `app/Route.ts` |
+| `WorkspaceConsistency.css` | `app/WorkspaceConsistency.css` |
+| `DisposisiAutoCompleteR5F20.tsx` | `disposisi/DisposisiAutoComplete.tsx` |
+| `DisposisiR3C.tsx` | `disposisi/DisposisiDistribusi.tsx` |
+| `LeadershipR3D3.tsx` | `disposisi/DisposisiFinal.tsx` |
+| `DisposisiSuratR5H6.css` | `disposisi/DisposisiSurat.css` |
+| `DisposisiSuratR5H6.tsx` | `disposisi/DisposisiSurat.tsx` |
+| `SeluruhDisposisiR5H5.tsx` | `disposisi/SeluruhDisposisi.tsx` |
+| `TindakLanjutR5H23.css` | `disposisi/TindakLanjut.css` |
+| `TindakLanjutR5H23.tsx` | `disposisi/TindakLanjut.tsx` |
+| `TugasDisposisiR5F3.css` | `disposisi/TugasDisposisi.css` |
+| `TugasDisposisiR5F3.tsx` | `disposisi/TugasDisposisi.tsx` |
+| `SmartUnitDashboard.css` | `lintas-unit/SmartUnitDashboard.css` |
+| `SmartUnitDashboard.tsx` | `lintas-unit/SmartUnitDashboard.tsx` |
+| `UnitWorkR5F4.css` | `lintas-unit/UnitWork.css` |
+| `UnitWorkR5A.tsx` | `lintas-unit/UnitWork.tsx` |
+| `SuratR3B.tsx` | `persuratan/DistribusiSurat.tsx` |
+| `InboxDistribusiR5F2.tsx` | `persuratan/InboxDistribusi.tsx` |
+| `InboxSayaR5H10.css` | `persuratan/InboxSaya.css` |
+| `InboxSayaR5H10.tsx` | `persuratan/InboxSaya.tsx` |
+| `PersuratanR5H21.css` | `persuratan/Persuratan.css` |
+| `PersuratanR5H21.tsx` | `persuratan/Persuratan.tsx` |
+| `TtdNaskahR5H7.css` | `persuratan/TtdNaskah.css` |
+| `TtdNaskahR5H7.tsx` | `persuratan/TtdNaskah.tsx` |
+| `DirectivesR5F23.css` | `pimpinan/Directives.css` |
+| `DirectivesR5F23.tsx` | `pimpinan/Directives.tsx` |
+| `ExecutiveDecisionR5F24.css` | `pimpinan/ExecutiveDecision.css` |
+| `ExecutiveDecisionR5F24.tsx` | `pimpinan/ExecutiveDecision.tsx` |
+| `PetaProsesBerandaR5H49.css` | `portal/PetaProsesBeranda.css` |
+| `PetaProsesBerandaR5H49.tsx` | `portal/PetaProsesBeranda.tsx` |
+| `PortalV3R5F21.css` | `portal/Portal.css` |
+| `PortalV3R5F21.tsx` | `portal/Portal.tsx` |
+| `PortalPremium.css` | `portal/PortalPremium.css` |
+| `PortalRefresh.css` | `portal/PortalRefresh.css` |
+| `BinfungAbkR5H48.css` | `subbagbinfung/BinfungAbk.css` |
+| `BinfungAbkR5H48.tsx` | `subbagbinfung/BinfungAbk.tsx` |
+| `BinfungBersama.tsx` | `subbagbinfung/BinfungBersama.tsx` |
+| `BinfungPeraturan.tsx` | `subbagbinfung/BinfungPeraturan.tsx` |
+| `BinfungR5H38.css` | `subbagbinfung/BinfungPerkasatfung.css` |
+| `BinfungPerkasatfungR5H38.tsx` | `subbagbinfung/BinfungPerkasatfung.tsx` |
+| `BinfungPetaProsesR5H49.css` | `subbagbinfung/BinfungPetaProses.css` |
+| `BinfungPetaProsesR5H49.tsx` | `subbagbinfung/BinfungPetaProses.tsx` |
+| `BinfungRujukanR5H44.css` | `subbagbinfung/BinfungRujukan.css` |
+| `BinfungRujukanR5H44.tsx` | `subbagbinfung/BinfungRujukan.tsx` |
+| `BinfungSpipR5H47.css` | `subbagbinfung/BinfungSpip.css` |
+| `BinfungSpipR5H47.tsx` | `subbagbinfung/BinfungSpip.tsx` |
+| `DalgarR5H19.tsx` | `subbagren/Dalgar.tsx` |
+| `DokumenR5H13.tsx` | `subbagren/Dokumen.tsx` |
+| `DokumenTahapR5H16.tsx` | `subbagren/DokumenTahap.tsx` |
+| `LraDashboardR5H24.css` | `subbagren/LraDashboard.css` |
+| `LraDashboardR5H24.tsx` | `subbagren/LraDashboard.tsx` |
+| `MyinterestR5H20.css` | `subbagren/Myinterest.css` |
+| `MyinterestR5H20.tsx` | `subbagren/Myinterest.tsx` |
+| `ProgarR5H11.css` | `subbagren/Progar.css` |
+| `ProgarR5H11.tsx` | `subbagren/Progar.tsx` |
+| `RealisasiR5H12.tsx` | `subbagren/Realisasi.tsx` |
+| `RenChooser.css` | `subbagren/RenChooser.css` |
+| `SumberSuratR5H22.tsx` | `subbagren/SumberSurat.tsx` |
+| `SumdaR5H52.css` | `subbagsumda/SumdaAbsen.css` |
+| `SumdaAbsenR5H52.tsx` | `subbagsumda/SumdaAbsen.tsx` |
+| `SumdaAbsenGalat.ts` | `subbagsumda/SumdaAbsenGalat.ts` |
+| `SumdaAbsenImporR5H52.tsx` | `subbagsumda/SumdaAbsenImpor.tsx` |
+| `SumdaR5H55.css` | `subbagsumda/SumdaAbsenKeluarMasuk.css` |
+| `SumdaAbsenKeluarMasukR5H55.tsx` | `subbagsumda/SumdaAbsenKeluarMasuk.tsx` |
+| `SumdaAbsenLuarStrukturR5H55.tsx` | `subbagsumda/SumdaAbsenLuarStruktur.tsx` |
+| `SumdaR5H53.css` | `subbagsumda/SumdaAbsenRekap.css` |
+| `SumdaAbsenRekapR5H53.tsx` | `subbagsumda/SumdaAbsenRekap.tsx` |
+| `SumdaAbsenTutupBukuR5H53.tsx` | `subbagsumda/SumdaAbsenTutupBuku.tsx` |
+| `SumdaR5H51.css` | `subbagsumda/SumdaAlmatsus.css` |
+| `SumdaAlmatsusPersiapanR5H51.tsx` | `subbagsumda/SumdaAlmatsus.tsx` |
+| `SumdaAnimoR5H34.tsx` | `subbagsumda/SumdaAnimo.tsx` |
+| `SumdaAnimoImporR5H34.tsx` | `subbagsumda/SumdaAnimoImpor.tsx` |
+| `SumdaR5H34.css` | `subbagsumda/SumdaAnimoUkp.css` |
+| `SumdaArsipR5H32.tsx` | `subbagsumda/SumdaArsip.tsx` |
+| `SumdaR5H32.css` | `subbagsumda/SumdaArsipLaporan.css` |
+| `SumdaAsetR5H31.tsx` | `subbagsumda/SumdaAset.tsx` |
+| `SumdaR5H50.css` | `subbagsumda/SumdaBelanjaRutin.css` |
+| `SumdaBelanjaRutinR5H50.tsx` | `subbagsumda/SumdaBelanjaRutin.tsx` |
+| `SumdaBersama.tsx` | `subbagsumda/SumdaBersama.tsx` |
+| `SumdaCutiR5H30.tsx` | `subbagsumda/SumdaCuti.tsx` |
+| `SumdaDiklatR5H29.css` | `subbagsumda/SumdaDiklat.css` |
+| `SumdaDiklatR5H29.tsx` | `subbagsumda/SumdaDiklat.tsx` |
+| `SumdaKarierR5H28.css` | `subbagsumda/SumdaKarier.css` |
+| `SumdaKarierR5H28.tsx` | `subbagsumda/SumdaKarier.tsx` |
+| `SumdaKendaraanR5H46.tsx` | `subbagsumda/SumdaKendaraan.tsx` |
+| `SumdaKendaraanImporR5H46.tsx` | `subbagsumda/SumdaKendaraanImpor.tsx` |
+| `SumdaKesejahteraanR5H30.tsx` | `subbagsumda/SumdaKesejahteraan.tsx` |
+| `SumdaR5H39.css` | `subbagsumda/SumdaKgb.css` |
+| `SumdaKgbR5H39.tsx` | `subbagsumda/SumdaKgb.tsx` |
+| `SumdaKgbImporR5H39.tsx` | `subbagsumda/SumdaKgbImpor.tsx` |
+| `SumdaKinerjaR5H31.tsx` | `subbagsumda/SumdaKinerja.tsx` |
+| `SumdaR5H31.css` | `subbagsumda/SumdaKinerjaAset.css` |
+| `SumdaLaporanR5H32.tsx` | `subbagsumda/SumdaLaporan.tsx` |
+| `SumdaLayananR5H30.css` | `subbagsumda/SumdaLayanan.css` |
+| `SumdaRuangR5H35.tsx` | `subbagsumda/SumdaLogistik.tsx` |
+| `SumdaR5H36.css` | `subbagsumda/SumdaPengadaan.css` |
+| `SumdaPengadaanR5H36.tsx` | `subbagsumda/SumdaPengadaan.tsx` |
+| `SumdaPersonelR5H27.css` | `subbagsumda/SumdaPersonel.css` |
+| `SumdaPersonelR5H27.tsx` | `subbagsumda/SumdaPersonel.tsx` |
+| `SumdaPersonelImporR5H33.tsx` | `subbagsumda/SumdaPersonelImpor.tsx` |
+| `SumdaR5B.css` | `subbagsumda/SumdaRegister.css` |
+| `SumdaR5B.tsx` | `subbagsumda/SumdaRegister.tsx` |
+| `SumdaR5H40.css` | `subbagsumda/SumdaSatyalancana.css` |
+| `SumdaSatyalancanaR5H40.tsx` | `subbagsumda/SumdaSatyalancana.tsx` |
+| `SumdaUkpR5H34.tsx` | `subbagsumda/SumdaUkp.tsx` |
+| `ClickableRowR5H7.css` | `umum/ClickableRow.css` |
+| `ClickableRowR5H7.ts` | `umum/ClickableRow.ts` |
+| `LampiranFileCardR5F16.css` | `umum/LampiranFileCard.css` |
+| `LampiranFileCardR5F16.tsx` | `umum/LampiranFileCard.tsx` |
+| `LampiranPreviewR5F15.css` | `umum/LampiranPreview.css` |
+| `LampiranPreviewR5F15.tsx` | `umum/LampiranPreview.tsx` |
+| `OpsiDropdownR5H8.ts` | `umum/OpsiDropdown.ts` |
+| `PaginationR5H5.css` | `umum/Pagination.css` |
+| `PaginationR5H5.tsx` | `umum/Pagination.tsx` |
+| `PenampilGambarR5H49.css` | `umum/PenampilGambar.css` |
+| `PenampilGambarR5H49.tsx` | `umum/PenampilGambar.tsx` |
+| `SearchSelectR5H8.css` | `umum/SearchSelect.css` |
+| `SearchSelectR5H8.tsx` | `umum/SearchSelect.tsx` |
+| `UIFeedback.css` | `umum/UIFeedback.css` |
+| `UIFeedback.tsx` | `umum/UIFeedback.tsx` |
+| `AgendaCalendarR5F17.css` | `urmin/AgendaCalendar.css` |
+| `AgendaCalendarR5F17.tsx` | `urmin/AgendaCalendar.tsx` |
+| `SuratKeluarR5F9.css` | `urmin/SuratKeluar.css` |
+| `SuratMasukR5F6.css` | `urmin/SuratMasuk.css` |
+| `SuratMasuk.tsx` | `urmin/SuratMasuk.tsx` |
+| `SuratMasukR5F7.css` | `urmin/SuratMasukDetail.css` |
+| `SuratMasukStatusR5H5.css` | `urmin/SuratMasukStatus.css` |
+| `UrminCommandDashboard.css` | `urmin/UrminCommandDashboard.css` |
+| `UrminCommandDashboard.tsx` | `urmin/UrminCommandDashboard.tsx` |
+| `UrminNavigationR5F5.css` | `urmin/UrminNavigation.css` |
+| `UrminR5D.css` | `urmin/UrminRegister.css` |
+| `UrminR5D.tsx` | `urmin/UrminRegister.tsx` |
