@@ -1,4 +1,3 @@
-/* R5F4 — scoped operational register/detail refinements. */
 .sdl-work-r5f4__summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
 .sdl-work-r5f4__summary>div{display:grid;gap:6px;background:var(--card);border:1px solid var(--border);border-radius:14px;padding:17px 19px;min-width:0}
 .sdl-work-r5f4__summary small{font-size:11px;font-weight:700;color:var(--muted)}.sdl-work-r5f4__summary strong{font-size:27px;line-height:1.1;font-weight:850;color:var(--ink)}.sdl-work-r5f4__summary span{font-size:11px;color:var(--muted)}
@@ -27,7 +26,6 @@
 [data-theme="dark"] .sdl-work-r5f4__task-status.status-pending{background:#4d3822;color:#ffdaa0}[data-theme="dark"] .sdl-work-r5f4__task-status.status-received{background:#263f61;color:#c2dafa}[data-theme="dark"] .sdl-work-r5f4__task-status.status-completed{background:#21493a;color:#b6ebd5}[data-theme="dark"] .sdl-work-r5f4__task-status.status-cancelled{background:#532e32;color:#f4bcc2}
 @media(prefers-reduced-motion:reduce){.sdl-work-r5f4__drop{transition:none}}
 
-/* R5H5: penanda berkas pendukung surat keluar di Berkas Kerja. */
 .sdl-work-r5h5__tag{justify-self:start;display:inline-flex;align-items:center;gap:5px;padding:3px 8px;border-radius:999px;font-size:10px;font-weight:800;letter-spacing:.2px;background:#eaf2fd;color:#24538f;border:1px solid #cfe0f6}
 .sdl-work-r5h5__tag::before{content:"";width:6px;height:6px;border-radius:50%;background:#4a86d6}
 [data-theme=dark] .sdl-work-r5h5__tag{background:#17304f;color:#9cc4f3;border-color:#244672}

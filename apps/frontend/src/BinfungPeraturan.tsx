@@ -14,16 +14,6 @@ import './SumdaKarierR5H28.css'
 import './SumdaR5H36.css'
 import './BinfungR5H38.css'
 
-/**
- * Menu peraturan Subbagbinfung (judul, tentang, materi pokok peraturan, berkas berversi), satu komponen untuk dua menu
- * (R5H43 P5): R5H41 Dokumen Hukum (/api/v1/subbagbinfung/dokumen-hukum, migrasi 084) dan R5H43 Perpol
- * (/api/v1/subbagbinfung/perpol, migrasi 086). Alamat /subbagbinfung/<path>?id=<uuid>. Menu dipilih lewat prop `menu`
- * dan dibagikan ke subkomponen lewat context.
- * Pola R5H38b yang disetujui pemilik (K9): tabel dengan kolom Aksi (Edit · Riwayat revisi · Hapus) dan SATU form
- * Tambah/Edit yang memuat keempat kolom sekaligus, termasuk berkas. Tanpa alur (K5); hapus = disembunyikan (K6).
- * Otorisasi diputus server; `canManage` hanya menyembunyikan tombol. Setiap mutasi menaikkan `version` dokumen (R3).
- */
-
 type Dok = {
   id: string; judul: string; tentang: string; materiPokok?: string; jumlahLampiran: number
   dihapus: boolean; dihapusAt: string | null; dihapusByName: string; dihapusAlasan: string
@@ -72,7 +62,6 @@ const MenuCtx = createContext<Menu>(MENU_DOKUMEN_HUKUM)
 const useMenu = () => useContext(MenuCtx)
 const enc = encodeURIComponent
 const kode = (e: unknown) => (e instanceof ApiError ? e.code : '')
-/** Galat yang berarti tampilan sudah usang: tutup dialog dan muat ulang. */
 const MUAT_ULANG = ['version_conflict', 'sudah_dihapus', 'not_found']
 const LABEL_FIELD: Record<string, string> = { judul: 'Judul', tentang: 'Tentang', materiPokok: 'Materi pokok', alasan: 'Alasan' }
 const urlBerkas = (m: Menu, id: string, lampId: string, versi: number | 'terbaru') =>
@@ -97,8 +86,6 @@ function HalamanPeraturan({ initialID, onNavigate }: { initialID?: string; onNav
   if (id) return <DetailDokumen key={id} id={id} caps={caps} onNavigate={onNavigate} onLost={lost} />
   return <DaftarDokumen caps={caps} onNavigate={onNavigate} onLost={lost} />
 }
-
-/* ------------------------------------------------------------------------------------- daftar */
 
 type Dialog = { k: 'form'; id: string | null } | { k: 'revisi'; d: Dok } | { k: 'hapus'; d: Dok }
 
@@ -177,8 +164,6 @@ function HapusDialog({ d, onClose, onSaved, onGagal }: { d: Dok; onClose: () => 
     onSaved={() => { showToast(`${m.nama} dihapus.`); onSaved() }} />
 }
 
-/* ------------------------------------------------------------------------------------- detail */
-
 function DetailDokumen({ id, caps, onNavigate, onLost }: { id: string; caps: Caps; onNavigate: NavPeraturan; onLost: () => void }) {
   const m = useMenu()
   const [d, setD] = useState<Detail | null>(null)
@@ -246,13 +231,6 @@ function BarisBerkas({ id, l, onPreview }: { id: string; l: Lampiran; onPreview:
   </li>
 }
 
-/* ----------------------------------------------------------------------------------- formulir */
-
-/**
- * Satu form untuk isi dokumen DAN berkasnya (K9, pola R5H38b). Edit memuat detail lebih dulu (daftar tidak membawa
- * materi pokok, T15). Simpan: POST/PATCH dokumen, lalu berkas berurutan (hapus → versi baru → berkas baru, agar slot dari
- * hapus terpakai). Tidak atomik: kegagalan per berkas dikumpulkan dan dilaporkan; yang sudah tersimpan tetap tersimpan.
- */
 function FormDokumen({ caps, id, onClose, onSaved, onGagal }: { caps: Caps; id: string | null; onClose: () => void; onSaved: (id: string) => void; onGagal: (e: unknown) => void }) {
   const m = useMenu()
   const [awal, setAwal] = useState<Detail | null>(null)
@@ -266,7 +244,6 @@ function FormDokumen({ caps, id, onClose, onSaved, onGagal }: { caps: Caps; id: 
     m.api<Detail>(`/${m.path}/${enc(id)}?dihapus=1`).then(r => {
       setAwal(r); setV({ judul: r.item.judul, tentang: r.item.tentang, materi: r.item.materiPokok ?? '' })
     }).catch(e => { if (MUAT_ULANG.includes(kode(e))) onGagal(e); else setError((e as Error).message) })
-    // onGagal dibuat ulang tiap render induk; cukup muat sekali per dokumen.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id])
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
@@ -325,7 +302,6 @@ function FormDokumen({ caps, id, onClose, onSaved, onGagal }: { caps: Caps; id: 
     try {
       if (awal) {
         const p = awal.item
-        // PATCH parsial: hanya kunci yang berubah; '' mengosongkan materi pokok.
         const ubah: Record<string, unknown> = {}
         if (judul !== p.judul) ubah.judul = judul
         if (tentang !== p.tentang) ubah.tentang = tentang
@@ -394,12 +370,6 @@ function FormDokumen({ caps, id, onClose, onSaved, onGagal }: { caps: Caps; id: 
   </Shade>
 }
 
-/* ---------------------------------------------------------------------------------- riwayat */
-
-/**
- * Riwayat revisi satu dokumen: semua versi setiap berkas (termasuk yang dihapus) + catatan perubahan (K7). Versi diambil
- * per berkas (≤ 30 panggilan, T12); riwayat maks. 20 halaman × 100 peristiwa.
- */
 function RiwayatRevisi({ d, onClose, onPreview }: { d: Dok; onClose: () => void; onPreview: (x: Pratinjau) => void }) {
   const m = useMenu()
   const [lamp, setLamp] = useState<Lampiran[] | null>(null)

@@ -12,14 +12,6 @@ import './SumdaLayananR5H30.css'
 import './SumdaR5H31.css'
 import './SumdaR5H32.css'
 
-/**
- * R5H46: Subbagsumda — Kendaraan Dinas (ruang kerja Logistik). Backend /api/v1/subbagsumda/kendaraan (Express saja,
- * migrasi 089). Dokumen: docs/R5H46-SUMDA-KENDARAAN.md (K1–K23, R1–R20).
- * - Pemegang hanya berpindah lewat Serah terima ber-BA PDF (K11); formulir Ubah tidak mengirim isian pemegang.
- * - Penghapusan diputus Kasubbagsumda yang bukan pengusul dan tidak mengubah kendaraan sejak usulan (R1), wajib SK.
- * - Otorisasi tetap di server; capabilities hanya menyembunyikan tombol.
- */
-
 type Golongan = 'R2' | 'R4'
 type StatusK = 'Aktif' | 'Perbaikan' | 'Usulan Penghapusan' | 'Dihapus'
 type TahapPs = 'H-30' | 'JATUH_TEMPO'
@@ -45,7 +37,6 @@ type Servis = { id: string; tanggal: string; jenis: string; uraian: string; pela
 type Lampiran = { id: string; jenis: string; filename: string; size: number; uploadedBy: string; uploadedByName: string; uploadedAt: string }
 type Detail = { item: Kendaraan; pemegang: EntriPemegang[]; servis: Servis[]; servisTerpotong: boolean; lampiran: Lampiran[]; riwayat: { dari: string | null; ke: string; catatan: string; oleh: string; pada: string }[] }
 type Caps = { canRead: boolean; canManage: boolean; canApprove: boolean }
-// R5H57: `jenis` = daftar Master Data Superadmin (abjad); `jenisLama` = nilai data di luar daftar (filter + "(data lama)").
 type Opsi = { jenis: string[]; jenisLama: string[]; subsatker: string[] }
 type JenisJadwal = 'pajak' | 'stnk' | 'servis'
 type Jadwal = {
@@ -63,7 +54,6 @@ export type TabKendaraan = 'daftar' | 'jadwal' | 'rekap' | 'impor'
 const GOLONGAN: Golongan[] = ['R2', 'R4']
 const LABEL_GOLONGAN: Record<Golongan, string> = { R2: 'R2 (roda dua)', R4: 'R4 (roda empat)' }
 const KONDISI = ['Baik', 'Rusak Ringan', 'Rusak Berat']
-// Kolom "RANJEN" di DATA R4; arti singkatannya belum dipastikan pemilik, sementara dibaca sebagai jenis BBM.
 const BBM: Record<string, string> = { PERTAMAX: 'Pertamax', SOLAR: 'Solar', LAINNYA: 'Lainnya' }
 const STATUS: StatusK[] = ['Aktif', 'Perbaikan', 'Usulan Penghapusan', 'Dihapus']
 const JENIS_SERVIS: Record<string, string> = { RUTIN: 'Rutin', PERBAIKAN: 'Perbaikan', PEMERIKSAAN: 'Pemeriksaan' }
@@ -166,8 +156,6 @@ export default function SumdaKendaraanR5H46({ tab, onTab, initialID, userId }: {
   </section>
 }
 
-/* ------------------------------------------------------------ Daftar */
-
 function DaftarKendaraan({ caps, opsi, onLost, onOpen, refresh, onChanged }: { caps: Caps | null; opsi: Opsi; onLost: () => void; onOpen: (id: string) => void; refresh: number; onChanged: () => void }) {
   const [q, setQ] = useState(''); const [qLive, setQLive] = useState('')
   const [f, setF] = useState({ golongan: '', kondisi: '', status: '', jenis: '', subsatker: '', luarSatker: '', jadwal: '', tahap: '' })
@@ -238,8 +226,6 @@ function DaftarKendaraan({ caps, opsi, onLost, onOpen, refresh, onChanged }: { c
   </>
 }
 
-/* ------------------------------------------------------------ Jadwal */
-
 function JadwalKendaraan({ onLost, onOpen, refresh }: { onLost: () => void; onOpen: (id: string) => void; refresh: number }) {
   const [jenis, setJenis] = useState<JenisJadwal | ''>('')
   const [data, setData] = useState<Jadwal | null>(null)
@@ -276,8 +262,6 @@ function JadwalKendaraan({ onLost, onOpen, refresh }: { onLost: () => void; onOp
     {data && data.items.length >= 500 && <p className="sdl-sumda__muted">Hanya 500 jadwal terdekat yang ditampilkan.</p>}
   </>
 }
-
-/* ------------------------------------------------------------ Rekap (K16) */
 
 function RekapKendaraan({ onLost, refresh }: { onLost: () => void; refresh: number }) {
   const [d, setD] = useState<Rekap | null>(null)
@@ -332,8 +316,6 @@ function RekapKendaraan({ onLost, refresh }: { onLost: () => void; refresh: numb
     </div>
   </>
 }
-
-/* ------------------------------------------------------------ Formulir tambah / ubah (K8, K10, K11) */
 
 function FormKendaraan({ item, opsi, onClose, onSaved }: { item: Kendaraan | null; opsi: Opsi; onClose: () => void; onSaved: (id: string) => void }) {
   const [v, setV] = useState({
@@ -407,8 +389,6 @@ function FormKendaraan({ item, opsi, onClose, onSaved }: { item: Kendaraan | nul
     </form>
   </Shade>
 }
-
-/* ------------------------------------------------------------ Detail */
 
 function DetailKendaraan({ id, caps, opsi, userId, onClose, onChanged, onLost }: { id: string; caps: Caps | null; opsi: Opsi; userId: string; onClose: () => void; onChanged: () => void; onLost: () => void }) {
   const [d, setD] = useState<Detail | null>(null)
@@ -506,8 +486,6 @@ function DetailKendaraan({ id, caps, opsi, userId, onClose, onChanged, onLost }:
   </Shade>
 }
 
-/* ------------------------------------------------------------ Lampiran (K18, R7, R8, R20) */
-
 function LampiranKendaraan({ k, items, kelola, userId, isApprover, onPreview, onChanged }: {
   k: Kendaraan; items: Lampiran[]; kelola: boolean; userId: string; isApprover: boolean; onPreview: (l: Lampiran) => void; onChanged: () => void
 }) {
@@ -551,8 +529,6 @@ function LampiranKendaraan({ k, items, kelola, userId, isApprover, onPreview, on
   </section>
 }
 
-/* ------------------------------------------------------------ Servis (K13) */
-
 function FormServis({ k, servis, onClose, onSaved, onReload }: { k: Kendaraan; servis: Servis[]; onClose: () => void; onSaved: () => void; onReload: () => void }) {
   const hari = hariIniWib()
   const [v, setV] = useState({ tanggal: hari, jenis: 'RUTIN', uraian: '', pelaksana: '', km: '', kondisi: k.kondisi, jadwalBerikutnya: '', koreksiDari: '' })
@@ -590,8 +566,6 @@ function FormServis({ k, servis, onClose, onSaved, onReload }: { k: Kendaraan; s
     </form>
   </Shade>
 }
-
-/* ------------------------------------------------------------ Serah terima (K11, R4, R5) */
 
 function FormSerahTerima({ k, entri, opsi, onClose, onSaved, onReload }: { k: Kendaraan; entri: EntriPemegang[]; opsi: Opsi; onClose: () => void; onSaved: () => void; onReload: () => void }) {
   const hari = hariIniWib()

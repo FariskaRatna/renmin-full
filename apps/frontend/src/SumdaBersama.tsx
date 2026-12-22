@@ -2,27 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { confirmDialog, showToast } from './UIFeedback'
 
-/**
- * Helper bersama layar Subbagsumda (R5H27 Master Personel, R5H28 Karier & Mutasi).
- * Diekstrak dari SumdaPersonelR5H27.tsx tanpa mengubah perilaku.
- */
-
 export const SUMDA_BASE = '/api/v1/subbagsumda'
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 export const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 
-/** Endpoint tidak dikenal server (mis. prefix dikembalikan ke Go): balasan 404 berupa teks, bukan JSON. */
 export class TidakTersedia extends Error {}
-/** `data` = badan galat lengkap (R5H30: 409 pengajuan_ganda membawa `id`). */
 export class ApiError extends Error { constructor(public code: string, message: string, public data: Record<string, unknown> = {}) { super(message) } }
 
-export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE' // PUT: R5H34 DSP
+export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
 
-/**
- * Pemanggil API per modul: `errors` memetakan kode galat ke pesan, `pesan404` dipakai bila server
- * tidak mengenal endpoint. `body` FormData dikirim apa adanya (multipart), selainnya JSON.
- * `base` (R5H38, aditif): prefix API; bawaan Subbagsumda, Binfung Perkasatfung memakai `/api/v1/subbagbinfung`.
- */
 export function makeApi(errors: Record<string, string>, pesan404: string, base: string = SUMDA_BASE) {
   return async function api<T>(path: string, method: Method = 'GET', body?: unknown): Promise<T> {
     const headers: Record<string, string> = {}
@@ -48,7 +36,6 @@ export function makeApi(errors: Record<string, string>, pesan404: string, base: 
   }
 }
 
-/** Unduh CSV lewat route ekspor Laporan Sumda (hak laporan.export). R5H34: dipakai UKP dan Animo. */
 export async function unduhCsv(modul: string, qs: string, errors: Record<string, string>) {
   const r = await fetch(`${SUMDA_BASE}/laporan/ekspor/${modul}${qs}`, { credentials: 'same-origin', cache: 'no-store' })
   if (!r.ok) {
@@ -61,7 +48,6 @@ export async function unduhCsv(modul: string, qs: string, errors: Record<string,
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-/** 'YYYY-MM-DD' -> '23 Nov 2026' tanpa melewati zona waktu browser. */
 export function tgl(d: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) return '—'
   return `${Number(d.slice(8, 10))} ${BULAN[Number(d.slice(5, 7)) - 1]} ${d.slice(0, 4)}`
@@ -82,15 +68,9 @@ export function Shade({ children, onClose, label, busy = false }: { children: Re
   </div>
 }
 
-/** R5H30 K38: `filename` null + `dibatasi` untuk lampiran yang tidak boleh dibuka akun ini (cuti Sakit). */
 export type LampiranItem = { id: string; filename: string | null; dibatasi?: boolean; size: number; uploadedBy?: string; uploadedByName?: string }
 export const MAKS_PDF = 5 * 1024 * 1024
 
-/**
- * Daftar lampiran PDF tersegel (R5H29; pola SumdaKarierR5H28): pratinjau, unggah (nama non-ASCII diganti
- * '_' karena server membaca nama multipart sebagai Latin-1), dan hapus. Otorisasi tetap di server;
- * `bisaUnggah`/`bisaHapus` hanya menyembunyikan tombol.
- */
 export function LampiranPdf({ judul, items, urlUnduh, unggah, hapus, bisaUnggah, bisaHapus, maks = 10 }: {
   judul: string; items: LampiranItem[]; urlUnduh: (l: LampiranItem) => string
   unggah: (fd: FormData) => Promise<unknown>; hapus: (l: LampiranItem) => Promise<unknown>
@@ -129,7 +109,6 @@ export function LampiranPdf({ judul, items, urlUnduh, unggah, hapus, bisaUnggah,
 
 export type PersonelCari = { id: string; nrp: string; nip?: string; nama: string; status: string; tanggalPensiun?: string }
 
-/** R5H37 K7: nomor personel satu baris berlabel — "NRP 87010001" atau "NIP 1987…"; '' bila keduanya kosong. */
 export function labelNomor(p: { nrp?: string | null; nip?: string | null }): string {
   if (p.nip) return `NIP ${p.nip}`
   if (p.nrp) return `NRP ${p.nrp}`
@@ -137,7 +116,6 @@ export function labelNomor(p: { nrp?: string | null; nip?: string | null }): str
 }
 const apiCari = makeApi({}, 'Master Personel tidak tersedia di server saat ini.')
 
-/** Pencarian personel (nama/NRP/NIP) dari Master Personel; `statusAktif` membatasi ke Aktif (R5H30; R5H33 K2). */
 export function CariPersonel({ onPilih, statusAktif }: { onPilih: (p: PersonelCari) => void; statusAktif: boolean }) {
   const [cari, setCari] = useState('')
   const [hasil, setHasil] = useState<PersonelCari[]>([])
@@ -158,7 +136,6 @@ export function CariPersonel({ onPilih, statusAktif }: { onPilih: (p: PersonelCa
   </>
 }
 
-/** Dialog satu isian alasan (tolak/batalkan, min. 8 karakter). */
 export function AlasanDialog({ judul, petunjuk, onClose, onSubmit }: { judul: string; petunjuk?: string; onClose: () => void; onSubmit: (alasan: string) => Promise<void> }) {
   const [alasan, setAlasan] = useState('')
   const [error, setError] = useState('')
@@ -179,22 +156,16 @@ export function AlasanDialog({ judul, petunjuk, onClose, onSubmit }: { judul: st
   </Shade>
 }
 
-/** Status alur pengajuan Sumda (Diajukan … Dibatalkan) — memakai gaya R5H28. */
 export function StatusPengajuan({ status }: { status: string }) {
   return <span className={`sdl-karier__status is-${status.toLowerCase()}`}>{status}</span>
 }
 
-/**
- * R5H57: daftar pilihan yang dikelola Superadmin (Master Data). Dimuat sekali per halaman; gagal → daftar kosong
- * (formulir tetap bisa menampilkan nilai tersimpan, server yang memutuskan).
- */
 export function useDaftar<T>(load: () => Promise<T>, awal: T): T {
   const [v, setV] = useState<T>(awal)
   useEffect(() => { let hidup = true; load().then(r => { if (hidup) setV(r) }).catch(() => {}); return () => { hidup = false } }, [])
   return v
 }
 
-/** R5H57: <option> dari daftar; nilai tersimpan di luar daftar (data lama/sebelum ganti nama) tampil "(data lama)". */
 export function OpsiDaftar({ daftar, lama }: { daftar: string[]; lama?: string }) {
   return <>
     {lama && !daftar.includes(lama) && <option value={lama}>{lama} (data lama)</option>}

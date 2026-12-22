@@ -2,34 +2,17 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { SumberPicker, type Sumber } from './SumberSuratR5H22'
 import { confirmDialog } from './UIFeedback'
 
-/**
- * R5H16: Tahap Pekerjaan dokumen Subbagren.
- *
- * Formulir dokumen (Unggah / Ubah) dengan bagian TAHAP PEKERJAAN: setiap blok
- * memilih satu pekerjaan dari dropdown (sesuai jenis dokumen), lalu isian dan
- * lampiran PDF pekerjaan itu muncul. Simpan tahap untuk diperiksa Kasubbagren
- * sebelum menambah tahap berikutnya.
- *
- * Daftar pekerjaan, field, dan slot berkas datang dari backend
- * (GET /tahap-katalog) supaya validasi dan tampilan memakai satu sumber.
- */
-
 export type KField = { key: string; label: string; type: 'text' | 'textarea' | 'date' | 'number' | 'select'; max: number; required?: boolean; half?: boolean; hint?: string; default?: string; options?: string[] }
-/** jenis 'office': PDF, Excel (.xlsx), atau Word (.docx); selain itu PDF saja. */
 export type KSlot = { slot: string; label: string; utama?: boolean; jenis?: 'office' }
 export type Katalog = { jenis: Record<string, string[]>; pekerjaan: Record<string, { label: string; form: string; fields: KField[]; berkas: KSlot[] }>; tanpaSah?: string[]; periode?: Record<string, 'bulan' | 'triwulan'>
-  /** R5H22: form yang bisa menautkan sumber surat -> kunci isian yang diisi dari sumber. */
   sumber?: Record<string, Partial<Record<'nomor' | 'tanggal' | 'dari' | 'perihal', string>>>
-  /** R5H25: tahap yang dinonaktifkan Superadmin di Master Data (jenis -> pekerjaan). Tidak ditawarkan untuk tahap BARU. */
   nonaktif?: Record<string, string[]> }
-/** R5H25: tahap ini dinonaktifkan di Master Data untuk jenis dokumen tersebut. */
 export const tahapNonaktif = (k: Katalog | null | undefined, jenis: string, pekerjaan: string) => Boolean(k?.nonaktif?.[jenis]?.includes(pekerjaan))
 export type Tahap = { id: string; pekerjaan: string; pekerjaanLabel: string; isian: Record<string, string>; version: number; createdAt: string; updatedAt: string; updatedByName: string; berkas: { id: string; slot: string; filename: string; size: number }[]
   createdBy: string; updatedBy: string; cekStatus: 'menunggu' | 'diterima' | 'dikembalikan'; cekNote: string; cekAt: string | null; cekByName: string | null; sumber?: Sumber | null }
 export type DokMeta = { id: string; jenis: string; periode?: string; judul: string; nomor: string; tanggal: string | null; keterangan: string; version: number; tahap: Tahap[] }
 
 type Api = <T>(path: string, method?: 'GET' | 'POST' | 'PUT' | 'DELETE', body?: unknown) => Promise<T>
-/** files: berkas baru per slot (diunggah saat Simpan); existing: lampiran tersimpan; drop: id lampiran yang akan dihapus. */
 type Block = { key: string; id?: string; version?: number; pekerjaan: string; isian: Record<string, string>; files: Record<string, File[]>; existing: Record<string, { id: string; filename: string }[]>; drop: string[]; dirty: boolean; sumber: Sumber | null; sumberUbah: boolean }
 
 const MAX_PDF = 20 * 1024 * 1024
@@ -46,12 +29,6 @@ const tgl = (d?: string) => d ? new Date(`${d}T12:00:00`).toLocaleDateString('id
 
 export function isDistribusi(k: Katalog | null, pekerjaan: string) { return k?.pekerjaan[pekerjaan]?.form === 'distribusi' }
 
-/**
- * mode 'create' : dokumen baru + tahap (boleh beberapa blok sekaligus).
- * mode 'edit'   : ubah data dokumen draft saja; tahap diubah dari register di Detail.
- * mode 'tahap'  : SATU tahap -- ubah tahap `tahapId`, atau tambah satu tahap baru bila
- *                 tahapId kosong (2026-11-17: formulir tetap pendek walau tahap banyak).
- */
 export function DokumenDialog({ mode, kind = 'dokumen', tahun, doc, tahapId, katalog, jenisOptions, api, onClose, onDone }: {
   mode: 'create' | 'edit' | 'tahap'; kind?: 'dokumen' | 'laporan' | 'revisi'; tahun: number; doc?: DokMeta; tahapId?: string; katalog: Katalog | null
   jenisOptions: [string, string][]; api: Api; onClose: () => void; onDone: (message: string, ok: boolean) => void
@@ -60,9 +37,6 @@ export function DokumenDialog({ mode, kind = 'dokumen', tahun, doc, tahapId, kat
   const nowYear = new Date().getFullYear()
   const tahunOptions = [...new Set([nowYear - 1, nowYear, nowYear + 1, nowYear + 2, tahun])].sort((a, b) => a - b)
   const [meta, setMeta] = useState({ jenis: doc?.jenis ?? jenisOptions[0]?.[0] ?? 'renstra', periode: doc?.periode ?? '', judul: doc?.judul ?? '', nomor: doc?.nomor ?? '', tanggal: doc?.tanggal ?? '', keterangan: doc?.keterangan ?? '' })
-  // Nomor tahap mengikuti urutan sebenarnya di dokumen; tahap baru melanjutkan
-  // setelah tahap terakhir yang tersimpan. Tahap yang sudah DITERIMA tetap bisa
-  // diubah, tetapi kembali "Menunggu dicek" setelah disimpan.
   const nomorTahap = (b: Block, list: Block[] = blocks) => {
     const all = doc?.tahap ?? []
     if (b.id) return all.findIndex(t => t.id === b.id) + 1
@@ -85,12 +59,9 @@ export function DokumenDialog({ mode, kind = 'dokumen', tahun, doc, tahapId, kat
     const list = katalog?.jenis[meta.jenis] ?? []
     return list
   }, [katalog, meta.jenis])
-  // R5H25: pilihan untuk tahap BARU tanpa yang dinonaktifkan; tahap tersimpan tetap memakai daftar lengkap.
   const pilihan = useMemo(() => allowed.filter(k => !tahapNonaktif(katalog, meta.jenis, k)), [allowed, katalog, meta.jenis])
   const hasTahap = allowed.length > 0
   const jenisLocked = mode === 'edit' && (doc?.tahap.length ?? 0) > 0
-  // Berapa kali tiap pekerjaan sudah dicatat (urutan bebas, boleh berulang -- mis. rapat
-  // berkali-kali): tahap tersimpan di luar formulir + blok lain di formulir ini.
   const timesUsed = (k: string, except: string) => {
     const inForm = new Set(blocks.map(b => b.id).filter(Boolean))
     return (doc?.tahap ?? []).filter(t => !inForm.has(t.id) && t.pekerjaan === k).length + blocks.filter(b => b.key !== except && b.pekerjaan === k).length
@@ -119,7 +90,6 @@ export function DokumenDialog({ mode, kind = 'dokumen', tahun, doc, tahapId, kat
     if (busy) return
     const periodeKind = katalog?.periode?.[meta.jenis]
     if (mode !== 'tahap' && periodeKind && !meta.periode) { setError(`Pilih ${periodeKind === 'bulan' ? 'bulan' : 'triwulan'} laporan.`); return }
-    // Laporan/revisi: judul boleh dikosongkan, diisi otomatis dari jenis + periode + tahun.
     const autoJudul = `${jenisOptions.find(([v]) => v === meta.jenis)?.[1] ?? ''}${meta.periode ? ` ${periodeLabel(meta.periode)}` : ''} ${tahunDok}`.trim()
     const judulFinal = meta.judul.trim() || (kind !== 'dokumen' ? autoJudul : '')
     if (mode !== 'tahap' && judulFinal.length < 3) { setError('Judul Dokumen wajib diisi (minimal 3 karakter).'); return }
@@ -147,11 +117,9 @@ export function DokumenDialog({ mode, kind = 'dokumen', tahun, doc, tahapId, kat
       if (mode === 'create') did = (await api<{ id: string }>('/dokumen', 'POST', { tahun: tahunDok, ...docPayload })).id
       else if (mode === 'edit' && doc) {
         const changed = docPayload.jenis !== doc.jenis || docPayload.periode !== (doc.periode ?? '') || docPayload.judul !== doc.judul || docPayload.nomor !== doc.nomor || docPayload.tanggal !== (doc.tanggal ?? '') || docPayload.keterangan !== doc.keterangan
-        // Kaitan program/kegiatan lama dipertahankan oleh pemanggil lewat doc (lihat DokumenR5H13).
         if (changed) await api(`/dokumen/${doc.id}`, 'PUT', { ...docPayload, ...linkOf(doc), version: doc.version })
       }
     } catch (err) { setBusy(false); setError(err instanceof Error ? err.message : 'Gagal menyimpan.'); return }
-    // Sejak titik ini dokumen sudah ada; kegagalan tahap tidak membatalkannya.
     try {
       for (const tid of removed) await api(`/dokumen/${did}/tahap/${tid}`, 'DELETE')
       for (const b of active) {
@@ -159,7 +127,6 @@ export function DokumenDialog({ mode, kind = 'dokumen', tahun, doc, tahapId, kat
         const sumber = b.sumber ? { jenis: b.sumber.jenis, id: b.sumber.id } : null
         if (!tid) tid = (await api<{ id: string }>(`/dokumen/${did}/tahap`, 'POST', { pekerjaan: b.pekerjaan, isian: trimmed(b.isian), ...(sumber ? { sumber } : {}) })).id
         else if (b.dirty) await api(`/dokumen/${did}/tahap/${tid}`, 'PUT', { isian: trimmed(b.isian), version: b.version, ...(b.sumberUbah ? { sumber } : {}) })
-        // Unggah dulu baru hapus: mengganti PDF bertanda tangan satu-satunya tidak ditolak.
         for (const [slot, list] of Object.entries(b.files)) {
           for (const file of list) {
             const form = new FormData(); form.append('file', file)
@@ -268,19 +235,16 @@ export function DokumenDialog({ mode, kind = 'dokumen', tahun, doc, tahapId, kat
 function trimmed(isian: Record<string, string>) {
   return Object.fromEntries(Object.entries(isian).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v !== ''))
 }
-/** Kaitan program/kegiatan lama ikut dikirim ulang supaya tidak terhapus saat Ubah. */
 function linkOf(doc: DokMeta & { program?: { id: string } | null; kegiatan?: { id: string } | null }) {
   return { programId: doc.kegiatan ? '' : doc.program?.id ?? '', kegiatanId: doc.kegiatan?.id ?? '' }
 }
 
-/** Garis tahap di baris dokumen: pekerjaan, tanggal utama, lampiran. */
 export function TahapList({ tahap, katalog, onPreview }: { tahap: Tahap[]; katalog: Katalog | null; onPreview: (t: Tahap, lampiranId: string, filename: string) => void }) {
   if (!tahap.length) return null
   return <ol className="sdl-progar__tahap">
     {tahap.map(t => {
       const p = katalog?.pekerjaan[t.pekerjaan]
       const date = t.isian.tanggal || t.isian.rapatTanggal || t.isian.sprinTanggal || t.isian.suratTanggal || t.isian.ttdTanggal
-      // R5H22: tahap bertaut sumber tidak wajib mengunggah PDF surat (dibuka dari sumbernya).
       const missing = t.sumber ? [] : (p?.berkas ?? []).filter(s => s.utama && !t.berkas.some(b => b.slot === s.slot))
       return <li key={t.id}>
         <span className="sdl-progar__tahap-name">✓ {t.pekerjaanLabel}</span>{date && <span className="sdl-progar__muted"> · {tgl(date)}</span>}
@@ -291,7 +255,6 @@ export function TahapList({ tahap, katalog, onPreview }: { tahap: Tahap[]; katal
   </ol>
 }
 
-/** "Notulen rapat", atau "Notulen rapat (2)" bila slot yang sama berisi beberapa berkas. */
 export function lampiranLabel(t: Tahap, b: Tahap['berkas'][number], slots?: KSlot[]) {
   const label = slots?.find(s => s.slot === b.slot)?.label ?? b.slot
   const same = t.berkas.filter(x => x.slot === b.slot)
@@ -302,19 +265,16 @@ export function cekLabel(s?: Tahap['cekStatus']) {
   return s === 'diterima' ? 'Diterima' : s === 'dikembalikan' ? 'Dikembalikan' : 'Menunggu dicek'
 }
 
-/** Tanggal utama tahap: field bertipe tanggal pertama di katalog yang terisi. */
 export function tanggalTahap(t: Tahap, katalog: Katalog | null) {
   for (const f of katalog?.pekerjaan[t.pekerjaan]?.fields ?? []) if (f.type === 'date' && t.isian[f.key]) return t.isian[f.key]
   return ''
 }
-/** Ringkasan satu baris: dua isian teks pertama (bukan tanggal) sesuai urutan katalog. */
 export function ringkasTahap(t: Tahap, katalog: Katalog | null) {
   const vals = (katalog?.pekerjaan[t.pekerjaan]?.fields ?? []).filter(f => f.type !== 'date' && t.isian[f.key]).slice(0, 2)
     .map(f => f.type === 'number' ? `${t.isian[f.key]} ${f.label.replace(/^jumlah\s+/i, '').toLowerCase()}` : t.isian[f.key].replace(/\s+/g, ' '))
   const out = vals.join(' · ')
   return out.length > 80 ? `${out.slice(0, 79)}…` : out
 }
-/** Urutan kemunculan pekerjaan yang sama ("ke-2 dari 3"); total 1 berarti tidak berulang. */
 export function ulangKe(all: Tahap[], t: Tahap) {
   const same = all.filter(x => x.pekerjaan === t.pekerjaan)
   return { ke: same.indexOf(t) + 1, total: same.length }
@@ -322,7 +282,6 @@ export function ulangKe(all: Tahap[], t: Tahap) {
 
 export const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 const ROMAWI = ['I', 'II', 'III', 'IV']
-/** "B10" -> "Oktober", "TW3" -> "Triwulan III", "" -> "". */
 export function periodeLabel(p?: string) {
   if (!p) return ''
   if (p.startsWith('B')) return BULAN[Number(p.slice(1)) - 1] ?? p

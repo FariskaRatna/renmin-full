@@ -6,14 +6,6 @@ import './SumdaPersonelR5H27.css'
 import './SumdaR5H34.css'
 import './SumdaR5H52.css'
 
-/**
- * R5H52: impor berkas Excel absen bulanan (47 sheet per bagian, atau sheet Gabungan). Tiga langkah seperti impor Kendaraan
- * (R5H46): pratinjau tanpa menulis DB → simpan bersidik + `harap`. Impor membangun formasi (bagian, jabatan, DSP) dan hanya
- * mengisi Status (penugasan) + Jabatan lama di Master (K2; sel kosong tidak menghapus, R7). Selisih kolom lain hanya dilaporkan.
- * Backend: POST /absen/impor?mode=pratinjau|simpan[&sheet=][&sidik=&harap=] (pratinjau R+M; simpan +personel.update).
- * R5H55: sheet KELUAR-MASUK → register Keluar-Masuk; kolom NO SURAT/TMT MULAI/TMT BERAKHIR → riwayat Sprin. Semua masalahnya peringatan.
- */
-
 type Ringkasan = {
   baris: number; slot: number; terisi: number; lowong: number; bagianBaru: number; bagianBerubah: number
   formasiBaru: number; formasiBerubah: number; formasiSama: number; personelBerubah: number; personelSama: number

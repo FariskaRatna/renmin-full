@@ -7,20 +7,6 @@ import { confirmDialog, showToast } from './UIFeedback'
 import { REVISI_ANGGARAN, RINGKASAN_JENIS, RevisiAnggaran, RingkasanRealisasi } from './DalgarR5H19'
 import './ProgarR5H11.css'
 
-/**
- * R5H13: Dokumen Perencanaan (Renstra, Renja, RKA-K/L, DIPA, POK, TOR/KAK, RAB).
- *
- * Unggah -> lampirkan PDF -> Kasubbagren MENGESAHKAN (pengunggah tidak boleh
- * mengesahkan sendiri). Revisi = dokumen baru yang menggantikan dokumen sah;
- * versi lama tetap bisa dibuka. Dokumen bisa dikaitkan ke program/kegiatan.
- *
- * Dua menu memakai komponen ini (2026-11-16):
- *   mode 'rancang' = Dokumen Perancangan: draft, menunggu pengesahan, ditolak.
- *   mode 'final'   = Dokumen Final: yang sah dan berlaku, + riwayat & Buat Revisi.
- * Data dan endpoint sama; pembagiannya hanya di layar.
- */
-
-/** Lampiran tingkat dokumen, di luar tahap pekerjaan (migrasi 063). */
 type LampiranDok = { id: string; jenis: 'pdf' | 'xlsx' | 'docx'; filename: string; size: number; uploadedAt: string; uploadedByName: string }
 const LAMPIRAN_DOK_ACCEPT = '.pdf,.xlsx,.docx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 const ukuran = (n: number) => n >= 1048576 ? `${(n / 1048576).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`
@@ -33,22 +19,13 @@ export const JENIS: [string, string][] = [['rancangan_renstra', 'Rancangan Renst
   ['rkks_renbut', 'RKKS Renbut'], ['rkks_pagu_indikatif', 'RKKS Pagu Indikatif'], ['rkks_pagu_anggaran', 'RKKS Pagu Anggaran'], ['rkks_pagu_alokasi', 'RKKS Pagu Alokasi'],
   ['rka_kl', 'RKA-K/L'], ['dipa', 'DIPA'], ['revisi_dipa', 'Revisi DIPA'], ['pok', 'POK'], ['rendisgar', 'Rendisgar'], ['rengiat', 'Rengiat'], ['renaksi', 'Renaksi'],
   ['perjanjian_kinerja', 'Perjanjian Kinerja'], ['tor_kak', 'TOR/KAK'], ['rab', 'RAB'], ['lainnya', 'Lainnya'],
-  // R5H17 -- DALGAR
   ['lap_lra', 'LRA'], ['lap_penggunaan_anggaran', 'Laporan Penggunaan Anggaran'], ['lap_eka_pn', 'Laporan EKA PN'],
   ['lap_capaian_kinerja', 'Laporan Capaian Kinerja'], ['lap_lkip', 'LKIP'], ['lap_hibah', 'Laporan Hibah'],
   ['revisi_pok', 'Revisi POK'], ['revisi_rpd', 'Revisi RPD']]
-/** R5H17: jenis milik menu DALGAR; Dokumen Perancangan/Final tidak menampilkannya. */
 const LAPORAN = ['lap_lra', 'lap_penggunaan_anggaran', 'lap_eka_pn', 'lap_capaian_kinerja', 'lap_lkip', 'lap_hibah']
 const REVISI = ['revisi_pok', 'revisi_rpd']
 const DALGAR = [...LAPORAN, ...REVISI]
-/**
- * 2026-11-22 (keputusan pemilik): Revisi DIPA TAMPIL di menu Revisi Anggaran (DALGAR), bukan di Dokumen
- * Perancangan/Final. Hanya pindah tempat: alurnya tetap dokumen sah (unggah PDF -> disahkan Kasubbagren,
- * bisa direvisi), tetap dasar pagu dan target tautan "DIPA baru" Revisi RPD. Ia SENGAJA tidak masuk
- * DALGAR/REVISI (yang mengatur alur Selesai). DIPA awal tetap di PROGAR.
- */
 const PINDAH_KE_REVISI = ['revisi_dipa']
-/** Dokumen beralur sah (bukan laporan/revisi POK-RPD), di menu mana pun ia tampil. */
 const alurDokumen = (d: { jenis: string }) => !DALGAR.includes(d.jenis)
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
@@ -115,11 +92,6 @@ async function api<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 
   }
   return r.json() as Promise<T>
 }
-/**
- * Rantai revisi: setiap dokumen dikelompokkan ke akar rantainya (dokumen pertama
- * yang tidak menunjuk dokumen lain lewat penggantiDari), urut waktu dibuat.
- * Disusun di layar dari daftar yang sudah dimuat (semua tahun), jadi tidak perlu endpoint baru.
- */
 function buildChains(docs: Doc[]): Map<string, Doc[]> {
   const byId = new Map(docs.map(d => [d.id, d]))
   const rootOf = (d: Doc) => { let cur = d; const seen = new Set<string>(); while (cur.penggantiDari && byId.has(cur.penggantiDari) && !seen.has(cur.id)) { seen.add(cur.id); cur = byId.get(cur.penggantiDari)! } return cur.id }
@@ -133,8 +105,6 @@ const tgl = (d: string | null) => d ? new Date(`${d}T12:00:00`).toLocaleDateStri
 
 export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, onOpenFinal, onOpenSumber }: { userId: string; mode?: 'rancang' | 'final' | 'laporan' | 'revisi'; onOpenRancang?: () => void; onOpenFinal?: () => void; onOpenSumber?: (s: Sumber) => void }) {
   const final = mode === 'final'
-  // R5H17: menu DALGAR "Laporan" / "Revisi Anggaran" memakai daftar yang sama, tanpa
-  // pemisahan perancangan/final (yang selesai tetap di daftar, disaring lewat Status).
   const dalgar = mode === 'laporan' || mode === 'revisi'
   const kind = mode === 'laporan' ? 'laporan' as const : mode === 'revisi' ? 'revisi' as const : 'dokumen' as const
   const groupJenis = mode === 'laporan' ? LAPORAN : mode === 'revisi' ? [...REVISI, ...PINDAH_KE_REVISI] : null
@@ -143,7 +113,6 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
   const [jenisF, setJenisF] = useState('')
   const [statusF, setStatusF] = useState<'' | 'proses' | 'selesai'>('')
   const thisYear = new Date().getFullYear()
-  // Semua tahun dimuat sekaligus; tahun anggaran hanya filter tampilan (2026-11-16).
   const [tahun, setTahun] = useState<number | 'semua'>('semua')
   const [docs, setDocs] = useState<Doc[] | null>(null)
   const [tree, setTree] = useState<Tree | null>(null)
@@ -151,22 +120,16 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
   const [dialog, setDialog] = useState<Dialog | null>(null)
-  // Formulir dokumen + Tahap Pekerjaan (R5H16).
   const [dokDialog, setDokDialog] = useState<{ mode: 'create' | 'edit' | 'tahap'; doc?: Doc; tahapId?: string } | null>(null)
-  // Dokumen yang detailnya sedang dibuka (id; isinya diambil ulang dari daftar setiap muat).
   const [detailId, setDetailId] = useState<string | null>(null)
   const [katalog, setKatalog] = useState<Katalog | null>(null)
-  // Riwayat versi yang sedang dibuka (daftar versi satu rantai), atau null.
   const [riwayat, setRiwayat] = useState<Doc[] | null>(null)
   const [uploading, setUploading] = useState('')
-  // Dokumen dibuka di jendela pratinjau (bukan diunduh) supaya pemeriksa cukup melihat.
   const [preview, setPreview] = useState<{ url: string; name: string; mime: string } | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const lampRef = useRef<HTMLInputElement | null>(null)
   const target = useRef<Doc | null>(null)
 
-  // Nomor muat terakhir: respons tahun lama yang tiba belakangan (mis. ganti tahun
-  // saat muat pertama belum selesai) dibuang supaya tidak menimpa tahun terpilih.
   const loadSeq = useRef(0)
   const load = useCallback(async () => {
     const seq = ++loadSeq.current
@@ -201,11 +164,6 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
     { key: 'judul', label: 'Judul Dokumen', required: true, max: 240, placeholder: 'mis. DIPA Satker Densus 88 AT Polri TA 2026' },
     { key: 'nomor', label: 'Nomor Dokumen', max: 120, half: true, placeholder: 'mis. SP DIPA-060.01.1.xxxxx/2026' },
     { key: 'tanggal', label: 'Tanggal Dokumen', type: 'date', max: 10, half: true },
-    // Disembunyikan atas permintaan pemilik (2026-11-16): isian ini membingungkan
-    // karena hanya cocok untuk sebagian jenis dokumen (TOR/KAK, RAB). Backend
-    // tetap menerima programId/kegiatanId; nilai lama dipertahankan saat Ubah/Revisi
-    // karena `values.link` tetap diisi dari linkOf(d).
-    // { key: 'link', label: 'Terkait Program / Kegiatan', type: 'select', max: 80, options: linkOptions, hint: 'Opsional. Hanya program/kegiatan tahun yang sama.' },
     { key: 'keterangan', label: 'Keterangan', type: 'textarea', max: 1000 },
   ]
   const chains = useMemo(() => buildChains(docs ?? []), [docs])
@@ -217,10 +175,8 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
   const tambahTahap = (d: Doc) => setDokDialog({ mode: 'tahap', doc: d })
   const ubahTahap = (d: Doc, t: Tahap) => setDokDialog({ mode: 'tahap', doc: d, tahapId: t.id })
   const punyaTahap = (d: Doc) => (katalog?.jenis[d.jenis] ?? []).length > 0
-  // Jenis RKKS/pagu (no. 5-8 alur Densus 88) tidak disahkan: langsung SELESAI (keputusan 2026-11-17).
   const tanpaSah = (d: Doc) => Boolean(katalog?.tanpaSah?.includes(d.jenis))
   const bisaSelesai = (d: Doc) => tanpaSah(d) && d.status === 'draft' && !d.final
-  // Revisi RPD (2026-11-18): wajib sampai DIPA baru terbit (tahap diterima + PDF DIPA) dan DIPA ditautkan.
   const dipaTerbit = (d: Doc) => d.tahap.find(t => t.pekerjaan === 'dipa_baru' && t.cekStatus === 'diterima' && t.berkas.some(b => b.slot === 'dipa'))
   const syaratDipa = (d: Doc) => d.jenis !== 'revisi_rpd' || (Boolean(dipaTerbit(d)) && Boolean(d.dipaId))
   const siapSelesai = (d: Doc) => d.tahap.length > 0 && semuaDiterima(d) && syaratDipa(d)
@@ -238,7 +194,6 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
       values: { dipaId: d.dipaId ?? cocok?.id ?? '' }, submitLabel: 'Simpan',
       onSubmit: v => run(() => api(`/dokumen/${d.id}/dipa`, 'PUT', { dipaId: v.dipaId, version: d.version }), v.dipaId ? 'DIPA terkait disimpan.' : 'Tautan DIPA dilepas.') })
   }
-  /** Baris tautan Revisi RPD <-> DIPA di detail dokumen. */
   const tautanDipa = (d: Doc): ReactNode => {
     const buka = (x: Doc) => <button key={x.id} type="button" className="sdl-progar__file is-full" onClick={() => setDetailId(x.id)} title="Buka dokumen">{x.jenisLabel} — {x.judul}{x.nomor ? ` (${x.nomor})` : ''}</button>
     if (d.jenis === 'revisi_rpd') {
@@ -252,13 +207,9 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
     }
     return null
   }
-  // Tahap masih bisa ditambah: draft, atau sah tetapi belum final dan belum digantikan.
-  // PDF utama: PDF yang diunggah langsung, atau (jenis bertahap) "Dokumen yang sudah
-  // ditandatangani" dari tahap pengesahan -- keputusan pemilik 2026-11-17.
   const signedOf = (d: Doc) => d.tahap.flatMap(t => t.berkas.filter(b => b.slot === 'dokumen_sah').map(b => ({ t, b })))
   const hasPdf = (d: Doc) => Boolean(d.berkas) || signedOf(d).length > 0
   const semuaDiterima = (d: Doc) => d.tahap.every(t => t.cekStatus === 'diterima')
-  // Tahap yang menunggu dicek oleh akun ini (bukan hasil ubahannya sendiri).
   const perluDicek = (d: Doc) => canSahkan && tahapTerbukaRaw(d) ? d.tahap.filter(t => t.cekStatus === 'menunggu' && t.updatedBy !== userId).length : 0
   const tahapTerbukaRaw = (d: Doc) => !d.final && (d.status === 'draft' || (d.status === 'disahkan' && !d.digantikan))
   async function cek(d: Doc, t: Tahap, keputusan: 'diterima' | 'dikembalikan', catatan = '') {
@@ -294,7 +245,6 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
     await guard(() => run(() => api(`/dokumen/${d.id}/final`, 'POST', { final: jadi, version: d.version }), jadi ? (dalgar ? `Ditandai ${kata.toLowerCase()}.` : `Dokumen ditandai ${kata.toLowerCase()} dan pindah ke Dokumen Final.`) : (dalgar ? 'Dibuka kembali.' : 'Dokumen dikembalikan ke Dokumen Perancangan.')))
   }
   function pick(d: Doc) { target.current = d; fileRef.current?.click() }
-  // Lampiran dokumen (di luar tahap): bisa diubah selama belum final; terkunci setelah Final (2026-11-18).
   const lampiranTerbuka = (d: Doc) => canManage && !d.final && (d.status === 'draft' || (d.status === 'disahkan' && !d.digantikan))
   function pickLampiran(d: Doc) { target.current = d; lampRef.current?.click() }
   async function onLampiran(list: FileList | null) {
@@ -335,20 +285,14 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
 
   if (caps && !caps.canRead) return <div className="sdl-progar"><div className="panel sdl-progar__empty"><strong>Tidak ada akses</strong><p>Akun ini belum diberi kewenangan membaca dokumen perencanaan Subbagren.</p></div></div>
 
-  // Versi yang sudah digantikan tidak tampil di daftar; ia dilihat lewat tombol
-  // Riwayat pada versi terbarunya (menggantikan centang "Tampilkan versi lama").
-  // Perancangan = belum final (draft, ditolak, atau sah tetapi belum ditandai final);
-  // Final = sah DAN ditandai final. Keduanya tanpa versi yang sudah digantikan.
   const inYear = (d: Doc) => tahun === 'semua' || d.tahun === tahun
   const isFinal = (d: Doc) => d.final
   const visible = (docs ?? []).filter(d => inYear(d) && !d.digantikan && inGroup(d) && (dalgar
     ? (!jenisF || d.jenis === jenisF) && (!statusF || (statusF === 'selesai') === d.final)
     : (final ? isFinal(d) : !isFinal(d))))
-  // Final: revisi yang sedang dirancang (draft yang menunjuk dokumen sah ini).
   const draftRevisi = (d: Doc) => (docs ?? []).find(x => x.penggantiDari === d.id && x.status === 'draft')
   const otherCount = dalgar ? 0 : (docs ?? []).filter(d => inYear(d) && !d.digantikan && inGroup(d) && (final ? !isFinal(d) : isFinal(d))).length
   const thn = tahun === 'semua' ? '' : ` tahun ${tahun}`
-  // Satu tabel: urut jenis (sesuai daftar JENIS), lalu tahun terbaru, lalu terbaru dibuat.
   const tahapRingkas = (d: Doc) => {
     if (!d.tahap.length) return null
     const n = d.tahap.filter(t => t.cekStatus === 'menunggu').length, k = d.tahap.filter(t => t.cekStatus === 'dikembalikan').length
@@ -357,7 +301,6 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
   }
   const jenisRank = (j: string) => JENIS.findIndex(([k]) => k === j)
   const antreCek = visible.filter(d => perluDicek(d) > 0 || (canSahkan && d.status === 'draft' && !tanpaSah(d) && hasPdf(d) && d.createdBy !== userId))
-  // DALGAR: terbaru di atas (tahun, lalu periode); dokumen: urut jenis dulu.
   const rows = [...(hanyaCek ? antreCek : visible)].sort((a, b) => (dalgar ? 0 : jenisRank(a.jenis) - jenisRank(b.jenis)) || b.tahun - a.tahun || b.periode.localeCompare(a.periode) || b.createdAt.localeCompare(a.createdAt))
   const status = (d: Doc) => tanpaSah(d) ? (d.final ? { cls: 'is-disetujui', label: 'Selesai' } : { cls: 'is-draft', label: 'Dalam proses' }) : d.digantikan ? { cls: 'is-kosong', label: 'Digantikan revisi' } : d.status === 'disahkan' ? (d.final ? { cls: 'is-disetujui', label: 'Final' } : { cls: 'is-disetujui', label: 'Sah · belum final' }) : d.status === 'ditolak' ? { cls: 'is-ditolak', label: 'Ditolak' } : hasPdf(d) ? { cls: 'is-draft', label: 'Menunggu pengesahan' } : { cls: 'is-draft', label: punyaTahap(d) ? 'Draf' : 'Draf · PDF belum dilampirkan' }
 
@@ -463,12 +406,6 @@ export default function DokumenR5H13({ userId, mode = 'rancang', onOpenRancang, 
   </div>
 }
 
-/**
- * Riwayat versi satu dokumen: v1 (paling lama) sampai versi terbaru, masing-masing
- * dengan status, pengunggah, keputusan, dan PDF-nya. Baca saja -- aksi tetap di
- * baris daftar. PDF yang pernah DIGANTI saat draft tidak ada di sini: backend
- * R5H13 menimpanya (diperbaiki di R5H15).
- */
 function RiwayatDialog({ versions, previewOpen, onClose, onPreview }: { versions: Doc[]; previewOpen: boolean; onClose: () => void; onPreview: (d: Doc) => void }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && !previewOpen && !e.defaultPrevented) { e.preventDefault(); onClose() } }
@@ -497,13 +434,6 @@ function RiwayatDialog({ versions, previewOpen, onClose, onPreview }: { versions
   </div>
 }
 
-/**
- * Detail satu dokumen (2026-11-17): data dokumen, status, PDF utama, dan semua
- * tahap pekerjaan beserta isian dan lampirannya. Aksi (tambah tahap, ubah,
- * tandai final) dikirim pemanggil sesuai hak dan status. Esc menutup, kecuali
- * ada dialog lain di atasnya (`blocked`).
- */
-/** Isian tahap dalam urutan field katalog; kunci yang tidak dikenal di belakang. */
 function orderedIsian(t: Tahap, katalog: Katalog | null): [string, string][] {
   const order = katalog?.pekerjaan[t.pekerjaan]?.fields.map(f => f.key) ?? []
   const rank = (k: string) => { const i = order.indexOf(k); return i < 0 ? order.length : i }
@@ -515,8 +445,6 @@ function DetailDialog({ doc, lampiranDok, tanpaSah, showApprovalDetails, showAng
   showApprovalDetails: boolean; signed: { t: Tahap; b: Tahap['berkas'][number] }[]; tahapActions: (t: Tahap) => ReactNode; onUbahTahap?: (t: Tahap) => void; onOpenSumber?: (s: Sumber) => void
   onClose: () => void; onPreview: (url: string, name: string) => void; onRiwayat?: () => void
 }) {
-  // Register tahap (2026-11-17): satu baris per tahap; menekan pekerjaannya membuka
-  // HALAMAN detail tahap di dialog yang sama (bukan baris yang melebar ke bawah).
   const [lihat, setLihat] = useState<string | null>(null)
   const [saring, setSaring] = useState('')
   useEffect(() => {
@@ -542,7 +470,6 @@ function DetailDialog({ doc, lampiranDok, tanpaSah, showApprovalDetails, showAng
   const badgeCek = (t: Tahap) => <span className={`sdl-progar__badge ${t.cekStatus === 'diterima' ? 'is-disetujui' : t.cekStatus === 'dikembalikan' ? 'is-ditolak' : 'is-draft'}`}>{cekLabel(t.cekStatus)}</span>
   const judulTahap = (t: Tahap) => { const u = ulangKe(doc.tahap, t); return `${t.pekerjaanLabel}${u.total > 1 ? ` ke-${u.ke}` : ''}` }
 
-  // ---------- Halaman detail satu tahap ----------
   const tv = lihat ? doc.tahap.find(t => t.id === lihat) : undefined
   if (lihat && tv) {
     const nav = shown.includes(tv) ? shown : doc.tahap
@@ -589,7 +516,6 @@ function DetailDialog({ doc, lampiranDok, tanpaSah, showApprovalDetails, showAng
     </div>
   }
 
-  // ---------- Halaman dokumen ----------
   return <div className="sdl-progar__shade" role="presentation" onMouseDown={e => { if (e.target === e.currentTarget && !blocked) onClose() }}>
     <div ref={dialogRef} className="sdl-progar__dialog sdl-progar__detail" role="dialog" aria-modal="true" aria-labelledby="sdl-detail-title">
       <header><span className="sdl-progar__eyebrow">{doc.jenisLabel} · TA {doc.tahun}</span>
@@ -604,7 +530,6 @@ function DetailDialog({ doc, lampiranDok, tanpaSah, showApprovalDetails, showAng
         {showApprovalDetails && (tanpaSah ? <><dt>Pengesahan</dt><dd className="sdl-progar__muted">Tidak diperlukan — dokumen ditandai Selesai setelah semua tahap diterima Kasubbagren.</dd></> : <><dt>PDF dokumen</dt><dd>{doc.berkas && <button type="button" className="sdl-progar__file" onClick={() => onPreview(`${BASE}/dokumen/${doc.id}/berkas`, doc.berkas!.filename)}>👁 {doc.berkas.filename}</button>}
           {signed.map(({ t, b }) => <button key={b.id} type="button" className="sdl-progar__file" onClick={() => onPreview(`${BASE}/dokumen/${doc.id}/tahap/${t.id}/lampiran/${b.id}`, b.filename)}>👁 {b.filename}</button>)}
           {!doc.berkas && !signed.length && <span className="sdl-progar__muted">{(() => {
-            // R5H25: arahkan ke tahap pengesahan yang masih aktif; bila semuanya nonaktif, unggah langsung ke dokumen.
             const sah = (katalog?.jenis[doc.jenis] ?? []).find(p => !tahapNonaktif(katalog, doc.jenis, p) && katalog?.pekerjaan[p]?.berkas.some(s => s.slot === 'dokumen_sah'))
             return sah ? `Belum ada — lampirkan “Dokumen yang sudah ditandatangani” di tahap ${katalog!.pekerjaan[sah].label}` : katalog?.jenis[doc.jenis]?.length ? 'Belum ada — unggah PDF bertanda tangan ke dokumen ini' : 'Belum ada'
           })()}</span>}</dd></>)}

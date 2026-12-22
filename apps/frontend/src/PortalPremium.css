@@ -1,8 +1,3 @@
-/* SIERA DELTA LIMA | R5E UX03 Premium Portal Polish
-   Only premium portal, top navigation and footer styling.
-   No network fonts, no external dependencies, no decorative asset duplication. */
-
-/* Modern premium type stack: uses installed faces, never remote font loading. */
 .portal-refined {
   --sdl-premium-gold: #d8b576;
   --sdl-premium-gold-deep: #b48a4e;
@@ -11,7 +6,6 @@
   isolation: isolate;
 }
 
-/* Keep the existing spacious landing; soften the large background without noise. */
 .portal-main:has(.portal-refined) {
   background:
     radial-gradient(ellipse 680px 430px at 96% 91%, rgba(183, 197, 220, .12), transparent 75%),
@@ -32,7 +26,6 @@
   overflow: hidden;
   isolation: isolate;
 }
-/* A thin architectural mesh: visible only as texture, not an illustration. */
 .portal-refined .portal-clean__intro::before {
   content: "";
   position: absolute;
@@ -92,7 +85,6 @@
   line-height: 1.8;
   letter-spacing: .005em;
 }
-/* Official existing logo is a blended watermark, not a sticker in a box. */
 .portal-refined .portal-clean__brand-art {
   position: absolute;
   z-index: 1;
@@ -123,7 +115,6 @@
   filter: drop-shadow(0 8px 22px rgba(0,0,0,.10));
 }
 
-/* Four polished cards, a single navy/gold vocabulary instead of pastel tiles. */
 .portal-refined .portal-clean__units { margin-top: 34px; }
 .portal-refined .portal-clean__section-head { margin-bottom: 15px; }
 .portal-refined .portal-clean__section-head .portal-clean__eyebrow { color: #aa7f45; }
@@ -147,7 +138,6 @@
   overflow: hidden;
   transition: transform .23s cubic-bezier(.2,.65,.25,1), box-shadow .23s ease, border-color .23s ease, background .23s ease;
 }
-/* Restrained gold glint in place of competing per-unit color stripes. */
 .portal-refined .portal-clean__unit::before {
   content: "";
   position: absolute;
@@ -199,7 +189,6 @@
 }
 .portal-refined .portal-clean__unit:focus-visible { outline: 3px solid #c8a36a; outline-offset: 4px; }
 
-/* Premium polish in the shared compact header without changing its structure. */
 .sdl-header .brand-words strong { letter-spacing: .025em; }
 .sdl-nav-clean .header-text-btn,
 .sdl-nav-clean .sdl-nav-menu>summary {
@@ -210,7 +199,6 @@
   box-shadow: 0 -3px 15px rgba(34,52,76,.014);
 }
 
-/* Responsive refinements — never overlay text with the watermark. */
 @media (max-width: 1080px) {
   .portal-refined .portal-clean__grid { gap: 13px; }
   .portal-refined .portal-clean__intro-copy { max-width: 75%; }
@@ -233,7 +221,6 @@
   .portal-refined .portal-clean__unit strong { font-size: 11px; }
   .portal-refined .portal-clean__unit-action { font-size: 10px; }
 }
-/* Dark theme inherits the shared palette with explicit readable premium cards. */
 :root[data-theme="dark"] .portal-refined .portal-clean__intro,
 [data-theme="dark"] .portal-refined .portal-clean__intro {
   background:
@@ -273,9 +260,6 @@
 }
 
 
-/* R5E UX03A — Scale & Color Accents, layered on verified UX03.
-   Retain hero/nav structure; restore four existing inline unit colors.
-   No remote assets, no injected dummy data, no workflow changes. */
 @media (min-width: 1081px) {
   .portal-refined.portal-clean {
     width: min(1250px, 100%);
@@ -313,7 +297,6 @@
               linear-gradient(156deg, #ffffff, #fbfcfe);
   box-shadow: 0 12px 33px rgba(20, 44, 72, .073), 0 2px 7px rgba(20,44,72,.024);
 }
-/* Per-unit color comes from the existing React unit registry. */
 .portal-refined .portal-clean__unit::before {
   height: 0;
   opacity: 0;
@@ -346,7 +329,6 @@
   }
 }
 .portal-refined .portal-clean__unit:focus-visible { outline-color: var(--unit, #c8a36a); }
-/* Keep per-unit identity against dark-theme overrides in UX03. */
 [data-theme="dark"] .portal-refined .portal-clean__unit {
   background: radial-gradient(ellipse 200px 140px at 100% 0%, rgba(255,255,255,.047), transparent 92%),
               linear-gradient(145deg,#1c2d42,#172638);

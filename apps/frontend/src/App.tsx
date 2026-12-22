@@ -1,4 +1,3 @@
-// R5F24-v5: remove obsolete R5F8 Executive frontend access gate.
 import UIFeedbackHost from './UIFeedback'
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from 'react'
 import DevelopmentChecklist from './DevelopmentChecklist'
@@ -56,29 +55,20 @@ import UrminR5D from './UrminR5D'
 import SmartUnitDashboard from './SmartUnitDashboard'
 import UrminCommandDashboard from './UrminCommandDashboard'
 
-/** R5H45: tiga menu dokumen bertahap Subbagbinfung, satu halaman. */
 const MENU_DOKUMEN_BERTAHAP: Record<string, MenuDokumen | undefined> = { perkap: MENU_PERKAP, perkasatfung: MENU_PERKASATFUNG, sop: MENU_SOP }
 
 type Theme = 'light' | 'dark'
-// Server menolak proof CAPTCHA (captcha_invalid): kedaluwarsa atau sudah dipakai.
 class CaptchaRejected extends Error { constructor(){ super('CAPTCHA kedaluwarsa atau sudah dipakai. Verifikasi lagi.') } }
 type Screen = { view: 'portal' | 'executive' | 'arahan' | 'executive' | 'inbox' | 'tasks' | 'workspace' | 'roadmap' | 'security' | 'roles' | 'users' | 'master' | 'delegations' | 'profile' | 'login-preview'; unit?: UnitKey; menu?: string; tab?: string; recordID?: string; create?: boolean; sub?: RenSub }
 type IconName = 'grid'|'inbox'|'send'|'clipboard'|'calendar'|'archive'|'chart'|'users'|'book'|'file'|'fileCheck'|'layers'|'target'|'shield'|'folder'|'package'|'wrench'|'graduation'|'search'|'arrow'|'back'|'chevron'|'menu'|'x'|'sun'|'moon'|'bell'|'user'|'lock'|'clock'|'check'|'refresh'|'activity'|'database'|'settings'|'eye'|'list'|'info'|'external'|'key'|'mail'|'plus'|'handshake'|'truck'|'flow'
-/** R5H33 K14 (notulen "hide dulu"): menu Sumda yang disembunyikan. Data, endpoint, dan cabang render tetap ada. */
 const SUMDA_TERSEMBUNYI=['kesejahteraan','kinerja']
 type UnitKey = 'urmin' | 'ren' | 'sumda' | 'binfung'
-// SUBBAGREN dibagi dua ruang kerja. Klik SUBBAGREN membuka halaman pilihan
-// dulu; modul di sidebar hanya yang termasuk ruang kerja yang dipilih.
-// Ini pengelompokan NAVIGASI saja, otorisasi tetap sepenuhnya di backend.
 type RenSub = 'progar' | 'pagu' | 'sdm' | 'logistik' | 'pengadaan'
 type SubDef = {id:RenSub;title:string;name:string;description:string;icon:IconName;modules:string[]}
 const renSubs: SubDef[] = [
   {id:'progar',title:'PROGAR',name:'Program & Perencanaan',description:'Dokumen perancangan dan dokumen final beserta tahap pekerjaan dan estimasi anggarannya.',icon:'file',modules:['perencanaan','dokumen-final']},
   {id:'pagu',title:'DALGAR',name:'Pengendalian Anggaran',description:'Data LRA resmi myinterest, laporan anggaran dan kinerja, serta revisi anggaran.',icon:'layers',modules:['myinterest','laporan','revisi-anggaran']}
 ]
-// R5H35 (pemilik 2026-12-03): SUBBAGSUMDA dibagi tiga ruang kerja dengan pola yang sama. 'arsip' (Persuratan &
-// Arsip) ada di ketiganya, 'laporan' di SDM dan Logistik dengan isi sesuai ruang kerja. R5H50: Pengadaan = Belanja Modal
-// Almatsus (paket R5H36) + Belanja Rutin (RPD), satu dashboard gabungan.
 const sumdaSubs: SubDef[] = [
   {id:'sdm',title:'SDM',name:'Sumber Daya Manusia',description:'Master personel, monitoring pensiun, karier dan mutasi, diklat, serta cuti dan perizinan.',icon:'users',modules:['personel','pensiun','absen','karier','kgb','satyalancana','ukp','animo','diklat','cuti','kesejahteraan','kinerja','arsip','laporan']},
   {id:'logistik',title:'LOGISTIK',name:'Logistik',description:'Inventaris/BMN dan kendaraan dinas: kondisi, penanggung jawab dan pemegang, jadwal pemeliharaan, pajak/STNK/servis, dan usulan penghapusan.',icon:'package',modules:['inventaris','kendaraan','arsip','laporan']},
@@ -88,10 +78,8 @@ const unitSubs: Partial<Record<UnitKey,SubDef[]>> = {ren:renSubs,sumda:sumdaSubs
 function renSubOf(s:Screen):RenSub|undefined{
   const subs=s.unit?unitSubs[s.unit]:undefined
   if(!subs)return undefined
-  // Ruang kerja yang sedang dibuka dipertahankan untuk menu bersama (arsip, laporan) dan menu internal (__surat-masuk).
   const kini=subs.find(g=>g.id===s.sub)
   if(kini&&(!s.menu||s.menu.startsWith('__')||kini.modules.includes(s.menu)))return kini.id
-  // Alamat lama tanpa ruang kerja (/subbagsumda/surat-masuk) jatuh ke SDM supaya sidebar tetap lengkap.
   return subs.find(g=>g.modules.includes(s.menu??''))?.id ?? kini?.id ?? (s.unit==='sumda'&&s.menu?'sdm':undefined)
 }
 type Module = { id: string; title: string; icon: IconName; description: string; columns: string[] }
@@ -112,7 +100,6 @@ const icons: Record<IconName, ReactNode> = {
   fileCheck:<><path d="M6 2h8l4 4v16H6zM14 2v5h4"/><path d="m9 14 2 2 4-4"/></>,
   layers:<><path d="m12 2 9 5-9 5-9-5zM3 12l9 5 9-5M3 17l9 5 9-5"/></>,
   target:<><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></>,
-  // R5H49: bagan alir (dua kotak + belah ketupat tersambung) untuk Peta Proses Bisnis.
   flow:<><rect x="3" y="3" width="7" height="5" rx="1"/><path d="M6.5 8v3.5M6.5 11.5 10 15l-3.5 3.5L3 15z"/><path d="M10 15h4"/><rect x="14" y="12.5" width="7" height="5" rx="1"/></>,
   shield:<><path d="m12 2 9 4v6c0 6-4 9-9 11-5-2-9-5-9-11V6z"/><path d="m9 12 2 2 4-4"/></>,
   folder:<path d="M3 5h7l2 2h9v13H3z"/>,
@@ -150,7 +137,6 @@ function Icon({ name, size=19, className='' }: { name: IconName; size?: number; 
   return <svg aria-hidden="true" className={className} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">{icons[name]}</svg>
 }
 
-// R5F5: single-entry URMIN navigation. Other unit workspaces remain unchanged.
 const urminNav: {id:string; label:string; icon:IconName}[] = [
  {id:'',label:'Dashboard',icon:'grid'},
  {id:'surat-masuk',label:'Surat Masuk',icon:'inbox'},
@@ -162,16 +148,7 @@ const urminNav: {id:string; label:string; icon:IconName}[] = [
 ]
 const urminTabs: Record<string,{id:string;label:string}[]> = {
  'surat-masuk':[{id:'daftar',label:'Daftar Surat'},{id:'riwayat',label:'Riwayat Penerimaan'},{id:'antar-unit',label:'Dari Unit Internal'}],
- // R5G3: tab 'history' (Riwayat) diganti 'arsip'. Riwayat per tugas TIDAK
- // hilang — ia tetap ada di bagian "Riwayat Disposisi" dalam detail tugas,
- // dan endpoint 117 tetap melayaninya.
- // R5H5: 'issued' (Diberikan) diganti 'semua' — monitoring seluruh surat yang
- // diajukan ke Kabagrenmin. Tab 'arsip' dihapus atas permintaan pemilik sistem,
- // 2026-11-05; disposisi yang disetujui tetap terarsip otomatis di menu Arsip.
  'disposisi':[{id:'mine',label:'Tugas Saya'},{id:'semua',label:'Seluruh Disposisi'},{id:'review',label:'Perlu Review'}],
- // R5G12: Master Data menyusul tiga tab lama. Isinya konfigurasi persuratan —
- // jenis surat dan kode arsip — bukan identitas, tapi tempatnya memang di sini
- // karena Superadmin yang mengelola konfigurasi.
  '__admin':[{id:'users',label:'Pengguna'},{id:'roles',label:'Role & Akses'},{id:'security',label:'Kewenangan'},{id:'master',label:'Master Data'}]
 }
 const defaultUrminTab: Record<string,string>={'surat-masuk':'daftar','disposisi':'mine','__admin':'users'}
@@ -206,29 +183,21 @@ const units: Unit[] = [
     {id:'kesejahteraan',title:'Kesejahteraan',icon:'handshake',description:'Layanan persiapan pensiun, ASABRI, kartu/identitas, dan layanan personel lain beserta tindak lanjutnya.',columns:['Personel','Layanan','Target','Status']},
     {id:'kinerja',title:'Kinerja & Pembinaan',icon:'clipboard',description:'Penilaian kinerja personel per periode, persetujuan Kasubbag, dan tindak lanjut pembinaan.',columns:['Personel','Periode','Hasil','Status']},
     {id:'inventaris',title:'Inventaris & BMN',icon:'package',description:'Barang milik negara: kode BMN, kondisi, penanggung jawab, jadwal & riwayat pemeliharaan, dan usulan penghapusan.',columns:['Aset','Kategori','Lokasi','Kondisi','Pemeliharaan','Status']},
-    // R5H46 (K5): Kendaraan Dinas, ruang kerja Logistik, setelah Inventaris.
     {id:'kendaraan',title:'Kendaraan',icon:'truck',description:'Kendaraan dinas R2/R4: identitas, pemegang dan serah terima ber-BA, pajak/STNK, servis, rekap, dan impor DATA R4.',columns:['Gol.','Jenis / merek','Nopol dinas','Nomor rangka','Kondisi','Pemegang','Subsatker','Tanda','Status']},
-    // Pemilik 2026-12-12: menu Dokumen Paket dihapus; dua menu langsung bernama Belanja Rutin Pengadaan dan Belanja Modal Almatsus.
     {id:'paket',title:'Belanja Modal Almatsus',icon:'clipboard',description:'Paket Belanja Modal Almatsus (akun 532111): referensi REN, nilai, tahapan, progres, dan status.',columns:['Paket','Referensi REN','Nilai','Tahap','Progres','Status']},
-    // R5H50: RPD Belanja Rutin per item (tabel I Excel RPD PENGADAAN).
     {id:'rutin',title:'Belanja Rutin Pengadaan',icon:'list',description:'Rencana penarikan dana belanja rutin per item: pagu RKAKL, kontrak, rencana dan realisasi per bulan, sisa pagu, dan impor Excel RPD.',columns:['No','Uraian','Pagu','Total RPD','Sisa pagu']},
     {id:'rekap',title:'Laporan & Rekap',icon:'chart',description:'Rekap status, nilai paket, serah terima, dan ekspor register pengadaan (CSV).',columns:['Status','Paket','Nilai']},
     {id:'arsip',title:'Persuratan & Arsip',icon:'archive',description:'Register arsip dokumen Subbagsumda (SK, nota dinas, surat eksternal, berita acara): lokasi simpan, retensi, dan tautan Surat Masuk/Keluar.',columns:['Dokumen','Jenis','Tanggal','Lokasi','Retensi','Status']},
     {id:'laporan',title:'Laporan & Analitik',icon:'chart',description:'Ringkasan dan grafik lintas modul Subbagsumda, ringkasan register, cetak, dan unduh data CSV.',columns:['Modul','Jumlah','Diproses']}
   ]},
   {id:'binfung',title:'SUBBAGBINFUNG',name:'Subbagian Pembinaan Fungsi',subtitle:'Tata kelola, sistem, metode dan evaluasi organisasi',description:'Dokumen Hukum, Perpol, Perkap, Perkasatfung (Perkadensus), SOP, Peta Proses Bisnis, SPIP serta Analisis Beban Kerja.',icon:'book',accent:'#ca9250',soft:'#fcf4e9',modules:[
-    // Pemilik 2026-12-08 (R5H45) + R5H47/R5H49: urutan Dokumen Hukum → Perpol → Perkap → Perkasatfung → SOP → Peta Proses Bisnis → SPIP → ABK, ikon berbeda
-    // per menu. Menu PID, Program Pembinaan Fungsi, dan Pembinaan & Evaluasi Organisasi dihapus (tidak dipakai); data registry-nya
-    // tetap di database. Perkap/Perkasatfung/SOP satu halaman dan satu tabel, dipisah hierarki; registry lama kind=sop tetap tersembunyi.
     {id:'dokumen-hukum',title:'Dokumen Hukum',icon:'archive',description:'Peraturan dan dokumen hukum: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
     {id:'perpol',title:'Perpol',icon:'shield',description:'Peraturan Kepolisian: judul, tentang, materi pokok, dan berkas berversi.',columns:['Judul','Tentang','Berkas','Diubah']},
     {id:'perkap',title:'Perkap',icon:'fileCheck',description:'Peraturan Kapolri: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'perkasatfung',title:'Perkasatfung',icon:'book',description:'Peraturan Satuan Fungsi lingkup Densus (Perkadensus): identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'sop',title:'SOP',icon:'clipboard',description:'Standar Operasional Prosedur: identitas, tahapan rapat/naskah, lampiran berversi, dan pengesahan.',columns:['Nomor','Tahun','Tentang','Status','Tahapan']},
     {id:'peta-proses',title:'Peta Proses Bisnis',icon:'flow',description:'Peta proses bisnis (flowchart): judul dan satu berkas PDF/PNG/JPG/WEBP berversi, pratinjau perbesar.',columns:['Judul','Format','Versi','Diubah']},
-    // R5H47 S1: menu RB & SPIP diganti SPIP (data dukung per tahun dan organisasi). Registry kind=rb tetap di database.
     {id:'spip',title:'SPIP',icon:'target',description:'Data dukung SPIP per tahun dan organisasi: uraian, butir, kegiatan, dan berkas berversi.',columns:['Uraian','Butir','Kegiatan','Berkas']},
-    // R5H48 A10: ABK = rekap hasil impor SI ABK; register manual lama (kind=abk) tidak lagi ditampilkan, datanya tetap.
     {id:'abk',title:'Analisis Beban Kerja (ABK)',icon:'layers',description:'Rekap ABK hasil impor SI ABK Presisi: total Densus 88, per kelompok, dan kesatuan di bawah 90%.',columns:['Kesatuan','Beban kerja','Penginputan','DSP','Persentase']}
   ]}
 ]
@@ -278,10 +247,6 @@ function Authentication({onAuthenticated}:{onAuthenticated:(account:Account)=>vo
       if(response.status===429)throw new Error('Terlalu banyak percobaan. Coba lagi setelah 15 menit.')
       if(response.status===503)throw new Error('Layanan email OTP belum siap. Hubungi administrator untuk konfigurasi SMTP.')
       if(response.status===403){
-        // Dua penolakan berbeda memakai status yang sama. Dulu keduanya tampil
-        // sebagai "CAPTCHA kedaluwarsa", padahal csrf_invalid berarti Origin
-        // atau cookie CSRF ditolak (mis. SDL_ALLOWED_ORIGINS) — CLAUDE.md,
-        // batasan keras 2. Kode error dibaca supaya pesannya jujur.
         const code=await response.json().then((b:{error?:string})=>b.error??'').catch(()=>'')
         if(code==='csrf_invalid')throw new Error('Sesi keamanan ditolak server. Muat ulang halaman (F5) lalu coba lagi.')
         if(path==='login'&&code==='captcha_invalid')throw new CaptchaRejected()
@@ -301,11 +266,6 @@ function Authentication({onAuthenticated}:{onAuthenticated:(account:Account)=>vo
         try {
           res=await post('login',{username,password,captcha:captchaProof})
         } catch(err) {
-          // Proof hanya berlaku 2 menit dan sekali pakai. Kalau ditolak (laptop
-          // sempat tidur, tab di latar belakang menunda pembaruan otomatis),
-          // ambil challenge baru dan coba SEKALI lagi — pengguna tidak perlu
-          // tahu ada CAPTCHA. Penolakan CAPTCHA tidak dihitung sebagai gagal
-          // login oleh server (dicek sebelum throttle, service.go:205).
           if(!(err instanceof CaptchaRejected))throw err
           const fresh=await solveCaptcha()
           if(!fresh)throw new Error('Verifikasi keamanan gagal. Coba lagi.')
@@ -361,7 +321,6 @@ function PasswordRotation({onComplete}:{onComplete:(a:Account)=>void}) {
 
 function App() {
   const [theme,setTheme] = useState<Theme>(() => {try{return localStorage.getItem('sdl-theme')==='dark'?'dark':'light'}catch{return 'light'}})
-  // R5F21C: Portal theme defaults to light and is independent of workspace theme.
   const [portalTheme,setPortalTheme] = useState<Theme>(() => {try{return localStorage.getItem('sdl-portal-theme')==='dark'?'dark':'light'}catch{return 'light'}})
   const [screen,setScreen] = useState<Screen>({view:'portal'})
   const [mobileMenu,setMobileMenu] = useState(false)
@@ -369,21 +328,14 @@ function App() {
   const [sidebarCollapsed,setSidebarCollapsed] = useState(()=>{try{return localStorage.getItem('sdl-sidebar-collapsed')==='true'}catch{return false}})
   const [demoAdminEnabled,setDemoAdminEnabled] = useState(false)
   const [account,setAccount] = useState<Account|null>(null)
-  // R5H10: Inbox dan Tasks di header memakai unit workspace terakhir. Sebelum
-  // workspace mana pun dibuka, nilainya 'urmin' untuk SEMUA akun -- Kasubbag
-  // yang menekan Inbox mendarat di konteks Urmin. Mulai dari unit akun sendiri.
   useEffect(()=>{
-    const home=({urmin:'urmin',subbagren:'ren',subbagsumda:'sumda',subbagbinfung:'binfung'} as Record<string,UnitKey>)[account?.units?.includes('urmin')?'urmin':account?.units?.[0]??'']  // units diurut abjad; Kabagrenmin memegang keempatnya
+    const home=({urmin:'urmin',subbagren:'ren',subbagsumda:'sumda',subbagbinfung:'binfung'} as Record<string,UnitKey>)[account?.units?.includes('urmin')?'urmin':account?.units?.[0]??'']
     if(home) setLastWorkspaceUnit(home)
   },[account?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const [profileAvatarRevision,setProfileAvatarRevision] = useState(0)
-  // R5H6: angka penanda di menu (Surat Masuk, Inbox, Arahan) dihapus atas permintaan
-  // pemilik; hitungannya masih dimuat tapi tidak ditampilkan.
   const [,setInboxPending] = useState(0)
-  // R5F23 - leadership directives independent from URMIN
   const [,setDirectiveAlerts] = useState(0)
   const [executiveKind,setExecutiveKind] = useState<'leader'|'admin'|null>(null)
-  // R5H26: alamat /dashboard yang dibuka langsung baru bisa diputuskan setelah hak dashboard diketahui.
   const [executiveChecked,setExecutiveChecked] = useState(false)
   useEffect(()=>{
     if(!account){setExecutiveKind(null);setExecutiveChecked(false);return}
@@ -399,24 +351,8 @@ function App() {
   useEffect(() => { try{localStorage.setItem('sdl-portal-theme',portalTheme)}catch{} },[portalTheme])
   useEffect(()=>{try{localStorage.setItem('sdl-sidebar-collapsed',String(sidebarCollapsed))}catch{}},[sidebarCollapsed])
   const isSuperadmin = account?.roles.includes('superadmin') ?? false
-  const restrictedSuperadmin = isSuperadmin /* R5F20B: demo mode never unlocks operational workspace */
-  // R5G2: Kabagrenmin hanya punya SATU pintu ke surat — Surat Masuk. Menu
-  // Disposisi disembunyikan untuknya karena memang kosong: ia tidak pernah
-  // menjadi penerima tugas (assigned_to), melainkan penerbitnya, dan panel
-  // Monitoring Pimpinan sedang di-hide. Surat yang menunggu tindakannya
-  // ditandai langsung di register Surat Masuk.
-  //
-  // Role-nya datang dari GET /auth/me, yang menggabungkan sdl_user_roles
-  // dengan role_key pada grant aktif (service.go:434) — itu sebabnya
-  // 'br_kabagrenmin' terbaca di sini meski sdl_user_roles kosong.
-  //
-  // Ini penyembunyian NAVIGASI, bukan otorisasi: backend tetap satu-satunya
-  // yang menegakkan akses, dan Engine A tidak berubah.
+  const restrictedSuperadmin = isSuperadmin
   const isKabagrenmin = account?.roles.includes('br_kabagrenmin') ?? false
-  // R5H6: bagi Kabagrenmin, menu Surat Masuk berisi surat yang didisposisikan
-  // kepadanya saja (lihat SuratMasuk isKabagrenmin), jadi dinamai "Disposisi".
-  // Hanya label; id menu tetap 'surat-masuk' sehingga tautan dan rute tidak berubah.
-  // R5H21: Kabagrenmin juga menyetujui surat keluar subbag (menu Surat Antar-Unit).
   const visibleUrminNav = isKabagrenmin ? [...urminNav.filter(item=>item.id!=='disposisi').map(item=>item.id==='surat-masuk'?{...item,label:'Disposisi'}:item),{id:'__persetujuan-surat',label:'Surat Antar-Unit',icon:'send' as IconName}] : urminNav
   useEffect(()=>{
     if(!account || restrictedSuperadmin)return
@@ -440,14 +376,6 @@ function App() {
   const superadminViews: Screen['view'][] = ['portal', 'executive', 'executive', 'users', 'roles', 'master','profile','roadmap']
   function navigate(next:Screen) {
     if (next.view==='executive' && !executiveKind) return
-    // Legacy dashboard links continue to open the same record in its new home.
-    // Tab 'inbox' sudah tidak ada di submenu Surat Masuk. Deep-link lama
-    // (notifikasi, dashboard) diarahkan ke 'daftar' supaya tidak mendarat di
-    // layar yang tidak bisa ditinggalkan lewat navigasi.
-    // R5H10: Inbox tanpa recordID kini selalu membuka Inbox gabungan (dulu
-    // dialihkan ke Surat Masuk, sehingga disposisi dan surat keluar yang
-    // menunggu tindakan tidak pernah terlihat). Deep-link lama yang membawa
-    // recordID tetap diarahkan seperti sebelumnya.
     const destination:Screen = next.view==='inbox' && next.recordID && (next.unit??lastWorkspaceUnit)==='urmin'
       ? {view:'workspace',unit:'urmin',menu:'surat-masuk',tab:'daftar',recordID:next.recordID}
       : next.view==='tasks' && (next.unit??lastWorkspaceUnit)==='urmin'
@@ -456,15 +384,10 @@ function App() {
       ? {...next,menu:'surat-masuk',tab:'daftar'}
       : next.view==='workspace' && next.unit==='urmin' && next.menu==='__tasks'
       ? {...next,menu:'disposisi',tab:'mine'} : next
-    // R5H45 L10: pengalihan alamat lama /subbagbinfung/sop → Perkasatfung (R5H38 D5) dicabut; 'sop' kini menu SOP.
-    // R5H47 S1/D5: alamat lama /subbagbinfung/rb dialihkan ke SPIP ('__rb' = slug yang tak lagi dikenal, RouteR5H26.ts).
     if (destination.view==='workspace' && destination.unit==='binfung' && (destination.menu==='rb'||destination.menu==='__rb')) {
       navigate({view:'workspace',unit:'binfung',menu:'spip'})
       return
     }
-    // Menu Disposisi disembunyikan untuk Kabagrenmin, tapi deep-link lama
-    // (dashboard, notifikasi) masih menunjuk ke sana. Tanpa pengalihan ini ia
-    // mendarat di layar yang tidak ada jalan kembalinya lewat sidebar.
     if (isKabagrenmin && destination.view==='workspace' && destination.unit==='urmin' && destination.menu==='disposisi') {
       setScreen({view:'workspace',unit:'urmin',menu:'surat-masuk',tab:'daftar',recordID:destination.recordID})
       setMobileMenu(false)
@@ -473,7 +396,6 @@ function App() {
     if (destination.view==='workspace' && destination.unit==='urmin' && destination.menu==='__admin' && !isSuperadmin) return
     if (restrictedSuperadmin && !superadminViews.includes(destination.view)) return
     if (destination.unit && (destination.view==='workspace'||destination.view==='inbox'||destination.view==='tasks')) setLastWorkspaceUnit(destination.unit)
-    // R5H26: Inbox/Tasks dari alamat (/subbagren/inbox) membawa unitnya sendiri; dari header memakai unit terakhir.
     const ctxUnit=destination.unit??lastWorkspaceUnit
     setScreen((destination.view==='inbox'||destination.view==='tasks')?{...destination,unit:ctxUnit,sub:destination.sub??(screen.unit===ctxUnit?renSubOf(screen):undefined)}:destination)
     setMobileMenu(false)
@@ -492,17 +414,11 @@ function App() {
   }
   useEffect(()=>{refresh()},[])
   const effectiveScreen: Screen = restrictedSuperadmin && !superadminViews.includes(screen.view) ? {view:'portal'} : screen
-  // ---- R5H26: alamat bersih (RouteR5H26.ts) ----
-  // Alamat dibaca SEKALI setelah akun siap (termasuk setelah ganti password), lalu setiap
-  // perpindahan halaman menulis alamat baru (pushState) sehingga Back/Forward/refresh bekerja.
-  // Alamat yang diketik tetap lewat navigate(), jadi aturan pengalihan & batas Superadmin berlaku.
   const routeReady=useRef(false)
   const routeReplace=useRef(false)
-  // Dinaikkan setelah alamat dibaca: memaksa sinkronisasi walau halaman tidak berubah (alamat ditolak/tak dikenal -> '/').
   const [routeTick,setRouteTick]=useState(0)
   const navigateRef=useRef(navigate)
   navigateRef.current=navigate
-  // R5H33 K14: menu Sumda yang disembunyikan tidak dikenali sebagai alamat, jadi deep link jatuh ke dashboard.
   const menuIdsOf=(u:UnitKey)=>[...(u==='urmin'?urminNav.map(i=>i.id):[]),...(units.find(x=>x.id===u)?.modules.map(m=>m.id).filter(id=>u!=='sumda'||!SUMDA_TERSEMBUNYI.includes(id))??[])]
   const routeTarget=account&&!account.mustChangePassword?urlToScreen(window.location.pathname,window.location.search,menuIdsOf):null
   const waitExecutive=routeTarget?.view==='executive'&&!executiveChecked
@@ -558,21 +474,15 @@ function App() {
   const renSubInfo = subList?.find(g=>g.id===renSub)
   const renChooser = effectiveScreen.view==='workspace' && Boolean(subList) && !renSub && !effectiveScreen.menu
   const sumdaRuang = unit?.id==='sumda' ? (renSub ?? 'sdm') : undefined
-  // 2026-11-20: 'Realisasi Anggaran Dokumen' disembunyikan dari navigasi Subbagren atas permintaan pemilik
-  // (rute & data tetap; laporan Penggunaan Anggaran/EKA PN/Hibah masih membaca angkanya).
   const sidebarModules = (unit?.id==='ren'&&renSubInfo ? unit.modules.filter(m=>renSubInfo.modules.includes(m.id)) : unit?.modules ?? []).filter(m=>!(unit?.id==='ren'&&m.id==='realisasi'))
   const workspace = !renChooser && (effectiveScreen.view==='workspace'||effectiveScreen.view==='inbox'||effectiveScreen.view==='tasks') && unit
   const workMenu=effectiveScreen.view==='inbox'?'__distribution-inbox':effectiveScreen.view==='tasks'?'__tasks':effectiveScreen.menu
-  // R5H21: persuratan antar-unit untuk tiga subbag (Urmin memakai menu persuratannya sendiri).
   const suratUnit=unit?({ren:'subbagren',sumda:'subbagsumda',binfung:'subbagbinfung'} as Record<string,'subbagren'|'subbagsumda'|'subbagbinfung'>)[unit.id]??null:null
-  // R5H32: sidebar Sumda mengikuti referensi (Workspace / Administrasi SDM / Dukungan & Laporan). Surat Masuk dan
-  // Surat Keluar R5H21 menjadi tab di "Persuratan & Arsip"; rute __surat-masuk/__surat-keluar tetap berlaku.
   const sumdaPersuratan=unit?.id==='sumda'&&['__surat-masuk','__surat-keluar','arsip'].includes(workMenu??'')
   const suratBadge=usePersuratanBadge(account&&!account.mustChangePassword&&!isSuperadmin?suratUnit:null)
   const workTitle=sumdaPersuratan?'Persuratan & Arsip':unit?.id==='urmin'&&workMenu==='surat-masuk'&&isKabagrenmin?'Disposisi':unit?.id==='urmin'&&workMenu==='__unitwork'?'Berkas Kerja':unit?.id==='urmin'&&workMenu==='disposisi'?'Disposisi':unit?.id==='urmin'&&workMenu==='arsip'?'Arsip':unit?.id==='urmin'&&workMenu==='__admin'?'Pengguna & Hak Akses':workMenu==='__unitwork'?'Berkas, Foto & Disposisi':workMenu==='__surat-masuk'?'Surat Masuk':workMenu==='__persetujuan-surat'?'Surat Antar-Unit':workMenu==='__surat-keluar'?'Surat Keluar':workMenu==='__tasks'&&suratUnit?'Disposisi':workMenu==='__distribution-inbox'?'Inbox':workMenu==='__tasks'?'Tugas Disposisi':chosenModule?.title??renSubInfo?.name??unit?.name??''
   const workSubtitle=unit?.id==='urmin'&&workMenu==='surat-masuk'&&isKabagrenmin?'Surat masuk yang diajukan kepada Anda untuk didisposisikan.':workMenu==='__unitwork'?'Kelola berkas, lampiran, dan tugas internal.':workMenu==='__surat-masuk'?'Surat dari Urmin dan subbag lain yang ditujukan ke unit ini.':workMenu==='__persetujuan-surat'?'Surat keluar subbag yang menunggu tanda tangan dan persetujuan Anda.':workMenu==='__surat-keluar'?'Surat ke unit internal atau instansi luar, disetujui Kabagrenmin sebelum dikirim.':workMenu==='__tasks'&&suratUnit?'Disposisi Kabagrenmin dan tindak lanjutnya.':workMenu==='disposisi'&&unit?.id==='urmin'?'Tugas, tindak lanjut, dan review disposisi.':workMenu==='__admin'?'Kelola akun dan kewenangan sesuai hak akses.':workMenu==='__distribution-inbox'?'Semua yang menunggu tindakan Anda: disposisi, surat keluar, tugas, dan surat yang diteruskan.':workMenu==='__tasks'?'Pantau tugas dan tindak lanjut.':chosenModule?.description??renSubInfo?.description??unit?.subtitle??''
   const activeTab=workMenu&&unit?.id==='urmin'?(urminTabs[workMenu]?.some(t=>t.id===effectiveScreen.tab)?effectiveScreen.tab:defaultUrminTab[workMenu]):undefined
-  // R5H21: tiga menu persuratan subbag (Surat Masuk berpenanda jumlah belum diterima).
   const persuratanLinks=(sub?:RenSub)=>unit?<>
     <button type="button" title="Surat Masuk" className={`side-link ${workMenu==='__surat-masuk'?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:unit.id,menu:'__surat-masuk',sub})}><Icon name="inbox" size={18}/><span>Surat Masuk</span>{suratBadge>0&&<b className="side-count" aria-label={`${suratBadge} belum diterima`}>{suratBadge}</b>}</button>
     <button type="button" title="Surat Keluar" className={`side-link ${workMenu==='__surat-keluar'?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:unit.id,menu:'__surat-keluar',sub})}><Icon name="send" size={18}/><span>Surat Keluar</span></button>
@@ -583,7 +493,7 @@ function App() {
     try {
       const c=await fetch('/api/v1/auth/csrf',{credentials:'same-origin',cache:'no-store'});
       if(c.ok){const data:{csrfToken:string}=await c.json();await fetch('/api/v1/auth/logout',{method:'POST',credentials:'same-origin',headers:{'X-CSRF-Token':data.csrfToken}})}
-    } finally {setAccount(null);navigate({view:'portal'});try{window.history.replaceState(null,'','/')}catch{/* R5H26 */}}
+    } finally {setAccount(null);navigate({view:'portal'});try{window.history.replaceState(null,'','/')}catch{}}
   }
   if(!account)return <div className="sdl-shell" data-theme={theme}><Authentication onAuthenticated={setAccount}/></div>
   if(account.mustChangePassword)return <div className="sdl-shell" data-theme={theme}><PasswordRotation onComplete={setAccount}/></div>
@@ -615,7 +525,6 @@ function App() {
         </details>
       </nav>
     </header>
-    {/* Mobile global nav is separate from the operational workspace sidebar. */}
     {!workspace&&mobileMenu&&<>
       <button type="button" className="sdl-r5f23c-nav-backdrop" aria-label="Tutup navigasi" onClick={()=>setMobileMenu(false)}/>
       <aside id="sdl-mobile-primary-nav" className="sdl-r5f23c-nav-drawer" aria-label="Navigasi seluler">
@@ -650,8 +559,6 @@ function App() {
             <div className="sidebar-group">MENU UTAMA</div>
             <button type="button" title="Dashboard" className={`side-link ${!chosenModule&&!workMenu?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:'ren',sub:renSub})}><Icon name="grid" size={18}/><span>Dashboard</span></button>
             {sidebarModules.map(m=><button type="button" key={m.id} title={m.title} className={`side-link ${chosenModule?.id===m.id?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:'ren',menu:m.id,sub:renSub})}><Icon name={m.icon} size={18}/><span>{m.title}</span></button>)}
-            {/* 2026-11-20: Inbox Distribusi (sama dengan tombol Inbox di header) dan Berkas, Foto & Disposisi
-                (tergantikan lampiran dokumen, persuratan, dan tindak lanjut arahan) dihapus dari sidebar Subbagren. */}
             <div className="sidebar-group">PERSURATAN</div>
             {persuratanLinks(renSub)}
           </> : unit.id==='sumda' ? <>
@@ -664,8 +571,6 @@ function App() {
                 ? <button type="button" key={m.id} title={m.title} className={`side-link ${sumdaPersuratan?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:'sumda',menu:'arsip',sub:sumdaRuang})}><Icon name={m.icon} size={18}/><span>{m.title}</span>{suratBadge>0&&<b className="side-count" aria-label={`${suratBadge} surat belum diterima`}>{suratBadge}</b>}</button>
                 : <button type="button" key={m.id} title={m.title} className={`side-link ${chosenModule?.id===m.id?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:'sumda',menu:m.id,sub:sumdaRuang})}><Icon name={m.icon} size={18}/><span>{m.title}</span></button>)}
             </Fragment>)}
-            {/* Inbox Distribusi dan Disposisi ada di header (Inbox, Tasks); Berkas, Foto & Disposisi (registry lama) tetap
-                terbuka lewat tautan darurat di layar masing-masing. */}
           </> : <>
           <div className="sidebar-group">RINGKASAN</div><button title="Dashboard Unit" className={`side-link ${!chosenModule&&!workMenu?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:unit.id,sub:renSub})}><Icon name="grid" size={18}/> Dashboard Unit</button>
           {suratUnit?<><div className="sidebar-group">PERSURATAN</div>{persuratanLinks(renSub)}</>:<div className="sidebar-group">DISTRIBUSI</div>}<button title="Inbox Distribusi" className={`side-link ${workMenu==='__distribution-inbox'?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'inbox'})}><Icon name="inbox" size={18}/> Inbox Distribusi</button>{!suratUnit&&<button title="Tugas Disposisi" className={`side-link ${workMenu==='__tasks'?'selected':''}`} onClick={()=>navigate({view:'tasks'})}><Icon name="clipboard" size={18}/><span>Tugas Disposisi</span></button>}<div className="sidebar-group">BERKAS & TUGAS AKTIF</div><button title="Berkas, Foto & Disposisi" className={`side-link ${workMenu==='__unitwork'?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:unit.id,menu:'__unitwork',sub:renSub})}><Icon name="folder" size={18}/> Berkas, Foto & Disposisi</button><div className="sidebar-group">LAYANAN OPERASIONAL</div>{sidebarModules.map(m=><button key={m.id} title={m.title} className={`side-link ${chosenModule?.id===m.id?'selected':''}`} disabled={restrictedSuperadmin} onClick={()=>navigate({view:'workspace',unit:unit.id,menu:m.id})}><Icon name={m.icon} size={18}/><span>{m.title}</span></button>)}
@@ -675,7 +580,6 @@ function App() {
       </aside>
       <main className="work-main"><div className="content-wrap">
         <div className="breadcrumb"><button onClick={()=>navigate({view:'portal'})}>Portal</button><Icon name="chevron" size={13}/><button onClick={()=>navigate({view:'workspace',unit:unit.id})}>{unit.title}</button>{renSubInfo&&<><Icon name="chevron" size={13}/>{(chosenModule||workMenu)?<button onClick={()=>navigate({view:'workspace',unit:unit.id,sub:renSubInfo.id})}>{renSubInfo.title}</button>:<strong>{renSubInfo.title}</strong>}</>}{(chosenModule||workMenu)&&<><Icon name="chevron" size={13}/><strong>{workTitle}</strong></>}</div>
-        {/* R5H51 (pemilik 2026-12-10): halaman Paket Almatsus tanpa judul kecil unit dan kalimat penjelasan. */}
         <div className="section-heading sdl-consistent-heading"><div>{!(unit.id==='sumda'&&chosenModule?.id==='paket')&&<span className="eyebrow">{unit.title}{renSubInfo?` · ${renSubInfo.title}`:''}</span>}<h1>{workTitle}</h1>{!(unit.id==='sumda'&&chosenModule?.id==='paket')&&<p>{workSubtitle}</p>}</div></div>
         {sumdaPersuratan && <nav className="sdl-r5f5-tabs" aria-label="Bagian Persuratan & Arsip">
           {([['arsip','Arsip Dokumen'],['__surat-masuk','Surat Masuk'],['__surat-keluar','Surat Keluar']] as const).map(([id,label])=><button type="button" key={id} className={`sdl-r5f5-tab ${workMenu===id?'is-active':''}`} aria-current={workMenu===id?'page':undefined} onClick={()=>navigate({view:'workspace',unit:'sumda',menu:id,sub:sumdaRuang})}>{label}{id==='__surat-masuk'&&suratBadge>0?` (${suratBadge})`:''}</button>)}
@@ -712,7 +616,6 @@ function App() {
           : unit.id==='binfung'&&chosenModule?.id==='dokumen-hukum' ? <BinfungPeraturan menu={MENU_DOKUMEN_HUKUM} key={`dh:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'dokumen-hukum',recordID:o?.recordID})}/>
           : unit.id==='binfung'&&chosenModule?.id==='perpol' ? <BinfungPeraturan menu={MENU_PERPOL} key={`pp:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'perpol',recordID:o?.recordID})}/>
           : unit.id==='binfung'&&MENU_DOKUMEN_BERTAHAP[chosenModule?.id??''] ? (()=>{const m=MENU_DOKUMEN_BERTAHAP[chosenModule!.id]!
-            // key memuat id menu: pindah Perkap ↔ Perkasatfung ↔ SOP selalu memasang ulang halaman (state & capabilities per menu).
             return <BinfungPerkasatfungR5H38 menu={m} key={`${m.id}:${effectiveScreen.recordID??''}`} tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:m.id,recordID:o?.recordID,tab:o?.tab})} onBukaArsip={(sumber,id)=>navigate({view:'workspace',unit:'binfung',menu:sumber==='perpol'?'perpol':sumber==='perkap'?'perkap':'dokumen-hukum',recordID:id})}/>})()
           : unit.id==='binfung'&&chosenModule?.id==='peta-proses' ? <BinfungPetaProsesR5H49 key={`pp:${effectiveScreen.recordID??''}`} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'peta-proses',recordID:o?.recordID})}/>
           : unit.id==='binfung'&&chosenModule?.id==='spip' ? <BinfungSpipR5H47 tab={effectiveScreen.tab} initialID={effectiveScreen.recordID} onNavigate={o=>navigate({view:'workspace',unit:'binfung',menu:'spip',tab:o?.tab,recordID:o?.recordID})}/>

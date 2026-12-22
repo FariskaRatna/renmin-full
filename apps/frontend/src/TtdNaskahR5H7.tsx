@@ -3,18 +3,6 @@ import type { PDFDocumentLoadingTask, PDFDocumentProxy, RenderTask } from 'pdfjs
 import type SignaturePad from 'signature_pad'
 import './TtdNaskahR5H7.css'
 
-/**
- * R5H7: Kabagrenmin menandatangani naskah surat keluar lalu menyetujuinya.
- *
- * Penempatan dikirim relatif 0..1 dari KIRI-ATAS halaman SEBAGAIMANA TAMPIL
- * (pdf.js sudah memperhitungkan /Rotate dan CropBox); server menerjemahkannya
- * ke ruang PDF (pdf-sign.js). Setiap PDF naskah wajib punya minimal satu
- * tanda tangan -- aturan yang sama ditegakkan server.
- *
- * Tanda tangan VISUAL, bukan TTE tersertifikasi. Tanpa ketik password/OTP
- * (keputusan pemilik 2026-11-10).
- */
-
 export type NaskahFile = { id: string; name: string }
 type Box = { key: number; page: number; x: number; y: number; w: number; h: number }
 type Drag = { key: number; mode: 'move' | 'resize'; startX: number; startY: number; orig: Box; width: number; height: number }
@@ -58,7 +46,6 @@ async function api<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 
   return r.json() as Promise<T>
 }
 
-/** Potong area transparan di sekeliling coretan supaya tanda tangan mengisi kotaknya. */
 function trimmedPng(canvas: HTMLCanvasElement): string | null {
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
@@ -82,7 +69,6 @@ function trimmedPng(canvas: HTMLCanvasElement): string | null {
 export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files, onClose, onDone, fileUrl, signUrl }: {
   registerId: string; workRecordId: string; version: number; title: string; files: NaskahFile[]
   onClose: () => void; onDone: (message: string) => void
-  /** R5H21: dipakai ulang untuk surat antar-unit. Tanpa keduanya = surat keluar Urmin. */
   fileUrl?: (fileId: string) => string; signUrl?: string
 }) {
   const [docs, setDocs] = useState<Record<string, PDFDocumentProxy>>({})
@@ -106,7 +92,6 @@ export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files,
   const padRef = useRef<SignaturePad | null>(null)
   const dragRef = useRef<Drag | null>(null)
   const keyRef = useRef(1)
-  // pdf.js 6: destroy() ada di loading task, bukan di dokumennya.
   const tasksRef = useRef<PDFDocumentLoadingTask[]>([])
   const [stageSize, setStageSize] = useState({ w: 0, h: 0 })
 
@@ -115,12 +100,11 @@ export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files,
   const numPages = doc?.numPages ?? 0
   const sigImage = mode === 'saved' ? saved : drawn
 
-  // ---- muat tanda tangan tersimpan + seluruh PDF naskah ----
   useEffect(() => {
     let alive = true
     api<{ saved: boolean; image?: string }>('/api/v1/urmin/ttd/me')
       .then(r => { if (alive && r.saved && r.image) { setSaved(r.image); setMode('saved') } })
-      .catch(() => { /* tanpa tanda tangan tersimpan tetap bisa coret baru */ })
+      .catch(() => { })
     void (async () => {
       try {
         const pdfjs = await import('pdfjs-dist')
@@ -144,7 +128,6 @@ export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files,
 
   useEffect(() => () => { tasksRef.current.forEach(t => { void t.destroy() }); tasksRef.current = [] }, [])
 
-  // ---- gambar halaman aktif selebar panggung ----
   useEffect(() => {
     if (!doc || !canvasRef.current || !stageRef.current) return
     let task: RenderTask | null = null
@@ -153,8 +136,6 @@ export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files,
       setRendering(true)
       try {
         const pg = await doc.getPage(page)
-        // Satu halaman PENUH harus terlihat (lebar dan tinggi), supaya kotak
-        // tanda tangan di bagian bawah halaman tidak tersembunyi di luar layar.
         const scroller = stageRef.current?.parentElement
         const availW = Math.max(280, (scroller?.clientWidth ?? 640) - 24)
         const availH = Math.max(360, (scroller?.clientHeight ?? 800) - 16)
@@ -180,7 +161,6 @@ export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files,
     return () => { cancelled = true; task?.cancel() }
   }, [doc, page])
 
-  // ---- kanvas coretan ----
   useEffect(() => {
     if (mode !== 'draw' || !padCanvasRef.current) return
     let pad: SignaturePad | null = null
@@ -201,7 +181,6 @@ export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files,
 
   function clearPad() { padRef.current?.clear(); setDrawn(null) }
 
-  // ---- kotak tanda tangan ----
   const pageBoxes = useMemo(() => (file ? (boxes[file.id] ?? []).filter(b => b.page === page) : []), [boxes, file, page])
   const missing = files.filter(f => !(boxes[f.id]?.length))
   const total = Object.values(boxes).reduce((n, l) => n + l.length, 0)
@@ -245,8 +224,6 @@ export function TtdNaskahR5H7({ registerId, workRecordId, version, title, files,
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      // R5H8: preventDefault menandai Esc sudah ditangani, supaya jendela detail
-      // di belakangnya (UrminR5D) tidak ikut tertutup oleh tombol yang sama.
       if (e.key === 'Escape' && !busy) { e.preventDefault(); onClose() }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selected !== null && !(e.target instanceof HTMLTextAreaElement)) removeBox(selected)
     }

@@ -13,8 +13,6 @@
 @media(max-width:980px){.sdlv3__launch{grid-template-columns:repeat(3,1fr)}.sdlv3__newsgrid{grid-template-columns:1fr}.sdlv3__bottom{grid-template-columns:1fr}}
 @media(max-width:650px){.sdlv3{padding:16px 13px 38px}.sdlv3__hero{min-height:175px;padding:21px 16px}.sdlv3__hero h1{font-size:26px}.sdlv3__hero small{font-size:8px}.sdlv3__hero p{font-size:10px}.sdlv3__logo{width:72px;height:72px}.sdlv3__logo img{width:62px;height:62px}.sdlv3__logo strong{font-size:25px}.sdlv3__launch{gap:8px}.sdlv3__launch>button{min-height:99px}.sdlv3__launchicon{width:39px;height:39px;border-radius:12px}.sdlv3__launch strong{font-size:9px}.sdlv3__launch small{font-size:8px}.sdlv3__announcements{align-items:flex-start;flex-direction:column}.sdlv3__announcements button{border-left:0;border-top:1px solid #e8ebf0;width:100%;padding:9px 1px}.sdlv3__newsarchive{grid-template-columns:1fr}.sdlv3__calday{min-height:56px;padding:3px}.sdlv3__calday button{font-size:7px}.sdlv3__formgrid{grid-template-columns:1fr}.sdlv3__nav{gap:20px}.sdlv3__newsrow{gap:9px}.sdlv3__photo{width:75px;height:65px}}
 
-/* SDL R5F21B - Portal V3 Full Width (scoped to portal view only) */
-/* Keep the existing operational/roadmap/profile screens at their original width. */
 main.portal-main.portal-main--wide {
   box-sizing: border-box;
   display: block;
@@ -43,8 +41,6 @@ main.portal-main.portal-main--wide > .sdlv3 {
   }
 }
 
-/* SDL R5F21C — Portal-only refined dark palette; light remains the default. */
-/* This block intentionally targets Portal V3 only. No operational workspace styles. */
 .sdl-shell--active[data-theme="light"] > main.portal-main--wide {
   background: #f6f8fb;
 }
@@ -154,6 +150,5 @@ main.portal-main.portal-main--wide > .sdlv3 {
 }
 .sdl-shell--active[data-theme="dark"] .sdlv3__status-on { background: #204d46; color: #adf0d5; }
 .sdl-shell--active[data-theme="dark"] .sdlv3__status-off { background: #53462e; color: #f4d49b; }
-/* R5H49b: tombol PETA PROSES */
 .sdlv3__launchicon.tone-6{background:#e9f3f4;color:#3f7d86}
 .sdl-shell--active[data-theme="dark"] .sdlv3__launchicon.tone-6 { background: #2b4c52; color: #c4ecef; }

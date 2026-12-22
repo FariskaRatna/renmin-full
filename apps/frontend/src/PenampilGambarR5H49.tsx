@@ -1,13 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as KEvent, type PointerEvent as PEvent } from 'react'
 import './PenampilGambarR5H49.css'
 
-/**
- * R5H49 P8: penampil gambar perbesar/geser (PNG/JPG/WEBP). Berkas diambil sebagai blob dari endpoint unduh (attachment +
- * octet-stream + nosniff + CSP sandbox, tidak dilonggarkan) lalu ditampilkan dari object URL bertipe MIME metadata (T2).
- * Kontrol: tombol −/+/Sesuaikan/100%, roda (berpusat di kursor), geser dengan pointer, cubit dua jari, keyboard
- * (+ − 0 1, panah; Shift = langkah besar), klik ganda fit ↔ 100%, Esc menutup. Unduh dari object URL (tanpa unduhan kedua).
- */
-
 const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', webp: 'image/webp' }
 type Props = { url: string; nama: string; judul: string; tipe: 'png' | 'jpg' | 'webp'; maksUkuran: number; onClose: () => void }
 
@@ -66,7 +59,6 @@ export function PenampilGambarR5H49({ url, nama, judul, tipe, maksUkuran, onClos
     const bx = Math.max(0, (dim.w * s + a.clientWidth) / 2 - 64); const by = Math.max(0, (dim.h * s + a.clientHeight) / 2 - 64)
     return { x: Math.max(-bx, Math.min(bx, p.x)), y: Math.max(-by, Math.min(by, p.y)) }
   }, [dim])
-  /** Ubah skala dengan titik jangkar (koordinat relatif pusat area) tetap di tempat. */
   const zoom = useCallback((target: number, jangkar = { x: 0, y: 0 }) => {
     setSkala((s) => {
       const n = Math.max(MIN(), Math.min(MAX, target))

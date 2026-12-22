@@ -73,8 +73,6 @@ export default function RoleManagement(){
   const filteredRoles=roles.filter(r=>`${r.key} ${r.name}`.toLowerCase().includes(search.toLowerCase()))
   const currentUser=users.find(u=>u.id===previewUser)
   const savedRoleMap=useMemo(()=>new Map(roles.map(r=>[r.key,r])),[roles])
-  // This preview displays DB-saved potential grant capabilities only. It must
-  // NEVER be interpreted as an object-specific ALLOW decision from Go ABAC.
   const preview=useMemo(()=>{
     if(!currentUser||currentUser.protected||!currentUser.active||currentUser.forcePasswordChange)return []
     const now=Date.now()

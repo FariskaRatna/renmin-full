@@ -14,15 +14,6 @@ import './SumdaR5H34.css'
 import './SumdaR5H39.css'
 import './SumdaR5H52.css'
 
-/**
- * R5H52: Absen tahap 1 Subbagsumda — tampilan B (dipilih pemilik 2026-12-13): satu tabel nominatif, bagian dipilih lewat saringan.
- * Backend /api/v1/subbagsumda/absen (Express saja, migrasi 102). Penempatan personel ke slot jabatan dihitung server (K1);
- * layar hanya menampilkan. Tab Formasi dan Impor hanya untuk akun dengan hak kelola Absen.
- * R5H53 (arah A, dipilih pemilik 2026-12-13): tab Rekap dan Tutup buku untuk semua pemegang hak baca; ubah DSP golongan dan
- * tutup buku hanya untuk hak kelola. Formulir bagian menerima DSP resmi, kelompok, dan alias.
- * R5H55 (arah C "seperti Excel", dipilih pemilik 2026-12-15): tab Keluar-Masuk dan Luar Struktur untuk pemegang hak baca.
- */
-
 export type TabAbsen = 'bagian' | 'gabungan' | 'rekap' | 'keluar-masuk' | 'luar-struktur' | 'tutup-buku' | 'formasi' | 'impor'
 type Hak = { canRead: boolean; canManage: boolean; canImport: boolean }
 type Ringkas = { dsp: number; terisi: number; lowong: number; lebih: number; diLuarFormasi: number }
@@ -79,8 +70,6 @@ export default function SumdaAbsenR5H52({ tab, onTab }: { tab?: string; onTab: (
         : <NominatifView key={aktif} gabungan={aktif === 'gabungan'} onLost={lost} kelola={kelola} onFormasi={() => onTab('formasi')} />}
   </section>
 }
-
-/* ------------------------------------------------------------- Nominatif */
 
 async function unduhXlsx(bagian: string) {
   const r = await fetch(`${SUMDA_BASE}/absen/unduh${bagian ? `?bagian=${enc(bagian)}` : ''}`, { credentials: 'same-origin', cache: 'no-store' })
@@ -202,8 +191,6 @@ function NominatifView({ gabungan, onLost, kelola, onFormasi }: { gabungan: bool
       Ubah nama, pangkat, jabatan, atau bagian personel di Master Personel.</p>
   </>
 }
-
-/* ------------------------------------------------------------- Formasi */
 
 function FormasiView({ onLost }: { onLost: () => void }) {
   const [bagianId, setBagianId] = useState('')

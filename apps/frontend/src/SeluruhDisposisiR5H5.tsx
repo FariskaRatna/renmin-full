@@ -2,20 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import './TugasDisposisiR5F3.css'
 import { clickRow } from './ClickableRowR5H7'
 
-/**
- * R5H5: tab "Seluruh Disposisi" — monitoring semua surat masuk yang diajukan
- * ke Kabagrenmin, yang sudah maupun belum dibukanya. HANYA BACA.
- *
- * Tidak ada endpoint baru. Sumbernya register Surat Masuk (endpoint 97), yang
- * sudah menurunkan `workflowStatuses` per surat sejak R5G2:
- *   awaiting_kabag   → belum dibuka Kabagrenmin
- *   read_kabag dst.  → sudah dibuka (dan mungkin sudah dijawab/diteruskan)
- * Surat `draft` dan `recorded` (tanpa disposisi) tidak pernah sampai ke
- * Kabagrenmin, jadi tidak ditampilkan.
- *
- * Otorisasi tetap di server: endpoint 97 menyaring per dokumen, jadi daftar ini
- * hanya berisi surat yang memang boleh dibaca akun yang membukanya.
- */
 type Item = { id: string; agendaNo: number; letterNumber: string; sender: string; letterDate: string; subject: string; derajat?: string; createdAt: string }
 type ListResponse = { items: Item[]; limited: boolean; workflowStatuses?: Record<string, string>; workflowSince?: Record<string, string> }
 type OpenFilter = 'all' | 'unread' | 'read'
@@ -28,8 +14,6 @@ const statusLabels: Record<string, string> = {
   in_progress: 'Dalam Tindak Lanjut',
   awaiting_review: 'Menunggu Review',
 }
-// Kelas r3c-status yang sudah ada: pending = abu/kuning, in_progress = biru,
-// completed = hijau. Dipakai ulang supaya warnanya sama dengan tab Tugas Saya.
 const statusClass: Record<string, string> = {
   awaiting_kabag: 'pending', read_kabag: 'in_progress', directive_issued: 'completed',
   dispatched: 'completed', in_progress: 'in_progress', awaiting_review: 'in_progress',

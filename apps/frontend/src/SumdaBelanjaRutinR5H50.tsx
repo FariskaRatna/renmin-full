@@ -6,14 +6,6 @@ import './SumdaPersonelR5H27.css'
 import './SumdaR5H34.css'
 import './SumdaR5H50.css'
 
-/**
- * R5H50: Subbagsumda Pengadaan — Belanja Rutin (RPD per item, tabel I Excel RPD PENGADAAN).
- * Backend /api/v1/subbagsumda/pengadaan/rutin (Express saja, migrasi 093). Arah tampilan A (pemilik 2026-12-10):
- * register tabel penuh seperti Excel RPD, kolom No + Uraian tetap saat digeser, subtotal di kaki tabel, sakelar
- * Rencana/Realisasi/Keduanya. Rumus (K6) dihitung server: Total RPD = Σ rencana, sisa pagu = pagu − Total RPD.
- * Otorisasi diputus server; `canManage` hanya menyembunyikan tombol.
- */
-
 type Kategori = { kode: string; label: string }
 type Opsi = {
   canRead: boolean; canManage: boolean; canExport: boolean; kategori: Kategori[]; tahun: number[]
@@ -74,7 +66,6 @@ const enc = encodeURIComponent
 const BLN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des']
 const BLN_PANJANG = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember']
 
-/** Rupiah tanpa "Rp" untuk sel tabel (judul kolom sudah menyebut Rp); null -> tanda pisah. */
 function angka(s: string | null | undefined) {
   if (s === null || s === undefined || s === '') return '—'
   try { return BigInt(s).toLocaleString('id-ID') } catch { return '—' }
@@ -89,8 +80,6 @@ const bulanIni = () => Number(new Intl.DateTimeFormat('en-CA', { month: 'numeric
 function Sisa({ s }: { s: string }) {
   return negatif(s) ? <span className="sdl-r5h50__lebih">{angka(s)}<small>melebihi pagu</small></span> : <>{angka(s)}</>
 }
-
-/* ===================================================================================== halaman */
 
 export default function SumdaBelanjaRutinR5H50() {
   const [opsi, setOpsi] = useState<Opsi | null>(null)
@@ -226,8 +215,6 @@ function TabelRpd({ opsi, tahun, setTahun, onLost, onImpor, onTahunBaru }: {
   </section>
 }
 
-/* ================================================================================= dialog item */
-
 function Field({ label, wajib, wide, children, hint }: { label: string; wajib?: boolean; wide?: boolean; children: ReactNode; hint?: ReactNode }) {
   return <label className={wide ? 'sdl-sumda__wide' : undefined}><span>{label}{wajib && <b aria-hidden="true"> *</b>}</span>{children}{hint && <small>{hint}</small>}</label>
 }
@@ -258,7 +245,7 @@ function DialogItem({ opsi, tahun, awal, onClose, onChanged }: { opsi: Opsi; tah
   async function gagal(err: unknown) {
     setError((err as Error).message)
     if (err instanceof ApiError && err.code === 'version_conflict' && it) {
-      try { const r = await api<{ item: Item }>(`${R}/${enc(it.id)}`); setIt(r.item); setV(isiAwal(r.item)); setBl(bulanAwal(r.item)); onChanged() } catch { /* pesan sudah tampil */ }
+      try { const r = await api<{ item: Item }>(`${R}/${enc(it.id)}`); setIt(r.item); setV(isiAwal(r.item)); setBl(bulanAwal(r.item)); onChanged() } catch { }
     }
   }
   async function simpanData(e: FormEvent) {
@@ -384,8 +371,6 @@ function DialogItem({ opsi, tahun, awal, onClose, onChanged }: { opsi: Opsi; tah
     </div>
   </Shade>
 }
-
-/* ======================================================================================= impor */
 
 type BarisImpor = {
   barisExcel: number; status: 'baru' | 'ubah' | 'sama' | 'galat'; uraian: string; kategori: string | null; kategoriTebakan: string | null
@@ -554,12 +539,6 @@ function ImporRutin({ opsi, tahunAwal, onSelesai, onBatal, onLost }: {
   </section>
 }
 
-/* ========================================================================== blok dashboard */
-
-/**
- * Blok Belanja Rutin di dashboard Pengadaan (T6): galatnya ditangani sendiri, tidak pernah menutup dashboard Almatsus.
- * Tanpa hak baca atau server lama (rute belum ada): blok tidak dirender.
- */
 export function BlokBelanjaRutin({ onBuka }: { onBuka: () => void }) {
   const [r, setR] = useState<Ringkasan | null>(null)
   const [keadaan, setKeadaan] = useState<'muat' | 'ok' | 'sembunyi' | 'galat'>('muat')

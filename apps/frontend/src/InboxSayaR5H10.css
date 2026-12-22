@@ -1,4 +1,3 @@
-/* R5H10: Inbox gabungan -- "Perlu tindakan Anda" di atas daftar distribusi. */
 .sdl-inbox-h10{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);min-width:0}
 .sdl-inbox-h10>*{min-width:0}
 .sdl-inbox-h10__panel{padding:18px 20px}

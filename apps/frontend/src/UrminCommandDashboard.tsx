@@ -42,7 +42,6 @@ export default function UrminCommandDashboard({accountID,onOpen,onInbox,onTask}:
      const response=result[i]
      if(response.status==='fulfilled'){
        const value=response.value
-       // List endpoints already enforce per-record unit, classification, and role access.
        if(name==='incoming')output.incoming=value.items as Incoming[]
        if(name==='outgoing')output.outgoing=value.items as Registry[]
        if(name==='agenda')output.agenda=value.items as Registry[]

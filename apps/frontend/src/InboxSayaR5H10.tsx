@@ -3,32 +3,7 @@ import { InboxDistribusi } from './InboxDistribusiR5F2'
 import { loadPersetujuanSurat } from './PersuratanR5H21'
 import './InboxSayaR5H10.css'
 
-/**
- * R5H10: Inbox gabungan -- semua yang menunggu tindakan akun ini, di satu tempat.
- *
- * TIDAK ADA ENDPOINT BARU. Setiap sumber sudah menyaring per akun di level SQL
- * (Engine A/B, distribusi per penerima); layar ini hanya merangkai hasilnya:
- *
- *   1. Disposisi/arahan masuk     GET /leadership/directives/inbox  (belum diterima)
- *   2. Surat keluar               GET /urmin/registry/?kind=surat_keluar
- *        Kabagrenmin: status 'submitted' (menunggu tanda tangan)
- *        lainnya    : status 'rejected' milik akun ini (perlu revisi)
- *   3. Tugas disposisi            GET /urmin/dispositions/?window=active
- *        penerima : belum selesai / diminta revisi
- *        pemberi  : menunggu telaah
- *   4. Surat masuk yang diteruskan GET /urmin/distribution-inbox/  (daftar di bawah)
- *
- * Sumber yang ditolak (403) atau gagal dibaca dianggap kosong: tidak setiap
- * akun berhak atas setiap modul, dan satu modul yang gagal tidak boleh
- * mengosongkan seluruh Inbox.
- */
-
 export type InboxKind = 'disposisi' | 'arahan' | 'surat_keluar' | 'tugas'
-/**
- * Disposisi SURAT tidak tampil di halaman Arahan (yang hanya memuat arahan umum), jadi Inbox
- * membukanya di menu Disposisi/Tugas Disposisi. recordID berawalan ini = id arahan (directive),
- * bukan id tugas; TugasDisposisiR5F3 membuka lembar disposisinya (2026-11-22).
- */
 export const DISPO_DEEPLINK = 'dispo:'
 export type InboxItem = { key: string; kind: InboxKind; title: string; sub: string; at: string; badge: string; tone: 'warn' | 'danger' | 'info'; open: InboxTarget }
 export type InboxTarget =
@@ -48,14 +23,12 @@ async function get<T>(url: string): Promise<T | null> {
   } catch { return null }
 }
 
-/** Satu sumber kebenaran untuk halaman Inbox DAN badge di header. */
 export async function loadInbox(me: { id: string; isKabagrenmin: boolean }): Promise<{ items: InboxItem[]; distributionPending: number }> {
   const [dir, out, tasks, dist, antar] = await Promise.all([
     get<{ items?: Directive[] }>('/api/v1/leadership/directives/inbox'),
     get<{ items?: Outgoing[] }>('/api/v1/urmin/registry/?kind=surat_keluar'),
     get<{ items?: Task[] }>('/api/v1/urmin/dispositions/?window=active'),
     get<{ pending?: number }>('/api/v1/urmin/distribution-inbox/'),
-    // R5H21: surat keluar subbag yang menunggu tanda tangan Kabagrenmin.
     me.isKabagrenmin ? loadPersetujuanSurat() : Promise.resolve([]),
   ])
   const items: InboxItem[] = []

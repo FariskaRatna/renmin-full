@@ -6,18 +6,6 @@ import './SumdaPersonelR5H27.css'
 import './SumdaR5H31.css'
 import './SumdaR5H32.css'
 
-/**
- * R5H35 (pemilik 2026-12-03): SUBBAGSUMDA dibagi tiga ruang kerja seperti SUBBAGREN — SDM, Logistik, Pengadaan.
- * Berkas ini berisi dashboard ruang kerja Logistik. Dashboard SDM tetap SumdaPersonelR5H27; Pengadaan = SumdaPengadaanR5H36 (R5H36).
- *
- * Logistik hanya membaca endpoint Inventaris & BMN yang sudah ada (`/aset`, `/aset/jadwal`, hak
- * subbagsumda.inventaris.read). Tidak ada endpoint atau permission baru; ini pengelompokan NAVIGASI.
- *
- * R5H46 (T14/R2): blok Kendaraan Dinas berdiri sendiri — memuat `/kendaraan/capabilities`, `/kendaraan?size=5` (total),
- * dan `/kendaraan/jadwal` (ringkas) secara terpisah, dan gagal/tanpa-hak per blok. Akun tanpa kendaraan.read tetap
- * melihat Inventaris, dan sebaliknya.
- */
-
 type Tahap = 'H-14' | 'JATUH_TEMPO'
 type AsetRingkas = { id: string; kodeBmn: string; nama: string; lokasi: string; kondisi: string; jadwalPemeliharaan: string; sisaHari: number | null; tahap: Tahap | null }
 type Halaman = { items: AsetRingkas[]; total: number }
@@ -25,7 +13,6 @@ type Jadwal = { ringkas: Record<Tahap, number>; items: AsetRingkas[] }
 type Ringkas = { terdaftar: number; pemeliharaan: number; usulanHapus: number; kondisi: { label: string; jumlah: number }[]; jadwal: Jadwal }
 
 type MenuLogistik = 'inventaris' | 'kendaraan' | 'arsip' | 'laporan'
-// R5H57 K16: kartu kondisi dari daftar Master Data (/aset/opsi), maks. 8 kartu + "Lainnya".
 const MAKS_KARTU = 8
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak memegang hak baca Inventaris & BMN.',
@@ -119,7 +106,6 @@ type JadwalKendaraan = {
 }
 const apiKendaraan = makeApi(ERRORS_KENDARAAN, 'Kendaraan Dinas tidak tersedia di server saat ini.')
 
-/** R5H46 K17: jumlah kendaraan, pajak/STNK ≤ 30 hari, servis ≤ 14 hari. Hak & galat terpisah dari blok Inventaris. */
 function BlokKendaraan({ onNavigate }: { onNavigate: Nav }) {
   const [data, setData] = useState<{ total: number; jadwal: JadwalKendaraan } | null>(null)
   const [error, setError] = useState('')
@@ -134,7 +120,6 @@ function BlokKendaraan({ onNavigate }: { onNavigate: Nav }) {
     })().catch(e => { if (!batal) setError(e instanceof TidakTersedia ? 'Kendaraan Dinas tidak tersedia di server saat ini.' : (e as Error).message) })
     return () => { batal = true }
   }, [])
-  // Tanpa hak baca kendaraan: blok ini diam saja (Inventaris tetap tampil); menu Kendaraan menjelaskan sendiri.
   if (tanpaHak) return null
   const judul = <header><h2 id="logistik-kendaraan-h">Kendaraan dinas</h2>
     <button type="button" className="sdl-sumda__link" onClick={() => onNavigate('kendaraan')}>Buka Kendaraan</button></header>

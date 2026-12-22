@@ -15,7 +15,6 @@
 @media(max-width:760px){.sdl-arahan{padding:16px}.sdl-arahan__hero{padding:20px 19px}.sdl-arahan__hero h1{font-size:24px}.sdl-arahan__hero-icon{display:none}.sdl-arahan__editor{padding:15px}.sdl-arahan__editor-grid{grid-template-columns:1fr}.sdl-arahan__editor-heading{align-items:flex-start;flex-direction:column;gap:9px;margin-bottom:14px}.sdl-arahan__editor-heading h2{font-size:19px}.sdl-arahan__settings{padding:16px}.sdl-arahan__compose-body{padding:15px}.sdl-arahan__title-input{font-size:17px!important}.sdl-arahan__body-input{min-height:175px!important}.sdl-arahan__tabs button{font-size:11px;padding:11px}.sdl-arahan__item{padding:12px;gap:9px}.sdl-arahan__itembody small{font-size:10px}.sdl-arahan__list-head h2{font-size:18px}}
 @media(max-width:430px){.sdl-arahan__chip-area{margin:0 10px 11px}.sdl-arahan__compose-body{margin:0 10px 11px}.sdl-arahan__composer-foot{padding:0 12px 13px}.sdl-arahan__chip>span:nth-child(2){max-width:110px}.sdl-arahan__picker{left:-6px}}
 
-/* R5F23B — unified directive activity and private attachment composer. */
 .sdl-arahan__item{transition:background .15s,border-color .15s,transform .15s;position:relative;overflow:hidden}
 .sdl-arahan__item:hover{transform:translateY(-1px)}
 .sdl-arahan__item:before{content:'';position:absolute;left:0;top:0;bottom:0;width:3px;background:transparent}
@@ -58,7 +57,6 @@
 .sdl-arahan__image-dialog img{max-width:100%;max-height:calc(92vh - 80px);object-fit:contain}
 @media(max-width:720px){.sdl-arahan__attach-heading{align-items:flex-start;flex-direction:column}.sdl-arahan__attachments-editor{margin:0 10px 12px;padding:12px}.sdl-arahan__itemtop{gap:6px}.sdl-arahan__status-badge{font-size:9px}.sdl-arahan__recipientrows>div{gap:8px}.sdl-arahan__recipient-state small{font-size:9px}}
 
-/* R5F23C — readable delivery timeline, compact attachments, contextual sender/recipient. */
 .sdl-arahan__detail-meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:18px 0 3px}
 .sdl-arahan__meta-block{background:var(--da-soft);border:1px solid var(--da-line);border-radius:11px;padding:12px 14px;display:flex;flex-direction:column;gap:4px;min-width:0}
 .sdl-arahan__meta-block>span{font-size:10px;font-weight:800;letter-spacing:.4px;color:var(--da-gold);text-transform:uppercase}
@@ -98,7 +96,6 @@
 .sdl-arahan__preview-actions a{display:inline-flex;border-radius:8px;padding:8px 13px;text-decoration:none;color:var(--da-ink);border:1px solid var(--da-line);font-size:11px;font-weight:780}
 .sdl-arahan__pdf-frame{width:min(90vw,1000px);height:min(76dvh,800px);border:0;background:#fff;border-radius:8px}
 
-/* R5H1 — pemilih surat terkait dan pemilih bagian tujuan. */
 .sdl-arahan__letterpick{position:relative;margin:0 16px 4px}
 .sdl-arahan__letterpick .sdl-arahan__receiver-head i{font-style:normal;color:var(--da-muted);font-weight:600}
 .sdl-arahan__letter-open{width:100%;text-align:left;border:1px dashed var(--da-line);border-radius:12px;background:var(--da-soft);color:var(--da-muted);padding:12px 13px;font-size:11px;font-weight:750}
@@ -129,7 +126,6 @@
 .sdl-arahan__section-copy strong,.sdl-arahan__section-copy small{display:block}
 .sdl-arahan__section-copy strong{font-size:11px}
 .sdl-arahan__section-copy small{font-size:9px;color:var(--da-muted);margin-top:2px;line-height:1.4}
-/* R5H2: lembar disposisi pada penyusun arahan dan detailnya. */
 .sdl-arahan__candidate:disabled{opacity:.55;cursor:not-allowed}
 .sdl-arahan__candidate:disabled:hover{background:transparent}
 .sdl-arahan__sheet{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;margin:4px 16px 14px;padding:14px;border:1px solid var(--da-line);border-radius:12px;background:var(--da-bg);min-width:0}
@@ -150,5 +146,4 @@
 .sdl-arahan__sheet-note-text{display:block;margin-top:5px;white-space:pre-wrap;color:var(--da-ink)}
 @media (max-width:640px){.sdl-arahan__sheet,.sdl-arahan__sheet-detail{grid-template-columns:minmax(0,1fr)}}
 
-/* Pencarian surat di pemilih surat terkait (arahan). */
 .sdl-arahan__letter-search{display:block;width:calc(100% - 16px);margin:0 8px 8px;padding:8px 10px;border:1px solid var(--da-line);border-radius:9px;background:var(--da-soft);color:var(--da-ink);font-size:12px}.sdl-arahan__letter-search:focus{outline:2px solid var(--da-gold);outline-offset:1px}.sdl-arahan__letter-search::placeholder{color:var(--da-muted)}

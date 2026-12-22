@@ -6,13 +6,6 @@ import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 import './SumdaR5H32.css'
 
-/**
- * R5H32: Subbagsumda — Laporan & Analitik. Backend /api/v1/subbagsumda/laporan (Express saja).
- * Semua angka dihitung server (agregat SQL, WIB). Blok yang haknya tidak dipegang akun ini bernilai null dan
- * TIDAK dirender (bukan nol). Ekspor CSV hanya Kasubbagsumda/Kabagrenmin dan setiap unduhan diaudit server.
- * Cetak memakai cetak browser dengan gaya cetak yang dicakup kelas body `sdl-cetak-laporan`.
- */
-
 type Bar = { label: string; jumlah: number }
 type Ringkasan = {
   tahun: number; tahunIni: number; hariIni: string
@@ -25,7 +18,6 @@ type Ringkasan = {
   kinerja: { perKategori: { kategori: string; jumlah: number }[] } | null
   aset: { terdaftar: number; pemeliharaan14: number; perKondisi: Bar[]; perStatus: Bar[] } | null
   arsip: { aktif: number; inaktif: number; musnah: number; retensi30: number; perJenis: Bar[]; terbatas: number | null } | null
-  // R5H46 K17: null bila akun tidak memegang kendaraan.read.
   kendaraan?: { terdaftar: number; pajakStnk30: number; servis14: number; perGolongan: Bar[]; perKondisi: Bar[] } | null
 }
 type Caps = { canRead: boolean; canExport: boolean; modul: Record<string, boolean> }
@@ -39,7 +31,6 @@ const ERRORS: Record<string, string> = {
 }
 const api = makeApi(ERRORS, 'Laporan & Analitik tidak tersedia di server saat ini.')
 
-/** Label, keterangan register, dan apakah ekspor memakai saringan tahun (K42). */
 const MODUL: Record<string, { label: string; diproses: string; tahun: boolean }> = {
   personel: { label: 'Master Personel', diproses: '', tahun: false },
   pensiun: { label: 'Monitoring Pensiun', diproses: '', tahun: false },
@@ -50,25 +41,19 @@ const MODUL: Record<string, { label: string; diproses: string; tahun: boolean }>
   kesejahteraan: { label: 'Kesejahteraan', diproses: 'belum final', tahun: true },
   kinerja: { label: 'Kinerja & Pembinaan', diproses: 'draft/diajukan', tahun: true },
   aset: { label: 'Inventaris & BMN', diproses: 'pemeliharaan/usulan hapus', tahun: false },
-  // R5H46: tanpa saringan tahun; kendaraan Dihapus tidak ikut (tanpa NRP pemegang, R12).
   kendaraan: { label: 'Kendaraan Dinas', diproses: 'perbaikan/usulan hapus', tahun: false },
   arsip: { label: 'Persuratan & Arsip', diproses: 'retensi ≤ 30 hari', tahun: true },
-  // R5H34: tanpa saringan tahun; rekap mulai tahun berjalan + 1 (bawaan server). Rentang lain diunduh dari halamannya.
   ukp: { label: 'Prediksi UKP perwira', diproses: '', tahun: false },
   'ukp-rekap': { label: 'Rekap UKP (4 tahun)', diproses: '', tahun: false },
-  // R5H42: bintara tanpa saringan tahun; berkas memakai periode UKP berikutnya (bawaan server).
   'ukp-bintara': { label: 'Prediksi UKP bintara', diproses: '', tahun: false },
   'ukp-berkas': { label: 'Berkas UKP periode berikutnya', diproses: '', tahun: false },
   animo: { label: 'Animo SIP bintara', diproses: '', tahun: false },
   'animo-rekap': { label: 'Rekap animo (8 tahun)', diproses: '', tahun: false },
-  // R5H39: register KGB selesai (tahun SK gaji, atau TMT) dan jadwal KGB dari Master (tanpa saringan tahun).
   kgb: { label: 'Register KGB selesai', diproses: '', tahun: true },
   'kgb-jadwal': { label: 'Jadwal KGB', diproses: '', tahun: false },
-  // R5H40: register penerimaan (tahun Kep) dan calon per 1 Juli tahun terpilih (bawaan tahun berjalan).
   satyalancana: { label: 'Register Satyalancana', diproses: '', tahun: true },
   'satyalancana-calon': { label: 'Calon Satyalancana', diproses: '', tahun: true },
 }
-/** R5H33 K14/K41: modul yang menunya disembunyikan tidak tampil di register maupun unduhan (data tetap ada). */
 const DISEMBUNYIKAN = ['kesejahteraan', 'kinerja']
 const KATEGORI: Record<string, string> = { BAIK_SEKALI: 'Baik sekali', BAIK: 'Baik', CUKUP: 'Cukup', PERLU_PEMBINAAN: 'Perlu pembinaan' }
 const bulanLabel = (b: string) => `${BULAN[Number(b.slice(5, 7)) - 1]} ${b.slice(2, 4)}`
@@ -90,7 +75,6 @@ function Batang({ judul, data, label = false, satuan, kosong = 'Belum ada data.'
   </section>
 }
 
-/** R5H35: modul register/unduhan milik ruang kerja Logistik; selainnya milik SDM. Persuratan & Arsip ada di keduanya. */
 const MODUL_LOGISTIK = ['aset', 'kendaraan', 'arsip']
 const milikRuang = (m: string, ruang: 'sdm' | 'logistik') => m === 'arsip' || (ruang === 'logistik') === MODUL_LOGISTIK.includes(m)
 

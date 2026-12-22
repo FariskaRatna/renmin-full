@@ -3,20 +3,7 @@ import { LampiranPreviewR5F15 } from './LampiranPreviewR5F15'
 import { confirmDialog, showToast } from './UIFeedback'
 import './ProgarR5H11.css'
 
-/**
- * R5H11: Program Anggaran (PROGAR) dan Pagu Anggaran.
- *
- * Satu komponen, dua menu:
- *   mode 'program' (ruang kerja PROGAR) -- susun Program -> Kegiatan.
- *   mode 'pagu'    (ruang kerja PAGU)   -- pagu dicatat PER KEGIATAN yang
- *                  diambil dari PROGAR; berstatus draft sampai Kasubbagren
- *                  menyetujui. Pencatat tidak bisa menyetujui inputannya sendiri.
- *
- * Backend: /api/v1/subbagren/progar (Express saja, migrasi 049).
- */
-
 type DokRef = { id: string; jenis: string; judul: string; nomor: string; digantikan: boolean }
-/** R5H14: DIPA/Revisi DIPA sah yang boleh menjadi dasar pagu. */
 type DipaOpt = { id: string; label: string; judul: string; nomor: string }
 type Pagu = { dokumen: DokRef | null; id: string; jumlah: string; dasar: string; keterangan: string; status: 'draft' | 'disetujui' | 'ditolak'; version: number; createdBy: string; createdByName: string; createdAt: string; reviewedByName: string | null; reviewedAt: string | null; reviewNote: string }
 type Kegiatan = { id: string; kode: string; nama: string; keterangan: string; version: number; pagu: Pagu | null; ditolak: Pagu | null }
@@ -64,7 +51,6 @@ async function api<T>(path: string, method: 'GET' | 'POST' | 'PUT' | 'DELETE' = 
   return r.json() as Promise<T>
 }
 
-/** "1500000" -> "Rp 1.500.000" tanpa melewati Number (aman untuk nilai besar). */
 export function rupiah(digits: string): string {
   const clean = (digits || '0').replace(/^0+(?=\d)/, '')
   return `Rp ${clean.replace(/\B(?=(\d{3})+(?!\d))/g, '.')}`
@@ -84,7 +70,6 @@ const kegiatanFields: FieldDef[] = [
   { key: 'nama', label: 'Nama Kegiatan', required: true, max: 240, placeholder: 'mis. Dukungan Manajemen dan Teknis' },
   { key: 'keterangan', label: 'Keterangan', type: 'textarea', max: 1000 },
 ]
-// R5H14: dasar pagu WAJIB dipilih dari DIPA/Revisi DIPA yang sudah disahkan.
 const paguFields = (dipas: DipaOpt[]): FieldDef[] => [
   { key: 'jumlah', label: 'Jumlah Pagu (Rp)', type: 'rupiah', required: true, max: 16 },
   { key: 'dokumenId', label: 'Dasar Pagu (DIPA sah)', type: 'select', required: true, max: 40, hint: 'Hanya DIPA/Revisi DIPA tahun ini yang sudah disahkan (DIPA di Dokumen Final, Revisi DIPA di Revisi Anggaran).',
@@ -112,7 +97,6 @@ export default function ProgarR5H11({ mode, userId, onOpenProgram, onOpenDokumen
       if (!c.canRead) { setTree(null); return }
       setTree(await api<Tree>(`/?tahun=${tahun}`))
       if (mode === 'pagu') {
-        // R5H14: daftar DIPA sah yang berlaku (belum digantikan revisi) untuk tahun ini.
         const r = await fetch(`/api/v1/subbagren/perencanaan/dokumen?tahun=${tahun}`, { credentials: 'same-origin', cache: 'no-store' })
         const items: { id: string; jenis: string; jenisLabel: string; judul: string; nomor: string; status: string; digantikan: boolean }[] = r.ok ? (await r.json()).items ?? [] : []
         setDipas(items.filter(d => (d.jenis === 'dipa' || d.jenis === 'revisi_dipa') && d.status === 'disahkan' && !d.digantikan)
@@ -139,7 +123,6 @@ export default function ProgarR5H11({ mode, userId, onOpenProgram, onOpenDokumen
     await load()
   }
 
-  // ---- Program & Kegiatan ----
   const addProgram = () => setDialog({ title: 'Tambah Program', eyebrow: `PROGRAM ANGGARAN ${tahun}`, fields: programFields, values: { kode: '', nama: '', keterangan: '' }, submitLabel: 'Simpan Program',
     onSubmit: v => run(() => api('/program', 'POST', { tahun, kode: v.kode, nama: v.nama, keterangan: v.keterangan }), 'Program ditambahkan.') })
   const editProgram = (p: Program) => setDialog({ title: 'Ubah Program', eyebrow: `PROGRAM ${p.kode}`, fields: programFields, values: { kode: p.kode, nama: p.nama, keterangan: p.keterangan }, submitLabel: 'Simpan Perubahan',
@@ -157,7 +140,6 @@ export default function ProgarR5H11({ mode, userId, onOpenProgram, onOpenDokumen
     try { await run(() => api(`/kegiatan/${k.id}`, 'DELETE'), 'Kegiatan dihapus.') } catch (e) { showToast(e instanceof Error ? e.message : 'Gagal menghapus.', 'error') }
   }
 
-  // ---- Pagu ----
   const addPagu = (p: Program, k: Kegiatan) => setDialog({ title: 'Catat Pagu', eyebrow: `PAGU ANGGARAN ${tahun}`, context: `${p.kode} · ${k.kode} — ${k.nama}`, fields: paguFields(dipas), values: { jumlah: '', dokumenId: dipas.length === 1 ? dipas[0].id : '', keterangan: '' }, submitLabel: 'Simpan & Ajukan',
     onSubmit: v => run(() => api('/pagu', 'POST', { kegiatanId: k.id, jumlah: v.jumlah, dokumenId: v.dokumenId, keterangan: v.keterangan }), 'Pagu dicatat dan menunggu persetujuan Kasubbagren.') })
   const editPagu = (p: Program, k: Kegiatan, g: Pagu) => setDialog({ title: 'Ubah Pagu', eyebrow: `PAGU ANGGARAN ${tahun}`, context: `${p.kode} · ${k.kode} — ${k.nama}`, fields: paguFields(dipas), values: { jumlah: g.jumlah, dokumenId: g.dokumen && !g.dokumen.digantikan ? g.dokumen.id : (dipas.length === 1 ? dipas[0].id : ''), keterangan: g.keterangan }, submitLabel: 'Simpan Perubahan',
@@ -220,7 +202,6 @@ export default function ProgarR5H11({ mode, userId, onOpenProgram, onOpenDokumen
                 <h3>{p.nama}</h3>
                 {p.keterangan && <p>{p.keterangan}</p>}
               </div>
-              {/* Ubah/Hapus Program di pojok kanan atas kartu: milik programnya, terpisah dari tombol kegiatan di bawah. */}
               {mode === 'program' && canManage && <div className="sdl-progar__program-tools">
                 <button type="button" className="btn" onClick={() => editProgram(p)}>Ubah Program</button>
                 <button type="button" className="btn sdl-progar__danger" disabled={p.kegiatan.length > 0} title={p.kegiatan.length > 0 ? 'Hapus semua kegiatannya dulu sebelum menghapus program' : undefined} onClick={() => void deleteProgram(p)}>Hapus Program</button>

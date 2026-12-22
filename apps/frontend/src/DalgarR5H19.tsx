@@ -4,17 +4,6 @@ import { BULAN } from './DokumenTahapR5H16'
 import { fmtUnduh } from './MyinterestR5H20'
 import './ProgarR5H11.css'
 
-/**
- * R5H19 (2026-11-18): menu DALGAR tersambung ke angka anggaran/realisasi.
- *
- *  - RingkasanRealisasi: LRA, Laporan Penggunaan Anggaran, EKA PN, dan Hibah
- *    menampilkan realisasi terverifikasi per pos. Angka sementara selama Dalam
- *    proses; potret tetap setelah laporan ditandai Selesai.
- *  - RevisiAnggaran: daftar perubahan Revisi POK (anggaran baru per pos) atau
- *    Revisi RPD (rencana 12 bulan per pos). Diterapkan saat revisi ditandai Selesai.
- *  - RpdDialog: RPD awal satu pos (menu Realisasi Anggaran).
- */
-
 export const RINGKASAN_JENIS = ['lap_lra', 'lap_penggunaan_anggaran', 'lap_eka_pn', 'lap_hibah']
 export const REVISI_ANGGARAN = ['revisi_pok', 'revisi_rpd']
 
@@ -57,11 +46,9 @@ const digits = (v: string) => v.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slic
 const tampil = (v: string) => v ? rupiah(v).slice(3) : ''
 const selisih = (baru: string, lama: string) => { const d = big(baru) - big(lama); return d === 0n ? '±0' : `${d > 0n ? '+' : '−'}${rupiah((d < 0n ? -d : d).toString()).slice(3)}` }
 
-// ======================= Ringkasan realisasi laporan =======================
 type Baris = { dokumenId: string; jenis: string; judul: string; nomor: string; hibah: boolean; anggaran: string; rencanaPeriode: string | null; rencanaKumulatif: string | null; realisasiPeriode: string; realisasiKumulatif: string; sisa: string }
 type Ringkasan = { beku: boolean; tahun: number; periode: string; bulanAwal: number; bulanAkhir: number; sampai: string; hibahSaja: boolean; menunggu: number; dibuat: string; baris: Baris[]
   total: { anggaran: string; rencanaPeriode: string | null; rencanaKumulatif: string | null; realisasiPeriode: string; realisasiKumulatif: string; sisa: string } }
-/** R5H20: LRA memakai data resmi myinterest per kegiatan. */
 type RingkasanMyinterest = { sumber: 'myinterest'; beku: boolean; tahun: number; periode: string; bulanAwal: number; bulanAkhir: number; sampai: string; dibuat: string
   potret: { id: string; tanggalAkhir: string; waktuUnduh: string } | null; potretSebelum: { tanggalAkhir: string } | null
   kegiatan: { kode: string; nama: string; pagu: string; realisasiPeriode: string | null; realisasiKumulatif: string; sisa: string }[]
@@ -118,7 +105,6 @@ export function RingkasanRealisasi({ docId, stamp, jenisLabel }: { docId: string
   </section>
 }
 
-// ======================= RPD 12 bulan =======================
 function RpdGrid({ value, onChange, anggaran, idPrefix }: { value: string[]; onChange: (v: string[]) => void; anggaran: string; idPrefix: string }) {
   const total = sumRpd(value)
   const pas = total === big(anggaran).toString()
@@ -158,7 +144,6 @@ function Modal({ title, eyebrow, context, busy, error, submitLabel, wide, onSubm
   </div>
 }
 
-/** RPD awal satu pos (sekali; perubahan berikutnya lewat Revisi RPD). */
 export function RpdDialog({ pos, onClose, onDone }: { pos: { dokumenId: string; judul: string; anggaran: string; tahun: number }; onClose: () => void; onDone: () => void }) {
   const [rpd, setRpd] = useState<string[]>(Array(12).fill('0'))
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
@@ -173,7 +158,6 @@ export function RpdDialog({ pos, onClose, onDone }: { pos: { dokumenId: string; 
   </Modal>
 }
 
-// ======================= Revisi POK / RPD =======================
 type Butir = { dokumenId: string; jenis: string; jenisLabel: string; judul: string; nomor: string; anggaranSekarang: string | null; terverifikasi: string; rpdSekarang: string[] | null
   anggaranBaru: string | null; rpdBaru: string[] | null; anggaranLama: string | null; rpdLama: string[] | null; diterapkanAt: string | null }
 type Pos = { dokumenId: string; anggaran: string; terverifikasi: string; aktif: boolean; rpd: string[] | null; dokumen: { jenis: string; judul: string; nomor: string } }
@@ -193,7 +177,6 @@ export function RevisiAnggaran({ doc, canEdit, jenisLabel, onChanged }: {
     return () => { live = false }
   }, [doc.id, doc.version])
   const diterapkan = items?.find(i => i.diterapkanAt)?.diterapkanAt ?? null
-  // Sebelum diterapkan: bandingkan dengan angka sekarang; sesudahnya: dengan angka lama yang dicatat.
   const lamaA = (i: Butir) => (diterapkan ? i.anggaranLama : i.anggaranSekarang) ?? '0'
   const lamaR = (i: Butir) => diterapkan ? i.rpdLama : i.rpdSekarang
   const totLama = (items ?? []).reduce((n, i) => n + big(lamaA(i)), 0n).toString()
@@ -236,7 +219,6 @@ function RevisiEditor({ doc, pok, items, jenisLabel, onClose, onDone }: {
 }) {
   const [pos, setPos] = useState<Pos[] | null>(null)
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
-  // POK: dokumenId -> anggaran baru ('' = tidak diubah). RPD: dokumenId -> 12 bulan.
   const [ang, setAng] = useState<Record<string, string>>(() => Object.fromEntries(items.filter(i => i.anggaranBaru !== null).map(i => [i.dokumenId, i.anggaranBaru!])))
   const [rpd, setRpd] = useState<Record<string, string[]>>(() => Object.fromEntries(items.filter(i => i.rpdBaru).map(i => [i.dokumenId, i.rpdBaru!])))
   useEffect(() => {

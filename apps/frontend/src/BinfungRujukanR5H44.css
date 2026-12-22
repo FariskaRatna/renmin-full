@@ -1,4 +1,3 @@
-/* R5H44: rujukan Perkasatfung multi-entri. Daftar bernomor seperti register; emas hanya untuk fokus/aktif (DESIGN-BRIEF). */
 .sdl-r5h44{display:grid;gap:8px;min-width:0}
 .sdl-r5h44__daftar,.sdl-r5h44__edit{list-style:none;margin:0;padding:0;border:1px solid var(--border);border-radius:8px}
 .sdl-r5h44__daftar>li,.sdl-r5h44__edit>li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px 10px;border-bottom:1px dashed var(--border)}
@@ -36,6 +35,5 @@
   .sdl-r5h44__ikon{width:36px;height:36px}
   .sdl-r5h44__opsi>li{flex-direction:column;gap:2px}
 }
-/* Kelompok "Rujukan" di formulir: div (bukan label) karena berisi beberapa kontrol; tampilan sama dengan label isian. */
 .sdl-progar__fields .sdl-r5h44__field{grid-column:1/-1;display:grid;gap:5px;min-width:0}
 .sdl-progar__fields .sdl-r5h44__field>span{font-size:12px;font-weight:750}

@@ -18,36 +18,16 @@ const outgoingTabs: {id:OutgoingStatus;label:string}[]=[
  {id:'rejected',label:'Perlu Revisi'}, {id:'legacy',label:'Perlu Verifikasi'}
 ]
 const workflowLabel:Record<string,string>={draft:'Draft',submitted:'Menunggu Approval',approved:'Disetujui · Menunggu TTE',rejected:'Perlu Revisi',legacy:'Perlu Verifikasi'}
-// R5H5: label ringkas untuk DAFTAR, memakai badge yang sama dengan Surat Masuk.
-// Label lengkap (workflowLabel) tetap di detail dan di tooltip badge.
 const workflowListLabel:Record<string,string>={draft:'Draft',submitted:'Menunggu Approval',approved:'Disetujui',rejected:'Perlu Revisi',legacy:'Perlu Verifikasi'}
 const workflowTone:Record<string,string>={draft:'neutral',submitted:'warn',approved:'ok',rejected:'danger',legacy:'info'}
 function outgoingStatus(item:Entry) {return item.workflowStatus || 'draft'}
 type WorkflowDetail={status:string;version:number;canSubmit:boolean;canReview:boolean;signingAvailable:boolean;emailDeliveryAvailable:boolean;events:{id:string;action:string;actor:string;note:string;at:string}[]}
-// R5H9: 'surat_keluar' = surat keluar disetujui > 7 hari (baris register surat keluar itu sendiri).
 type ArsipSource = ''|'manual'|'disposisi'|'surat_keluar'
 type Entry = { id: string; kind: Kind; code: string; title: string; classification: 'biasa' | 'penting'; fields: Record<string, string>; workRecordId: string; version: number; createdAt: string; workflowStatus?:string; archivedAt?:string }
 type Field = { key: string; label: string; input?: 'number' | 'date' | 'select' | 'textarea' | 'multi' | 'kodearsip' | 'jenissurat' | 'nomorsurat' | 'kepada'; choices?: string[]; placeholder?: string }
-/** R5G10: satu baris master kode arsip (endpoint 147). */
 type KodeArsip = { code: string; name: string; depth: number }
 
-/**
- * R5G4: pilihan "Yang Menghadiri" — jabatan, bukan akun orang.
- *
- * Daftarnya sengaja TETAP, tidak ditarik dari API. Empat unitnya ditanam di
- * migrasi 001 dan tidak pernah berubah, sedangkan satu-satunya endpoint yang
- * menyebutkannya (#140 GET /admin/units) berada di balik guard Superadmin —
- * akun operasional yang mengisi agenda tidak akan pernah bisa memanggilnya.
- *
- * Tingkatnya subbag, bukan paur: satu subbag terdiri dari beberapa paur, jadi
- * memilih subbag sudah mencakup paur di bawahnya. Kalau kelak paur perlu
- * dipilih satu per satu, nama-namanya harus didaftarkan dulu — saat ini tidak
- * ada satu pun paur di dalam sistem.
- */
 const JABATAN_HADIR = ['Kabagrenmin', 'Urmin', 'Subbagren', 'Subbagsumda', 'Subbagbinfung']
-// R5H8: dropdown yang isinya dari Master Data (atau dari data nyata, seperti
-// rujukan) memakai SearchSelect: bisa dicari. Derajat dan Lingkup Surat tetap
-// <select> biasa -- daftarnya tetap dan pendek.
 const SEARCHABLE_URMIN = new Set(['rujukanArahan','rujukanSurat','jalurSurat','penandatangan','pemberiNomor','tipeSurat','jenisArsip','statusArsip'])
 type StoredFile = { id: string; name: string; mediaType: string; size: number; createdAt: string; purpose?: 'pendukung' }
 type QueuedFile = { id: string; file: File; url: string }
@@ -81,25 +61,7 @@ const symbols: Record<Glyph, ReactNode> = {
 function Icon({name, size=18}: {name: Glyph; size?: number}) { return <svg aria-hidden="true" width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{symbols[name]}</svg> }
 
 const schema: Record<Kind, { title: string; singular: string; code: string; name: string; icon: Glyph; helper: string; fields: Field[] }> = {
-  // R5G9: "Jenis Surat" ditambahkan paling depan, "Tujuan" menjadi "Kepada",
-  // "Sifat" menjadi "Derajat", dan "Keterangan" tidak lagi ditampilkan.
-  //
-  // Dua rename itu hanya mengganti LABEL; kuncinya tetap `tujuan` dan
-  // `sifatSurat`. Mengganti kunci berarti seluruh surat keluar yang sudah ada
-  // kehilangan isiannya, dan tidak ada yang meminta itu.
-  //
-  // `keterangan` menghilang dari layar tapi kuncinya tetap diterima backend —
-  // mencabutnya dari allowlist akan membuat surat lama gagal disunting.
-  //
-  // R5H3: isian ditambah dan diurutkan ulang sesuai permintaan pemilik sistem.
-  // Kunci lama TIDAK berubah, hanya labelnya (tanggalSurat -> Tanggal Naskah
-  // Dinas, kodeArsip -> KKA). Delapan kunci baru diterima backend lewat
-  // allowlist urmin_register.go. Pilihannya TIDAK ditulis di sini: `choices`
-  // kosong diisi saat layar dimuat (lihat useSuratKeluarChoices) dari master
-  // data (/urmin/surat-opsi) dan dari surat masuk / arahan yang nyata.
   surat_keluar: {title:'Surat Keluar',singular:'Surat Keluar',code:'Kode Register Internal',name:'Hal / Tentang Surat',icon:'surat_keluar',helper:'',fields:[
-    // Arahan lebih dulu: memilihnya mengisi Rujukan Surat (useSuratKeluarChoices).
-    // R5H6: label 'Rujukan Disposisi' (permintaan pemilik); kuncinya tetap rujukanArahan.
     {key:'rujukanArahan',label:'Rujukan Disposisi',input:'select',choices:[]},
     {key:'rujukanSurat',label:'Rujukan Surat',input:'select',choices:[]},
     {key:'tanggalSurat',label:'Tanggal Naskah Dinas',input:'date'},
@@ -110,30 +72,13 @@ const schema: Record<Kind, { title: string; singular: string; code: string; name
     {key:'tembusan',label:'Tembusan',input:'multi',choices:[]},
     {key:'kodeArsip',label:'KKA (Kode Klasifikasi Arsip)',input:'kodearsip',placeholder:'Ketik nama perkara, contoh: buku tamu'},
     {key:'tipeSurat',label:'Tipe Surat',input:'select',choices:[]},
-    // R5G12: pilihannya ditarik dari master data, bukan daftar tetap di sini.
-    // Yang TERSIMPAN adalah kodenya (ND), karena kode itulah yang tercetak di
-    // nomor surat; namanya hanya untuk dibaca manusia saat memilih.
     {key:'jenisSurat',label:'Jenis Surat',input:'jenissurat'},
-    // R5G13: nomor surat tidak lagi diketik. Ia dirakit backend saat draf
-    // dibuat dan hanya ditampilkan di sini.
     {key:'nomorSurat',label:'Nomor Surat',input:'nomorsurat'},
-    // R5H21 (2026-11-19): tujuan internal distandarkan per UNIT (Subbagren, Seluruh Subbag, ...) supaya bisa
-    // dikirim lewat aplikasi; lainnya tetap diketik. Nilai tersimpan tetap teks di kunci `tujuan`.
     {key:'tujuan',label:'Kepada',input:'kepada',placeholder:'Nama tujuan surat'},
     {key:'perihal',label:'Perihal Resmi (jika berbeda)',placeholder:'Opsional, isi bila berbeda dari Hal / Tentang'},
-    // Dua nilai yang sama dengan derajat surat MASUK (migrasi 034).
     {key:'sifatSurat',label:'Derajat Surat',input:'select',choices:['Biasa','Kilat']},
-    // R5G13: akhiran nomor surat. Dipilih petugas, bukan ditebak dari isian
-    // "Kepada" yang berupa teks bebas.
     {key:'unitNomor',label:'Lingkup Surat',input:'select',choices:['Bagrenmin','Urmin','Subbagren','Subbagsumda','Subbagbinfung']},
   ]},
-  // R5G4: jenisAgenda, hasil, dan statusAgenda tidak lagi ditampilkan, dan
-  // Kode Agenda tidak lagi diketik manual. Ketiga kunci lama TETAP diterima
-  // backend — lihat catatan di urmin_register.go — sehingga agenda yang sudah
-  // ada tidak gagal disunting hanya karena form berhenti menampilkannya.
-  //
-  // `peserta` digantikan `yangMenghadiri`, tapi kuncinya TETAP diterima backend
-  // supaya agenda lama yang sudah punya isian peserta tidak gagal disunting.
   agenda: {title:'Agenda & Rapat',singular:'Agenda',code:'Kode Agenda',name:'Nama Agenda / Rapat',icon:'agenda',helper:'Register kegiatan, rapat, undangan, notulen, dan tindak lanjut.',fields:[
     {key:'tanggal',label:'Tanggal',input:'date'},
     {key:'waktu',label:'Jam',placeholder:'Contoh: 09:30'},
@@ -166,8 +111,6 @@ function errorMessage(raw: string) { return ({
   outgoing_locked: 'Surat sudah diajukan. Jika memerlukan perubahan, Kabagrenmin harus mengembalikan surat untuk revisi.',
   pdf_required_before_submit: 'Lampirkan minimal satu PDF di bagian Naskah Surat & Lampiran sebelum diajukan. Berkas Pendukung tidak dihitung.',
   recipient_required: 'Isi tujuan/penerima surat sebelum diajukan.',
-  // Empat syarat penyusun nomor surat (R5G13). Tanpa terjemahan, kodenya
-  // tampil mentah di layar, mis. "derajat_required".
   derajat_required: 'Pilih Derajat surat; dibutuhkan untuk menyusun nomor surat.',
   jenis_surat_required: 'Pilih Jenis Surat; dibutuhkan untuk menyusun nomor surat.',
   kode_arsip_required: 'Pilih KKA (Kode Klasifikasi Arsip); dibutuhkan untuk menyusun nomor surat.',
@@ -196,8 +139,6 @@ async function call<T>(endpoint: string, method = 'GET', payload?: unknown): Pro
   }
   return r.json() as Promise<T>
 }
-// R5H5: purpose 'pendukung' = berkas pendukung surat keluar (migrasi 044),
-// tidak terkunci alur persetujuan. Tanpa purpose = lampiran surat, seperti dulu.
 async function uploadAttachment(recordID: string, file: File, purpose?: 'pendukung'): Promise<void> {
   const csrf = await fetch('/api/v1/auth/csrf', { credentials:'same-origin', cache:'no-store' })
   if(!csrf.ok) throw Error('Sesi/CSRF tidak tersedia. Silakan login kembali.')
@@ -214,31 +155,12 @@ async function uploadAttachment(recordID: string, file: File, purpose?: 'penduku
     throw Error(errorMessage(e.error || `Upload gagal (HTTP ${r.status})`))
   }
 }
-/**
- * R5G4: Kode Agenda tidak lagi diketik manual.
- *
- * Kolomnya TIDAK bisa dihapus — `sdl_urmin_registry.ref_code` NOT NULL, dan
- * `urminregisterValid` menuntut 2..64 karakter di kedua backend. Yang bisa
- * dilakukan adalah berhenti meminta pengguna mengisinya dan membangkitkannya
- * sendiri. Detik ikut dipakai karena `UNIQUE(kind, lower(ref_code))` menolak
- * duplikat; dua agenda yang dibuat pada detik yang sama akan ditolak dengan
- * `duplicate_code`, dan itu jauh lebih jarang daripada dua orang mengarang
- * kode yang sama.
- */
 function agendaCode(now = new Date()): string {
   const p = (n: number, w = 2) => String(n).padStart(w, '0')
   return `AGD-${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}`
     + `-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`
 }
 
-/**
- * Kode Register Internal surat keluar, dibangkitkan dengan cara yang sama
- * seperti agendaCode (keputusan pemilik sistem 2026-11-04: tidak diisi manual).
- * Backend tetap mewajibkan `code` 2-64 karakter dan unik per kind; empat hex
- * acak membuat dua draf pada detik yang sama praktis tidak pernah bertabrakan.
- * Ini BUKAN nomor surat — nomor surat dibangkitkan backend saat draf disimpan
- * dari satu deret per tahun yang dipakai bersama seluruh subbag.
- */
 function suratKeluarCode(now = new Date()): string {
   const p = (n: number, w = 2) => String(n).padStart(w, '0')
   const rnd = Array.from(crypto.getRandomValues(new Uint8Array(2)), b => b.toString(16).padStart(2, '0')).join('').toUpperCase()
@@ -246,18 +168,6 @@ function suratKeluarCode(now = new Date()): string {
     + `-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}-${rnd}`
 }
 
-/**
- * Kode Register yang DITAMPILKAN untuk surat keluar adalah nomor urut pada
- * nomor surat (B/ND-157/X/HUM.1.2./2026/Bagrenmin -> "157"), keputusan pemilik
- * sistem 2026-11-04. Nomor itu baru ada setelah backend menyimpan draf, jadi
- * ref_code yang tersimpan tetap kunci teknis dari suratKeluarCode(): angka urut
- * berulang tiap tahun dan ref_code wajib unik per kind, sementara kontrak API
- * beku selama migrasi. Surat lama tanpa nomor surat menampilkan kodenya sendiri.
- */
-// R5H9: kode yang DITAMPILKAN di daftar Arsip. Kode tersimpan tidak diubah
-// (tetap unik, tetap bisa dicari, tampil utuh saat kursor diarahkan).
-// Arsip disposisi lama menyimpan "ARS-DISP-<nomor surat>-<32 heksa id tugas>";
-// heksa itu hanya penjamin keunikan, jadi yang ditampilkan nomor suratnya.
 function kodeArsipTampil(p: Entry): string {
   if (p.kind === 'surat_keluar') return p.fields.nomorSurat || p.code
   if (p.fields.sumber === 'disposisi') return p.fields.letterNumber ? `Disp. ${p.fields.letterNumber}` : p.code.replace(/-[0-9A-F]{32}$/, '')
@@ -269,21 +179,10 @@ function nomorUrut(nomorSurat?: string): string {
   return m ? m[1] : ''
 }
 
-/**
- * Pemilih jabatan ganda. Disimpan sebagai satu string dipisah koma, bukan
- * array, karena `fields` di backend bertipe map[string]string dengan batas 200
- * karakter per nilai. Kelima jabatan yang ada berjumlah ~57 karakter kalau
- * dipilih semua, jadi batas itu tidak pernah tersentuh.
- *
- * Urutannya mengikuti JABATAN_HADIR, bukan urutan klik, supaya dua agenda
- * dengan kehadiran sama menghasilkan string yang sama persis.
- */
 function MultiPick({ field, value, onChange }: { field: Field; value: string; onChange: (v: string) => void }) {
   const [term, setTerm] = useState('')
   const picked = value.split(',').map(s=>s.trim()).filter(Boolean)
   const choices = field.choices||[]
-  // R5H8: nilai tersimpan yang sudah tidak ada di Master Data (diganti nama)
-  // tetap tampil dan tetap tersimpan, di belakang pilihan yang masih ada.
   const stale = picked.filter(p=>!choices.includes(p))
   const toggle = (choice: string) => {
     const next = picked.includes(choice) ? picked.filter(x=>x!==choice) : [...picked, choice]
@@ -310,16 +209,6 @@ function MultiPick({ field, value, onChange }: { field: Field; value: string; on
   </div>
 }
 
-/**
- * R5G10: pemilih kode arsip untuk nomor surat.
- *
- * Arahnya NAMA -> KODE. Petugas mengetik "buku tamu", daftar menampilkan
- * HUM.1.2. beserta namanya, dan yang tersimpan adalah kodenya.
- *
- * Pencarian dikirim ke server, bukan disaring di sini: 701 baris tidak pantas
- * diunduh tiap kali form dibuka, dan pencarian ILIKE di Postgres atas tabel
- * sekecil itu lebih murah daripada memindahkan seluruh isinya ke peramban.
- */
 function KodeArsipPick({ field, value, onChange }: { field: Field; value: string; onChange: (v: string) => void }) {
   const [term, setTerm] = useState('')
   const [hits, setHits] = useState<KodeArsip[]>([])
@@ -331,7 +220,6 @@ function KodeArsipPick({ field, value, onChange }: { field: Field; value: string
     const needle = term.trim()
     if (!open || needle.length < 2) { setHits([]); setState('idle'); return }
     const mine = ++seq.current
-    // Ditunda 250 ms supaya tiap ketukan tidak menjadi satu permintaan.
     const timer = setTimeout(() => {
       setState('loading')
       call<{items:KodeArsip[];limited:boolean}>(`/api/v1/urmin/kode-arsip/?q=${encodeURIComponent(needle)}`)
@@ -363,14 +251,6 @@ function KodeArsipPick({ field, value, onChange }: { field: Field; value: string
   </label>
 }
 
-/**
- * R5G12: dropdown jenis surat dari master data.
- *
- * Daftarnya pendek dan dimuat seluruhnya — berbeda dari kode arsip yang 701
- * baris dan karena itu perlu pencarian. Nilai lama yang sudah tidak ada di
- * master tetap ditampilkan sebagai pilihan bertanda, supaya menyunting surat
- * lama tidak diam-diam mengosongkan jenisnya.
- */
 function JenisSuratPick({ field, value, onChange }: { field: Field; value: string; onChange: (v: string) => void }) {
   const [items, setItems] = useState<{code:string;name:string}[]>([])
   const [failed, setFailed] = useState(false)
@@ -396,23 +276,9 @@ const blank = (kind: Kind): Draft => ({kind,code:kind==='agenda'?agendaCode():ki
 const readableDate = (iso: string) => {const date = new Date(iso);return Number.isNaN(date.getTime()) ? '-' : date.toLocaleDateString('id-ID',{day:'2-digit',month:'short',year:'numeric'})}
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0,2).map(x => x.charAt(0).toLocaleUpperCase('id-ID')).join('') || '–'
 
-// R5H3: pilihan dropdown Surat Keluar yang hidup di luar kode.
-//
-// Enam daftar referensi dari master data (/urmin/surat-opsi). Dua daftar
-// rujukan dari data nyata yang memang boleh dilihat akun ini -- penyaringannya
-// sudah terjadi di backend (surat masuk lewat Engine A, arahan hanya milik
-// penerima/penerbitnya), layar tidak menyaring ulang.
-//
-// Yang tersimpan adalah teks pilihannya (<=200 karakter). Kegagalan memuat satu
-// daftar tidak menggagalkan form: daftar itu tampil kosong, dan nilai yang sudah
-// tersimpan tetap tampil sebagai "(nilai lama)".
 type OpsiRow = {code:string;name:string}
 type SuratOpsi = Record<'jalurSurat'|'penandatangan'|'pemberiNomor'|'verifikator'|'tembusan'|'tipeSurat', OpsiRow[]>
 const clip = (s:string) => [...s].slice(0,200).join('')
-// Rujukan Surat mengikuti Rujukan Arahan. Arahan sudah menyimpan surat asalnya
-// (incomingId, migrasi 035), jadi memilih keduanya terpisah hanya membuka
-// peluang data yang saling bertentangan. Nilai yang tersimpan tetap teks label
-// seperti sebelumnya; kontrak API tidak berubah.
 const SURAT_TAK_TAMPIL = 'Surat asal arahan (tidak dapat ditampilkan untuk akun ini)'
 type SuratKeluarChoices = { choices: Record<string,string[]>; suratOfArahan: Record<string,string>; arahanIdOf: Record<string,string> }
 function useSuratKeluarChoices(active:boolean): SuratKeluarChoices {
@@ -432,21 +298,14 @@ function useSuratKeluarChoices(active:boolean): SuratKeluarChoices {
       const suratLabel = new Map<string,string>()
       if(surat.status==='fulfilled') for(const l of surat.value.items) suratLabel.set(l.id, clip(`#${l.agendaNo} · ${l.letterNumber} — ${l.subject}`))
       if(surat.status==='fulfilled') next.rujukanSurat = [...suratLabel.values()]
-      // /sent hanya untuk Kabagrenmin; 403 bagi akun lain dan itu wajar.
       const seen = new Set<string>()
       const arahan = [...(inbox.status==='fulfilled'?inbox.value.items:[]),...(sent.status==='fulfilled'?sent.value.items:[])]
         .filter(d=>!seen.has(d.id)&&seen.add(d.id))
         .sort((a,b)=>b.createdAt.localeCompare(a.createdAt))
       const suratOfArahan: Record<string,string> = {}
-      // R5H5: label → ID arahan. ID-nya ikut disimpan (rujukanArahanId) supaya
-      // lembar arahan dapat menampilkan nomor surat keluar ini sebagai No.
-      // Agenda; label saja tidak bisa dicocokkan backend dengan andal.
       const arahanIdOf: Record<string,string> = {}
       next.rujukanArahan = arahan.map(d=>{
         const label = clip(`${d.title} — ${d.issuerName}, ${new Date(d.createdAt).toLocaleDateString('id-ID',{dateStyle:'medium',timeZone:'Asia/Jakarta'})}`)
-        // Surat asal ada tetapi di luar jangkauan baca akun ini (mis. bukan
-        // petugas Urmin): tetap dikunci, dengan keterangan, bukan dibiarkan
-        // kosong diam-diam atau diisi surat lain.
         if(d.incomingId) suratOfArahan[label] = suratLabel.get(d.incomingId) ?? SURAT_TAK_TAMPIL
         if(!arahanIdOf[label]) arahanIdOf[label] = d.id
         return label
@@ -458,22 +317,6 @@ function useSuratKeluarChoices(active:boolean): SuratKeluarChoices {
   return choices
 }
 
-/**
- * R5H5: panel berkas surat keluar. Dipakai di jendela "Berkas" (dibuka dari
- * daftar) dan di jendela "Proses" (detail surat keluar).
- *
- * Berkas disimpan ke catatan Berkas Kerja milik surat itu (endpoint unit-work
- * yang sama dengan form Edit), jadi otomatis tampil juga di menu Berkas Kerja.
- *
- * Yang dikelola di sini hanya BERKAS PENDUKUNG (purpose 'pendukung', migrasi
- * 044): bisa ditambah dan dihapus kapan saja, termasuk setelah surat diajukan
- * atau disetujui, karena tidak ikut sidik jari persetujuan. Lampiran surat
- * (form Edit) sengaja tidak ditampilkan di sini.
- */
-// R5H6: mode 'naskah' = lampiran surat (tanpa purpose) yang IKUT sidik jari
-// persetujuan dan menjadi syarat pengajuan (minimal satu PDF). Sebelumnya
-// jendela Proses hanya menyediakan berkas pendukung, sehingga PDF yang
-// diunggah di sana tidak pernah memenuhi syarat dan pengajuan ditolak.
 function BerkasSuratKeluar({workRecordId,onPreview,mode='pendukung',editable=true,onFiles}:{workRecordId:string;onPreview:(file:StoredFile)=>void;mode?:'pendukung'|'naskah';editable?:boolean;onFiles?:(files:StoredFile[])=>void}) {
   const naskah=mode==='naskah'
   const [files,setFiles]=useState<StoredFile[]|null>(null)
@@ -540,21 +383,6 @@ function BerkasSuratKeluar({workRecordId,onPreview,mode='pendukung',editable=tru
   </div>
 }
 
-/**
- * R5H5: berkas sebuah ARSIP DISPOSISI, ditarik dari sumber aslinya — tidak
- * disalin ke Berkas Kerja arsip. Alasannya: lampiran surat masuk boleh 10 MB
- * sedangkan Berkas Kerja 5 MB, dan salinan akan melepaskan berkas dari
- * pemeriksaan akses sumbernya (surat Rahasia tetap Rahasia). Entri arsip
- * disposisi sudah menyimpan incomingId dan dispositionId sejak R5G8.
- *
- *   Lampiran surat masuk  GET /urmin/surat-masuk/{incomingId}/attachments
- *   Bukti tindak lanjut   GET /urmin/dispositions/{dispositionId}/attachments
- *   Lampiran arahan       arahan (inbox + sent) yang incomingId-nya sama,
- *                         lalu GET /leadership/directives/{id}/attachments
- *
- * Tiap kelompok dimuat terpisah; kelompok yang ditolak server tampil sebagai
- * "tidak dapat diakses", bukan menggagalkan seluruh panel.
- */
 type LinkedFile = { key: string; name: string; mime: string; size: number; url: string }
 type LinkedGroup = { title: string; state: 'loading'|'ready'|'denied'; files: LinkedFile[] }
 async function getJSON<T>(url: string): Promise<T> {
@@ -584,7 +412,6 @@ function BerkasArsipDisposisi({incomingId,dispositionId,onPreview}:{incomingId:s
     void (async()=>{
       if(!incomingId){set(2,{state:'ready',files:[]});return}
       const base='/api/v1/leadership/directives'
-      // /sent hanya untuk Kabagrenmin; 403 bagi akun lain dan itu wajar.
       const lists=await Promise.allSettled([getJSON<{items:{id:string;incomingId?:string}[]}>(`${base}/inbox`),getJSON<{items:{id:string;incomingId?:string}[]}>(`${base}/sent`)])
       const ids=[...new Set(lists.flatMap(r=>r.status==='fulfilled'?(r.value.items||[]):[]).filter(d=>d.incomingId===incomingId).map(d=>d.id))]
       const files=await Promise.allSettled(ids.map(id=>getJSON<{items:{id:string;name:string;mime:string;size:number}[]}>(`${base}/${encodeURIComponent(id)}/attachments`)))
@@ -606,26 +433,16 @@ function BerkasArsipDisposisi({incomingId,dispositionId,onPreview}:{incomingId:s
 }
 
 export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabagrenmin=false}: {kind:Kind;openFiles:(id:string)=>void;initialID?:string;initialCreate?:boolean;isKabagrenmin?:boolean}) {
-  // R5H6: Kabagrenmin adalah PEMUTUS surat keluar, bukan pembuatnya. Ia hanya
-  // melihat surat yang sudah sampai kepadanya (diajukan, disetujui, atau
-  // dikembalikan), tanpa tombol Tambah maupun "Ajukan ke Kabagrenmin".
-  // Ini penyaringan TAMPILAN; hak akses tetap ditegakkan backend.
   const kabagOutgoing = isKabagrenmin && kind==='surat_keluar'
   const sudahKeKabag = (items:Entry[]) => kabagOutgoing ? items.filter(item=>['submitted','approved','rejected'].includes(outgoingStatus(item))) : items
   const def = schema[kind]
   const {choices:dynamicChoices,suratOfArahan,arahanIdOf} = useSuratKeluarChoices(kind==='surat_keluar')
-  // R5H8: Jenis/Status Arsip dan Yang Menghadiri dari Master Data (bawaan kode bila tidak tersedia).
   const opsiDropdown = useOpsiDropdown('urmin', kind==='arsip'||kind==='agenda')
   const formFields = useMemo(()=>withOpsi(def.fields.map(f=>dynamicChoices[f.key]?{...f,choices:dynamicChoices[f.key]}:f),kind,opsiDropdown),[def,dynamicChoices,kind,opsiDropdown])
   const [records,setRecords] = useState<Entry[]>([])
   const [selected,setSelected] = useState<Entry|null>(null)
   const [form,setForm] = useState<Draft>(() => blank(kind))
-  // R5H6: surat keluar boleh tanpa rujukan (mis. undangan atas inisiatif
-  // sendiri). Ini pilihan layar saja -- tidak ada kunci baru di backend: "tanpa
-  // rujukan" berarti rujukanArahan/rujukanSurat/rujukanArahanId dikosongkan.
   const [tanpaRujukan,setTanpaRujukan] = useState(false)
-  // R5H7: Kode Register Internal yang dipesan saat "Tambah" ditekan (Express
-  // POST /nomor-urut). Dipakai saat draf pertama kali disimpan (?reservasi=).
   const [pesanan,setPesanan] = useState<{id:string;urut:number}|null>(null)
   const [editing,setEditing] = useState(false)
   const [search,setSearch] = useState('')
@@ -636,23 +453,15 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
   const [notice,setNotice] = useState('')
   const [limited,setLimited] = useState(false)
   const [sort,setSort] = useState<'latest'|'az'>('latest')
-  // R5G7: kategori arsip. '' = semua, 'manual' = diinput sendiri,
-  // 'disposisi' = lahir dari pengarsipan disposisi (endpoint 143).
   const [source,setSource] = useState<ArsipSource>('')
   const [outgoingFilter,setOutgoingFilter] = useState<OutgoingStatus>('all')
   const [workflowRecord,setWorkflowRecord]=useState<Entry|null>(null)
-  // R5H6: jumlah PDF naskah surat di jendela Proses; syarat tombol Ajukan.
   const [naskahPdf,setNaskahPdf]=useState<number|null>(null)
-  // R5H7: naskah PDF yang harus ditandatangani Kabag, jendela penanda tangan,
-  // dan hasil bertanda tangan (setelah disetujui).
   const [naskahFiles,setNaskahFiles]=useState<{id:string;name:string}[]>([])
   const [ttdOpen,setTtdOpen]=useState(false)
-  // R5H8: naskah asli (sebelum TTD) tertutup bila sudah ada naskah bertanda tangan.
   const [naskahAsliOpen,setNaskahAsliOpen]=useState(false)
   const [signedFiles,setSignedFiles]=useState<{id:string;name:string;size:number;signedAt:string;signer:string;marks:number}[]>([])
-  // R5H5: jendela Berkas surat keluar yang dibuka dari daftar.
   const [berkasRecord,setBerkasRecord]=useState<Entry|null>(null)
-  // R5H5: jendela berkas untuk arsip yang berasal dari disposisi.
   const [arsipRecord,setArsipRecord]=useState<Entry|null>(null)
   const [workflowDetail,setWorkflowDetail]=useState<WorkflowDetail|null>(null)
   const [workflowNote,setWorkflowNote]=useState('')
@@ -665,8 +474,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
   const previewRef = useRef<FilePreview|null>(null)
   const [progress,setProgress] = useState('')
   const [inlineError,setInlineError] = useState('')
-  // The live refs also revoke Blob URLs on unmount; queued files never leave the browser
-  // unless their upload is explicitly saved by the operator.
   useEffect(() => { queuedRef.current = queued },[queued])
   useEffect(() => { previewRef.current = preview },[preview])
   useEffect(() => () => {
@@ -675,9 +482,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
   },[])
 
 
-  // R5H8: detail surat keluar berupa jendela pop-up (permintaan pemilik),
-  // sama dengan form Tambah. Esc menutupnya -- kecuali saat jendela tanda
-  // tangan, pratinjau berkas, dialog konfirmasi, atau proses sedang berjalan.
   useEffect(()=>{
     if(!workflowRecord)return
     const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented&&!ttdOpen&&!preview&&!workflowBusy&&!berkasRecord&&!document.querySelector('.sdl-confirm-shade'))setWorkflowRecord(null)}
@@ -690,9 +494,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
     setLimited(data.limited)
     setAppliedSearch(q)
   }
-  // R5G7: mengganti kategori memuat ulang dari server, bukan menyaring daftar
-  // yang sudah ada. Backend memotong di 100 baris per kategori, jadi menyaring
-  // di sini akan menampilkan potongan dari jendela yang salah.
   useEffect(() => {
     if(kind!=='arsip') return
     let alive = true
@@ -702,8 +503,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
       .catch(e => { if(alive) setError(e instanceof Error?e.message:'Gagal memuat data') })
       .finally(() => { if(alive) setLoading(false) })
     return () => { alive = false }
-  // appliedSearch sengaja TIDAK ikut: pencarian punya jalurnya sendiri lewat
-  // load(), dan menambahkannya di sini membuat tiap pencarian berjalan dua kali.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   },[source,kind])
   useEffect(() => {
@@ -727,12 +526,8 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
   useEffect(()=>{if(error)showToast(error,'error')},[error])
   const sorted = useMemo(() => [...records].sort((a,b) => sort==='az' ? a.title.localeCompare(b.title,'id') : new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()),[records,sort])
   const displayed = useMemo(() => kind!=='surat_keluar'||outgoingFilter==='all'?sorted:sorted.filter(item=>outgoingStatus(item)===outgoingFilter),[kind,outgoingFilter,sorted])
-  // R5H5: paginasi seperti menu Disposisi. Kembali ke halaman 1 saat filter,
-  // sumber, atau isi daftar berubah.
   const {pageItems:pagedRows,pager} = usePaged(displayed,[kind,outgoingFilter,source,records.length])
   const countStatus=(status:OutgoingStatus) => status==='all'?records.length:records.filter(item=>outgoingStatus(item)===status).length
-  // R5H10: tautan dari Inbox membuka detail surat keluar langsung (sekali saja,
-  // supaya muat ulang daftar tidak membuka jendelanya lagi setelah ditutup).
   const deepLinkOpened=useRef('')
   useEffect(()=>{if(initialID){const item=records.find(p=>p.id===initialID);if(item){setSelected(item);if(kind==='surat_keluar'&&deepLinkOpened.current!==initialID){deepLinkOpened.current=initialID;void openWorkflow(item)}}}},[initialID,records])
   useEffect(()=>{if(initialCreate&&!kabagOutgoing){newRecord()}},[initialCreate])
@@ -749,9 +544,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
     previewRef.current=null
     setPreview(null)
   }
-  // R5H8: Esc menutup pratinjau berkas -- hanya pratinjaunya. preventDefault
-  // menandai Esc sudah ditangani, supaya jendela detail/form di belakangnya
-  // tidak ikut tertutup.
   useEffect(()=>{
     if(!preview)return
     const k=(e:KeyboardEvent)=>{if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();dismissPreview()}}
@@ -765,8 +557,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
   }
   async function refreshSavedFiles(workRecordID:string) {
     const result = await call<{files:StoredFile[]}>(`${workURL}${encodeURIComponent(workRecordID)}`)
-    // R5H5: form Edit hanya mengelola lampiran surat; berkas pendukung ada di
-    // jendela Berkas. Batas 10 di backend juga dihitung per jenis.
     setSavedFiles(result.files.filter(f=>f.purpose!=='pendukung'))
   }
   function newRecord() {
@@ -820,17 +610,12 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
     try {
       const response=await fetch(`${workURL}${encodeURIComponent(recordID)}/files/${encodeURIComponent(file.id)}`,{credentials:'same-origin',cache:'no-store'})
       if(!response.ok) throw Error(`Gagal membuka lampiran (HTTP ${response.status})`)
-      // Fetch into an authenticated Blob URL, so PDF can be embedded even though
-      // the existing R5A download endpoint intentionally sends attachment headers.
       const blob=new Blob([await response.arrayBuffer()],{type:file.mediaType})
       const objectURL=URL.createObjectURL(blob)
       dismissPreview()
       setPreview({name:file.name,mime:file.mediaType,url:objectURL,temporary:true})
     } catch(e) {const msg=e instanceof Error?e.message:'Gagal membuka lampiran';setInlineError(msg);showToast(msg,'error')}
   }
-  // R5H8: pratinjau naskah bertanda tangan. Endpoint-nya mengirim header
-  // attachment (untuk Unduh), jadi -- sama dengan showSaved -- dibaca ke Blob
-  // URL supaya PDF bisa ditampilkan di jendela pratinjau.
   async function showSigned(recordID:string,file:{id:string;name:string}) {
     try {
       const response=await fetch(`${url}${encodeURIComponent(recordID)}/signed-files/${encodeURIComponent(file.id)}`,{credentials:'same-origin',cache:'no-store'})
@@ -840,8 +625,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
       setPreview({name:file.name,mime:'application/pdf',url:objectURL,temporary:true})
     } catch(e) {showToast(e instanceof Error?e.message:'Gagal membuka naskah bertanda tangan','error')}
   }
-  // R5H5: pratinjau berkas dari sumber lain (arsip disposisi), lewat Blob URL
-  // yang sama seperti showSaved supaya PDF bisa ditanam.
   async function showLinked(file:LinkedFile) {
     try {
       const response=await fetch(file.url,{credentials:'same-origin',cache:'no-store'})
@@ -881,7 +664,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
       } else {
         const created=await call<{id:string;workRecordId:string}>(kind==='surat_keluar'&&pesanan?`${url}?reservasi=${encodeURIComponent(pesanan.id)}`:url,'POST',form)
         setPesanan(null)
-        // Immediately remember the created record: failed uploads must NEVER create duplicates.
         row={id:created.id,workRecordId:created.workRecordId,kind,code:form.code,title:form.title,classification:form.classification,fields:{...form.fields},version:1,createdAt:new Date().toISOString()}
         setSelected(row)
         row=await call<Entry>(`${url}${created.id}`).catch(()=>row)
@@ -905,8 +687,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
       setEditing(false);setSelected(null)
     },'Surat dan lampiran berhasil disimpan.')
   }
-  // R5H7: naskah bertanda tangan (Express saja). Gagal memuat tidak
-  // menggagalkan jendela Proses -- bagiannya hanya tidak tampil.
   async function loadSigned(id:string) {
     try{const r=await call<{items:{id:string;name:string;size:number;signedAt:string;signer:string;marks:number}[]}>(`${url}${encodeURIComponent(id)}/signed-files`);setSignedFiles(r.items||[])}
     catch{setSignedFiles([])}
@@ -918,7 +698,7 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
       setWorkflowDetail(await call<WorkflowDetail>(`${url}${encodeURIComponent(workflowRecord.id)}/workflow`))
       await loadSigned(workflowRecord.id)
       await load(appliedSearch)
-    }catch{/* status sudah tersimpan; tampilan diperbarui saat dibuka ulang */}
+    }catch{}
     showToast(message,'success')
   }
   async function openWorkflow(p:Entry) {
@@ -959,11 +739,7 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
   function changeField(key:string,value:string) {
     setForm(v=>{
       const fields = {...v.fields,[key]:value}
-      // Arahan yang berasal dari surat menentukan Rujukan Surat. Arahan tanpa
-      // surat asal (umum/sprint/lainnya) membiarkan pilihan manual apa adanya.
       if(kind==='surat_keluar'&&key==='rujukanArahan'&&suratOfArahan[value]) fields.rujukanSurat = suratOfArahan[value]
-      // Selalu ditimpa (termasuk dikosongkan) supaya ID tidak tertinggal saat
-      // rujukan arahan diganti atau dihapus.
       if(kind==='surat_keluar'&&key==='rujukanArahan') fields.rujukanArahanId = arahanIdOf[value] ?? ''
       return {...v,fields}
     })
@@ -976,16 +752,12 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
   const RUJUKAN_KEYS = ['rujukanArahan','rujukanSurat']
 
   const renderField=(f:Field)=>(f.input==='kepada'?<KepadaPick key={f.key} className="sumda-field" label={f.label} kecuali="urmin" value={form.fields[f.key]||''} onChange={v=>changeField(f.key,v)}/>:f.input==='multi'?<MultiPick key={f.key} field={f} value={form.fields[f.key]||''} onChange={v=>changeField(f.key,v)}/>:f.input==='kodearsip'?<KodeArsipPick key={f.key} field={f} value={form.fields[f.key]||''} onChange={v=>changeField(f.key,v)}/>:f.input==='jenissurat'?<JenisSuratPick key={f.key} field={f} value={form.fields[f.key]||''} onChange={v=>changeField(f.key,v)}/>:f.input==='nomorsurat'?<label className="sumda-field" key={f.key}><span>{f.label}</span>
-              {/* R5G13: dibangkitkan backend saat draf dibuat, jadi ia
-                  ditampilkan, bukan diminta. Dibiarkan sebagai teks statis dan
-                  bukan input terkunci supaya tidak terlihat seperti kolom yang
-                  seharusnya bisa diisi. */}
               <output className="sdl-nomorsurat">{form.fields[f.key]||'Terbit otomatis setelah disimpan'}</output>
               <small className="sdl-kodearsip__hint">Disusun dari Derajat, Jenis Surat, Kode Arsip, dan Lingkup Surat di bawah. Nomor urut diambil saat draf disimpan dan tidak dapat dipakai ulang.</small>
             </label>:f.key==='rujukanSurat'&&rujukanSuratLocked?<label className="sumda-field" key={f.key}><span>{f.label}</span>
               <output className="sdl-nomorsurat">{form.fields.rujukanSurat||suratOfArahan[form.fields.rujukanArahan||'']}</output>
               <small className="sdl-kodearsip__hint">Mengikuti surat asal dari Rujukan Disposisi. Kosongkan Rujukan Disposisi untuk memilih surat lain.</small>
-            </label>:<label className={`sumda-field ${f.input==='textarea'?'sumda-field-wide':''}`} key={f.key}><span>{f.label}</span>{f.input==='select'&&SEARCHABLE_URMIN.has(f.key)?<SearchSelect value={form.fields[f.key]||''} options={(f.choices||[]).map(x=>({value:x,label:x}))} onChange={v=>changeField(f.key,v)} placeholder={`Pilih ${f.label.toLowerCase()}`} ariaLabel={f.label}/>:f.input==='select'?<select value={form.fields[f.key]||''} onChange={e=>changeField(f.key,e.target.value)}><option value="">Pilih {f.label.toLowerCase()}</option>{f.choices?.map(x=><option key={x} value={x}>{x}</option>)}{/* R5G11: nilai tersimpan yang sudah tidak ada di daftar tetap ditampilkan sebagai pilihan. Tanpa ini, mempersempit pilihan Derajat membuat surat lama tampil kosong di layar padahal datanya masih ada — lalu tersimpan kosong begitu disunting karena alasan lain. */}{form.fields[f.key]&&!f.choices?.includes(form.fields[f.key])&&<option value={form.fields[f.key]}>{form.fields[f.key]} (nilai lama)</option>}</select>:f.input==='textarea'?<textarea rows={3} maxLength={200} value={form.fields[f.key]||''} onChange={e=>changeField(f.key,e.target.value)} placeholder={f.placeholder||'Tambahkan keterangan...'}/>:<input type={f.input||'text'} min={f.input==='number'?0:undefined} step={f.input==='number'?1:undefined} maxLength={f.input==='number'?undefined:200} value={form.fields[f.key]||''} onChange={e=>changeField(f.key,e.target.value)} placeholder={f.placeholder||''}/>}</label>)
+            </label>:<label className={`sumda-field ${f.input==='textarea'?'sumda-field-wide':''}`} key={f.key}><span>{f.label}</span>{f.input==='select'&&SEARCHABLE_URMIN.has(f.key)?<SearchSelect value={form.fields[f.key]||''} options={(f.choices||[]).map(x=>({value:x,label:x}))} onChange={v=>changeField(f.key,v)} placeholder={`Pilih ${f.label.toLowerCase()}`} ariaLabel={f.label}/>:f.input==='select'?<select value={form.fields[f.key]||''} onChange={e=>changeField(f.key,e.target.value)}><option value="">Pilih {f.label.toLowerCase()}</option>{f.choices?.map(x=><option key={x} value={x}>{x}</option>)}{form.fields[f.key]&&!f.choices?.includes(form.fields[f.key])&&<option value={form.fields[f.key]}>{form.fields[f.key]} (nilai lama)</option>}</select>:f.input==='textarea'?<textarea rows={3} maxLength={200} value={form.fields[f.key]||''} onChange={e=>changeField(f.key,e.target.value)} placeholder={f.placeholder||'Tambahkan keterangan...'}/>:<input type={f.input||'text'} min={f.input==='number'?0:undefined} step={f.input==='number'?1:undefined} maxLength={f.input==='number'?undefined:200} value={form.fields[f.key]||''} onChange={e=>changeField(f.key,e.target.value)} placeholder={f.placeholder||''}/>}</label>)
   return <div className="sumda-r5b urmin-r5d">
     {kind!=='surat_keluar'&&<section className="sumda-overview" aria-label="Ringkasan data">
       <div className="sumda-overview-mark"><Icon name={def.icon} size={24}/></div>
@@ -1039,8 +811,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
          </>:<>
            {kind!=='agenda'&&<td>{kind==='arsip'?<span className="sumda-code sdl-arsip-code" title={p.code}>{kodeArsipTampil(p)}</span>:<span className="sumda-code">{p.code}</span>}</td>}
            <td><div className="sumda-person-cell"><span className="sumda-avatar" aria-hidden="true">{initials(p.title)}</span><div><strong>{p.title}</strong>
-             {/* R5G7: penanda tetap muncul walau sedang menampilkan "Semua
-                 Arsip", supaya asal entri terbaca tanpa mengganti kategori. */}
              {kind==='arsip'&&<small className={`sdl-arsip-source${p.kind==='surat_keluar'?' is-surat-keluar':p.fields.sumber==='disposisi'?' is-disposisi':''}`}>{p.kind==='surat_keluar'?'Dari Surat Keluar':p.fields.sumber==='disposisi'?'Dari Disposisi':'Input Manual'}</small>}
            </div></div></td>
            <td className="sumda-secondary-cell">{p.kind==='surat_keluar'?(p.fields.tujuan?`Kepada ${p.fields.tujuan}`:'Surat keluar disetujui'):(detail(p)||'–')}</td>
@@ -1075,10 +845,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
         </div>
       </section>
     </div>}
-    {/* R5H7: detail surat keluar tampil sebagai PANEL di bawah daftar, sama
-        seperti detail Surat Masuk -- bukan jendela Proses. Isinya: informasi
-        surat, status + tindakan, naskah bertanda tangan, naskah, berkas
-        pendukung, riwayat. */}
     {workflowRecord&&<div className="sumda-dialog-backdrop" onMouseDown={e=>{if(e.target===e.currentTarget&&!workflowBusy)setWorkflowRecord(null)}}>
       <section className="sumda-dialog sdl-outgoing-workflow-modal sdl-outgoing-detail-modal" role="dialog" aria-modal="true" aria-labelledby="sdl-outgoing-workflow-title">
         <div className="sumda-dialog-head"><div className="sumda-dialog-emblem"><Icon name="surat_keluar" size={22}/></div><div><span className="sumda-eyebrow">DETAIL SURAT KELUAR</span><h2 id="sdl-outgoing-workflow-title">{workflowRecord.title}</h2><p>{workflowRecord.fields.nomorSurat||workflowRecord.code}</p></div><button type="button" className="sumda-dialog-close" disabled={workflowBusy} onClick={()=>setWorkflowRecord(null)} aria-label="Tutup"><Icon name="close" size={20}/></button></div>
@@ -1102,7 +868,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
               {workflowDetail.canSubmit&&!kabagOutgoing&&<button type="button" disabled={workflowBusy||naskahPdf===0} title={naskahPdf===0?'Unggah minimal satu PDF di bagian Naskah Surat & Lampiran.':undefined} className="sumda-button sumda-button-primary" onClick={()=>void workflowAction('submit')}>Ajukan ke Kabagrenmin</button>}
               {workflowDetail.canReview&&<><button type="button" disabled={workflowBusy} className="sumda-button sumda-button-primary" onClick={()=>{if(!naskahFiles.length){showToast('Surat ini tidak memiliki naskah PDF untuk ditandatangani. Kembalikan untuk revisi.','error');return}setTtdOpen(true)}}>Tanda Tangani &amp; Setujui</button><button type="button" disabled={workflowBusy} className="sumda-button sumda-button-cancel" onClick={()=>void workflowAction('reject')}>Kembalikan untuk Revisi</button></>}
             </div>
-            {/* R5H21 langkah 4: salinan surat yang sudah disetujui ke Surat Masuk subbag. */}
             {!kabagOutgoing&&<KirimInternalUrmin key={workflowRecord.id} registerId={workflowRecord.id} approved={workflowDetail.status==='approved'} rahasia={workflowRecord.classification==='penting'} kepada={workflowRecord.fields.tujuan}/>}
             {workflowDetail.canSubmit&&!kabagOutgoing&&naskahPdf===0&&<p className="urmin-upload-error" role="alert">Belum bisa diajukan: unggah minimal satu <b>PDF</b> di bagian <b>Naskah Surat &amp; Lampiran</b> di bawah. Berkas Pendukung tidak dihitung.</p>}
             {signedFiles.length>0&&<div className="sdl-signed-block"><h3 className="sdl-outgoing-workflow-subtitle">Naskah Bertanda Tangan</h3>
@@ -1112,10 +877,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
               <div className="urmin-file-name" title={f.name}>{f.name}</div><small>{f.marks} tanda tangan · {(f.size/1024).toFixed(0)} KB</small>
               <div className="urmin-file-actions"><button type="button" onClick={()=>void showSigned(workflowRecord.id,f)}><Icon name="eye" size={15}/> Lihat</button><a href={`${url}${encodeURIComponent(workflowRecord.id)}/signed-files/${encodeURIComponent(f.id)}`} download={f.name}>Unduh</a></div>
             </div>)}</div></div>}
-            {/* R5H8: setelah ditandatangani, naskah ASLI (sebelum TTD) disembunyikan
-                agar tidak tertukar dengan naskah bertanda tangan; bisa dibuka bila
-                perlu. Komponen tetap terpasang (hanya `hidden`) supaya daftar
-                naskah tetap termuat. */}
             {signedFiles.length>0
               ?<button type="button" className="sdl-naskah-asli-toggle" aria-expanded={naskahAsliOpen} aria-controls="sdl-naskah-asli" onClick={()=>setNaskahAsliOpen(v=>!v)}>
                 <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="m9 6 6 6-6 6"/></svg>
@@ -1124,8 +885,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
               :<><h3 className="sdl-outgoing-workflow-subtitle">Naskah Surat &amp; Lampiran</h3>
               <p className="urmin-file-hint">{kabagOutgoing?'Naskah yang diajukan untuk Anda periksa.':'Ikut diperiksa dan disetujui Kabagrenmin; terkunci setelah diajukan.'}</p></>}
             <div id="sdl-naskah-asli" hidden={signedFiles.length>0&&!naskahAsliOpen}><BerkasSuratKeluar key={`naskah-${workflowRecord.workRecordId}`} mode="naskah" editable={['draft','rejected'].includes(workflowDetail.status)&&!kabagOutgoing} workRecordId={workflowRecord.workRecordId} onPreview={f=>void showSaved(f,workflowRecord.workRecordId)} onFiles={list=>{const pdfs=list.filter(f=>f.mediaType==='application/pdf');setNaskahPdf(pdfs.length);setNaskahFiles(pdfs.map(f=>({id:f.id,name:f.name})))}}/></div>
-            {/* R5H6: Kabagrenmin memutus berdasarkan naskah surat; berkas pendukung
-                adalah urusan operator dan tidak ditampilkan kepadanya. */}
             {!kabagOutgoing&&<><h3 className="sdl-outgoing-workflow-subtitle">Berkas Pendukung</h3>
             <p className="urmin-file-hint">Tidak ikut persetujuan dan tidak menggantikan naskah surat.</p>
             <BerkasSuratKeluar workRecordId={workflowRecord.workRecordId} onPreview={f=>void showSaved(f,workflowRecord.workRecordId)}/></>}
@@ -1140,8 +899,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
         <div className="sumda-dialog-head"><div className="sumda-dialog-emblem"><Icon name={def.icon} size={22}/></div><div><span className="sumda-eyebrow">{selected?'UBAH DATA':'ENTRI BARU'} / URMIN</span><h2 id="urmin-dialog-title">{selected?'Edit':'Tambah'} {def.singular}</h2><p id="urmin-dialog-hint">{kind==='surat_keluar'?'Lengkapi data dan naskah PDF, lalu ajukan dari detail surat (klik suratnya di daftar) setelah tersimpan.':'Isi data di bawah ini. Kolom dengan tanda * wajib diisi.'}</p></div><button type="button" className="sumda-dialog-close" onClick={closeEditor} aria-label="Tutup formulir" disabled={busy}><Icon name="close" size={20}/></button></div>
         <form id="urmin-register-edit-form" className="sumda-dialog-form" onSubmit={save}>
           <div className="sumda-form-block"><div className="sumda-form-section"><span className="sumda-form-step">01</span><div><h3>Informasi utama</h3><p>Identitas dan nama {def.singular.toLowerCase()}.</p></div></div><div className="sumda-form-grid">
-            {/* R5G4: agenda tidak lagi meminta kode. Nilainya tetap terkirim —
-                backend mewajibkannya — hanya dibangkitkan, bukan diketik. */}
             {kind==='surat_keluar'&&<label className="sumda-field"><span>{def.code}</span><output className="sdl-nomorsurat">{nomorUrut(form.fields.nomorSurat)||(pesanan&&!selected?String(pesanan.urut):(selected?form.code:'Memesan nomor…'))}</output><small className="sdl-kodearsip__hint">{pesanan&&!selected?'Sudah dipesan untuk Anda dan tidak akan dipakai orang lain. Boleh dipakai untuk naskah PDF sekarang; nomor yang sama dipakai saat surat disimpan.':'Sama dengan nomor urut pada Nomor Surat, diambil dari satu deret untuk seluruh subbag. Tidak perlu diisi.'}</small></label>}
             {kind!=='agenda'&&kind!=='surat_keluar'&&<label className="sumda-field"><span>{def.code} <b aria-label="wajib diisi">*</b></span><input autoFocus required minLength={2} maxLength={64} value={form.code} onChange={e=>setForm(v=>({...v,code:e.target.value}))} placeholder={`Masukkan ${def.code.toLowerCase()}`}/></label>}
             <label className="sumda-field"><span>{def.name} <b aria-label="wajib diisi">*</b></span><input required minLength={3} maxLength={200} value={form.title} onChange={e=>setForm(v=>({...v,title:e.target.value}))} placeholder={`Masukkan ${def.name.toLowerCase()}`}/></label>
@@ -1157,9 +914,6 @@ export default function UrminR5D({kind,openFiles,initialID,initialCreate,isKabag
             </div>}
             {formFields.filter(f=>!(kind==='surat_keluar'&&tanpaRujukan&&RUJUKAN_KEYS.includes(f.key))).map(renderField)}
           </div></div>
-          {/* R5G4: agenda tidak memakai klasifikasi; seluruh agenda tercatat
-              'biasa'. Blok ini disembunyikan, bukan dihapus — dua kind lain
-              masih memakainya, dan backend tetap mewajibkan nilainya. */}
           {kind!=='agenda'&&<div className="sumda-form-block"><div className="sumda-form-section"><span className="sumda-form-step">03</span><div><h3>Pengaturan akses data</h3><p>Pilih klasifikasi sesuai dokumen yang dicatat.</p></div></div><div className="sumda-form-grid"><label className="sumda-field"><span>Klasifikasi</span><select value={form.classification} onChange={e=>setForm(v=>({...v,classification:e.target.value as 'biasa'|'penting'}))}><option value="biasa">Biasa</option><option value="penting">Penting</option></select></label><div className="sumda-classification-help"><Icon name="info" size={18}/><span>Data penting hanya dapat diakses oleh akun dengan grant klasifikasi yang sesuai.</span></div></div></div>}
 
 

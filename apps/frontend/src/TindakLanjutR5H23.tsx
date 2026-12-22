@@ -2,13 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { confirmDialog, showToast } from './UIFeedback'
 import './TindakLanjutR5H23.css'
 
-/**
- * R5H23 (2026-11-19): tindak lanjut arahan/disposisi. Setelah arahan DITERIMA, tiap penerima
- * punya satu laporan (teks bebas, bisa diubah) dengan lampiran banyak (maks 10; PDF, gambar,
- * Excel, Word). Terlihat oleh pemberi arahan dan semua penerima arahan yang sama.
- * API: /api/v1/leadership/directives/:id/tindak-lanjut (Express saja, migrasi 066).
- */
-
 type Berkas = { id: string; jenis: 'pdf' | 'png' | 'jpg' | 'xlsx' | 'docx'; filename: string; size: number; uploadedAt: string }
 type Entri = { recipientId: string; name: string; section: string | null; acknowledgedAt: string | null; milikSaya: boolean; isi: string; version: number; updatedAt: string | null; berkas: Berkas[] }
 type Data = { bisaTulis: boolean; items: Entri[] }
@@ -76,7 +69,6 @@ export function TindakLanjutR5H23({ directiveId }: { directiveId: string }) {
     if (files.some(f => f.size > 20 * 1024 * 1024)) { showToast(ERRORS.file_too_large, 'error'); return }
     setBusy(true); let ok = 0
     try {
-      // Teks yang belum disimpan ikut disimpan dulu supaya tidak hilang saat daftar dimuat ulang.
       if (berubah) await api(`/${directiveId}/tindak-lanjut`, 'PUT', { isi, version: saya?.version ?? 0 })
       for (const f of files) { const fd = new FormData(); fd.append('file', f); await api(`/${directiveId}/tindak-lanjut/berkas`, 'POST', fd); ok++ }
       showToast(`${ok} lampiran ditambahkan.`, 'success')

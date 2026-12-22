@@ -4,39 +4,24 @@ import './DirectivesR5F23.css'
 import { Pager, usePaged } from './PaginationR5H5'
 
 type Recipient={id:string;name:string;unit:string;section?:string;readAt:string|null;acknowledgedAt:string|null}
-// R5H2: lembar disposisi. Urutan field mengikuti backend (directives/sheet.go).
-// agendaNo milik server: tidak pernah dikirim, selalu null sampai bagian yang
-// ditunjuk membuat surat dari arahan ini (tahap berikutnya).
 type Sheet={letterFrom:string;letterNumber:string;directiveDate:string;letterDate:string;subject:string;classification:string;derajat:string;dispositions:string[];dispositionNote:string;agendaNo?:number|null}
 type DispositionOption={code:string;name:string}
 type Directive={id:string;title:string;body:string;kind:string;priority:string;issuerId:string;issuerName:string;dueAt:string|null;createdAt:string;total:number;read:number;acknowledged:number;myReadAt?:string|null;myAcknowledgedAt?:string|null;recipients?:Recipient[];incomingId?:string;agendaSurat?:string;sheet?:Sheet}
 type Tab='list'|'create'
 type ViewItem=Directive & {direction:'received'|'sent'}
 type Attachment={id:string;name:string;mime:string;size:number;createdAt:string}
-// R5H1: tujuan arahan adalah BAGIAN. holders hanya untuk diperlihatkan —
-// "Kasubbagren · Budi S." memberi tahu Kabagrenmin surat ini akan mendarat di
-// meja siapa, tanpa membuatnya memilih orang.
 type SectionHolder={id:string;name:string;canReceiveBiasa:boolean;canReceivePenting:boolean}
-// R5H4: kind = jabatan (kepala saja) | bagian (seluruh unit) | paur (Paur Subbagsumda).
 type Section={key:string;label:string;kind:'jabatan'|'bagian'|'paur';unit:string;holders:SectionHolder[];letterBiasa:boolean;letterPenting:boolean}
 type LinkableLetter={id:string;agendaNo:number;letterNumber:string;sender:string;subject:string;classification:string;derajat:string;letterKind:string;letterDate:string;receivedAt:string|null;directiveCount:number}
-// recipients tetap ada dan SELALU kosong: ia bagian dari bentuk draft yang
-// diterima server, dan backend menolak payload yang mengisi sections sekaligus
-// recipients. Layar tidak lagi menunjuk orang per orang.
 type SendForm={title:string;body:string;kind:string;priority:string;dueAt:string;recipients:string[];sections:string[];incomingId:string|null;sheet:Sheet}
 type DraftStatus='loading'|'empty'|'dirty'|'saving'|'saved'|'error'|'conflict'
 const todayJakarta=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Jakarta',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date())
 const blankSheet=():Sheet=>({letterFrom:'',letterNumber:'',directiveDate:todayJakarta(),letterDate:'',subject:'',classification:'biasa',derajat:'biasa',dispositions:[],dispositionNote:''})
-// Hanya field yang dikenal backend. Membangun ulang (bukan menyebar objek)
-// memastikan agendaNo maupun kunci asing lain tidak pernah ikut terkirim.
 const sheetPayload=(s:Sheet):Sheet=>({letterFrom:s.letterFrom,letterNumber:s.letterNumber,directiveDate:s.directiveDate,letterDate:s.letterDate,subject:s.subject,classification:s.classification,derajat:s.derajat,dispositions:[...s.dispositions],dispositionNote:s.dispositionNote})
 const initialForm=():SendForm=>({title:'',body:'',kind:'umum',priority:'biasa',dueAt:'',recipients:[],sections:[],incomingId:null,sheet:blankSheet()})
 const fmtDate=(date?:string)=>date?new Date(date+'T00:00:00').toLocaleDateString('id-ID',{dateStyle:'medium'}):'—'
 const initialsOf=(label:string)=>label.replace(/[^A-Za-z ]/g,' ').split(/\s+/).filter(Boolean).slice(0,2).map(w=>w[0]).join('').toUpperCase()||'•'
 type ChipOption={key:string;label:string;detail:string;blocked:string}
-// Pemilih berbentuk chip + kotak cari: bentuk penunjukan penerima sebelum R5H1,
-// dipakai lagi untuk daftar Kasubbag dan daftar Disposisi Kabagrenmin.
-// R5H6: diekspor untuk panel disposisi di detail Surat Masuk (DisposisiSuratR5H6).
 export function ChipPicker({ariaLabel,cap,placeholder,empty,options,picked,labelOf,disabled,onToggle}:{ariaLabel:string;cap:string;placeholder:string;empty:string;options:ChipOption[];picked:string[];labelOf:(key:string)=>string;disabled:boolean;onToggle:(key:string)=>void}){
  const [query,setQuery]=useState(''),[open,setOpen]=useState(false)
  const q=query.trim().toLowerCase()
@@ -56,18 +41,9 @@ const formKey=(form:SendForm)=>JSON.stringify(form)
 const sizeFmt=(n:number)=>n>=1048576?`${(n/1048576).toFixed(1)} MB`:`${Math.max(1,Math.ceil(n/1024))} KB`
 const maxUpload=100*1024*1024
 const displayKind:Record<string,string>={umum:'Umum',persuratan:'Persiapan Surat',sprint:'Persiapan Sprint',lainnya:'Lainnya'}
-// 'penting' tampil sebagai Rahasia sejak R5G; nilai wire-nya tidak berubah.
 const displayClass:Record<string,string>={biasa:'Biasa',penting:'Rahasia'}
-// Label cadangan untuk kunci bagian. Dipakai saat membaca arahan yang sudah
-// terkirim tanpa pernah membuka layar penyusun — di sana /sections belum
-// dimuat. Daftar resminya tetap milik backend (directives/sections.go); ini
-// hanya menerjemahkan kunci menjadi kata, dan selalu ditimpa oleh label yang
-// datang dari /sections begitu tersedia.
 const fallbackSectionLabel:Record<string,string>={kasubbagren:'Kasubbagren',kasubbagsumda:'Kasubbagsumda',kasubbagbinfung:'Kasubbagbinfung',kasubbagurmin:'Kaurmin',subbagren:'Subbagren',subbagsumda:'Subbagsumda',subbagbinfung:'Subbagbinfung',urmin:'Urmin',paur_sumda:'Paur Sumda',paur_log:'Paur Log',paur_ada:'Paur ADA'}
-// Keterangan jenis pilihan di daftar tujuan.
 const sectionKindCap:Record<string,string>={jabatan:'KEPALA SAJA',bagian:'SELURUH BAGIAN',paur:'PAUR SUBBAGSUMDA'}
-// Read-only status timeline. A later stage never lights up before an earlier stage.
-// Aggregate counters describe distinct recipients; the explicit confirmation is final.
 function DeliverySteps({total,read,accepted}:{total:number;read:number;accepted:number}){
  const all=Math.max(total,1)
  const stages=[
@@ -116,8 +92,6 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
  const reload=useCallback(async(_mode:Tab='list',withSpinner=true)=>{if(withSpinner)setLoading(true);try{
   const [meta,received]=await Promise.all([api<{canIssue:boolean}>('/meta'),api<{items:Directive[]}>('/inbox')])
   const sent=meta.canIssue?await api<{items:Directive[]}>('/sent'):{items:[] as Directive[]}
-  // R5H6: arahan yang bertaut surat masuk adalah DISPOSISI dan kini dikelola di
-  // detail Surat Masuk / menu Disposisi, jadi tidak ditampilkan di sini.
   const plain=(x:Directive)=>!x.incomingId
   const all:ViewItem[]=[...(received.items||[]).filter(plain).map(x=>({...x,direction:'received' as const})),...(sent.items||[]).filter(plain).map(x=>({...x,direction:'sent' as const}))]
   all.sort((a,b)=>new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime())
@@ -126,9 +100,6 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
  useEffect(()=>{void reload('list')},[tab,reload])
  useEffect(()=>{if(tab!=='list')return;const timer=window.setInterval(()=>{void reload('list',false)},30000);return()=>window.clearInterval(timer)},[tab,reload])
  useEffect(()=>()=>{if(previewRef.current)URL.revokeObjectURL(previewRef.current)},[])
- // R5H4: dibuka dari menu Tugas Disposisi dengan id arahan. Dijalankan sekali,
- // begitu arahan itu muncul di daftar; daftar yang dimuat ulang tiap 30 detik
- // tidak boleh membuka detailnya lagi setelah pengguna menutupnya.
  const openedInitial=useRef(false)
  useEffect(()=>{if(!initialID||openedInitial.current)return;const item=items.find(x=>x.id===initialID);if(!item)return;openedInitial.current=true;void open(item)},[initialID,items])
  async function loadDraftFiles(){const result=await api<{items:Attachment[]}>('/draft/attachments');setDraftFiles(result.items||[])}
@@ -185,19 +156,10 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
    const suratList=letterRes.items||[];setLetters(suratList)
    const old=draftRes.draft
    const known=new Set(bagian.map(s=>s.key))
-   // Draft lama bisa menyebut bagian yang kini tidak ada lagi, atau surat yang
-   // sudah tidak boleh ditautkan. Keduanya disaring di sini, bukan dibiarkan
-   // sampai tombol kirim — 400 saat kirim tidak memberi tahu apa yang salah.
    const restore:SendForm=old?{title:old.title||'',body:old.body||'',kind:old.kind||'umum',priority:['biasa','penting','kilat'].includes(old.priority)?old.priority:'biasa',dueAt:old.dueAt||'',recipients:[],
     sections:Array.isArray(old.sections)?old.sections.filter(k=>known.has(k)):[],
-    // R5H6: menautkan surat tidak lagi dilakukan dari Arahan.
     incomingId:null,
-    // Draft sebelum R5H2 tidak punya lembar. Opsi disposisi yang sudah dihapus
-    // dari Master Data dilepas di sini karena akan ditolak saat kirim.
     sheet:old.sheet?{...sheetPayload({...blankSheet(),...old.sheet}),dispositions:(old.sheet.dispositions||[]).filter(c=>knownOption.has(c))}:blankSheet()}:initialForm()
-   // Draft yang dibuat sebelum R5H1 memilih orang per orang. Jalur itu sudah
-   // tidak ada di layar, jadi daftarnya dilepas — dan dikatakan, bukan hilang
-   // diam-diam.
    const droppedPeople=old&&Array.isArray(old.recipients)?old.recipients.length:0
    formRef.current=restore;setForm(restore);savedKeyRef.current=formKey(restore)
    revisionRef.current=draftRes.revision||0;setSavedAt(draftRes.updatedAt||null)
@@ -273,8 +235,6 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
   try{
    setBusy(true)
    if(!(await flushDraft()))return
-   // recipients SENGAJA tidak dikirim: backend menolak payload yang mengisi
-   // sections dan recipients sekaligus.
    await api<{id:string}>('/','POST',{title:p.title.trim(),body:p.body.trim(),kind:p.kind,priority:p.priority,dueAt:p.dueAt?new Date(p.dueAt).toISOString():null,sections:p.sections,draftRevision:revisionRef.current})
    const cleared=initialForm();formRef.current=cleared;setForm(cleared);savedKeyRef.current=formKey(cleared);revisionRef.current=0;setSavedAt(null);setDraftReady(false)
    setDraftFiles([]);setTab('list');flash('Arahan berhasil dikirim ke bagian yang ditunjuk.');onNotificationChange?.()
@@ -291,18 +251,11 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
   }catch(e){setError(e instanceof Error?e.message:'Gagal menghapus draft.')}finally{setBusy(false)}
  }
  const sectionLabel=useMemo(()=>({...fallbackSectionLabel,...Object.fromEntries(sectionList.map(s=>[s.key,s.label]))}) as Record<string,string>,[sectionList])
- // Bagian yang disebut arahan ini, tanpa pengulangan: satu bagian dengan dua
- // pejabat menghasilkan dua baris penerima tapi tetap satu tujuan.
  const detailSections=useMemo(()=>{
   const keys=(detail?.recipients||[]).map(r=>r.section).filter((k):k is string=>Boolean(k))
   return [...new Set(keys)].map(k=>sectionLabel[k]||k)
  },[detail,sectionLabel])
  const chosenLetter=useMemo(()=>letters.find(l=>l.id===form.incomingId)||null,[letters,form.incomingId])
- // R5H4: klasifikasi tidak lagi menghalangi pilihan. Anggota yang tidak
- // berwenang atas surat tetap menerima arahannya, tanpa naskah suratnya --
- // keterangan itu ditampilkan di detail pilihan (lihat sectionDetail).
- // Orang yang sama bisa terjaring dua pilihan (Kasubbagren + Subbagren);
- // backend mencatatnya sekali, jadi hitungannya juga sekali.
  const recipientCount=useMemo(()=>new Set(form.sections.flatMap(k=>sectionList.find(x=>x.key===k)?.holders.map(h=>h.id)??[])).size,[form.sections,sectionList])
  const blockReason=useCallback((s:Section):string=>s.holders.length===0?(s.kind==='paur'?'Belum ada anggota Paur ini.':'Belum ada anggota aktif.'):'',[])
  const sectionDetail=useCallback((s:Section):string=>{
@@ -317,8 +270,6 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
  },[chosenLetter])
  function toggleSection(key:string){const current=formRef.current.sections;changeForm({sections:current.includes(key)?current.filter(x=>x!==key):[...current,key]})}
  const dispositionName=useMemo(()=>Object.fromEntries(dispositionOptions.map(o=>[o.code,o.name])) as Record<string,string>,[dispositionOptions])
- // Penerima juga perlu nama opsi untuk membaca lembar; dimuat sekali saat
- // detail berisi disposisi pertama kali dibuka.
  useEffect(()=>{
   if(!detail?.sheet?.dispositions.length||dispositionOptions.length>0)return
   api<{items:DispositionOption[]}>('/disposition-options').then(r=>setDispositionOptions(r.items||[])).catch(()=>{})
@@ -327,7 +278,6 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
  const statusText:Record<DraftStatus,string>={loading:'Memuat draft…',empty:'Siap menulis arahan',dirty:'Ada perubahan belum tersimpan',saving:'Menyimpan draft…',saved:'Draft tersimpan otomatis',error:'Draft belum tersimpan',conflict:'Draft berubah di sesi lain'}
  const outstanding=items.filter(item=>item.direction==='received'?!item.myAcknowledgedAt:item.acknowledged<item.total).length
 
-  // R5H5: paginasi seperti menu Disposisi.
   const {pageItems:pagedItems,pager}=usePaged(items,[items.length])
  const statusInfo=(item:ViewItem)=>{
   if(item.direction==='received')return item.myAcknowledgedAt?{text:'Diterima',kind:'accepted'}:item.myReadAt?{text:'Dibaca',kind:'read'}:{text:'Dikirim',kind:'sent'}
@@ -348,13 +298,10 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
    <div className="sdl-arahan__editor-heading"><div><span className="sdl-arahan__eyebrow">KIRIM ARAHAN</span><h2>Tulis instruksi baru</h2><p>Tunjuk bagiannya; sistem yang menentukan pejabatnya.</p></div><span className={`sdl-arahan__save-indicator ${draftStatus}`}><span className="sdl-arahan__status-dot"/>{statusText[draftStatus]}</span></div>
    <form onSubmit={(e:FormEvent)=>void send(e)} className="sdl-arahan__editor-grid">
     <div className="sdl-arahan__compose-card">
-     {/* R5H6: pemilih "Surat terkait" dihapus — disposisi surat dibuat dari detail Surat Masuk. */}
      <div className="sdl-arahan__receiver-head"><span>Kepada <b>{form.sections.length}/{sectionList.length||11}</b></span><span className="sdl-arahan__small">Jabatan, seluruh bagian, atau Paur</span></div>
      <ChipPicker ariaLabel="Bagian tujuan arahan" cap="TUJUAN ARAHAN" placeholder={form.sections.length?'Tambah tujuan…':'Ketik atau pilih Kasubbag, bagian, atau Paur…'} empty={sectionList.length===0?'Daftar tujuan belum dapat dimuat.':'Semua tujuan sudah dipilih.'}
       options={sectionList.map(s=>({key:s.key,label:s.label,detail:sectionDetail(s),blocked:blockReason(s)}))}
       picked={form.sections} labelOf={key=>sectionLabel[key]||key} disabled={!draftReady||busy} onToggle={toggleSection}/>
-     {/* R5H6: lembar disposisi, Disposisi Kabagrenmin, dan Disposisi lainnya pindah ke
-         detail Surat Masuk. Arahan kembali ke bentuk sebelum R5H2. */}
      <div className="sdl-arahan__compose-body"><label className="sdl-arahan__sr-only" htmlFor="sdl-directive-title">Judul Arahan</label><input id="sdl-directive-title" className="sdl-arahan__title-input" required minLength={3} maxLength={160} value={form.title} onChange={(e:{target:{value:string}})=>changeForm({title:e.target.value})} onBlur={()=>{if(draftReady&&!busy)void flushDraft()}} disabled={!draftReady||busy} placeholder="Judul arahan…" />
       <label className="sdl-arahan__sr-only" htmlFor="sdl-directive-body">Isi Arahan</label><textarea id="sdl-directive-body" className="sdl-arahan__body-input" required minLength={8} maxLength={4000} rows={7} value={form.body} onChange={(e:{target:{value:string}})=>changeForm({body:e.target.value})} onBlur={()=>{if(draftReady&&!busy)void flushDraft()}} disabled={!draftReady||busy} placeholder="Tulis arahan singkat dan jelas untuk staf yang dituju…"/>
       <span className="sdl-arahan__character">{form.body.length}/4.000 karakter</span></div>
@@ -387,7 +334,6 @@ export default function DirectivesR5F23({onNotificationChange,initialID}:{onNoti
     <div className="is-wide"><dt>Disposisi Kabagrenmin</dt><dd>{detail.sheet.dispositions.length?detail.sheet.dispositions.map(c=>dispositionName[c]||c).join(' · '):'—'}{detail.sheet.dispositionNote&&<span className="sdl-arahan__sheet-note-text">{detail.sheet.dispositionNote}</span>}</dd></div>
    </dl>}<p className="sdl-arahan__body">{detail.body}</p><div className="sdl-arahan__facts"><span>Jenis: {displayKind[detail.kind]||detail.kind}</span>{detail.dueAt&&<span>Tenggat: {fmt(detail.dueAt)}</span>}</div>
    {detailFiles.length>0&&<div className="sdl-arahan__attachments-detail"><h3>Lampiran · {detailFiles.length}</h3><div className="sdl-arahan__file-pills">{detailFiles.map(file=><button type="button" key={file.id} className="sdl-arahan__file-pill" title={`${file.name} · ${sizeFmt(file.size)}`} onClick={()=>void showFile(file)} disabled={busy}><span className="sdl-arahan__file-mini-icon" aria-hidden="true">{file.mime==='application/pdf'?'PDF':'IMG'}</span><span className="sdl-arahan__file-pill-label"><strong>{file.name}</strong><small>{sizeFmt(file.size)}</small></span><span className="sdl-arahan__file-pill-arrow" aria-hidden="true">↗</span></button>)}</div></div>}
-   {/* R5H23: tindak lanjut penerima (setelah diterima), terlihat pemberi arahan dan sesama penerima. */}
    <TindakLanjutR5H23 key={`${detail.id}:${detail.myAcknowledgedAt??''}`} directiveId={detail.id}/>
    {detailDirection==='sent'?<div><h3>Konfirmasi Penerima · {detail.acknowledged}/{detail.total}</h3><DeliverySteps total={detail.total} read={detail.read} accepted={detail.acknowledged}/><div className="sdl-arahan__recipientrows">{detail.recipients?.map(p=><div key={p.id}><span><strong>{p.name}</strong><small>{p.section?`${sectionLabel[p.section]||p.section} · ${p.unit.toUpperCase()}`:p.unit.toUpperCase()}</small></span><span className="sdl-arahan__recipient-state"><span className="sdl-arahan__recipient-mini-steps" aria-label={`Status ${p.name}: ${p.acknowledgedAt?'Diterima':p.readAt?'Dibaca':'Dikirim'}`}><i className="sent active" title="Terkirim"/><i className={`read ${p.readAt||p.acknowledgedAt?'active':''}`} title="Dibaca"/><i className={`accepted ${p.acknowledgedAt?'active':''}`} title="Diterima"/></span><span className={`sdl-arahan__status-badge ${p.acknowledgedAt?'accepted':p.readAt?'read':'sent'}`}>{p.acknowledgedAt?'Diterima':p.readAt?'Dibaca':'Dikirim'}</span><small>Dikirim {fmt(detail.createdAt)}</small>{p.readAt&&<small>Dibaca {fmt(p.readAt)}</small>}{p.acknowledgedAt&&<small>Diterima {fmt(p.acknowledgedAt)}</small>}</span></div>)}</div></div>:<div className="sdl-arahan__confirm"><DeliverySteps total={1} read={detail.myReadAt||detail.myAcknowledgedAt?1:0} accepted={detail.myAcknowledgedAt?1:0}/>{detail.myAcknowledgedAt?<p className="sdl-arahan__status-badge accepted">✓ Diterima {fmt(detail.myAcknowledgedAt)}</p>:<><p>{detail.myReadAt?'Dibaca '+fmt(detail.myReadAt):'Belum dibaca'}. Tekan tombol untuk konfirmasi penerimaan.</p><button type="button" className="sdl-arahan__primary" disabled={busy} onClick={()=>void confirm()}>{busy?'Memproses…':'✓ Terima Arahan'}</button></>}</div>}</article></div>}
   {preview&&<div className="sdl-arahan__overlay" onMouseDown={(e:{target:EventTarget;currentTarget:EventTarget})=>{if(e.target===e.currentTarget)setPreview(null)}}><div className="sdl-arahan__image-dialog" role="dialog" aria-modal="true" aria-label={`Foto ${preview.name}`}><header><strong>{preview.name}</strong><div className="sdl-arahan__preview-actions"><a href={preview.url} download={preview.name}>Unduh</a><button type="button" onClick={()=>setPreview(null)}>Tutup</button></div></header>{preview.mime==='application/pdf'?<iframe src={preview.url} title={`Pratinjau ${preview.name}`} className="sdl-arahan__pdf-frame"/>:<img src={preview.url} alt={preview.name}/>}</div></div>}

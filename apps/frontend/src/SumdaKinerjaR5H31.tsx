@@ -8,12 +8,6 @@ import './SumdaKarierR5H28.css'
 import './SumdaLayananR5H30.css'
 import './SumdaR5H31.css'
 
-/**
- * R5H31: Subbagsumda — Kinerja & Pembinaan. Backend /api/v1/subbagsumda/kinerja (Express saja, migrasi 072).
- * K1: isi penilaian hanya untuk pencatat, Kasubbagsumda, dan Kabagrenmin (kinerja.read) — server mengirim null
- * untuk pembaca lain; layar ini hanya menampilkan status ringkas bagi mereka.
- */
-
 type Ringkas = 'BELUM_DINILAI' | 'DIAJUKAN' | 'DINILAI'
 type Status = 'Draft' | 'Diajukan' | 'Disetujui' | 'Selesai' | 'Dibatalkan'
 type Kinerja = {

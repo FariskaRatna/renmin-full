@@ -2,20 +2,12 @@ import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react'
 import { panjang } from './BinfungBersama'
 import './BinfungRujukanR5H44.css'
 
-/**
- * R5H44: rujukan Perkasatfung multi-entri. Satu kotak isian: pengisi mengetik nomor/tahun/judul, server mencari di Perpol
- * dan Dokumen Hukum sekaligus (hanya menu yang boleh dibaca pengisi), dan pilihan terakhir selalu "+ Tambahkan “…” · diketik sendiri"
- * (J2). Istilah di layar: "dari arsip" / "diketik sendiri" (J3). Combobox ARIA: panah, Enter, Esc; Enter tanpa memilih
- * hasil = tambahkan ketikan sendiri. Daftar di form bisa diurutkan (↑ ↓) dan dihapus (✕), semua lewat tombol berlabel.
- */
-
 export type SumberArsip = 'perpol' | 'dokumen_hukum' | 'perkap'
 export type Rujukan = {
   id: string; urutan: number; sumber: 'teks' | SumberArsip; sumberLabel: string; teks: string; judul: string; tentang: string
   tautan?: { id: string }; berubah?: boolean; sumberDihapus?: boolean
 }
 export type HasilCari = { sumber: SumberArsip; sumberLabel: string; id: string; judul: string; tentang: string }
-/** Butir di formulir. `butirId` = butir tersimpan yang dipertahankan; `pilih` = sumber arsip yang (di)pilih (ulang). */
 export type ButirEdit = {
   kunci: number; butirId?: string; sumber: 'teks' | SumberArsip; sumberLabel: string; teks: string; judul: string; tentang: string
   pilih?: { sumber: SumberArsip; id: string }; tautanId?: string; berubah?: boolean; sumberDihapus?: boolean; diperbarui?: boolean
@@ -26,7 +18,6 @@ export const dariServer = (r: Rujukan[] = []): ButirEdit[] => r.map(x => ({
   kunci: ++kunciButir, butirId: x.id, sumber: x.sumber, sumberLabel: x.sumberLabel, teks: x.teks, judul: x.judul, tentang: x.tentang,
   tautanId: x.tautan?.id, berubah: x.berubah, sumberDihapus: x.sumberDihapus,
 }))
-/** Bentuk body API (R2): butir tersimpan → {butir}; pilihan arsip → {sumber,id}; ketikan → {teks}. */
 export const keBody = (b: ButirEdit[]) => b.map(x => (x.pilih ? { sumber: x.pilih.sumber, id: x.pilih.id }
   : x.butirId ? { butir: x.butirId } : { teks: x.teks }))
 const kunciSumber = (x: ButirEdit) => (x.pilih ? `${x.pilih.sumber}:${x.pilih.id}` : x.tautanId ? `${x.sumber}:${x.tautanId}` : '')
@@ -40,12 +31,9 @@ function judulButir(b: { sumber: string; teks: string; judul: string; tentang: s
   return b.sumber === 'teks' ? b.teks : <>{b.judul} <span className="sdl-r5h44__tentang">tentang {b.tentang}</span></>
 }
 
-/** Penanda asal satu butir: "dari arsip · Perpol" / "diketik sendiri". */
 function Asal({ b }: { b: { sumber: string; sumberLabel: string } }) {
   return <span className="sdl-r5h44__asal">{b.sumber === 'teks' ? 'diketik sendiri' : <>dari arsip · <b>{b.sumberLabel}</b></>}</span>
 }
-
-/* ------------------------------------------------------------------------------------- detail */
 
 export function DaftarRujukan({ rujukan, onBuka }: { rujukan: Rujukan[]; onBuka?: (sumber: SumberArsip, id: string) => void }) {
   if (rujukan.length === 0) return <p className="sdl-sumda__muted">Belum ada rujukan.</p>
@@ -62,8 +50,6 @@ export function DaftarRujukan({ rujukan, onBuka }: { rujukan: Rujukan[]; onBuka?
     </div>
   </li>)}</ol>
 }
-
-/* ----------------------------------------------------------------------------------- formulir */
 
 export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
   value: ButirEdit[]; onChange: (v: ButirEdit[]) => void
@@ -82,7 +68,6 @@ export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
   const teks = q.trim()
   const teksSah = teks !== '' && panjang(teks) <= maksTeks
 
-  // Jeda ketik 250 ms; permintaan lama dibatalkan (AbortController) agar hasil tidak tertukar.
   useEffect(() => {
     if (panjang(teks) < 2) { setHasil([]); setStatus('diam'); return }
     const ctl = new AbortController()
@@ -102,7 +87,6 @@ export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
   }, [buka])
 
   const sudah = new Set(value.map(kunciSumber).filter(Boolean))
-  // Opsi: hasil arsip, lalu "tambahkan ketikan sendiri". Indeks terakhir = opsi ketik sendiri.
   const opsi: ({ k: 'arsip'; h: HasilCari; mati: boolean } | { k: 'teks'; mati: boolean })[] = [
     ...hasil.map(h => ({ k: 'arsip' as const, h, mati: sudah.has(`${h.sumber}:${h.id}`) })),
     ...(teks ? [{ k: 'teks' as const, mati: !teksSah }] : []),
@@ -124,7 +108,6 @@ export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
     if (e.key === 'ArrowDown') { e.preventDefault(); setBuka(true); setAktif(i => Math.min(i + 1, opsi.length - 1)) }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setAktif(i => Math.max(i - 1, -1)) }
     else if (e.key === 'Enter') {
-      // Di dalam formulir: Enter TIDAK menyimpan formulir; menambah butir (aktif, atau ketik sendiri bila tak ada yang aktif).
       e.preventDefault()
       if (teks) pilih(aktif >= 0 ? aktif : opsi.length - 1)
     } else if (e.key === 'Escape') {
@@ -134,7 +117,6 @@ export function KotakRujukan({ value, onChange, cari, maks, maksTeks }: {
 
   const geser = (i: number, d: -1 | 1) => { const v = [...value]; [v[i], v[i + d]] = [v[i + d], v[i]]; onChange(v) }
   const hapus = (i: number) => onChange(value.filter((_, j) => j !== i))
-  /** J5: pilih ulang sumber yang judulnya berubah; salinan baru diambil server saat disimpan. */
   const perbarui = (i: number) => onChange(value.map((b, j) => (j === i && b.tautanId && b.sumber !== 'teks'
     ? { ...b, butirId: undefined, pilih: { sumber: b.sumber as SumberArsip, id: b.tautanId }, berubah: false, diperbarui: true } : b)))
 

@@ -1,4 +1,3 @@
-/* R5H31: Kinerja & Pembinaan + Inventaris/BMN. Memakai kelas R5H27–R5H30 (sdl-sumda__*, sdl-karier__*, sdl-layanan__*). */
 .sdl-r5h31__kat,.sdl-r5h31__ringkas,.sdl-r5h31__aset{display:inline-block;font-size:11px;font-weight:750;padding:2px 8px;border-radius:6px;white-space:nowrap}
 .sdl-r5h31__kat.is-baik_sekali{background:#e3f4ec;color:#1d6a48}
 .sdl-r5h31__kat.is-baik{background:#e8f1fb;color:#1f4f86}

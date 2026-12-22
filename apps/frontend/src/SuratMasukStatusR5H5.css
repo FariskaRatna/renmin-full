@@ -1,13 +1,3 @@
-/* R5H5: sel Status di daftar Surat Masuk.
- *
- * Sebelumnya satu kotak hijau yang sama untuk semua surat terdaftar (termasuk
- * yang masih menunggu Kabagrenmin), kotak inline yang bingkainya patah saat
- * label panjang turun baris, dan dua keterangan teks polos bertumpuk.
- * Sekarang: badge berwarna menurut TAHAP alur, lalu satu baris keterangan
- * kecil dengan titik warna yang konsisten.
- */
-/* Tabel .data-table tidak memberi padding pada td, jadi jarak ke baris atas
- * dan bawah dipegang sel ini sendiri. */
 .sm-status{display:flex;flex-direction:column;align-items:flex-start;gap:5px;padding:10px 0}
 
 .sm-badge{
@@ -24,7 +14,6 @@
 .sm-badge.tone-review{--tone-bg:#f2edfc;--tone-ink:#5b3d98;--tone-dot:#8a63d2;--tone-line:#ddd2f4}
 .sm-badge.tone-danger{--tone-bg:#fdeceb;--tone-ink:#a23b33;--tone-dot:#d9574c;--tone-line:#f5cfcb}
 
-/* padding-left menyejajarkan titik keterangan dengan titik di badge. */
 .sm-meta{display:inline-flex;align-items:center;gap:6px;padding-left:9px;white-space:nowrap;font-size:10.5px;font-weight:700;line-height:1.3;color:var(--muted)}
 .sm-meta::before{content:"";width:5px;height:5px;border-radius:50%;flex:none;background:currentColor;opacity:.75}
 .sm-meta.is-overdue{color:#b4471f}
@@ -39,20 +28,12 @@
 
 @media(max-width:640px){.sm-badge{white-space:normal}}
 
-/* R5H5: tombol aksi baris Surat Masuk, disamakan dengan .sumda-action di
- * daftar Surat Keluar (ukuran, bingkai, ikon + label, warna). */
 .sm-row-actions{flex-wrap:nowrap!important;gap:6px!important}
 .sm-row-action{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;padding:6px 9px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--ink-2,var(--ink));font:inherit;font-size:12px;font-weight:400;white-space:nowrap;cursor:pointer}
 .sm-row-action:hover:not(:disabled){background:var(--subtle);border-color:#afbed1}
 .sm-row-action--file{color:#245487}
 [data-theme=dark] .sm-row-action--file{color:#9cc4f3}
 
-/* R5H5: sel daftar Surat Masuk diberi jarak yang sama dengan judul kolomnya
- * (.data-table th: 14px 18px), supaya isi sejajar dengan judul. Jarak atas-
- * bawah kini dipegang sel, jadi .sm-status tidak perlu padding sendiri. */
-/* R5H5: tipografi & jarak disamakan dengan tabel Surat Keluar (.sumda-table),
- * diukur dari gaya terhitung keduanya: isi 12px, judul kolom berjarak huruf
- * .6px, sel 15px dengan tepi kiri/kanan 24px, kolom tanggal berwarna sekunder. */
 .data-table.sm-table th{padding:14px 15px;letter-spacing:.6px}
 .data-table.sm-table th:first-child,.data-table.sm-table td:first-child{padding-left:24px}
 .data-table.sm-table th:last-child,.data-table.sm-table td:last-child{padding-right:24px}

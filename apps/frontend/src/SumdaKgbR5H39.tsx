@@ -10,15 +10,6 @@ import './SumdaLayananR5H30.css'
 import './SumdaR5H34.css'
 import './SumdaR5H39.css'
 
-/**
- * R5H39: KGB (kenaikan gaji berkala) Subbagsumda. Backend /api/v1/subbagsumda/kgb (Express saja, migrasi 081).
- * Tab Jadwal: KGB berikutnya per personel Aktif, dihitung server dari Master Personel (TMT KGB + MKG); status terlewat /
- * jatuh tempo ≤ 90 hari / akan datang / sudah tercatat / belum ada TMT; tanda notulen: KGB 6 bulan sebelum pensiun.
- * Tab Register: KGB yang sudah selesai (SK gaji terbit) — catat (opsional memajukan TMT KGB/MKG Master), koreksi, arsip.
- * Tab Rekap: jumlah KGB per pangkat per tahun (tahun SK gaji, atau TMT). Tab Impor RAKAP: hanya pemegang kgb.impor.
- * Formulir tidak menghitung sendiri: isian awal diambil dari `usulan` server (Master + 2 tahun, MKG + 2).
- */
-
 type Status = 'terlewat' | 'jatuh_tempo' | 'akan_datang' | 'tercatat' | 'belum_ada_tmt'
 type BarisJadwal = {
   personel: { id: string; nrp: string; nip: string; nama: string; jenis: string; pangkat: string; pangkatLabel: string; bagian: string; version: number }
@@ -41,7 +32,6 @@ type Rekap = {
   tahun: number[]; kelompok: { kode: string; baris: { pangkatKode: string; label: string; perTahun: number[]; total: number }[]; subtotal: { perTahun: number[]; total: number } }[]
   total: { perTahun: number[]; total: number }; tanpaSkGaji: number
 }
-/** Sumber isian awal formulir catat: baris Jadwal, atau personel pilihan + Master-nya. */
 type Awal = {
   personel: { id: string; nrp: string; nip: string; nama: string; jenis: string; pangkat: string; pangkatLabel: string; bagian: string; version: number }
   tmtKgb: string; kgb: string; usulan: BarisJadwal['usulan']
@@ -81,12 +71,9 @@ const RUPIAH = new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'ID
 const rupiah = (n: number) => RUPIAH.format(n)
 const KGB_MAKS = 'SUDAH MAKSIMAL'
 const MKG_MAKS = 40
-/** Review D1 (pemilik 2026-12-06), sama dengan server: hanya saat Master ikut maju. */
 const MKG_MIN_MAKSIMAL = 26
 const MAJU_MAKS_TAHUN = 3
-/** 'YYYY-MM-DD' + n tahun (tanggal 1 tetap tanggal 1). */
 const tambahTahun = (d: string, n: number) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? `${Number(d.slice(0, 4)) + n}${d.slice(4)}` : '')
-/** Gaji ketikan "Rp 3.123.400" / "3123400" → angka; selain itu null. */
 function bacaGaji(s: string): number | null {
   const t = s.replace(/^\s*Rp\.?\s*/i, '').replace(/[.\s]/g, '')
   if (!/^\d{1,10}$/.test(t)) return null
@@ -101,7 +88,6 @@ const LABEL_FIELD: Record<string, string> = {
 }
 const PERISTIWA: Record<string, string> = { catat: 'Dicatat', koreksi: 'Dikoreksi', arsip: 'Diarsipkan', impor: 'Diimpor dari RAKAP' }
 
-/** Sisa hari dalam kata: "12 hari lagi", "hari ini", "lewat 30 hari". */
 function sisa(n: number | null) {
   if (n === null) return '—'
   if (n === 0) return 'hari ini'
@@ -122,7 +108,6 @@ export default function SumdaKgbR5H39({ tab, onTab }: { tab?: string; onTab: (t:
   if (hak && !hak.canRead) return <section className="sdl-sumda"><div className="panel sdl-sumda__notice" role="status">
     <strong>Akun ini belum memiliki akses KGB.</strong><p>Hubungi administrator untuk hak baca KGB Subbagsumda.</p>
   </div></section>
-  // Tab impor hanya bila berhak; alamat /impor tanpa hak jatuh ke Jadwal (server tetap menolak 403).
   const aktif: TabKgb = tab === 'register' ? 'register' : tab === 'rekap' ? 'rekap' : tab === 'impor' && hak?.canImport ? 'impor' : 'jadwal'
   const tombol = (t: TabKgb, label: string) => <button type="button" className={aktif === t ? 'is-on' : ''} aria-pressed={aktif === t} onClick={() => onTab(t)}>{label}</button>
   return <section className="sdl-sumda">
@@ -136,8 +121,6 @@ export default function SumdaKgbR5H39({ tab, onTab }: { tab?: string; onTab: (t:
           : <SumdaKgbImporR5H39 onSelesai={() => onTab('register')} onLost={lost} />}
   </section>
 }
-
-/* ------------------------------------------------------------- Jadwal */
 
 function JadwalView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const [status, setStatus] = useState<Status | ''>('')
@@ -162,7 +145,6 @@ function JadwalView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   }, [saring, onLost])
   useEffect(() => { void load() }, [load])
   const pager = useMemo(() => ({ total: data?.total ?? 0, size, page, pageCount: Math.max(1, Math.ceil((data?.total ?? 0) / size)), start: (page - 1) * size, setSize, setPage } as PagerState), [data, size, page])
-  // Ekspor kgb-jadwal hanya menerima status dan tanda menjelang pensiun (filter lain tidak dikirim).
   async function unduh() {
     setBusy(true)
     const p = new URLSearchParams(); if (status) p.set('status', status); if (tanda === 'menjelang_pensiun') p.set('tanda', tanda)
@@ -172,11 +154,7 @@ function JadwalView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const ambang = hak?.ambangHari ?? 90
   const kelola = hak?.canManage === true
   const kolom = kelola ? 8 : 7
-  // "Catat selesai" hanya untuk TMT yang sudah lewat atau jatuh tempo (≤ ambang hari). Setelah dicatat dan Master maju,
-  // baris pindah ke siklus berikutnya (Akan datang) — tanpa batas ini tombolnya langsung muncul lagi dan mengundang catat ganda
-  // siklus yang belum terjadi (temuan uji browser 2026-12-06). KGB jauh ke depan tetap bisa dicatat dari tab Register.
   const bisaCatat = (x: BarisJadwal) => kelola && x.usulan !== null && (x.status === 'terlewat' || x.status === 'jatuh_tempo')
-  // Bulan TMT KGB: 6 bulan ke belakang s.d. 18 bulan ke depan (input type=month tidak punya tampilan kosong yang terbaca di Edge).
   const pilihanBulan = useMemo(() => {
     const k = new Date(); const out: { v: string; l: string }[] = []
     for (let i = -6; i <= 18; i++) {
@@ -234,8 +212,6 @@ function JadwalView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
     {catat && <FormKgb awal={catat} onClose={() => setCatat(null)} onSaved={() => { setCatat(null); void load() }} onReload={() => { setCatat(null); void load() }} />}
   </>
 }
-
-/* ------------------------------------------------------------- Register */
 
 function RegisterView({ onLost, hak, onImpor }: { onLost: () => void; hak: Hak | null; onImpor: () => void }) {
   const thn = new Date().getFullYear()
@@ -350,8 +326,6 @@ function DetailKgb({ id, hak, onClose, onChanged, onLost, onEdit }: { id: string
   </Shade>
 }
 
-/* ------------------------------------------------------------- Formulir catat / koreksi */
-
 type Isian = {
   pangkatGolongan: string; bagian: string; tmt: string; mkg: string; gajiLama: string; gajiBaru: string
   kepDari: string; kepNomor: string; kepTanggal: string; kepTmt: string; kepMkg: string
@@ -377,7 +351,6 @@ function isianDariItem(k: Kgb): Isian {
 const tanggalSah = (d: string) => /^\d{4}-\d{2}-\d{2}$/.test(d) && !Number.isNaN(Date.parse(`${d}T00:00:00Z`))
 const mkgSah = (s: string) => /^\d{1,2}$/.test(s.trim()) && Number(s) <= MKG_MAKS
 
-/** Personel pilihan (dari Register) → isian awal dari Master-nya; usulan = Master + 2 tahun, MKG + 2 (rumus yang sama dengan server). */
 async function awalDariPersonel(p: PersonelCari): Promise<Awal> {
   const m = (await api<{ item: Awal['personel'] & { tmtKgb: string; kgb: string } }>(`/personel/${enc(p.id)}`)).item
   const mkg = mkgSah(m.kgb ?? '') ? Number(m.kgb) : null
@@ -504,8 +477,6 @@ function FormKgb({ awal: awalProp, item, onClose, onSaved, onReload }: { awal?: 
     </form>
   </Shade>
 }
-
-/* ------------------------------------------------------------- Rekap */
 
 function RekapView({ onLost }: { onLost: () => void }) {
   const [tahun, setTahun] = useState<number | null>(null)

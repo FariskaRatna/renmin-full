@@ -8,13 +8,6 @@ import './SumdaKarierR5H28.css'
 import './SumdaLayananR5H30.css'
 import './SumdaR5H32.css'
 
-/**
- * R5H32: Subbagsumda — Persuratan & Arsip (register arsip dokumen: SK, nota dinas, surat eksternal, berita acara).
- * Backend /api/v1/subbagsumda/arsip (Express saja, migrasi 073). Surat Masuk/Keluar R5H21 tetap di menunya sendiri;
- * surat yang sudah dikirim/diterima Sumda bisa ditautkan. Arsip TERBATAS hanya terlihat oleh pencatat, Kasubbagsumda,
- * dan Kabagrenmin — penyaringannya di server; bagi akun lain arsip itu tidak ada.
- */
-
 type Status = 'Aktif' | 'Inaktif' | 'Musnah'
 type TahapRetensi = 'H-30' | 'JATUH_TEMPO'
 type Arsip = {
@@ -166,7 +159,6 @@ function FormArsip({ item, caps, onClose, onSaved }: { item: Arsip | null; caps:
     setSuratId(id || null)
     const s = surat?.find(x => x.id === id)
     if (!s || item) return
-    // Memilih surat mengisi form; isian tetap milik arsip ini dan boleh diubah.
     setV(x => ({ ...x, nomor: s.nomor || x.nomor, tanggal: s.tanggal || x.tanggal, perihal: s.perihal, jenis: s.arah === 'masuk' ? 'SURAT_MASUK' : 'SURAT_KELUAR',
       kodeKlasifikasi: s.kodeArsip || x.kodeKlasifikasi,
       asalTujuan: s.arah === 'masuk' ? (UNIT[s.unitPengirim] ?? s.unitPengirim) : s.tujuan.map(t => UNIT[t] ?? t).join(', ').slice(0, 200) }))
@@ -178,7 +170,6 @@ function FormArsip({ item, caps, onClose, onSaved }: { item: Arsip | null; caps:
     if (bisaTaut && suratId && v.kerahasiaan === 'TERBATAS' && !caps?.canRestricted && (item?.kerahasiaan !== 'TERBATAS' || suratId !== item?.suratId))
       return setError('Arsip Terbatas yang menautkan surat hanya bisa dicatat Kasubbagsumda. Lepas tautan surat atau pilih kerahasiaan Biasa.')
     setBusy(true); setError('')
-    // Tanpa hak persuratan, suratId tidak dikirim: server mempertahankan tautan yang ada (review S3).
     const isi = { ...v, personelId: personel?.id ?? null, ...(bisaTaut ? { suratId } : {}) }
     try {
       if (item) {
@@ -246,7 +237,6 @@ function DetailArsip({ id, caps, userId, onClose, onChanged, onLost, onOpenSurat
   const final = a.status === 'Musnah'
   const dok = d.lampiran.filter(l => l.peran !== 'BA_MUSNAH')
   const ba = d.lampiran.filter(l => l.peran === 'BA_MUSNAH')
-  // Batas 10 berlaku untuk gabungan dokumen + berita acara (server); tombol unggah hilang bila kuota gabungan habis.
   const lamp = (peran: 'DOKUMEN' | 'BA_MUSNAH', items: Lampiran[], judul: string, sisa: number) => <LampiranPdf judul={judul} items={items} maks={10}
     urlUnduh={l => `/api/v1/subbagsumda/arsip/${enc(a.id)}/lampiran/${enc(l.id)}`}
     unggah={async fd => { await api(`/arsip/${enc(a.id)}/lampiran?peran=${peran}`, 'POST', fd); void muat() }}

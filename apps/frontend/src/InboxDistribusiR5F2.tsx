@@ -28,10 +28,6 @@ const readableDate = (raw: string | null) => {
   const date = new Date(raw)
   return Number.isFinite(date.getTime()) ? date.toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Jakarta' }) : '—'
 }
-// Membuka detail surat yang masih berstatus 'sent' = menerimanya. Tidak ada
-// tindakan lain yang tersedia bagi penerima (tidak ada tolak/kembalikan), jadi
-// konfirmasi manual hanya menambah langkah. Endpoint 112 tetap menuntut alasan
-// 8-500 karakter; alasan baku ini yang tercatat di riwayat dan audit.
 const AUTO_RECEIVE_REASON = 'Diterima saat membuka detail'
 const errText = (error: unknown) => error instanceof Error ? error.message : 'Terjadi kesalahan. Silakan coba lagi.'
 
@@ -57,7 +53,6 @@ async function api<T>(url: string, method: 'GET' | 'POST' = 'GET', body?: Record
 async function download(incomingId: string, attachment: Attachment): Promise<void> {
   const response = await fetch(`${ROOT}/surat-masuk/${encodeURIComponent(incomingId)}/attachments/${encodeURIComponent(attachment.id)}/download`, { credentials: 'same-origin', cache: 'no-store' })
   if (!response.ok) throw new Error('Lampiran tidak tersedia atau izin unduh telah berubah.')
-  // Documents remain forced-download until a malware-scanning gate is implemented.
   const link = URL.createObjectURL(await response.blob())
   try {
     const anchor = document.createElement('a')
@@ -98,7 +93,6 @@ export function InboxDistribusi({ initialID, workspaceMode = 'inbox' }: { initia
       setPending(result.pending)
       setLimited(result.limited === true)
       setListState('ready')
-      // A revoked grant may remove the currently open record from the inbox.
       if (selectedRef.current && !result.items.some(item => item.id === selectedRef.current)) {
         selectedRef.current = null
         ++detailRequest.current
@@ -141,8 +135,6 @@ export function InboxDistribusi({ initialID, workspaceMode = 'inbox' }: { initia
       } catch (error) {
         failure = error
       }
-      // Dimuat ulang apa pun hasilnya: 409 berarti sudah diterima di tab lain,
-      // dan itu bukan kegagalan bagi pengguna.
       const fresh = await refresh()
       receiving.current.delete(recordID)
       setBusy(false)
@@ -166,7 +158,6 @@ export function InboxDistribusi({ initialID, workspaceMode = 'inbox' }: { initia
     }
   }, [items])
 
-  // Only auto-open once for each dashboard deep-link, never reopen after manual close.
   useEffect(() => {
     if (!initialID || listState !== 'ready' || deepLinkHandled.current === initialID) return
     deepLinkHandled.current = initialID
@@ -191,7 +182,6 @@ export function InboxDistribusi({ initialID, workspaceMode = 'inbox' }: { initia
       .some(value => value.toLocaleLowerCase('id-ID').includes(search))
   })
 
-  // R5H5: paginasi seperti menu Disposisi.
   const {pageItems:pagedVisible,pager}=usePaged(visible,[visible.length])
   const receivedCount = items.filter(item => item.status === 'received').length
   const countLabel = (value: number) => limited ? `${value}+` : String(value)

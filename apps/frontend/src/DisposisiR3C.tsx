@@ -25,7 +25,6 @@ function statusText(s:Task['status']){return s==='pending'?'Menunggu diterima':s
 function slaText(s:Task['slaStatus']){return ({on_track:'Dalam target',overdue:'Lewat tenggat',completed_on_time:'Selesai tepat waktu',completed_late:'Selesai terlambat',unknown:'Tidak diketahui'})[s]||'—'}
 function reviewText(s:Task['reviewStatus']){return ({not_ready:'Menunggu penyelesaian',awaiting_review:'Menunggu review',approved:'Hasil disetujui',revision_requested:'Perlu tindak lanjut'})[s]||'—'}
 
-// Only displayed for a specifically addressed, already acknowledged distribution.
 export function BuatDisposisi({distributionId,received}:{distributionId:string;received:boolean}){
  const [candidates,setCandidates]=useState<Candidate[]>([]),[assignee,setAssignee]=useState(''),[instruction,setInstruction]=useState(''),[due,setDue]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[authorized,setAuthorized]=useState(false)
  useEffect(()=>{setAuthorized(false);setCandidates([]);setAssignee('');setError('');if(!received)return
@@ -98,8 +97,6 @@ export default function TugasDisposisi({currentUserId,initialID}:{currentUserId:
   </section>}<LeadershipMonitorR3D3/></div>
 }
 
-// Monitoring deliberately requires Urmin read PLUS disposition read permission.
-// A 404 means the user does not have tracking authority, not that data is public.
 export function MonitoringDisposisi({incomingId}:{incomingId:string}){
  const [tasks,setTasks]=useState<Task[]|null>(null)
  useEffect(()=>{let active=true;setTasks(null);request<{items:Task[]}>(`/api/v1/urmin/surat-masuk/${incomingId}/disposition-tracking`).then(r=>{if(active)setTasks(r.items)}).catch(()=>{})

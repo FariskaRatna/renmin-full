@@ -17,20 +17,9 @@ import './SumdaKarierR5H28.css'
 import './SumdaR5H36.css'
 import './BinfungR5H38.css'
 
-/**
- * R5H38: Subbagbinfung — Perkasatfung (Peraturan Satuan Fungsi, lingkup Densus = Perkadensus).
- * R5H45: halaman yang sama dipakai tiga menu (Perkap, Perkasatfung, SOP) lewat `MenuDokumen` di context: prefix API,
- * label, dan pesan galat per menu. Hierarki dan hak diputus server per menu; klien tidak pernah mengirim hierarki.
- * Backend /api/v1/subbagbinfung/perkasatfung (Express, migrasi 080). Menggantikan menu SOP/Regulasi (K1, K2).
- * Alamat: /subbagbinfung/perkasatfung?id=<uuid>, tab Riwayat di segmen ke-3 (D5, pola RouteR5H26).
- * Otorisasi diputus server; `canManage`/`canSahkan` hanya menyembunyikan tombol. Setiap mutasi tahapan/lampiran
- * menaikkan `version` dokumen (D4), jadi detail selalu dimuat ulang sesudah mutasi apa pun.
- */
-
 type Status = 'konsep' | 'proses' | 'sah'
 type Dok = {
   id: string; hierarki: string; hierarkiLabel: string; nomor: string; tahun: number | null; tentang: string
-  /** R5H44: hanya di detail/respons mutasi; daftar hanya membawa jumlahRujukan. */
   rujukan?: Rujukan[]; jumlahRujukan: number
   status: Status; statusLabel: string; disahkanAt: string | null; disahkanByName: string; jumlahTahapan: number; version: number
   createdAt: string; createdByName: string; updatedAt: string; updatedByName: string
@@ -49,11 +38,9 @@ type Caps = {
   opsi: { hierarki: Opsi[]; jenisTahapan: Opsi[]; status: Opsi[]; jenisLampiran: Opsi[] }
 }
 export type NavPerkasatfung = (o?: { recordID?: string; tab?: string }) => void
-/** R5H44: buka dokumen sumber rujukan di menu Perpol / Dokumen Hukum. */
 export type BukaArsip = (sumber: SumberArsip, id: string) => void
 
 const BASE = '/api/v1/subbagbinfung'
-/** K18: label dan atribut `accept` per tipe berkas. Server memutus tipe dari ISI berkas; ini hanya bantuan pilih. */
 
 const errorsFor = (L: string): Record<string, string> => ({
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
@@ -83,7 +70,6 @@ const errorsFor = (L: string): Record<string, string> => ({
 })
 
 export type MenuId = 'perkap' | 'perkasatfung' | 'sop'
-/** R5H45: konfigurasi satu menu dokumen bertahap. `path` = prefix rute backend menu itu. */
 export type MenuDokumen = { id: MenuId; path: string; label: string; hierarki: string; hintHierarki: string; api: ReturnType<typeof makeApi> }
 const menuDokumen = (id: MenuId, label: string, hierarki: string, hintHierarki: string): MenuDokumen =>
   ({ id, path: `/${id}`, label, hierarki, hintHierarki, api: makeApi(errorsFor(label), `Modul ${label} tidak tersedia di server saat ini.`, BASE) })
@@ -120,8 +106,6 @@ export default function BinfungPerkasatfungR5H38({ menu = MENU_PERKASATFUNG, tab
     ? <DetailPerkasatfung key={id} id={id} caps={caps} tab={tab} onNavigate={onNavigate} onBukaArsip={onBukaArsip} onLost={lost} />
     : <DaftarPerkasatfung caps={caps} onNavigate={onNavigate} onLost={lost} />}</MenuCtx.Provider>
 }
-
-/* ------------------------------------------------------------------------------------- daftar */
 
 function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavPerkasatfung; onLost: () => void }) {
   const m = useMenu()
@@ -178,8 +162,6 @@ function DaftarPerkasatfung({ caps, onNavigate, onLost }: { caps: Caps; onNaviga
   </section>
 }
 
-/* ------------------------------------------------------------------------------------- detail */
-
 type Dialog =
   | { k: 'ubah' } | { k: 'sahkan' } | { k: 'tahap'; t: Tahap | null }
   | { k: 'tarikTahap'; t: Tahap } | { k: 'versi'; t: Tahap; l: Lampiran } | { k: 'revisi'; t: Tahap }
@@ -205,7 +187,6 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: 
   const syaratNomor = p.nomor !== '' && p.tahun !== null
   const syaratTahap = p.jumlahTahapan > 0
   const ke = (t: 'tahapan' | 'riwayat') => onNavigate({ recordID: p.id, tab: t === 'tahapan' ? undefined : t })
-  /** Sesudah setiap mutasi: tutup dialog, muat ulang (version dokumen naik, D4). Konflik version juga memuat ulang. */
   const selesai = () => { setDialog(null); void muat() }
   const gagal = (e: unknown) => {
     showToast((e as Error).message, 'error')
@@ -279,7 +260,6 @@ function DetailPerkasatfung({ id, caps, tab, onNavigate, onBukaArsip, onLost }: 
   </section>
 }
 
-/** R5H38b: tahapan sebagai tabel; lampiran tampil langsung di barisnya, dan Edit membuka satu form untuk data + berkas. */
 function urutLampiran(t: Tahap, caps: Caps) {
   if (t.jenis !== 'rapat') return t.lampiran
   const urutan = new Map(caps.opsi.jenisLampiran.map((o, i) => [o.kode, i]))
@@ -294,7 +274,6 @@ function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
     <thead><tr><th>Tanggal</th><th>Tahapan</th><th>Lampiran</th><th>Aksi</th></tr></thead>
     <tbody>{tahapan.map(t => {
       const bisa = kelola && !t.ditarik
-      // K16: penanda kelengkapan jenis untuk Rapat Pembahasan (tidak wajib).
       const kurang = t.jenis === 'rapat' ? caps.opsi.jenisLampiran.filter(o => !t.lampiran.some(l => !l.ditarik && l.jenis === o.kode)) : []
       const lamp = urutLampiran(t, caps)
       return <tr key={t.id} className={`is-${t.jenis}${t.ditarik ? ' is-ditarik' : ''}`}>
@@ -335,8 +314,6 @@ function TabelTahapan({ tahapan, p, caps, kelola, onDialog, onPreview }: {
   </table></div>
 }
 
-/* ------------------------------------------------------------------------------------ riwayat */
-
 const LABEL_FIELD: Record<string, string> = { tentang: 'Tentang', nomor: 'Nomor', tahun: 'Tahun', rujukan: 'Rujukan', nama: 'Nama kegiatan', tanggal: 'Tanggal', catatan: 'Catatan', alasan: 'Alasan' }
 
 function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
@@ -357,11 +334,6 @@ function RiwayatDokumen({ id, onLost }: { id: string; onLost: () => void }) {
   </section>
 }
 
-/* ----------------------------------------------------------------------------------- formulir */
-
-
-/** R5H44 R8: ubah identitas = PATCH (bila berubah) lalu PUT rujukan (bila berubah), berurutan dalam satu tombol Simpan.
- * Bila PATCH berhasil dan PUT gagal, formulir tetap terbuka dengan version terbaru sehingga Simpan bisa diulang. */
 function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: Dok | null; onClose: () => void; onSaved: (d: Dok) => void; onGagal?: (e: unknown) => void }) {
   const m = useMenu()
   const awal = { tentang: item?.tentang ?? '', nomor: item?.nomor ?? '', tahun: item?.tahun ? String(item.tahun) : '' }
@@ -370,9 +342,7 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
   const [basis, setBasis] = useState(item)
   const [busy, setBusy] = useState(false); const [error, setError] = useState('')
   const set = (k: keyof typeof v) => (e: { target: { value: string } }) => setV(s => ({ ...s, [k]: e.target.value }))
-  // R5H45: server mengirim tepat satu hierarki (milik menu ini).
   const hierarki = caps.opsi.hierarki[0]?.label ?? m.hierarki
-  // GET tanpa CSRF; signal membatalkan pencarian lama (jeda ketik di KotakRujukan).
   const cari = useCallback(async (q: string, signal: AbortSignal) => {
     const r = await fetch(`${BASE}${m.path}/rujukan/cari?q=${enc(q)}`, { credentials: 'same-origin', cache: 'no-store', signal })
     if (!r.ok) throw new Error(`cari_${r.status}`)
@@ -390,7 +360,6 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
     try {
       if (basis) {
         let d = basis
-        // PATCH parsial: hanya kunci yang berubah; '' / null mengosongkan nomor, tahun.
         const ubah: Record<string, unknown> = {}
         if (tentang !== d.tentang) ubah.tentang = tentang
         if (nomor !== d.nomor) ubah.nomor = nomor
@@ -448,7 +417,6 @@ function FormDok({ caps, item, onClose, onSaved, onGagal }: { caps: Caps; item: 
 
 
 const tipeBerkasBaru = (caps: Caps, rapat: boolean, jenis: string) => caps.tipePerJenis[rapat ? jenis : 'umum'] ?? []
-/** Validasi klien berkas baru; '' = lolos. Server tetap memutus tipe dari isi berkas. */
 function cekBerkasBaru(baru: BerkasBaru[], rapat: boolean, caps: Caps) {
   const mb = Math.round(caps.maksUkuran / 1048576)
   for (const b of baru) {
@@ -458,7 +426,6 @@ function cekBerkasBaru(baru: BerkasBaru[], rapat: boolean, caps: Caps) {
   }
   return ''
 }
-/** Unggah berkas baru satu per satu ke `base` (…/lampiran); kegagalan dikumpulkan ke `gagal`, tidak menghentikan sisanya. */
 async function unggahBerkasBaru(m: MenuDokumen, base: string, baru: BerkasBaru[], rapat: boolean, gagal: string[]) {
   for (const b of baru) {
     const fd = new FormData()
@@ -468,11 +435,6 @@ async function unggahBerkasBaru(m: MenuDokumen, base: string, baru: BerkasBaru[]
   }
 }
 
-/**
- * R5H38b: satu form untuk data tahapan DAN lampirannya. Perubahan berkas ditampung dulu, lalu dikirim berurutan sesudah
- * tahapan tersimpan memakai endpoint yang sama (tarik → versi baru → lampiran baru, agar slot dari tarikan terpakai).
- * Tidak atomik: kegagalan per berkas dikumpulkan dan dilaporkan; yang sudah tersimpan tetap tersimpan.
- */
 function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: Dok; t: Tahap | null; onClose: () => void; onSaved: () => void; onGagal: (e: unknown) => void }) {
   const m = useMenu()
   const [v, setV] = useState({ jenis: t?.jenis ?? '', nama: t?.nama ?? '', tanggal: t?.tanggal ?? hariIni(), catatan: t?.catatan ?? '' })
@@ -487,8 +449,6 @@ function FormTahap({ caps, p, t, onClose, onSaved, onGagal }: { caps: Caps; p: D
   const nTarik = Object.keys(tarik).length
   const sisa = Math.max(0, Math.min(caps.maksLampiran - (ada.length - nTarik + baru.length), caps.maksLampiranTotal - (t?.lampiran.length ?? 0) - baru.length))
   const tanpaKey = <T,>(o: Record<string, T>, k: string) => { const n = { ...o }; delete n[k]; return n }
-  // Pemilik: satu kolom per jenis lampiran (Rapat: Sprin … Rujukan; Naskah: satu kolom). Lampiran lama berjenis 'umum'
-  // di tahapan Rapat (sebelum 082) tampil di kolom "Lainnya" tanpa tombol tambah.
   const kodeRapat = new Set(caps.opsi.jenisLampiran.map(o => o.kode))
   const grup: Opsi[] = rapat
     ? [...caps.opsi.jenisLampiran, ...(ada.some(l => !kodeRapat.has(l.jenis)) ? [{ kode: 'umum', label: 'Lainnya' }] : [])]
@@ -652,10 +612,6 @@ function RiwayatVersi({ p, t, l, onClose, onPreview }: { p: Dok; t: Tahap; l: La
 }
 
 
-/**
- * Riwayat revisi satu tahapan: semua versi tiap berkasnya + peristiwa riwayat yang menyangkut tahapan ini. Memakai endpoint
- * yang sudah ada (versi per lampiran; riwayat dokumen disaring tahapId di klien, maks. 20 halaman × 100 peristiwa).
- */
 function RiwayatRevisi({ caps, p, t, onClose, onPreview }: { caps: Caps; p: Dok; t: Tahap; onClose: () => void; onPreview: (x: Pratinjau) => void }) {
   const m = useMenu()
   const [versi, setVersi] = useState<Record<string, Versi[]> | null>(null)

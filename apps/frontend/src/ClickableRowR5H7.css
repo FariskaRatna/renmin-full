@@ -1,4 +1,3 @@
-/* R5H7: baris tabel yang diklik langsung untuk membuka detail. */
 tr.sdl-click-row{cursor:pointer;transition:background .12s}
 tr.sdl-click-row:hover>td{background:var(--sm-hover,#f3f7fc)}
 tr.sdl-click-row.is-active>td{background:#eaf2fd}

@@ -1,18 +1,13 @@
-/* R5H53: Absen tahap 2 — tab Rekap dan Tutup buku (arah A). Pelengkap SumdaR5H52.css. */
-
-/* Pilihan jenis rekap: deretan teks bergaris bawah emas (bukan tombol kartu). */
 .sdl-rekap__jenis{display:flex;flex-wrap:wrap;gap:2px 18px;border-bottom:1px solid var(--border)}
 .sdl-rekap__jenis button{font:inherit;font-size:13px;font-weight:650;color:var(--muted);background:none;border:0;border-bottom:2px solid transparent;padding:6px 0 7px;margin-bottom:-1px;cursor:pointer}
 .sdl-rekap__jenis button:hover{color:var(--ink)}
 .sdl-rekap__jenis button.is-on{color:var(--ink);border-bottom-color:var(--gold,#c9a227)}
 .sdl-rekap__jenis button:focus-visible{outline:2px solid var(--gold,#c9a227);outline-offset:2px}
 
-/* Tabel rekap: serapat spreadsheet, angka tabular, kolom pertama lengket saat digulir. */
 .sdl-rekap__tabel{font-variant-numeric:tabular-nums}
 .sdl-rekap__tabel th,.sdl-rekap__tabel td{white-space:nowrap;padding-top:6px;padding-bottom:6px}
 .sdl-rekap__tabel th.is-num,.sdl-rekap__tabel td.is-num{text-align:right}
 .sdl-rekap__tabel th,.sdl-rekap__tabel td{vertical-align:middle}
-/* Sel kepala baris (nama bagian/pangkat) tampil sebagai data, bukan judul kolom global .data-table th. */
 .sdl-rekap__tabel tbody th,.sdl-rekap__tabel tfoot th{text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink);font-weight:600;text-align:left;padding:6px 18px;background:var(--card)}
 .sdl-tutup__tabel tbody th{text-transform:none;letter-spacing:0;font-size:13px;color:var(--ink);background:transparent}
 .sdl-rekap__kepala{position:sticky;left:0;z-index:1;background:var(--card);box-shadow:1px 0 0 var(--border);min-width:180px;max-width:300px;white-space:normal !important}
@@ -39,7 +34,6 @@
 .sdl-rekap__legenda{margin:0;padding:8px 14px;font-size:12px;color:var(--muted);border-top:1px solid var(--border)}
 .sdl-rekap__dua>.table-scroll+.table-scroll{border-top:6px solid var(--subtle)}
 
-/* DSP per golongan: formulir ringkas 13 isian, bukan kartu. */
 .sdl-rekap__dsp{padding:12px 14px;display:grid;gap:10px}
 .sdl-rekap__dsp header h3{margin:0;font-size:14px;font-weight:800}
 .sdl-rekap__dsp header p{margin:2px 0 0;font-size:12px;color:var(--muted)}
@@ -50,7 +44,6 @@
 .sdl-rekap__dsp-isi b{text-align:right}
 .sdl-rekap__dsp footer{display:flex;justify-content:flex-end}
 
-/* Tutup buku */
 .sdl-tutup__status{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:10px 14px;border:1px solid var(--border);border-left:3px solid var(--gold,#c9a227);border-radius:8px;background:var(--card)}
 .sdl-tutup__status p{margin:0;font-size:13px}
 .sdl-tutup__aksi{display:flex;flex-wrap:wrap;gap:6px}

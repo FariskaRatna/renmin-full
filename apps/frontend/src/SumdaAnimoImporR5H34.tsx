@@ -5,13 +5,6 @@ import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 import './SumdaR5H34.css'
 
-/**
- * R5H34 (K41): impor sheet "ANIMO SIP". Tiga langkah seperti impor Master Personel (R5H33), dengan satu beda penting:
- * impor ini GANTI UTUH (K7) — bintara yang tersimpan tetapi tidak ada di berkas DIHAPUS saat simpan, kecuali NRP-nya
- * muncul di baris galat (tertahan, K29). Karena itu pratinjau menampilkan daftar "akan dihapus" dan tombol simpan
- * menyebut jumlah hapusnya. Hak: personel.create DAN personel.update. Backend: POST /animo/impor, GET /animo/impor/contoh.
- */
-
 type Galat = { baris: number; nrp?: string; kode: string; kolom?: string; barisLain?: number[]; barisLainJumlah?: number }
 type Ringkasan = { baris: number; baru: number; berubah: number; sama: number; hilang: number; tertahan: number; galat: number }
 type Pratinjau = {
@@ -58,7 +51,6 @@ const LABEL_KOLOM: Record<string, string> = {
 const angka = (n: number) => n.toLocaleString('id-ID')
 const nilai = (v: unknown) => (Array.isArray(v) ? v.join(', ') : v === null || v === undefined ? '' : String(v))
 const MAKS = 5 * 1024 * 1024
-/** Indeks kolom 1-based (pembaca xlsx) → huruf kolom Excel: 9 → I, 27 → AA. */
 function hurufKolom(n: number) { let s = ''; for (let x = n; x > 0; x = Math.floor((x - 1) / 26)) s = String.fromCharCode(65 + ((x - 1) % 26)) + s; return s }
 
 function labelSimpan(tulis: number, hapus: number) {

@@ -7,12 +7,6 @@ import { labelPeriode, waktu } from './SumdaAbsenRekapR5H53'
 import { showToast } from './UIFeedback'
 import './SumdaR5H53.css'
 
-/**
- * R5H53: tab Tutup buku Absen (arah A). Register arsip bulanan (GET /absen/tutup-buku), tutup buku / tutup ulang ber-alasan
- * (POST, hak kelola), dan nominatif beku per arsip (GET /absen/tutup-buku/:periode). Arsip tidak bisa diubah atau dihapus.
- * R5H55: arsip juga membekukan kejadian Keluar-Masuk bulan itu (GET /absen/tutup-buku/:periode/keluar-masuk).
- */
-
 const api = makeApi(ERRORS_ABSEN, 'Tutup buku Absen tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
 type Arsip = { periode: string; versi: number; aktif: boolean; ditutupAt: string; ditutupOleh: { id: string; nama: string }
@@ -31,7 +25,6 @@ export default function SumdaAbsenTutupBukuR5H53({ kelola, onLost, onRekap }: { 
   if (lihat) return <NominatifArsip arsip={lihat} onKembali={() => setLihat(null)} onLost={onLost} />
   if (lihatKm) return <KeluarMasukArsip arsip={lihatKm} onKembali={() => setLihatKm(null)} onLost={onLost} />
   const t = reg?.terakhir ?? null
-  // Periode yang boleh ditutup baru: bulan berjalan dan bulan lalu, hanya yang lebih baru dari periode terakhir (§ 1.4).
   const baru = reg ? [reg.bulanLalu, reg.bulanIni].filter(p => !t || p > t.periode) : []
   const sudahIni = t?.periode === reg?.bulanIni
   return <>
@@ -111,8 +104,6 @@ function FormTutup({ periode, ulang, versi, onClose, onSelesai }: { periode: str
   </Shade>
 }
 
-/* ------------------------------------------------------------- Nominatif beku */
-
 type Baris = { keadaan: 'terisi' | 'lowong' | 'lebih' | 'luar'; slot: number | null; bagian: { id: string | null; nama: string }; formasiId: string | null; jabatan: string; nivelering: string
   personel: { id: string; nama: string; pangkat: string; pangkatLabel: string; nrp: string; nip: string; tanda: string; statusPenugasan: string; jabatanLama: string } | null }
 type Hasil = { items: Baris[]; total: number; page: number; size: number; ringkasan: { dsp: number; terisi: number; lowong: number; lebih: number; diLuarFormasi: number } }
@@ -175,8 +166,6 @@ function NominatifArsip({ arsip, onKembali, onLost }: { arsip: Arsip; onKembali:
     </div>
   </>
 }
-
-/* ------------------------------------------------------------- Keluar-Masuk beku (R5H55) */
 
 type HasilKm = { arsip: { periode: string; versi: number; aktif: boolean }; tersedia: boolean; items: Kejadian[]; total: number; page: number; size: number; ringkasan: RingkasJenis }
 

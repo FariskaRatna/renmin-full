@@ -6,21 +6,11 @@ import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 import './SumdaR5H34.css'
 
-/**
- * R5H34: Prediksi & Rekap UKP perwira (arah tampilan A "register persis Excel", pemilik 2026-12-04).
- * Tab Prediksi perwira: MDP, MDDP, TMT pangkat berikutnya per perwira Aktif (dihitung server dari Master Personel).
- * Tab Rekap UKP: susunan REKAP JUMLAH UKP — RILL, DSP, ± lalu UKP/PENSIUN/± per tahun; DSP diubah lewat dialog.
- * Backend: /api/v1/subbagsumda/ukp (Express saja, migrasi 077). Rumus baris rekap K17 menunggu konfirmasi pengguna.
- * R5H42: aturan mengikuti Pedoman Cek UKP (cek eselon dari Nivelering, tanda data pendidikan kurang) dan tab Bintara
- * (tanggal reguler + tanggal dengan percepatan, /ukp/bintara).
- */
-
 type Keterangan = 'ok' | 'tidak_bisa' | 'data_kurang'
 type Prediksi = {
   id: string; nrp: string; nip?: string; nama: string; pangkat: string; pangkatLabel: string; pangkatTujuan: string | null; bagian: string
   dikbangAkhir: string; dikum: string; cabang: string | null; dasarMdp: string | null; mdp: string | null; mddp: string | null
   tmtBerikutnya: string | null; tahunBerikutnya: number | null; keterangan: Keterangan; kurang: string[]
-  // R5H42
   dikumStatus: string; dikumAkreditasi: string; nivelering: string; kurangPendidikan: string[]
   eselon: string | null; eselonMinimal: string | null; syaratEselon: SyaratEselon | null
 }
@@ -69,7 +59,6 @@ type DetailBerkas = {
 }
 const STATUS_BERKAS: [Exclude<StatusBerkas, ''>, string][] = [['ada', 'Ada'], ['belum', 'Belum'], ['tidak_perlu', 'Tidak perlu']]
 const PANGKAT_CALON = [...PANGKAT, ...PANGKAT_BINTARA]
-/** Periode UKP: 1 Januari / 1 Juli. Label ringkas "1 Jan 2027". */
 const geserPeriode = (p: string, n: number) => { const y = Number(p.slice(0, 4)), h = p.slice(5, 7) === '07' ? 1 : 0, i = y * 2 + h + n; return `${Math.floor(i / 2)}-${i % 2 ? '07' : '01'}-01` }
 const ERRORS: Record<string, string> = {
   access_denied: 'Akun ini tidak berwenang melakukan tindakan tersebut.',
@@ -119,8 +108,6 @@ export default function SumdaUkpR5H34({ tab, onTab }: { tab?: string; onTab: (t:
           : <RekapView onLost={lost} hak={hak} />}
   </section>
 }
-
-/* ------------------------------------------------------------- Prediksi */
 
 function PrediksiView({ onLost, ekspor }: { onLost: () => void; ekspor: boolean }) {
   const [pangkat, setPangkat] = useState(''); const [tahun, setTahun] = useState(''); const [ket, setKet] = useState('')
@@ -183,8 +170,6 @@ function PrediksiView({ onLost, ekspor }: { onLost: () => void; ekspor: boolean 
       Nivelering dan tidak menggeser tanggal. Aturan lengkap ada di tab Rekap UKP.</p>
   </>
 }
-
-/* ------------------------------------------------------------- Bintara (R5H42 K4/K6) */
 
 function teksPercepatan(c: PrediksiBintara['percepatan']) {
   if (c.bulan === 0) return null
@@ -254,8 +239,6 @@ function BintaraView({ onLost, ekspor }: { onLost: () => void; ekspor: boolean }
       minimal B 12 bulan, paling banyak 18 bulan. Percepatan yang sudah dipakai ditandai di Master Personel.</p>
   </>
 }
-
-/* ------------------------------------------------------------- Rekap */
 
 function RekapView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const [dari, setDari] = useState<number | null>(null)
@@ -367,8 +350,6 @@ function DspDialog({ baris, onClose, onSaved, onConflict }: { baris: BarisRekap[
   </Shade>
 }
 
-/* ------------------------------------------------------------- Rekap bintara (R5H42 K4) */
-
 function RekapBintaraView({ dari, onLost }: { dari: number; onLost: () => void }) {
   const [data, setData] = useState<RekapBintara | null>(null)
   const [error, setError] = useState('')
@@ -407,8 +388,6 @@ function RekapBintaraView({ dari, onLost }: { dari: number; onLost: () => void }
     </div>}
   </section>
 }
-
-/* ------------------------------------------------------------- Berkas UKP (R5H42 K5/K7) */
 
 function BerkasView({ onLost, hak }: { onLost: () => void; hak: Hak | null }) {
   const [periode, setPeriode] = useState('')
@@ -541,7 +520,6 @@ function BerkasDialog({ id, nama, periode, bolehUbah, onClose, onSaved, onConfli
   </Shade>
 }
 
-/** K7: buka checklist untuk personel di luar daftar calon (Polri Aktif IPDA–AKBP / BRIPDA–AIPDA). */
 function BukaManual({ periode, onClose, onPilih }: { periode: string; onClose: () => void; onPilih: (p: { id: string; nama: string }) => void }) {
   const [q, setQ] = useState('')
   const [hasil, setHasil] = useState<{ id: string; nama: string; nrp: string; nip: string; pangkat: string; pangkatLabel: string; jenis: string; status: string }[] | null>(null)

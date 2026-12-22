@@ -90,7 +90,6 @@ const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0,2).
 
 export default function SumdaR5B({kind,openFiles}: {kind:Kind;openFiles:(id:string)=>void}) {
   const def = schema[kind]
-  // R5H8: pilihan dropdown dari Master Data (bawaan kode bila tidak tersedia).
   const opsiDropdown = useOpsiDropdown('subbagsumda')
   const formFields = useMemo(()=>withOpsi(def.fields,kind,opsiDropdown),[def,kind,opsiDropdown])
   const [records,setRecords] = useState<Entry[]>([])
@@ -140,7 +139,6 @@ export default function SumdaR5B({kind,openFiles}: {kind:Kind;openFiles:(id:stri
   useEffect(()=>{if(error)showToast(error,'error')},[error])
   const sorted = useMemo(() => [...records].sort((a,b) => sort==='az' ? a.title.localeCompare(b.title,'id') : new Date(b.createdAt).getTime()-new Date(a.createdAt).getTime()),[records,sort])
 
-  // R5H5: paginasi seperti menu Disposisi.
   const {pageItems:pagedSorted,pager}=usePaged(sorted,[kind,sorted.length])
   const flagged = records.filter(p => p.classification==='penting').length
   const detail = (p:Entry) => kind==='personel' ? [p.fields.jabatan,p.fields.unitKerja].filter(Boolean).join(' · ') : kind==='pendidikan' ? [p.fields.jenis,p.fields.penyelenggara].filter(Boolean).join(' · ') : [p.fields.kategori,p.fields.lokasi].filter(Boolean).join(' · ')

@@ -7,14 +7,6 @@ import './SumdaPersonelR5H27.css'
 import './SumdaKarierR5H28.css'
 import './SumdaLayananR5H30.css'
 
-/**
- * R5H30: Subbagsumda — Kesejahteraan (layanan personel & pensiun). Backend /api/v1/subbagsumda/kesejahteraan.
- * R5H33 K14/K42: menu disembunyikan; status personel kini Aktif/Tidak aktif dan layanan TIDAK lagi menerapkan status.
- * Alur sama dengan Cuti; Kasubbagsumda memutus. (Dulu:) Selesai untuk MPP/Persiapan Pensiun dapat memperbarui status
- * Master Personel (dikonfirmasi petugas, butuh hak ubah personel). "Proses Pensiun" dari Monitoring Pensiun
- * memakai `prosesPensiun()` di bawah. Aturan bisnis masih versi sementara untuk paparan (K25–K43).
- */
-
 type Status = 'Diajukan' | 'Diproses' | 'Disetujui' | 'Ditolak' | 'Selesai' | 'Dibatalkan'
 type Layanan = {
   id: string; jenis: string; nomorReferensi: string; targetSelesai: string; lewatTarget: boolean; status: Status; catatan: string
@@ -56,10 +48,6 @@ export async function kesejahteraanCaps(): Promise<Caps | null> {
   try { return await api<Caps>('/kesejahteraan/capabilities') } catch { return null }
 }
 
-/**
- * K34/K35: "Proses Pensiun" — buat layanan Persiapan Pensiun (target = tanggal pensiun), atau buka yang
- * masih terbuka. Mengembalikan id layanan, atau null bila dibatalkan/gagal (pesan sudah ditampilkan).
- */
 export async function prosesPensiun(p: { id: string; nama: string; tanggalPensiun: string }): Promise<string | null> {
   if (!(await confirmDialog(`Buat layanan Persiapan Pensiun untuk ${p.nama}?`, { confirmLabel: 'Proses pensiun' }))) return null
   try {
@@ -231,7 +219,6 @@ function DetailLayanan({ id, caps, bolehUbahPersonel, userId, onClose, onChanged
 }
 
 function SelesaiLayanan({ busy, onClose, onSubmit }: { x: Layanan; bolehUbahPersonel: boolean; busy: boolean; onClose: () => void; onSubmit: (extra: Record<string, unknown>) => Promise<void> }) {
-  // R5H33 K42: tidak ada status yang diterapkan ke Master Personel lagi (`terapkan` → 400 di server).
   return <Shade onClose={onClose} label="Tandai layanan selesai" busy={busy}>
     <form className="sdl-sumda__form" onSubmit={e => { e.preventDefault(); void onSubmit({}) }}>
       <header><span className="sdl-progar__eyebrow">KESEJAHTERAAN</span><h2>Tandai selesai</h2></header>

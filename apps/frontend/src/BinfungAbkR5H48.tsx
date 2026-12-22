@@ -8,13 +8,6 @@ import './SumdaR5H36.css'
 import './BinfungR5H38.css'
 import './BinfungAbkR5H48.css'
 
-/**
- * R5H48 — ABK Subbagbinfung (/api/v1/subbagbinfung/abk, migrasi 091). Menu hanya impor Excel "Rekapitulasi SI ABK" (A1):
- * setiap impor = snapshot (A2). Tab Rekap: pilih snapshot → total Densus 88 → tabel per kelompok + subtotal → kesatuan di
- * bawah 90% (A7, A8). Tab Riwayat impor: unduh Excel asli, hapus (soft). Alamat /subbagbinfung/abk[/riwayat]?id=<snapshot>.
- * Register manual lama (kind=abk) tidak lagi ditampilkan (A10). Otorisasi diputus server; `canImpor` hanya menyembunyikan tombol.
- */
-
 type Caps = { canRead: boolean; canImpor: boolean; maksUkuran: number; maksKesatuan: number; ambang: number }
 type Total = { kesatuan?: string; bebanKerja: number; jumlahWaktu: number; jumlahInput: number; dsp: number; persentase: number | null }
 type Snapshot = {
@@ -84,7 +77,6 @@ const api = makeApi(ERRORS, TIDAK_TERSEDIA, BASE)
 const enc = encodeURIComponent
 const kode = (e: unknown) => (e instanceof ApiError ? e.code : '')
 const angka = (n: number | null | undefined) => (n === null || n === undefined ? '—' : n.toLocaleString('id-ID', { maximumFractionDigits: 2 }))
-/** K12: dipotong (bukan dibulatkan) dua desimal, agar 0,89996 tidak tampil "90,00%". */
 const persen = (p: number | null | undefined) => (p === null || p === undefined ? '—'
   : `${(Math.floor(p * 10000 + 1e-7) / 100).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%`)
 
@@ -108,8 +100,6 @@ export default function BinfungAbkR5H48({ tab, initialID, onNavigate }: { tab?: 
     {riwayat ? <Riwayat caps={caps} onNavigate={onNavigate} onLost={lost} /> : <Rekap caps={caps} id={id} onNavigate={onNavigate} onLost={lost} />}
   </section>
 }
-
-/* ------------------------------------------------------------------------------------- rekap */
 
 function Rekap({ caps, id, onNavigate, onLost }: { caps: Caps; id?: string; onNavigate: NavAbk; onLost: () => void }) {
   const [daftar, setDaftar] = useState<Snapshot[] | null>(null)
@@ -197,8 +187,6 @@ function Rekap({ caps, id, onNavigate, onLost }: { caps: Caps; id?: string; onNa
   </>
 }
 
-/* ----------------------------------------------------------------------------------- riwayat */
-
 function Riwayat({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavAbk; onLost: () => void }) {
   const [ditarik, setDitarik] = useState(false)
   const [items, setItems] = useState<Snapshot[] | null>(null)
@@ -243,8 +231,6 @@ function Riwayat({ caps, onNavigate, onLost }: { caps: Caps; onNavigate: NavAbk;
     {impor && <ImporDialog caps={caps} onClose={() => setImpor(false)} onSaved={sid => { setImpor(false); onNavigate({ recordID: sid }) }} />}
   </>
 }
-
-/* ------------------------------------------------------------------------------------- impor */
 
 function ImporDialog({ caps, onClose, onSaved }: { caps: Caps; onClose: () => void; onSaved: (id: string) => void }) {
   const [file, setFile] = useState<File | null>(null)

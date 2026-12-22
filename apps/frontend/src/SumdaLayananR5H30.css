@@ -1,4 +1,3 @@
-/* R5H30: Cuti & Perizinan + Kesejahteraan. Memakai kelas R5H27 (sdl-sumda__*), R5H28 (sdl-karier__*) dan dialog sdl-progar__*. */
 .sdl-layanan__ringkas{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--soft,transparent)}
 .sdl-layanan__ringkas .is-lewat{color:#9b2c22}
 .sdl-layanan__peringatan{color:#8a5a06}

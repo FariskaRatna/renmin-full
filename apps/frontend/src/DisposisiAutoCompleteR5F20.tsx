@@ -15,8 +15,6 @@ type FinalInfo = {
   progress?: { progressPercent?: number; autoClosed?: boolean }
 }
 
-// Preserve legacy formal approval UI for any case not explicitly auto-closed
-// by the authorized backend. The frontend does not decide permissions.
 export function DisposisiAutoCompleteR5F20(props: Props) {
   const [auto, setAuto] = useState(false)
   useEffect(() => {

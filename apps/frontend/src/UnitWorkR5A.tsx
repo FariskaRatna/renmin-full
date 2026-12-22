@@ -5,7 +5,6 @@ import './UnitWorkR5F4.css'
 
 type Unit = 'urmin' | 'subbagren' | 'subbagsumda' | 'subbagbinfung'
 type RecordItem = { id:string;unit:string;category:string;title:string;description:string;classification:'biasa'|'penting';owner:string;version:number;createdAt:string }
-// R5H5: purpose hanya ada untuk berkas pendukung surat keluar (migrasi 044).
 type FileItem = { id:string;name:string;mediaType:string;size:number;createdAt:string;purpose?:'pendukung' }
 type TaskItem = { id:string;from:string;to:string;toName:string;instruction:string;dueDate:string|null;status:string;response:string;createdAt:string }
 type EventItem = { action:string;note:string;user:string;at:string }
@@ -115,12 +114,7 @@ export default function UnitWorkR5A({unit,userID,initialRecordID,demoAdmin=false
   setRecords([]);setCurrent(null);setSelectedID('');selectedRef.current='';++detailSeq.current;setDetailState('idle');setListState('loading');setClassFilter('semua');setQuery('');setSubmittedQuery('');setPeople([]);setEditor(false);closePreview()
   let active=true
   void refreshRecords('')
-  void request<{items:Person[]}>(`${base}/people`).then(data=>{if(active&&mounted.current)setPeople(data.items??[])}).catch(()=>{/* Recipient listing can be denied for read-only accounts. */})
-  // R5H5: tanda deep-link ikut dilepas. Di StrictMode (dev server, yang juga
-  // dipakai produksi lewat Caddy → Vite) efek ini berjalan dua kali saat
-  // mount; putaran kedua membatalkan permintaan detail dari deep-link, dan
-  // tanpa reset ini deep-link tidak pernah dicoba lagi — layar berhenti di
-  // daftar, bukan di berkas yang dituju.
+  void request<{items:Person[]}>(`${base}/people`).then(data=>{if(active&&mounted.current)setPeople(data.items??[])}).catch(()=>{})
   return()=>{active=false;handledDeepLink.current=undefined}
  },[base,refreshRecords,closePreview])
  useEffect(()=>{
@@ -149,8 +143,6 @@ export default function UnitWorkR5A({unit,userID,initialRecordID,demoAdmin=false
   if(!files.length)return
   const invalid=files.map(checkFile).find(Boolean)
   if(invalid){showToast(invalid,'error');return}
-  // Unggahan dari layar ini tercatat sebagai lampiran; batas 10 di backend
-  // dihitung per jenis, jadi berkas pendukung tidak memakan slotnya.
   const lampiranCount=current.files.filter(f=>f.purpose!=='pendukung').length
   if(lampiranCount+files.length>MAX_FILES){showToast(`Hanya tersedia ${MAX_FILES-lampiranCount} slot lampiran pada berkas ini.`,'error');return}
   setBusy(true);let done=0;let failure=''
@@ -218,7 +210,6 @@ export default function UnitWorkR5A({unit,userID,initialRecordID,demoAdmin=false
  }
  const visibleRecords=records.filter(item=>classFilter==='semua'||item.classification===classFilter)
 
-  // R5H5: paginasi seperti menu Disposisi.
   const {pageItems:pagedRecords,pager}=usePaged(visibleRecords,[classFilter,visibleRecords.length])
  const activeTasks=current?.tasks.filter(t=>['pending','received'].includes(t.status)).length||0
  const isPreviewImage=preview?.type.startsWith('image/')

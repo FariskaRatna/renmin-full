@@ -5,13 +5,6 @@ import './ProgarR5H11.css'
 import './SumdaPersonelR5H27.css'
 import './SumdaR5H34.css'
 
-/**
- * R5H46 K14: impor Excel format "DATA R4" ke Kendaraan Dinas. Tiga langkah seperti impor KGB (R5H39): pratinjau tanpa
- * menulis DB → simpan bersidik + `harap`. Golongan dipilih sekali per berkas (tidak ada kolomnya di DATA R4).
- * Kunci cocok = nomor rangka. R9: pemegang, subsatker, dan Luar Satker kendaraan yang sudah ada TIDAK PERNAH diubah impor.
- * Backend: POST /kendaraan/impor?mode=pratinjau|simpan&golongan=R2|R4[&sheet=], GET /kendaraan/impor/contoh (hak baca + kelola).
- */
-
 type Galat = { baris: number; nomorRangka?: string; kode: string; kolom?: string }
 type Ringkasan = { baris: number; baru: number; berubah: number; sama: number; galat: number; peringatan: number }
 type Pratinjau = {
@@ -20,7 +13,7 @@ type Pratinjau = {
   ringkasan: Ringkasan; galat: Galat[]; galatTerpotong: boolean
   peringatan: { baris: number; nomorRangka: string; kode: string }[]; peringatanTerpotong: boolean
   perubahan: { baris: number; nomorRangka: string; kolom: { kolom: string; lama: unknown; baru: unknown }[] }[]
-  masterBaru?: { jenis: string[] } // R5H57: jenis baru yang akan ditambahkan ke daftar Master Data
+  masterBaru?: { jenis: string[] }
 }
 
 const ERRORS: Record<string, string> = {

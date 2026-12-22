@@ -7,13 +7,6 @@ import './SumdaPersonelR5H27.css'
 import './SumdaKarierR5H28.css'
 import './SumdaLayananR5H30.css'
 
-/**
- * R5H30: Subbagsumda — Cuti & Perizinan. Backend /api/v1/subbagsumda/cuti (Express saja, migrasi 071).
- * Alur Diajukan → Diproses → Disetujui/Ditolak → Selesai/Dibatalkan; Kasubbagsumda memutus (bukan pencatat).
- * Jatah tahunan 12 hari kerja hanya memberi PERINGATAN (K2). Lampiran cuti Sakit dibatasi di server (K4).
- * Aturan bisnis masih versi sementara untuk paparan (K25–K43).
- */
-
 type Status = 'Diajukan' | 'Diproses' | 'Disetujui' | 'Ditolak' | 'Selesai' | 'Dibatalkan'
 type Cuti = {
   id: string; jenis: string; tanggalMulai: string; tanggalSelesai: string; tanggalKembali: string; jumlahHari: number; hariDisesuaikan: boolean
@@ -50,9 +43,7 @@ const ERRORS: Record<string, string> = {
 const api = makeApi(ERRORS, 'Cuti & Perizinan tidak tersedia di server saat ini.')
 const enc = encodeURIComponent
 
-/** Hari ini menurut WIB (YYYY-MM-DD), untuk tampilan saja; server memakai Postgres. */
 export const hariIniWib = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(new Date())
-/** Tampilan hari kerja Senin–Jumat; nilai sah tetap dihitung server (K9/K25). */
 export function hariKerja(mulai: string, selesai: string) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(mulai) || !/^\d{4}-\d{2}-\d{2}$/.test(selesai) || selesai < mulai) return 0
   let n = 0
@@ -149,7 +140,6 @@ function FormCuti({ item, onClose, onSaved }: { item: Cuti | null; onClose: () =
     if (!personel || v.jenis !== 'TAHUNAN' || !/^\d{4}$/.test(tahun)) { setJatah(null); return }
     api<Jatah>(`/cuti/jatah?personelId=${enc(personel.id)}&tahun=${tahun}`).then(setJatah).catch(() => setJatah(null))
   }, [personel, v.jenis, tahun])
-  // Pengajuan yang sedang diubah ikut terhitung "dalam proses" di jatah; dikurangkan untuk tampilan.
   const lainProses = jatah ? jatah.dalamProses - (item && item.jenis === 'TAHUNAN' && item.tanggalMulai.slice(0, 4) === tahun ? item.jumlahHari : 0) : 0
   const tersedia = jatah ? jatah.jatah - jatah.terpakai - lainProses : null
   async function submit(e: FormEvent) {

@@ -2,14 +2,6 @@ import { useCallback, useEffect, useState } from 'react'
 import { showToast } from './UIFeedback'
 import './MasterDataTahapR5H25.css'
 
-/**
- * R5H25 (2026-11-22): tab "Subbagren — Tahap Pekerjaan" di halaman Master Data Superadmin.
- * Superadmin menyalakan/mematikan tahap per jenis dokumen PROGAR/DALGAR. Tahap nonaktif tidak
- * ditawarkan saat MENAMBAH tahap; tahap yang sudah tercatat tetap utuh. Tahap syarat sistem
- * terkunci, minimal satu tahap aktif per jenis, alasan wajib (docs/R5H25-MASTER-DATA-TAHAP-PEKERJAAN.md).
- * API: /api/v1/admin/master/tahap-pekerjaan (Express saja, migrasi 067).
- */
-
 type Tahap = { key: string; label: string; aktif: boolean; terkunci: boolean; alasanKunci?: string }
 type Jenis = { key: string; label: string; kelompok: 'progar' | 'dalgar'; tahap: Tahap[] }
 type Data = { version: number; jenis: Jenis[] }

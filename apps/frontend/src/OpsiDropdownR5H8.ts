@@ -1,16 +1,8 @@
 import { useEffect, useState } from 'react'
 
-/**
- * R5H8: pilihan dropdown umum dari Master Data (migrasi 047, Express saja).
- *
- * Formulir tetap menyimpan daftar bawaannya sendiri di kode. Daftar itu hanya
- * dipakai bila master tidak bisa dibaca -- backend Go (rollback Caddy) tidak
- * mengenal endpoint ini -- atau bila himpunannya dikosongkan Superadmin.
- */
 export type OpsiUnit = 'urmin' | 'subbagsumda' | 'subbagbinfung'
 type Opsi = Record<string, string[]>
 
-/** `kind:fieldKey` di formulir -> set_key di Master Data. */
 const FIELD_SET: Record<string, string> = {
   'arsip:jenisArsip': 'arsip-jenis',
   'arsip:statusArsip': 'arsip-status',
@@ -36,13 +28,12 @@ export function useOpsiDropdown(unit: OpsiUnit, active = true): Opsi {
         if (!alive) return
         setOpsi(Object.fromEntries(Object.entries(data).map(([k, rows]) => [k, rows.map(x => x.name)])))
       })
-      .catch(() => { /* tetap pakai daftar bawaan formulir */ })
+      .catch(() => { })
     return () => { alive = false }
   }, [unit, active])
   return opsi
 }
 
-/** Mengganti `choices` bawaan dengan isi Master Data, bila tersedia. */
 export function withOpsi<F extends { key: string; choices?: string[] }>(fields: F[], kind: string, opsi: Opsi): F[] {
   return fields.map(f => {
     const set = FIELD_SET[`${kind}:${f.key}`]

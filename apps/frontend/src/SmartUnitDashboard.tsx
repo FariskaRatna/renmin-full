@@ -31,9 +31,7 @@ const sources:Record<UnitKey,Source[]> = {
     {id:'perkap',title:'Perkap',route:'perkap',endpoint:'/api/v1/subbagbinfung/perkap?size=100'},
     {id:'perkasatfung',title:'Perkasatfung',route:'perkasatfung',endpoint:'/api/v1/subbagbinfung/perkasatfung?size=100'},
     {id:'sop',title:'SOP',route:'sop',endpoint:'/api/v1/subbagbinfung/sop?size=100'},
-    // R5H47 D5: sumber RB & SPIP diganti kegiatan SPIP tahun berjalan (WIB).
     {id:'spip',title:'SPIP',route:'spip',endpoint:`/api/v1/subbagbinfung/spip/kegiatan?tahun=${new Date(Date.now()+7*3600e3).getUTCFullYear()}&size=100`},
-    // R5H48 K8: sumber ABK = hasil impor SI ABK (register manual lama tidak lagi ditampilkan).
     {id:'abk',title:'Analisis Beban Kerja',route:'abk',endpoint:'/api/v1/subbagbinfung/abk/impor?size=100'},
     {id:'berkas',title:'Berkas & Tugas',route:'__unitwork',endpoint:'/api/v1/unit-work/subbagbinfung/records'}
   ]
@@ -44,9 +42,6 @@ const dateLabel=(s:string)=>{const d=new Date(s);return Number.isNaN(d.getTime()
 const parseAmount=(raw:unknown)=>{const n=typeof raw==='number'?raw:Number(raw);return Number.isFinite(n)&&n>=0?n:0}
 function validDate(s:string){const n=Date.parse(s);return Number.isFinite(n)?n:0}
 function toRow(item:RawItem,source:Source):Row {
-  // R5H38: Perkasatfung memakai `tentang` sebagai judul dan label status dari server (Konsep/Dalam Proses/Sah). R5H45: Perkap dan SOP sama.
-  // R5H47: kegiatan SPIP — nama kegiatan sebagai judul, klasifikasi sebagai status.
-  // R5H48: satu baris per hasil impor ABK; status = jumlah kesatuan di bawah 90%.
   if(source.id==='abk')return {id:String(item.id||''),source:source.id,label:source.title,title:`ABK ${item.periodeTeks||''}`.trim(),status:item.jumlahKurang90?`${item.jumlahKurang90} kesatuan < 90%`:'Semua ≥ 90%',date:item.createdAt||'',amount:0}
   if(source.id==='spip')return {id:String(item.id||''),source:source.id,label:source.title,title:item.nama||source.title,status:item.klasifikasiLabel||'Tercatat',date:item.createdAt||'',amount:0}
   if(['perkap','perkasatfung','sop'].includes(source.id))return {id:String(item.id||''),source:source.id,label:source.title,title:item.tentang||source.title,status:item.statusLabel||item.status||'Tercatat',date:item.createdAt||'',amount:0}

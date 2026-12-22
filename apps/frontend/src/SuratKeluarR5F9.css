@@ -1,4 +1,3 @@
-/* R5F9 – outgoing-letter register ergonomics, isolated from Agenda/Arsip. */
 .urmin-r5d .sdl-outgoing-tabs{display:flex;gap:7px;flex-wrap:wrap;padding:0 19px 13px;align-items:center}
 .urmin-r5d .sdl-outgoing-tabs button{border:1px solid var(--border,#d7e2eb);border-radius:999px;background:var(--card,#fff);color:var(--ink,#385269);padding:7px 12px;display:inline-flex;align-items:center;gap:7px;font-size:12px;font-weight:700;cursor:pointer;min-height:36px}
 .urmin-r5d .sdl-outgoing-tabs button span{font-size:11px;border-radius:20px;background:var(--subtle,#eef3f7);padding:2px 7px}
@@ -24,7 +23,6 @@
 [data-theme='dark'] .urmin-r5d .sdl-outgoing-important{background:#574323;color:#ffe0a2}
 @media(max-width:680px){.urmin-r5d .sdl-outgoing-tabs{padding:0 13px 12px}.urmin-r5d .sdl-outgoing-tabs button{font-size:11px;padding:7px 10px}.urmin-r5d .sdl-outgoing-note{margin:0 13px 13px}.urmin-r5d .sdl-outgoing-title{max-width:200px}}
 
-/* R5F10: breathing room between toolbar and rounded status pills. */
 .urmin-r5d .sdl-outgoing-tabs{padding-top:16px;padding-bottom:15px;row-gap:9px}
 .urmin-r5d .sdl-outgoing-workflow-modal{max-width:740px}
 .urmin-r5d .sdl-outgoing-workflow-content{padding:22px;display:grid;gap:18px;overflow:auto;max-height:65vh}
@@ -40,27 +38,20 @@
 .urmin-r5d .sdl-outgoing-workflow-timeline p{margin:2px 0 0;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere}
 @media(max-width:680px){.urmin-r5d .sdl-outgoing-tabs{padding-top:14px}.urmin-r5d .sdl-outgoing-workflow-content{padding:14px}}
 
-/* R5H5: semua kolom daftar Surat Keluar rata kiri, termasuk Aksi, supaya judul
- * kolom sejajar dengan isinya. Sebelumnya Aksi rata kanan sendirian. */
 .urmin-r5d .sumda-table th,.urmin-r5d .sumda-table td{text-align:left}
 .urmin-r5d .sumda-table .sumda-actions-title{text-align:left!important}
 .urmin-r5d .sumda-table .sumda-actions{justify-content:flex-start}
 .urmin-r5d .sumda-table .sm-status{padding:0}
 
-/* R5H5: jendela Berkas surat keluar. */
 .urmin-r5d .urmin-berkas-panel{display:grid;gap:12px}
 .urmin-r5d .urmin-berkas-panel .urmin-file-section{margin-top:4px}
 .urmin-r5d .urmin-berkas-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:18px;padding-top:14px;border-top:1px solid var(--border,#e5eaf1);font-size:11px;color:var(--muted,#75859b)}
 
-/* R5H5: paginasi di register Urmin sejajar dengan isi tabel. */
 .urmin-r5d .sdl-pager-r5h5{padding:0 24px 6px}
 
-/* R5H5: nomor urut dan nomor surat berdampingan dalam satu baris. */
 .urmin-r5d .sdl-outgoing-nomor{display:flex;align-items:center;gap:8px;white-space:nowrap}
 .urmin-r5d .sdl-outgoing-nomor .sdl-outgoing-secondary{display:inline;margin-top:0;white-space:nowrap}
 
-/* R5H7: detail surat keluar sebagai panel di bawah daftar (bukan jendela).
- * Isi tidak lagi dibatasi tinggi 65vh -- halaman yang menggulir. */
 .urmin-r5d .sdl-outgoing-detail{margin-top:18px;padding:0;overflow:visible;scroll-margin-top:96px}
 .urmin-r5d .sdl-outgoing-detail .sdl-outgoing-workflow-content{max-height:none;overflow:visible;padding:22px 26px 26px}
 @media(max-width:640px){.urmin-r5d .sdl-outgoing-detail .sdl-outgoing-workflow-content{padding:16px}}
@@ -68,9 +59,6 @@
 .urmin-r5d .sdl-outgoing-ref{display:block}
 .urmin-r5d .sdl-outgoing-ref+.sdl-outgoing-ref{margin-top:4px}
 
-/* R5H7: baris surat keluar diklik langsung untuk membuka detail (tanpa tombol
- * Detail). Sel Aksi menghentikan klik supaya Edit/Berkas/Arsip tidak ikut
- * membuka detail. */
 .urmin-r5d .sdl-outgoing-row{cursor:pointer;transition:background .12s}
 .urmin-r5d .sdl-outgoing-row:hover>td{background:var(--sm-hover,#f3f7fc)}
 .urmin-r5d .sdl-outgoing-row.is-open>td{background:#eaf2fd}
@@ -78,8 +66,6 @@
 [data-theme=dark] .urmin-r5d .sdl-outgoing-row:hover>td{background:#1d2f47}
 [data-theme=dark] .urmin-r5d .sdl-outgoing-row.is-open>td{background:#17304f}
 
-/* R5H8: blok naskah bertanda tangan dirapatkan (judul, keterangan, berkas),
- * dan tombol ringkas "Lihat dokumen asli" di panel Detail. */
 .urmin-r5d .sdl-signed-block{display:grid;gap:8px}
 .urmin-r5d .sdl-signed-block .urmin-file-hint{margin:0}
 .urmin-r5d .sdl-naskah-asli-toggle{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:6px;justify-self:start;padding:7px 12px;border:1px solid var(--border,#cbd8e3);border-radius:8px;background:var(--subtle,#f5f8fa);color:var(--ink,#3b566d);font-size:12px;font-weight:700;cursor:pointer}
@@ -89,8 +75,6 @@
 .urmin-r5d .sdl-naskah-asli-toggle[aria-expanded=true] svg{transform:rotate(90deg)}
 [data-theme=dark] .urmin-r5d .sdl-naskah-asli-toggle{background:#1b2a3c;color:#d6e2ee;border-color:#36506a}
 
-/* R5H8: detail surat keluar sebagai jendela pop-up. Isinya yang di-scroll,
- * kepala jendela (judul + tombol tutup) tetap terlihat. */
 .urmin-r5d .sdl-outgoing-detail-modal{max-width:900px}
 .urmin-r5d .sdl-outgoing-detail-modal .sdl-outgoing-workflow-content{flex:1;min-height:0;max-height:none;overflow:auto;padding:22px 26px 26px}
 @media(max-width:640px){.urmin-r5d .sdl-outgoing-detail-modal .sdl-outgoing-workflow-content{padding:16px}}
