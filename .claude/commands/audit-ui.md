@@ -1,6 +1,6 @@
 ---
 description: Audit UI/UX sebuah halaman atau komponen (tanpa mengubah file)
-argument-hint: <nama halaman atau path komponen>, mis. apps/frontend/src/SuratMasuk.tsx
+argument-hint: <nama halaman atau path komponen>, mis. apps/frontend/src/urmin/SuratMasuk.tsx
 ---
 Gunakan subagent `ui-ux-designer` untuk mengaudit $ARGUMENTS beserta CSS-nya.
 
