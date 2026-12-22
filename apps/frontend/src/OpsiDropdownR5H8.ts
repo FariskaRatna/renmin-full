@@ -23,19 +23,25 @@ export function useOpsiDropdown(unit: OpsiUnit, active = true): Opsi {
     if (!active) return
     let alive = true
     fetch(`/api/v1/${unit}/opsi-dropdown/`, { credentials: 'same-origin', cache: 'no-store' })
-      .then(r => r.ok ? r.json() as Promise<Record<string, { code: string; name: string }[]>> : Promise.reject(new Error(String(r.status))))
-      .then(data => {
+      .then((r) =>
+        r.ok
+          ? (r.json() as Promise<Record<string, { code: string; name: string }[]>>)
+          : Promise.reject(new Error(String(r.status))),
+      )
+      .then((data) => {
         if (!alive) return
-        setOpsi(Object.fromEntries(Object.entries(data).map(([k, rows]) => [k, rows.map(x => x.name)])))
+        setOpsi(Object.fromEntries(Object.entries(data).map(([k, rows]) => [k, rows.map((x) => x.name)])))
       })
-      .catch(() => { })
-    return () => { alive = false }
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
   }, [unit, active])
   return opsi
 }
 
 export function withOpsi<F extends { key: string; choices?: string[] }>(fields: F[], kind: string, opsi: Opsi): F[] {
-  return fields.map(f => {
+  return fields.map((f) => {
     const set = FIELD_SET[`${kind}:${f.key}`]
     const list = set ? opsi[set] : undefined
     return list && list.length > 0 ? { ...f, choices: list } : f

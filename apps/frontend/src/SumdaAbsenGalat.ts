@@ -6,7 +6,8 @@ export const ERRORS_ABSEN: Record<string, string> = {
   nama_singkat_ganda: 'Nama singkat (nama sheet) itu sudah dipakai bagian lain.',
   jabatan_ganda: 'Jabatan itu sudah ada di bagian ini.',
   bagian_berisi: 'Bagian masih punya jabatan. Hapus jabatannya dulu.',
-  batas_formasi: 'Formasi sudah mencapai batas (200 bagian, 5.000 jabatan, atau 20.000 slot DSP). Kurangi DSP atau hapus jabatan yang tidak dipakai.',
+  batas_formasi:
+    'Formasi sudah mencapai batas (200 bagian, 5.000 jabatan, atau 20.000 slot DSP). Kurangi DSP atau hapus jabatan yang tidak dipakai.',
   urutan_tidak_lengkap: 'Daftar berubah sejak dimuat. Data dimuat ulang; ulangi pengurutan.',
   version_conflict: 'Data sudah diubah orang lain. Data dimuat ulang; periksa lalu ulangi.',
   not_found: 'Data tidak ditemukan (mungkin sudah dihapus).',

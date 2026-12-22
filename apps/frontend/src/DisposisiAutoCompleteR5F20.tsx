@@ -24,21 +24,37 @@ export function DisposisiAutoCompleteR5F20(props: Props) {
     }
     let active = true
     fetch(`/api/v1/urmin/dispositions/${encodeURIComponent(props.taskId)}/final-status`, {
-      credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/json' }
-    }).then(async response => {
-      if (!response.ok) return null
-      return response.json() as Promise<FinalInfo>
-    }).then(data => {
-      if (active) setAuto(data?.approval?.status === 'approved' && data?.progress?.autoClosed === true && data?.progress?.progressPercent === 100)
-    }).catch(() => { if (active) setAuto(false) })
-    return () => { active = false }
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' },
+    })
+      .then(async (response) => {
+        if (!response.ok) return null
+        return response.json() as Promise<FinalInfo>
+      })
+      .then((data) => {
+        if (active)
+          setAuto(
+            data?.approval?.status === 'approved' &&
+              data?.progress?.autoClosed === true &&
+              data?.progress?.progressPercent === 100,
+          )
+      })
+      .catch(() => {
+        if (active) setAuto(false)
+      })
+    return () => {
+      active = false
+    }
   }, [props.taskId, props.issuerId, props.currentUserId, props.status, props.reviewStatus, props.version])
 
   if (auto) {
-    return <div role="status" className="sdl-tasks-r5f3__section">
-      <strong>Disposisi selesai — 100%</strong>
-      <p>Hasil tugas telah disetujui Kabagrenmin. Tidak memerlukan pengajuan akhir tambahan.</p>
-    </div>
+    return (
+      <div role="status" className="sdl-tasks-r5f3__section">
+        <strong>Disposisi selesai — 100%</strong>
+        <p>Hasil tugas telah disetujui Kabagrenmin. Tidak memerlukan pengajuan akhir tambahan.</p>
+      </div>
+    )
   }
   return <SubmitFinalR3D3 {...props} />
 }
