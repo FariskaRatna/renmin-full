@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 5173",
     "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 4173"
+    "preview": "vite preview --host 0.0.0.0 --port 4173",
+    "format": "prettier --write src --ignore-path ../../.prettierignore",
+    "format:check": "prettier --check src --ignore-path ../../.prettierignore"
   },
   "dependencies": {
     "pdfjs-dist": "6.4.299",
@@ -19,6 +21,7 @@
     "@types/react": "19.3.0",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.1.2",
+    "prettier": "3.10.3",
     "tailwindcss": "4.3.3",
     "typescript": "6.0.3",
     "vite": "8.3.4"
