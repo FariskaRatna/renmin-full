@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { TidakTersedia, makeApi, tgl } from './SumdaBersama'
-import { ERRORS_KENDARAAN, TahapKendaraan, teksPemegang, type Kendaraan } from './SumdaKendaraan'
+import { ERRORS_KENDARAAN, TahapKendaraan, teksPemegang, type Kendaraan } from './kendaraan'
 import '../subbagren/Progar.css'
 import './SumdaPersonel.css'
 import './SumdaKinerjaAset.css'

@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Realisasi from '../../subbagren/Realisasi'
-import Dokumen from '../../subbagren/Dokumen'
+import Dokumen from '../../subbagren/dokumen'
 import Myinterest from '../../subbagren/Myinterest'
 import type { Kerja } from '../tipe'
 
