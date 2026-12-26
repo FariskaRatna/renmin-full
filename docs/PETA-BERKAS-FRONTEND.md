@@ -66,6 +66,67 @@ Register Surat Keluar, Agenda, dan Arsip (satu komponen, dibedakan lewat `kind`)
 | `skema.ts` | Definisi kolom tiap register dan label status |
 | `api.ts`, `format.ts`, `useSuratKeluarChoices.ts`, `Ikon.tsx`, `tipe.ts` | Panggilan API, format, pilihan surat, ikon, tipe |
 
+## Isi folder `subbagsumda/personel/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaPersonel.tsx` | Pintu masuk; memilih tampilan sesuai menu |
+| `DashboardView`, `MasterView`, `PensiunView` | Dashboard, daftar personel, dan pemantauan pensiun |
+| `DetailDialog`, `PersonelForm`, `PilihMaster` | Detail, formulir, dan pemilih data master |
+| `konstanta.ts`, `api.ts`, `Komponen.tsx`, `tipe.ts` | Pilihan isian, panggilan API dan pesan galat, komponen kecil, tipe |
+
+## Isi folder `subbagsumda/kendaraan/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaKendaraan.tsx` | Pintu masuk dan tab |
+| `DaftarKendaraan`, `JadwalKendaraan`, `RekapKendaraan` | Isi tiap tab |
+| `DetailKendaraan`, `LampiranKendaraan` | Detail satu kendaraan dan lampirannya |
+| `FormKendaraan`, `FormServis`, `FormSerahTerima` | Formulir |
+| `konstanta.ts`, `api.ts`, `Komponen.tsx`, `tipe.ts` | Pilihan isian, panggilan API dan pesan galat, komponen kecil, tipe |
+
+## Isi folder `subbagren/dokumen/`
+
+| Berkas | Isi |
+|---|---|
+| `Dokumen.tsx` | Daftar dokumen beserta state dan aksinya (sahkan, tolak, revisi, final) |
+| `DetailDialog.tsx`, `RiwayatDialog.tsx` | Detail dokumen dan riwayat versinya |
+| `konstanta.ts` | Jenis dokumen, label, dan pesan galat |
+| `api.ts`, `format.ts`, `tipe.ts` | Panggilan API, format, tipe |
+
+## Isi folder `subbagsumda/diklat/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaDiklat.tsx` | Pintu masuk dan tab |
+| `KegiatanView`, `DetailKegiatan`, `FormKegiatan` | Kegiatan diklat |
+| `Peserta.tsx`, `CariPersonel.tsx` | Tambah peserta, hasil peserta, dan pencarian personel |
+| `KompetensiView`, `DetailKompetensi`, `FormKompetensi` | Kompetensi dan sertifikat |
+| `konstanta.ts`, `api.ts`, `Komponen.tsx`, `tipe.ts` | Pilihan isian, panggilan API dan pesan galat, komponen kecil, tipe |
+
+## Isi folder `subbagbinfung/perkasatfung/`
+
+Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di `menu.ts`.
+
+| Berkas | Isi |
+|---|---|
+| `BinfungPerkasatfung.tsx` | Pintu masuk |
+| `menu.ts` | Pengaturan tiap menu, alamat API, dan pesan galat |
+| `DaftarPerkasatfung`, `DetailPerkasatfung`, `TabelTahapan` | Daftar, detail, dan tahapan |
+| `FormDok`, `FormTahap`, `SahkanDialog` | Formulir dan pengesahan |
+| `Riwayat.tsx` | Riwayat dokumen, versi berkas, dan revisi |
+| `berkas.ts`, `format.ts`, `StatusPerkasatfung.tsx`, `tipe.ts` | Pemeriksaan dan unggah berkas, format, lencana status, tipe |
+
+## Isi folder `subbagbinfung/spip/`
+
+| Berkas | Isi |
+|---|---|
+| `BinfungSpip.tsx` | Pintu masuk dan tab |
+| `TabDataDukung`, `PohonUraian`, `PanelKegiatan` | Data dukung: pohon uraian dan kegiatannya |
+| `FormKegiatan`, `RiwayatKegiatan` | Formulir dan riwayat kegiatan |
+| `TabMaster`, `DialogMaster` | Data master, formulir isian, dan penghapusannya |
+| `api.ts`, `format.ts`, `tipe.ts` | Panggilan API dan pesan galat, format, tipe |
+
 ## Nama lama ke nama baru
 
 | Lama | Baru |
@@ -123,15 +184,15 @@ Register Surat Keluar, Agenda, dan Arsip (satu komponen, dibedakan lewat `kind`)
 | `BinfungBersama.tsx` | `subbagbinfung/BinfungBersama.tsx` |
 | `BinfungPeraturan.tsx` | `subbagbinfung/BinfungPeraturan.tsx` |
 | `BinfungR5H38.css` | `subbagbinfung/BinfungPerkasatfung.css` |
-| `BinfungPerkasatfungR5H38.tsx` | `subbagbinfung/BinfungPerkasatfung.tsx` |
+| `BinfungPerkasatfungR5H38.tsx` | `subbagbinfung/perkasatfung/` (dipecah) |
 | `BinfungPetaProsesR5H49.css` | `subbagbinfung/BinfungPetaProses.css` |
 | `BinfungPetaProsesR5H49.tsx` | `subbagbinfung/BinfungPetaProses.tsx` |
 | `BinfungRujukanR5H44.css` | `subbagbinfung/BinfungRujukan.css` |
 | `BinfungRujukanR5H44.tsx` | `subbagbinfung/BinfungRujukan.tsx` |
 | `BinfungSpipR5H47.css` | `subbagbinfung/BinfungSpip.css` |
-| `BinfungSpipR5H47.tsx` | `subbagbinfung/BinfungSpip.tsx` |
+| `BinfungSpipR5H47.tsx` | `subbagbinfung/spip/` (dipecah) |
 | `DalgarR5H19.tsx` | `subbagren/Dalgar.tsx` |
-| `DokumenR5H13.tsx` | `subbagren/Dokumen.tsx` |
+| `DokumenR5H13.tsx` | `subbagren/dokumen/` (dipecah) |
 | `DokumenTahapR5H16.tsx` | `subbagren/DokumenTahap.tsx` |
 | `LraDashboardR5H24.css` | `subbagren/LraDashboard.css` |
 | `LraDashboardR5H24.tsx` | `subbagren/LraDashboard.tsx` |
@@ -165,10 +226,10 @@ Register Surat Keluar, Agenda, dan Arsip (satu komponen, dibedakan lewat `kind`)
 | `SumdaBersama.tsx` | `subbagsumda/SumdaBersama.tsx` |
 | `SumdaCutiR5H30.tsx` | `subbagsumda/SumdaCuti.tsx` |
 | `SumdaDiklatR5H29.css` | `subbagsumda/SumdaDiklat.css` |
-| `SumdaDiklatR5H29.tsx` | `subbagsumda/SumdaDiklat.tsx` |
+| `SumdaDiklatR5H29.tsx` | `subbagsumda/diklat/` (dipecah) |
 | `SumdaKarierR5H28.css` | `subbagsumda/SumdaKarier.css` |
 | `SumdaKarierR5H28.tsx` | `subbagsumda/SumdaKarier.tsx` |
-| `SumdaKendaraanR5H46.tsx` | `subbagsumda/SumdaKendaraan.tsx` |
+| `SumdaKendaraanR5H46.tsx` | `subbagsumda/kendaraan/` (dipecah) |
 | `SumdaKendaraanImporR5H46.tsx` | `subbagsumda/SumdaKendaraanImpor.tsx` |
 | `SumdaKesejahteraanR5H30.tsx` | `subbagsumda/SumdaKesejahteraan.tsx` |
 | `SumdaR5H39.css` | `subbagsumda/SumdaKgb.css` |
@@ -182,7 +243,7 @@ Register Surat Keluar, Agenda, dan Arsip (satu komponen, dibedakan lewat `kind`)
 | `SumdaR5H36.css` | `subbagsumda/SumdaPengadaan.css` |
 | `SumdaPengadaanR5H36.tsx` | `subbagsumda/SumdaPengadaan.tsx` |
 | `SumdaPersonelR5H27.css` | `subbagsumda/SumdaPersonel.css` |
-| `SumdaPersonelR5H27.tsx` | `subbagsumda/SumdaPersonel.tsx` |
+| `SumdaPersonelR5H27.tsx` | `subbagsumda/personel/` (dipecah) |
 | `SumdaPersonelImporR5H33.tsx` | `subbagsumda/SumdaPersonelImpor.tsx` |
 | `SumdaR5B.css` | `subbagsumda/SumdaRegister.css` |
 | `SumdaR5B.tsx` | `subbagsumda/SumdaRegister.tsx` |

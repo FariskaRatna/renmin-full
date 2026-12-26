@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { JENIS } from './Dokumen'
+import { JENIS } from './dokumen'
 import { LampiranPreview } from '../umum/LampiranPreview'
 import { FormDialog, rupiah, type Dialog } from './Progar'
 import { confirmDialog, showToast } from '../umum/UIFeedback'
