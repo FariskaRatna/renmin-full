@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { hariIniWib } from '../SumdaCuti'
+import { hariIniWib } from '../cuti'
 import { showToast } from '../../umum/UIFeedback'
 import { Shade, OpsiDaftar } from '../SumdaBersama'
 import type { Caps, Paket } from './tipe'

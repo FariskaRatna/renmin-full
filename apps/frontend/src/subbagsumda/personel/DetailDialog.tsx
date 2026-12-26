@@ -1,6 +1,6 @@
 import { useState, useEffect, type ReactNode } from 'react'
 import { UUID_RE, tgl, Shade } from '../SumdaBersama'
-import { JENIS_CUTI } from '../SumdaCuti'
+import { JENIS_CUTI } from '../cuti'
 import type { Personel, Caps } from './tipe'
 import { api } from './api'
 import { tglIsi, StatusBadge, isi, TahapBadge, sisaTeks } from './Komponen'

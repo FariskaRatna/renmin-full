@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { Pager, type PagerState } from '../umum/Pagination'
 import { ApiError, SUMDA_BASE, Shade, TidakTersedia, makeApi } from './SumdaBersama'
 import { ERRORS_ABSEN } from './SumdaAbsenGalat'
-import { labelPeriode } from './SumdaAbsenRekap'
+import { labelPeriode } from './absen-rekap'
 import { confirmDialog, showToast } from '../umum/UIFeedback'
 import './SumdaAbsenKeluarMasuk.css'
 

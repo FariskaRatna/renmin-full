@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import RoleManagement from '../../admin/RoleManagement'
 import MasterData from '../../admin/MasterData'
-import UserManagement from '../../admin/UserManagement'
+import UserManagement from '../../admin/pengguna'
 import SuratMasuk from '../../urmin/surat-masuk'
 import { InboxDistribusi } from '../../persuratan/InboxDistribusi'
 import Persuratan, { PersetujuanSurat } from '../../persuratan/surat-internal'
