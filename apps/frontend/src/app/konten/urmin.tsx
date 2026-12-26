@@ -7,7 +7,7 @@ import { InboxDistribusi } from '../../persuratan/InboxDistribusi'
 import Persuratan, { PersetujuanSurat } from '../../persuratan/Persuratan'
 import TugasDisposisi from '../../disposisi/TugasDisposisi'
 import SeluruhDisposisi from '../../disposisi/SeluruhDisposisi'
-import UrminRegister from '../../urmin/UrminRegister'
+import UrminRegister from '../../urmin/register'
 import { Icon } from '../Icon'
 import type { Kerja } from '../tipe'
 
