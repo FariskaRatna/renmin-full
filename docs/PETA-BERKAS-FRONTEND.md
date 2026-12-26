@@ -89,7 +89,8 @@ Register Surat Keluar, Agenda, dan Arsip (satu komponen, dibedakan lewat `kind`)
 
 | Berkas | Isi |
 |---|---|
-| `Dokumen.tsx` | Daftar dokumen beserta state dan aksinya (sahkan, tolak, revisi, final) |
+| `Dokumen.tsx` | State dan aksi (sahkan, tolak, revisi, final) |
+| `BilahDokumen`, `PetunjukDokumen`, `TabelDokumen`, `AksiDokumen` | Saringan, petunjuk, tabel, dan tombol aksi di detail |
 | `DetailDialog.tsx`, `RiwayatDialog.tsx` | Detail dokumen dan riwayat versinya |
 | `konstanta.ts` | Jenis dokumen, label, dan pesan galat |
 | `api.ts`, `format.ts`, `tipe.ts` | Panggilan API, format, tipe |
@@ -127,6 +128,166 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `TabMaster`, `DialogMaster` | Data master, formulir isian, dan penghapusannya |
 | `api.ts`, `format.ts`, `tipe.ts` | Panggilan API dan pesan galat, format, tipe |
 
+## Isi folder `urmin/surat-masuk/`
+
+| Berkas | Isi |
+|---|---|
+| `SuratMasuk.tsx` | Semua state, efek, dan aksi (muat, simpan, ajukan, unggah) |
+| `DaftarSurat.tsx` | Pencarian dan tabel surat |
+| `DialogDetail`, `DialogFormulir`, `DialogKonfirmasi`, `DialogUpload` | Detail, formulir, konfirmasi pengajuan, dan unggah lampiran |
+| `konstanta.ts`, `api.ts`, `format.ts`, `Komponen.tsx`, `tipe.ts` | Label, panggilan API, format, lencana status, tipe |
+
+## Isi folder `subbagsumda/ukp/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaUkp.tsx` | Pintu masuk dan tab |
+| `PrediksiView`, `BintaraView` | Prediksi UKP perwira dan bintara |
+| `RekapView`, `RekapBintaraView`, `DspDialog` | Rekap dan isian DSP |
+| `BerkasView`, `BerkasDialog`, `BukaManual` | Kelengkapan berkas calon |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Pangkat dan label, panggilan API dan pesan galat, format, tipe |
+
+## Isi folder `subbagsumda/pengadaan/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaPengadaan.tsx` | Pintu masuk; memilih tampilan sesuai menu |
+| `Dashboard`, `DaftarPaket`, `DetailPaket`, `Rekap` | Tampilan utama |
+| `FormPaket`, `FormProgres`, `FormDokumen` | Formulir |
+| `konstanta.ts`, `api.ts`, `format.ts`, `Komponen.tsx`, `tipe.ts` | Tahap dan status, panggilan API dan pesan galat, format, komponen kecil, tipe |
+
+## Isi folder `subbagsumda/kgb/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaKgb.tsx` | Pintu masuk dan tab |
+| `JadwalView`, `RegisterView`, `RekapView` | Isi tiap tab |
+| `DetailKgb`, `FormKgb`, `isian.ts` | Detail, formulir, dan nilai awal formulir |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Status dan batas isian, panggilan API dan pesan galat, format rupiah, tipe |
+
+## Isi folder `subbagsumda/belanja-rutin/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaBelanjaRutin.tsx` | Pintu masuk |
+| `TabelRpd`, `DialogItem`, `ImporRutin` | Tabel RPD, formulir item, dan impor Excel |
+| `BlokBelanjaRutin.tsx` | Ringkasan yang tampil di dashboard Pengadaan |
+| `konstanta.ts`, `api.ts`, `format.ts`, `Komponen.tsx`, `tipe.ts` | Bulan dan pesan impor, panggilan API, format angka, komponen kecil, tipe |
+
+## Isi folder `persuratan/surat-internal/`
+
+| Berkas | Isi |
+|---|---|
+| `Persuratan.tsx` | Daftar surat antarunit |
+| `DetailSurat`, `EditorSurat` | Detail dan penulisan surat |
+| `PersetujuanSurat.tsx` | Surat yang menunggu persetujuan |
+| `KirimInternalUrmin`, `KepadaPick` | Dipakai Surat Keluar Urmin: kirim ke unit dan pilih tujuan |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Unit dan status, panggilan API dan penghitung badge, format, tipe |
+
+## Isi folder `pimpinan/arahan/`
+
+| Berkas | Isi |
+|---|---|
+| `Directives.tsx` | Semua state dan aksi (simpan draft, kirim, unggah, konfirmasi) |
+| `FormArahan`, `IsiArahan`, `PengaturanArahan`, `ChipPicker` | Formulir arahan baru |
+| `DaftarArahan`, `DialogDetailArahan`, `LembarDisposisi`, `DeliverySteps` | Daftar dan detail arahan |
+| `DialogHapusDraft`, `DialogPratinjau` | Dialog kecil |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Label, panggilan API, format, tipe |
+
+## Isi folder `disposisi/tugas/`
+
+| Berkas | Isi |
+|---|---|
+| `TugasDisposisi.tsx` | Semua state dan aksi (terima, selesaikan, teruskan, review) |
+| `DaftarTugas`, `SaringanTugas`, `TabelTugas` | Daftar, saringan, dan tabel |
+| `DialogTugas`, `FormTeruskan` | Detail tugas dan penerusan ke petugas |
+| `DialogDisposisi.tsx` | Detail disposisi pimpinan |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Label, panggilan API, format, tipe |
+
+## Isi folder `admin/pengguna/`
+
+| Berkas | Isi |
+|---|---|
+| `UserManagement.tsx` | Semua state dan aksi (buat akun, simpan profil, akses, OTP, Paur) |
+| `DaftarPengguna`, `TabelPengguna`, `RiwayatAudit` | Daftar pengguna dan riwayat perubahan |
+| `DialogPengguna`, `FormBuatPengguna`, `DialogSandi` | Dialog akun, formulir akun baru, dan password sementara |
+| `TabProfil`, `TabAkses`, `TabKeamanan`, `TabPaur` | Isi tiap tab di dialog akun |
+| `konstanta.ts`, `api.ts`, `format.ts`, `useModalFocus.ts`, `tipe.ts` | Nilai awal, panggilan API, format, fokus dialog, tipe |
+
+## Isi folder `lintas-unit/berkas-kerja/`
+
+| Berkas | Isi |
+|---|---|
+| `UnitWork.tsx` | Semua state dan aksi (simpan, unggah, kirim disposisi) |
+| `DaftarBerkas`, `FormBerkas`, `DetailBerkas` | Daftar, formulir, dan detail berkas |
+| `TabLampiran`, `TabTugas`, `TabRiwayat`, `PratinjauBerkas` | Isi tiap tab detail dan pratinjau lampiran |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Label dan batas ukuran, panggilan API, format tanggal, tipe |
+
+## Isi folder `subbagsumda/absen/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaAbsen.tsx` | Pintu masuk dan tab |
+| `NominatifView`, `FormasiView` | Daftar nominatif dan formasi |
+| `FormBagian`, `FormJabatan`, `UrutanBagian` | Formulir bagian, jabatan, dan urutannya |
+| `konstanta.ts`, `api.ts`, `tipe.ts` | Pilihan keadaan, panggilan API dan unduh Excel, tipe |
+
+## Isi folder `subbagsumda/absen-rekap/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaAbsenRekap.tsx` | Pintu masuk dan pilihan jenis rekap |
+| `PerBagian`, `PerPangkat`, `Detail`, `Jabatan`, `Polwan` | Satu berkas per jenis rekap |
+| `Tabel.tsx` | Kerangka tabel dan catatannya |
+| `konstanta.ts`, `api.ts`, `format.tsx`, `tipe.ts` | Jenis rekap, panggilan API, format sel, tipe |
+
+## Isi folder `subbagsumda/satyalancana/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaSatyalancana.tsx` | Pintu masuk dan tab |
+| `CalonView`, `RegisterView`, `RekapView` | Isi tiap tab |
+| `DetailSl`, `FormSl` | Detail dan formulir |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Jenis dan label, panggilan API dan pesan galat, format, tipe |
+
+## Isi folder `subbagsumda/karier/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaKarier.tsx` | Daftar pengajuan |
+| `FormPengajuan`, `DetailPengajuan` | Formulir dan detail pengajuan |
+| `SelesaiDialog`, `AlasanDialog` | Dialog penyelesaian dan alasan |
+| `konstanta.ts`, `api.ts`, `Komponen.tsx`, `tipe.ts` | Jenis dan label, panggilan API, komponen kecil, tipe |
+
+## Isi folder `subbagsumda/aset/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaAset.tsx` | Pintu masuk dan tab |
+| `DaftarAset`, `JadwalAset`, `DetailAset` | Daftar, jadwal, dan detail |
+| `FormAset`, `FormEntri` | Formulir aset dan catatan pemeliharaan |
+| `konstanta.ts`, `api.ts`, `Komponen.tsx`, `tipe.ts` | Status dan jenis, panggilan API, komponen kecil, tipe |
+
+## Isi folder `subbagsumda/cuti/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaCuti.tsx` | Pintu masuk dan tab |
+| `DaftarView`, `KalenderView`, `DetailCuti` | Daftar, kalender, dan detail |
+| `FormCuti`, `SelesaiCuti` | Formulir cuti dan penyelesaiannya |
+| `format.ts` | `hariIniWib` (dipakai juga oleh aset, kendaraan, pengadaan) dan hitungan hari kerja |
+| `konstanta.ts`, `api.ts`, `tipe.ts` | Jenis cuti, panggilan API, tipe |
+
+## Isi folder `subbagbinfung/peraturan/`
+
+| Berkas | Isi |
+|---|---|
+| `BinfungPeraturan.tsx`, `HalamanPeraturan.tsx` | Pintu masuk Dokumen Hukum dan Perpol |
+| `menu.ts` | Pengaturan tiap menu, alamat API, dan pesan galat |
+| `DaftarDokumen`, `DetailDokumen`, `RiwayatRevisi` | Daftar, detail, dan riwayat revisi |
+| `FormDokumen`, `HapusDialog` | Formulir dan penghapusan |
+| `format.ts`, `tipe.ts` | Format dan label, tipe |
+
 ## Nama lama ke nama baru
 
 | Lama | Baru |
@@ -139,7 +300,7 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `ProjectRoadmapR5F19.css` | `admin/ProjectRoadmap.css` |
 | `ProjectRoadmapR5F19.tsx` | `admin/ProjectRoadmap.tsx` |
 | `RoleManagement.tsx` | `admin/RoleManagement.tsx` |
-| `UserManagement.tsx` | `admin/UserManagement.tsx` |
+| `UserManagement.tsx` | `admin/pengguna/` (dipecah) |
 | `AuthPremiumR5F14.css` | `akun/AuthPremium.css` |
 | `LocalCaptcha.tsx` | `akun/LocalCaptcha.tsx` |
 | `MyProfile.tsx` | `akun/MyProfile.tsx` |
@@ -156,21 +317,21 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `TindakLanjutR5H23.css` | `disposisi/TindakLanjut.css` |
 | `TindakLanjutR5H23.tsx` | `disposisi/TindakLanjut.tsx` |
 | `TugasDisposisiR5F3.css` | `disposisi/TugasDisposisi.css` |
-| `TugasDisposisiR5F3.tsx` | `disposisi/TugasDisposisi.tsx` |
+| `TugasDisposisiR5F3.tsx` | `disposisi/tugas/` (dipecah) |
 | `SmartUnitDashboard.css` | `lintas-unit/SmartUnitDashboard.css` |
 | `SmartUnitDashboard.tsx` | `lintas-unit/SmartUnitDashboard.tsx` |
 | `UnitWorkR5F4.css` | `lintas-unit/UnitWork.css` |
-| `UnitWorkR5A.tsx` | `lintas-unit/UnitWork.tsx` |
+| `UnitWorkR5A.tsx` | `lintas-unit/berkas-kerja/` (dipecah) |
 | `SuratR3B.tsx` | `persuratan/DistribusiSurat.tsx` |
 | `InboxDistribusiR5F2.tsx` | `persuratan/InboxDistribusi.tsx` |
 | `InboxSayaR5H10.css` | `persuratan/InboxSaya.css` |
 | `InboxSayaR5H10.tsx` | `persuratan/InboxSaya.tsx` |
 | `PersuratanR5H21.css` | `persuratan/Persuratan.css` |
-| `PersuratanR5H21.tsx` | `persuratan/Persuratan.tsx` |
+| `PersuratanR5H21.tsx` | `persuratan/surat-internal/` (dipecah) |
 | `TtdNaskahR5H7.css` | `persuratan/TtdNaskah.css` |
 | `TtdNaskahR5H7.tsx` | `persuratan/TtdNaskah.tsx` |
 | `DirectivesR5F23.css` | `pimpinan/Directives.css` |
-| `DirectivesR5F23.tsx` | `pimpinan/Directives.tsx` |
+| `DirectivesR5F23.tsx` | `pimpinan/arahan/` (dipecah) |
 | `ExecutiveDecisionR5F24.css` | `pimpinan/ExecutiveDecision.css` |
 | `ExecutiveDecisionR5F24.tsx` | `pimpinan/ExecutiveDecision.tsx` |
 | `PetaProsesBerandaR5H49.css` | `portal/PetaProsesBeranda.css` |
@@ -182,7 +343,7 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `BinfungAbkR5H48.css` | `subbagbinfung/BinfungAbk.css` |
 | `BinfungAbkR5H48.tsx` | `subbagbinfung/BinfungAbk.tsx` |
 | `BinfungBersama.tsx` | `subbagbinfung/BinfungBersama.tsx` |
-| `BinfungPeraturan.tsx` | `subbagbinfung/BinfungPeraturan.tsx` |
+| `BinfungPeraturan.tsx` | `subbagbinfung/peraturan/` (dipecah) |
 | `BinfungR5H38.css` | `subbagbinfung/BinfungPerkasatfung.css` |
 | `BinfungPerkasatfungR5H38.tsx` | `subbagbinfung/perkasatfung/` (dipecah) |
 | `BinfungPetaProsesR5H49.css` | `subbagbinfung/BinfungPetaProses.css` |
@@ -204,14 +365,14 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `RenChooser.css` | `subbagren/RenChooser.css` |
 | `SumberSuratR5H22.tsx` | `subbagren/SumberSurat.tsx` |
 | `SumdaR5H52.css` | `subbagsumda/SumdaAbsen.css` |
-| `SumdaAbsenR5H52.tsx` | `subbagsumda/SumdaAbsen.tsx` |
+| `SumdaAbsenR5H52.tsx` | `subbagsumda/absen/` (dipecah) |
 | `SumdaAbsenGalat.ts` | `subbagsumda/SumdaAbsenGalat.ts` |
 | `SumdaAbsenImporR5H52.tsx` | `subbagsumda/SumdaAbsenImpor.tsx` |
 | `SumdaR5H55.css` | `subbagsumda/SumdaAbsenKeluarMasuk.css` |
 | `SumdaAbsenKeluarMasukR5H55.tsx` | `subbagsumda/SumdaAbsenKeluarMasuk.tsx` |
 | `SumdaAbsenLuarStrukturR5H55.tsx` | `subbagsumda/SumdaAbsenLuarStruktur.tsx` |
 | `SumdaR5H53.css` | `subbagsumda/SumdaAbsenRekap.css` |
-| `SumdaAbsenRekapR5H53.tsx` | `subbagsumda/SumdaAbsenRekap.tsx` |
+| `SumdaAbsenRekapR5H53.tsx` | `subbagsumda/absen-rekap/` (dipecah) |
 | `SumdaAbsenTutupBukuR5H53.tsx` | `subbagsumda/SumdaAbsenTutupBuku.tsx` |
 | `SumdaR5H51.css` | `subbagsumda/SumdaAlmatsus.css` |
 | `SumdaAlmatsusPersiapanR5H51.tsx` | `subbagsumda/almatsus/` (dipecah per tahap) |
@@ -220,20 +381,20 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `SumdaR5H34.css` | `subbagsumda/SumdaAnimoUkp.css` |
 | `SumdaArsipR5H32.tsx` | `subbagsumda/SumdaArsip.tsx` |
 | `SumdaR5H32.css` | `subbagsumda/SumdaArsipLaporan.css` |
-| `SumdaAsetR5H31.tsx` | `subbagsumda/SumdaAset.tsx` |
+| `SumdaAsetR5H31.tsx` | `subbagsumda/aset/` (dipecah) |
 | `SumdaR5H50.css` | `subbagsumda/SumdaBelanjaRutin.css` |
-| `SumdaBelanjaRutinR5H50.tsx` | `subbagsumda/SumdaBelanjaRutin.tsx` |
+| `SumdaBelanjaRutinR5H50.tsx` | `subbagsumda/belanja-rutin/` (dipecah) |
 | `SumdaBersama.tsx` | `subbagsumda/SumdaBersama.tsx` |
-| `SumdaCutiR5H30.tsx` | `subbagsumda/SumdaCuti.tsx` |
+| `SumdaCutiR5H30.tsx` | `subbagsumda/cuti/` (dipecah) |
 | `SumdaDiklatR5H29.css` | `subbagsumda/SumdaDiklat.css` |
 | `SumdaDiklatR5H29.tsx` | `subbagsumda/diklat/` (dipecah) |
 | `SumdaKarierR5H28.css` | `subbagsumda/SumdaKarier.css` |
-| `SumdaKarierR5H28.tsx` | `subbagsumda/SumdaKarier.tsx` |
+| `SumdaKarierR5H28.tsx` | `subbagsumda/karier/` (dipecah) |
 | `SumdaKendaraanR5H46.tsx` | `subbagsumda/kendaraan/` (dipecah) |
 | `SumdaKendaraanImporR5H46.tsx` | `subbagsumda/SumdaKendaraanImpor.tsx` |
 | `SumdaKesejahteraanR5H30.tsx` | `subbagsumda/SumdaKesejahteraan.tsx` |
 | `SumdaR5H39.css` | `subbagsumda/SumdaKgb.css` |
-| `SumdaKgbR5H39.tsx` | `subbagsumda/SumdaKgb.tsx` |
+| `SumdaKgbR5H39.tsx` | `subbagsumda/kgb/` (dipecah) |
 | `SumdaKgbImporR5H39.tsx` | `subbagsumda/SumdaKgbImpor.tsx` |
 | `SumdaKinerjaR5H31.tsx` | `subbagsumda/SumdaKinerja.tsx` |
 | `SumdaR5H31.css` | `subbagsumda/SumdaKinerjaAset.css` |
@@ -241,15 +402,15 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `SumdaLayananR5H30.css` | `subbagsumda/SumdaLayanan.css` |
 | `SumdaRuangR5H35.tsx` | `subbagsumda/SumdaLogistik.tsx` |
 | `SumdaR5H36.css` | `subbagsumda/SumdaPengadaan.css` |
-| `SumdaPengadaanR5H36.tsx` | `subbagsumda/SumdaPengadaan.tsx` |
+| `SumdaPengadaanR5H36.tsx` | `subbagsumda/pengadaan/` (dipecah) |
 | `SumdaPersonelR5H27.css` | `subbagsumda/SumdaPersonel.css` |
 | `SumdaPersonelR5H27.tsx` | `subbagsumda/personel/` (dipecah) |
 | `SumdaPersonelImporR5H33.tsx` | `subbagsumda/SumdaPersonelImpor.tsx` |
 | `SumdaR5B.css` | `subbagsumda/SumdaRegister.css` |
 | `SumdaR5B.tsx` | `subbagsumda/SumdaRegister.tsx` |
 | `SumdaR5H40.css` | `subbagsumda/SumdaSatyalancana.css` |
-| `SumdaSatyalancanaR5H40.tsx` | `subbagsumda/SumdaSatyalancana.tsx` |
-| `SumdaUkpR5H34.tsx` | `subbagsumda/SumdaUkp.tsx` |
+| `SumdaSatyalancanaR5H40.tsx` | `subbagsumda/satyalancana/` (dipecah) |
+| `SumdaUkpR5H34.tsx` | `subbagsumda/ukp/` (dipecah) |
 | `ClickableRowR5H7.css` | `umum/ClickableRow.css` |
 | `ClickableRowR5H7.ts` | `umum/ClickableRow.ts` |
 | `LampiranFileCardR5F16.css` | `umum/LampiranFileCard.css` |
@@ -269,7 +430,7 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `AgendaCalendarR5F17.tsx` | `urmin/AgendaCalendar.tsx` |
 | `SuratKeluarR5F9.css` | `urmin/SuratKeluar.css` |
 | `SuratMasukR5F6.css` | `urmin/SuratMasuk.css` |
-| `SuratMasuk.tsx` | `urmin/SuratMasuk.tsx` |
+| `SuratMasuk.tsx` | `urmin/surat-masuk/` (dipecah) |
 | `SuratMasukR5F7.css` | `urmin/SuratMasukDetail.css` |
 | `SuratMasukStatusR5H5.css` | `urmin/SuratMasukStatus.css` |
 | `UrminCommandDashboard.css` | `urmin/UrminCommandDashboard.css` |

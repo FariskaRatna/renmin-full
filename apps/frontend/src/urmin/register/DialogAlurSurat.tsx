@@ -1,6 +1,6 @@
 import type { Dispatch, SetStateAction } from 'react'
 import { showToast } from '../../umum/UIFeedback'
-import { KirimInternalUrmin } from '../../persuratan/Persuratan'
+import { KirimInternalUrmin } from '../../persuratan/surat-internal'
 import type { Entry, WorkflowDetail, NaskahTtd, NaskahFile, StoredFile } from './tipe'
 import { Icon } from './Ikon'
 import { InfoSurat } from './InfoSurat'

@@ -1,4 +1,4 @@
-import { KepadaPick } from '../../persuratan/Persuratan'
+import { KepadaPick } from '../../persuratan/surat-internal'
 import { SearchSelect } from '../../umum/SearchSelect'
 import type { Field, Draft } from './tipe'
 import { MultiPick, KodeArsipPick, JenisSuratPick } from './Pilihan'

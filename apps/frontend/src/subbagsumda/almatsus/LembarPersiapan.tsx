@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { showToast, confirmDialog } from '../../umum/UIFeedback'
 import { tgl, SUMDA_BASE, MAKS_PDF, Shade } from '../SumdaBersama'
 import { LampiranPreview } from '../../umum/LampiranPreview'
-import { hariIniWib } from '../SumdaCuti'
+import { hariIniWib } from '../cuti'
 import type { PaketMini, Persiapan, TahapSelesai, Sph, Versi, Butir } from './tipe'
 import { unggahButir, api, enc, tandaiSelesai, rupiah, unggahSemua, hapusDokumen, hariDurasi } from './bersama'
 import {

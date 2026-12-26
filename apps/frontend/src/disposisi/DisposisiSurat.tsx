@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import './DisposisiSurat.css'
 import '../pimpinan/Directives.css'
-import { ChipPicker } from '../pimpinan/Directives'
+import { ChipPicker } from '../pimpinan/arahan'
 import { TindakLanjut } from './TindakLanjut'
 
 type Letter = {

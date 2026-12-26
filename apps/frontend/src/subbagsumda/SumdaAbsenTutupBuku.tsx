@@ -3,7 +3,7 @@ import { Pager, type PagerState } from '../umum/Pagination'
 import { ApiError, Shade, TidakTersedia, labelNomor, makeApi } from './SumdaBersama'
 import { ERRORS_ABSEN } from './SumdaAbsenGalat'
 import { JENIS_KM, TabelKejadian, type JenisKm, type Kejadian, type RingkasJenis } from './SumdaAbsenKeluarMasuk'
-import { labelPeriode, waktu } from './SumdaAbsenRekap'
+import { labelPeriode, waktu } from './absen-rekap'
 import { showToast } from '../umum/UIFeedback'
 import './SumdaAbsenRekap.css'
 

@@ -1,7 +1,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo, type ReactNode } from 'react'
 import type { Sumber } from '../SumberSurat'
-import { type Dialog, rupiah, FormDialog } from '../Progar'
-import { type Katalog, type Tahap, periodeLabel, DokumenDialog } from '../DokumenTahap'
+import { type Dialog, FormDialog } from '../Progar'
+import { type Katalog, type Tahap, DokumenDialog } from '../DokumenTahap'
 import { showToast, confirmDialog } from '../../umum/UIFeedback'
 import { REVISI_ANGGARAN, RINGKASAN_JENIS, RingkasanRealisasi, RevisiAnggaran } from '../Dalgar'
 import { LampiranPreview } from '../../umum/LampiranPreview'
@@ -19,8 +19,12 @@ import {
 } from './konstanta'
 import type { Doc, Tree, Caps, LampiranDok } from './tipe'
 import { api } from './api'
-import { buildChains, tgl } from './format'
+import { buildChains } from './format'
+import { BilahDokumen } from './BilahDokumen'
+import { PetunjukDokumen } from './PetunjukDokumen'
+import { TabelDokumen } from './TabelDokumen'
 import { DetailDialog } from './DetailDialog'
+import { AksiDokumen } from './AksiDokumen'
 import { RiwayatDialog } from './RiwayatDialog'
 import '../Progar.css'
 
@@ -591,93 +595,35 @@ export default function Dokumen({
         hidden
         onChange={(e) => void onLampiran(e.target.files)}
       />
-      <div className="sdl-progar__toolbar">
-        <label className="sdl-progar__year">
-          Filter Tahun Anggaran
-          <select
-            value={tahun}
-            onChange={(e) => setTahun(e.target.value === 'semua' ? 'semua' : Number(e.target.value))}
-          >
-            <option value="semua">Semua tahun</option>
-            {years.map((y) => (
-              <option key={y} value={y}>
-                {y}
-              </option>
-            ))}
-          </select>
-        </label>
-        {dalgar && jenisOptions.length > 1 && (
-          <label className="sdl-progar__year">
-            Jenis
-            <select value={jenisF} onChange={(e) => setJenisF(e.target.value)}>
-              <option value="">Semua jenis</option>
-              {jenisOptions.map(([v, l]) => (
-                <option key={v} value={v}>
-                  {l}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        {dalgar && (
-          <label className="sdl-progar__year">
-            Status
-            <select value={statusF} onChange={(e) => setStatusF(e.target.value as '' | 'proses' | 'selesai')}>
-              <option value="">Semua</option>
-              <option value="proses">Dalam proses</option>
-              <option value="selesai">Selesai</option>
-            </select>
-          </label>
-        )}
-        {canSahkan && !final && (
-          <label className="sdl-progar__check">
-            <input type="checkbox" checked={hanyaCek} onChange={(e) => setHanyaCek(e.target.checked)} /> Perlu dicek
-            saya <b>{antreCek.length}</b>
-          </label>
-        )}
-        <span className="sdl-progar__grow" />
-        <button type="button" className="btn" onClick={() => void load()} disabled={loading}>
-          Muat ulang
-        </button>
-        {canManage && !final && (
-          <button type="button" className="btn primary" onClick={add}>
-            {mode === 'laporan' ? '＋ Laporan Baru' : mode === 'revisi' ? '＋ Revisi Baru' : '＋ Unggah Dokumen'}
-          </button>
-        )}
-      </div>
-      <p className="sdl-progar__hint">
-        {mode === 'laporan' ? (
-          <>
-            Laporan anggaran dan kinerja{thn}: LRA, Penggunaan Anggaran, EKA PN, Capaian Kinerja, LKIP, dan Hibah. Catat
-            tiap langkah beserta buktinya, lalu tandai <strong>Selesai</strong> setelah semua langkah diterima
-            Kasubbagren. Angka <strong>LRA</strong> diambil dari menu <strong>Data myinterest (LRA)</strong>.
-          </>
-        ) : mode === 'revisi' ? (
-          <>
-            Revisi DIPA, POK, dan RPD{thn}. Revisi DIPA diunggah lalu disahkan Kasubbagren (menjadi dasar pagu); revisi
-            POK selesai setelah ditandatangani Kadensus; revisi RPD berlanjut ke Eselon 1 dan Kanwil DJPB sampai DIPA
-            baru terbit.
-          </>
-        ) : final ? (
-          <>
-            Dokumen yang sudah disahkan dan ditandai final, serta dokumen RKKS/pagu yang sudah selesai{thn}. Perubahan
-            dokumen sah dibuat lewat <strong>Buat Revisi</strong>.
-          </>
-        ) : (
-          <>
-            Dokumen yang sedang disusun{thn}. Tekan <strong>Buka</strong> untuk melihat detail, PDF, dan tahap
-            pekerjaan.
-          </>
-        )}
-        {otherCount > 0 && (final ? onOpenRancang : onOpenFinal) && (
-          <>
-            {' '}
-            <button type="button" className="sdl-progar__link" onClick={final ? onOpenRancang : onOpenFinal}>
-              {final ? `${otherCount} dokumen sedang dirancang →` : `${otherCount} dokumen final →`}
-            </button>
-          </>
-        )}
-      </p>
+      <BilahDokumen
+        tahun={tahun}
+        setTahun={setTahun}
+        years={years}
+        dalgar={dalgar}
+        jenisOptions={jenisOptions}
+        jenisF={jenisF}
+        setJenisF={setJenisF}
+        statusF={statusF}
+        setStatusF={setStatusF}
+        canSahkan={canSahkan}
+        final={final}
+        hanyaCek={hanyaCek}
+        setHanyaCek={setHanyaCek}
+        antreCek={antreCek}
+        load={load}
+        loading={loading}
+        canManage={canManage}
+        add={add}
+        mode={mode}
+      />
+      <PetunjukDokumen
+        mode={mode}
+        thn={thn}
+        final={final}
+        otherCount={otherCount}
+        onOpenRancang={onOpenRancang}
+        onOpenFinal={onOpenFinal}
+      />
       {error && (
         <p className="sdl-progar__error" role="alert">
           {error}
@@ -717,154 +663,29 @@ export default function Dokumen({
           </div>
         )
       ) : (
-        <section className="panel sdl-progar__program sdl-progar__doclist" aria-label="Daftar dokumen">
-          <p className="sdl-progar__count">
-            {rows.length} {mode === 'laporan' ? 'laporan' : mode === 'revisi' ? 'revisi' : 'dokumen'}
-          </p>
-          <div className="table-scroll">
-            <table className="data-table sdl-progar__table">
-              <thead>
-                <tr>
-                  <th>Jenis</th>
-                  <th>{mode === 'laporan' ? 'Laporan' : mode === 'revisi' ? 'Revisi' : 'Dokumen'}</th>
-                  <th>Tahap Pekerjaan</th>
-                  {mode !== 'rancang' && <th>Status</th>}
-                  <th scope="col">Aksi</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((d) => {
-                  const st = status(d)
-                  const mine = d.createdBy === userId
-                  const last = d.tahap.length ? d.tahap[d.tahap.length - 1] : null
-                  const lastDate = last
-                    ? last.isian.tanggal ||
-                      last.isian.rapatTanggal ||
-                      last.isian.sprinTanggal ||
-                      last.isian.suratTanggal ||
-                      last.isian.ttdTanggal ||
-                      last.updatedAt.slice(0, 10)
-                    : ''
-                  return (
-                    <tr key={d.id}>
-                      <td className="sdl-progar__jenis">
-                        {d.jenisLabel}
-                        {d.periode && (
-                          <small className="sdl-progar__num">
-                            {periodeLabel(d.periode)} {d.tahun}
-                          </small>
-                        )}
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="sdl-progar__open"
-                          onClick={() => setDetailId(d.id)}
-                          title="Buka detail dokumen"
-                        >
-                          {d.judul}
-                        </button>
-                        {d.penggantiDari && <span className="sdl-progar__tag">Revisi</span>}
-                        <small className="sdl-progar__num">
-                          <span className="sdl-progar__ta">TA {d.tahun}</span>{' '}
-                          {[d.nomor, tgl(d.tanggal)].filter(Boolean).join(' · ') || 'Tanpa nomor'}
-                        </small>
-                        {mode !== 'rancang' && d.anggaran && (
-                          <small className="sdl-progar__num">Estimasi {rupiah(d.anggaran)}</small>
-                        )}
-                        {d.status === 'ditolak' && (
-                          <small className="sdl-progar__rejected">Ditolak: “{d.reviewNote}”</small>
-                        )}
-                        {d.status === 'disahkan' && draftRevisi(d) && (
-                          <small className="sdl-progar__pending">✎ Ada revisi yang sedang dirancang</small>
-                        )}
-                      </td>
-                      <td>
-                        {last ? (
-                          <>
-                            <span className="sdl-progar__tahap-count">{d.tahap.length} tahap</span>
-                            <small>
-                              Terakhir: {last.pekerjaanLabel}
-                              {lastDate && <span className="sdl-progar__num"> · {tgl(lastDate)}</span>}
-                            </small>
-                            {tahapRingkas(d)}
-                          </>
-                        ) : (
-                          <span className="sdl-progar__muted">{punyaTahap(d) ? 'Belum ada' : '–'}</span>
-                        )}
-                      </td>
-                      {mode !== 'rancang' && (
-                        <td>
-                          <span className={`sdl-progar__badge ${st.cls}`}>{st.label}</span>
-                        </td>
-                      )}
-                      <td>
-                        <div className="sdl-progar__row-actions">
-                          <button type="button" className="btn" onClick={() => setDetailId(d.id)}>
-                            Buka
-                          </button>
-                          {d.status === 'draft' && canSahkan && !mine && !tanpaSah(d) && (
-                            <>
-                              <button
-                                type="button"
-                                className="btn primary"
-                                disabled={!hasPdf(d)}
-                                title={
-                                  hasPdf(d)
-                                    ? undefined
-                                    : punyaTahap(d)
-                                      ? 'Belum ada dokumen bertanda tangan di tahap pengesahan'
-                                      : 'Belum ada PDF dokumen'
-                                }
-                                onClick={() => void sahkan(d)}
-                              >
-                                Sahkan
-                              </button>
-                              <button type="button" className="btn sdl-progar__danger" onClick={() => tolak(d)}>
-                                Tolak
-                              </button>
-                            </>
-                          )}
-                          {canManage && d.status === 'disahkan' && !d.digantikan && !d.final && (
-                            <button
-                              type="button"
-                              className="btn primary"
-                              disabled={!semuaDiterima(d)}
-                              title={semuaDiterima(d) ? undefined : 'Semua tahap harus diterima Kasubbagren dulu'}
-                              onClick={() => void tandaiFinal(d, true)}
-                            >
-                              Tandai Final
-                            </button>
-                          )}
-                          {canManage && bisaSelesai(d) && (
-                            <button
-                              type="button"
-                              className="btn primary"
-                              disabled={!siapSelesai(d)}
-                              title={siapSelesai(d) ? undefined : alasanBelumSelesai(d)}
-                              onClick={() => void tandaiFinal(d, true)}
-                            >
-                              Tandai Selesai
-                            </button>
-                          )}
-                          {(final || PINDAH_KE_REVISI.includes(d.jenis)) &&
-                            d.status === 'disahkan' &&
-                            !d.digantikan &&
-                            canManage &&
-                            !draftRevisi(d) && (
-                              <button type="button" className="btn" onClick={() => revisi(d)}>
-                                Buat Revisi
-                              </button>
-                            )}
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </section>
+        <TabelDokumen
+          rows={rows}
+          mode={mode}
+          status={status}
+          userId={userId}
+          setDetailId={setDetailId}
+          draftRevisi={draftRevisi}
+          tahapRingkas={tahapRingkas}
+          punyaTahap={punyaTahap}
+          canSahkan={canSahkan}
+          tanpaSah={tanpaSah}
+          hasPdf={hasPdf}
+          sahkan={sahkan}
+          tolak={tolak}
+          canManage={canManage}
+          semuaDiterima={semuaDiterima}
+          tandaiFinal={tandaiFinal}
+          bisaSelesai={bisaSelesai}
+          siapSelesai={siapSelesai}
+          alasanBelumSelesai={alasanBelumSelesai}
+          final={final}
+          revisi={revisi}
+        />
       )}
 
       {detailId &&
@@ -943,93 +764,31 @@ export default function Dokumen({
               }}
               onRiwayat={(chainOf.get(d.id)?.length ?? 0) > 1 ? () => setRiwayat(chainOf.get(d.id)!) : undefined}
               actions={
-                <>
-                  {canManage && tahapTerbuka(d) && punyaTahap(d) && (
-                    <>
-                      <button type="button" className="btn" disabled={!semuaDiterima(d)} onClick={() => tambahTahap(d)}>
-                        ＋ Tambah Tahap Pekerjaan
-                      </button>
-                      {!semuaDiterima(d) && (
-                        <span className="sdl-progar__muted">
-                          Semua tahap sebelumnya harus diterima Kasubbagren sebelum menambah tahap.
-                        </span>
-                      )}
-                    </>
-                  )}
-                  {canManage && d.status === 'draft' && !punyaTahap(d) && (
-                    <button type="button" className="btn" disabled={uploading === d.id} onClick={() => pick(d)}>
-                      {uploading === d.id ? 'Mengunggah…' : d.berkas ? 'Ganti PDF Dokumen' : 'Lampirkan PDF Dokumen'}
-                    </button>
-                  )}
-                  {canManage && d.status === 'draft' && !d.final && (
-                    <button type="button" className="btn" onClick={() => edit(d)}>
-                      Ubah Dokumen
-                    </button>
-                  )}
-                  {d.status === 'draft' && canSahkan && d.createdBy !== userId && !tanpaSah(d) && (
-                    <>
-                      <button
-                        type="button"
-                        className="btn primary"
-                        disabled={!hasPdf(d)}
-                        title={
-                          hasPdf(d)
-                            ? undefined
-                            : punyaTahap(d)
-                              ? 'Belum ada dokumen bertanda tangan di tahap pengesahan'
-                              : 'Belum ada PDF dokumen'
-                        }
-                        onClick={() => void sahkan(d)}
-                      >
-                        Sahkan
-                      </button>
-                      <button type="button" className="btn sdl-progar__danger" onClick={() => tolak(d)}>
-                        Tolak
-                      </button>
-                    </>
-                  )}
-                  {(final || PINDAH_KE_REVISI.includes(d.jenis)) &&
-                    d.status === 'disahkan' &&
-                    !d.digantikan &&
-                    canManage &&
-                    !draftRevisi(d) && (
-                      <button type="button" className="btn" onClick={() => revisi(d)}>
-                        Buat Revisi
-                      </button>
-                    )}
-                  {canManage && d.status === 'disahkan' && !d.digantikan && !d.final && (
-                    <button
-                      type="button"
-                      className="btn primary"
-                      disabled={!semuaDiterima(d)}
-                      title={semuaDiterima(d) ? undefined : 'Semua tahap harus diterima Kasubbagren dulu'}
-                      onClick={() => void tandaiFinal(d, true)}
-                    >
-                      Tandai Final
-                    </button>
-                  )}
-                  {canManage && bisaSelesai(d) && (
-                    <button
-                      type="button"
-                      className="btn primary"
-                      disabled={!siapSelesai(d)}
-                      title={siapSelesai(d) ? undefined : alasanBelumSelesai(d)}
-                      onClick={() => void tandaiFinal(d, true)}
-                    >
-                      Tandai Selesai
-                    </button>
-                  )}
-                  {canManage && tanpaSah(d) && d.final && !REVISI_ANGGARAN.includes(d.jenis) && (
-                    <button type="button" className="btn" onClick={() => void tandaiFinal(d, false)}>
-                      {dalgar ? 'Buka Kembali' : 'Kembalikan ke Perancangan'}
-                    </button>
-                  )}
-                  {canManage && d.status === 'disahkan' && !d.digantikan && d.final && (
-                    <button type="button" className="btn" onClick={() => void tandaiFinal(d, false)}>
-                      {dalgar ? 'Batalkan Final' : 'Kembalikan ke Perancangan'}
-                    </button>
-                  )}
-                </>
+                <AksiDokumen
+                  canManage={canManage}
+                  tahapTerbuka={tahapTerbuka}
+                  d={d}
+                  punyaTahap={punyaTahap}
+                  semuaDiterima={semuaDiterima}
+                  tambahTahap={tambahTahap}
+                  uploading={uploading}
+                  pick={pick}
+                  edit={edit}
+                  canSahkan={canSahkan}
+                  userId={userId}
+                  tanpaSah={tanpaSah}
+                  hasPdf={hasPdf}
+                  sahkan={sahkan}
+                  tolak={tolak}
+                  final={final}
+                  draftRevisi={draftRevisi}
+                  revisi={revisi}
+                  tandaiFinal={tandaiFinal}
+                  bisaSelesai={bisaSelesai}
+                  siapSelesai={siapSelesai}
+                  alasanBelumSelesai={alasanBelumSelesai}
+                  dalgar={dalgar}
+                />
               }
             />
           )
