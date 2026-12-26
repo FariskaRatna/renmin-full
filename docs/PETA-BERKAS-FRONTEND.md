@@ -127,6 +127,34 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `TabMaster`, `DialogMaster` | Data master, formulir isian, dan penghapusannya |
 | `api.ts`, `format.ts`, `tipe.ts` | Panggilan API dan pesan galat, format, tipe |
 
+## Isi folder `urmin/surat-masuk/`
+
+| Berkas | Isi |
+|---|---|
+| `SuratMasuk.tsx` | Semua state, efek, dan aksi (muat, simpan, ajukan, unggah) |
+| `DaftarSurat.tsx` | Pencarian dan tabel surat |
+| `DialogDetail`, `DialogFormulir`, `DialogKonfirmasi`, `DialogUpload` | Detail, formulir, konfirmasi pengajuan, dan unggah lampiran |
+| `konstanta.ts`, `api.ts`, `format.ts`, `Komponen.tsx`, `tipe.ts` | Label, panggilan API, format, lencana status, tipe |
+
+## Isi folder `subbagsumda/ukp/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaUkp.tsx` | Pintu masuk dan tab |
+| `PrediksiView`, `BintaraView` | Prediksi UKP perwira dan bintara |
+| `RekapView`, `RekapBintaraView`, `DspDialog` | Rekap dan isian DSP |
+| `BerkasView`, `BerkasDialog`, `BukaManual` | Kelengkapan berkas calon |
+| `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Pangkat dan label, panggilan API dan pesan galat, format, tipe |
+
+## Isi folder `subbagsumda/pengadaan/`
+
+| Berkas | Isi |
+|---|---|
+| `SumdaPengadaan.tsx` | Pintu masuk; memilih tampilan sesuai menu |
+| `Dashboard`, `DaftarPaket`, `DetailPaket`, `Rekap` | Tampilan utama |
+| `FormPaket`, `FormProgres`, `FormDokumen` | Formulir |
+| `konstanta.ts`, `api.ts`, `format.ts`, `Komponen.tsx`, `tipe.ts` | Tahap dan status, panggilan API dan pesan galat, format, komponen kecil, tipe |
+
 ## Nama lama ke nama baru
 
 | Lama | Baru |
@@ -241,7 +269,7 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `SumdaLayananR5H30.css` | `subbagsumda/SumdaLayanan.css` |
 | `SumdaRuangR5H35.tsx` | `subbagsumda/SumdaLogistik.tsx` |
 | `SumdaR5H36.css` | `subbagsumda/SumdaPengadaan.css` |
-| `SumdaPengadaanR5H36.tsx` | `subbagsumda/SumdaPengadaan.tsx` |
+| `SumdaPengadaanR5H36.tsx` | `subbagsumda/pengadaan/` (dipecah) |
 | `SumdaPersonelR5H27.css` | `subbagsumda/SumdaPersonel.css` |
 | `SumdaPersonelR5H27.tsx` | `subbagsumda/personel/` (dipecah) |
 | `SumdaPersonelImporR5H33.tsx` | `subbagsumda/SumdaPersonelImpor.tsx` |
@@ -249,7 +277,7 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `SumdaR5B.tsx` | `subbagsumda/SumdaRegister.tsx` |
 | `SumdaR5H40.css` | `subbagsumda/SumdaSatyalancana.css` |
 | `SumdaSatyalancanaR5H40.tsx` | `subbagsumda/SumdaSatyalancana.tsx` |
-| `SumdaUkpR5H34.tsx` | `subbagsumda/SumdaUkp.tsx` |
+| `SumdaUkpR5H34.tsx` | `subbagsumda/ukp/` (dipecah) |
 | `ClickableRowR5H7.css` | `umum/ClickableRow.css` |
 | `ClickableRowR5H7.ts` | `umum/ClickableRow.ts` |
 | `LampiranFileCardR5F16.css` | `umum/LampiranFileCard.css` |
@@ -269,7 +297,7 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `AgendaCalendarR5F17.tsx` | `urmin/AgendaCalendar.tsx` |
 | `SuratKeluarR5F9.css` | `urmin/SuratKeluar.css` |
 | `SuratMasukR5F6.css` | `urmin/SuratMasuk.css` |
-| `SuratMasuk.tsx` | `urmin/SuratMasuk.tsx` |
+| `SuratMasuk.tsx` | `urmin/surat-masuk/` (dipecah) |
 | `SuratMasukR5F7.css` | `urmin/SuratMasukDetail.css` |
 | `SuratMasukStatusR5H5.css` | `urmin/SuratMasukStatus.css` |
 | `UrminCommandDashboard.css` | `urmin/UrminCommandDashboard.css` |
