@@ -1,4 +1,4 @@
-import { BlokBelanjaRutin } from '../SumdaBelanjaRutin'
+import { BlokBelanjaRutin } from '../belanja-rutin'
 import { tgl } from '../SumdaBersama'
 import type { Caps, NavPengadaan } from './tipe'
 import { useRingkasan } from './api'

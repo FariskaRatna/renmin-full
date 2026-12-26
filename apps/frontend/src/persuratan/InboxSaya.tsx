@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { InboxDistribusi } from './InboxDistribusi'
-import { loadPersetujuanSurat } from './Persuratan'
+import { loadPersetujuanSurat } from './surat-internal'
 import './InboxSaya.css'
 
 export type InboxKind = 'disposisi' | 'arahan' | 'surat_keluar' | 'tugas'
