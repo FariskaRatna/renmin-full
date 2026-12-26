@@ -42,6 +42,30 @@ Sejak 2026-12-22 `apps/frontend/src/` dikelompokkan per unit dan nama berkas tid
 | `PilihRuangKerja`, `HalamanKewenangan` | Pilihan ruang kerja dan halaman Kewenangan |
 | `Icon.tsx`, `KomponenKecil.tsx` | Ikon dan komponen kecil |
 
+## Isi folder `subbagsumda/almatsus/`
+
+| Berkas | Isi |
+|---|---|
+| `TahapPaket.tsx` | Kerangka lima tahap paket Almatsus |
+| `LembarPersiapan`, `LembarPemilihan`, `LembarKontrak`, `LembarPelaksanaan`, `LembarSerahTerima` | Satu berkas per tahap, termasuk dialognya |
+| `Komponen.tsx` | Tombol, kartu butir, dan daftar dokumen yang dipakai semua tahap |
+| `bersama.ts` | Pesan galat, unggah, unduh, dan hapus berkas |
+| `tipe.ts` | Tipe data |
+
+## Isi folder `urmin/register/`
+
+Register Surat Keluar, Agenda, dan Arsip (satu komponen, dibedakan lewat `kind`).
+
+| Berkas | Isi |
+|---|---|
+| `UrminRegister.tsx` | Semua state, efek, dan aksi (simpan, ajukan, setujui, arsipkan) |
+| `DaftarRegister`, `ToolbarRegister`, `TabelRegister`, `RingkasanRegister` | Daftar, pencarian, dan tabel |
+| `DialogFormulir`, `IsianRegister`, `LampiranFormulir`, `Pilihan` | Formulir tambah/edit dan isiannya |
+| `DialogAlurSurat`, `InfoSurat`, `NaskahBertandaTangan` | Detail dan persetujuan surat keluar |
+| `DialogBerkasSurat`, `DialogBerkasArsip`, `BerkasSuratKeluar`, `BerkasArsipDisposisi`, `DialogPratinjau` | Berkas dan pratinjau |
+| `skema.ts` | Definisi kolom tiap register dan label status |
+| `api.ts`, `format.ts`, `useSuratKeluarChoices.ts`, `Ikon.tsx`, `tipe.ts` | Panggilan API, format, pilihan surat, ikon, tipe |
+
 ## Nama lama ke nama baru
 
 | Lama | Baru |
@@ -129,7 +153,7 @@ Sejak 2026-12-22 `apps/frontend/src/` dikelompokkan per unit dan nama berkas tid
 | `SumdaAbsenRekapR5H53.tsx` | `subbagsumda/SumdaAbsenRekap.tsx` |
 | `SumdaAbsenTutupBukuR5H53.tsx` | `subbagsumda/SumdaAbsenTutupBuku.tsx` |
 | `SumdaR5H51.css` | `subbagsumda/SumdaAlmatsus.css` |
-| `SumdaAlmatsusPersiapanR5H51.tsx` | `subbagsumda/SumdaAlmatsus.tsx` |
+| `SumdaAlmatsusPersiapanR5H51.tsx` | `subbagsumda/almatsus/` (dipecah per tahap) |
 | `SumdaAnimoR5H34.tsx` | `subbagsumda/SumdaAnimo.tsx` |
 | `SumdaAnimoImporR5H34.tsx` | `subbagsumda/SumdaAnimoImpor.tsx` |
 | `SumdaR5H34.css` | `subbagsumda/SumdaAnimoUkp.css` |
@@ -191,4 +215,4 @@ Sejak 2026-12-22 `apps/frontend/src/` dikelompokkan per unit dan nama berkas tid
 | `UrminCommandDashboard.tsx` | `urmin/UrminCommandDashboard.tsx` |
 | `UrminNavigationR5F5.css` | `urmin/UrminNavigation.css` |
 | `UrminR5D.css` | `urmin/UrminRegister.css` |
-| `UrminR5D.tsx` | `urmin/UrminRegister.tsx` |
+| `UrminR5D.tsx` | `urmin/register/` (dipecah) |

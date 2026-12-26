@@ -12,7 +12,7 @@ import {
   type Persiapan,
   type SerahTerima,
   type TahapSelesai,
-} from './SumdaAlmatsus'
+} from './almatsus'
 import { confirmDialog, showToast } from '../umum/UIFeedback'
 import '../subbagren/Progar.css'
 import './SumdaPersonel.css'
