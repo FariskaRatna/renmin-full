@@ -42,6 +42,16 @@ Sejak 2026-12-22 `apps/frontend/src/` dikelompokkan per unit dan nama berkas tid
 | `PilihRuangKerja`, `HalamanKewenangan` | Pilihan ruang kerja dan halaman Kewenangan |
 | `Icon.tsx`, `KomponenKecil.tsx` | Ikon dan komponen kecil |
 
+## Isi folder `subbagsumda/almatsus/`
+
+| Berkas | Isi |
+|---|---|
+| `TahapPaket.tsx` | Kerangka lima tahap paket Almatsus |
+| `LembarPersiapan`, `LembarPemilihan`, `LembarKontrak`, `LembarPelaksanaan`, `LembarSerahTerima` | Satu berkas per tahap, termasuk dialognya |
+| `Komponen.tsx` | Tombol, kartu butir, dan daftar dokumen yang dipakai semua tahap |
+| `bersama.ts` | Pesan galat, unggah, unduh, dan hapus berkas |
+| `tipe.ts` | Tipe data |
+
 ## Nama lama ke nama baru
 
 | Lama | Baru |
@@ -129,7 +139,7 @@ Sejak 2026-12-22 `apps/frontend/src/` dikelompokkan per unit dan nama berkas tid
 | `SumdaAbsenRekapR5H53.tsx` | `subbagsumda/SumdaAbsenRekap.tsx` |
 | `SumdaAbsenTutupBukuR5H53.tsx` | `subbagsumda/SumdaAbsenTutupBuku.tsx` |
 | `SumdaR5H51.css` | `subbagsumda/SumdaAlmatsus.css` |
-| `SumdaAlmatsusPersiapanR5H51.tsx` | `subbagsumda/SumdaAlmatsus.tsx` |
+| `SumdaAlmatsusPersiapanR5H51.tsx` | `subbagsumda/almatsus/` (dipecah per tahap) |
 | `SumdaAnimoR5H34.tsx` | `subbagsumda/SumdaAnimo.tsx` |
 | `SumdaAnimoImporR5H34.tsx` | `subbagsumda/SumdaAnimoImpor.tsx` |
 | `SumdaR5H34.css` | `subbagsumda/SumdaAnimoUkp.css` |
