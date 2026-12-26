@@ -5,9 +5,9 @@ import BinfungPerkasatfung, {
   MENU_PERKASATFUNG,
   MENU_SOP,
   type MenuDokumen,
-} from '../../subbagbinfung/BinfungPerkasatfung'
+} from '../../subbagbinfung/perkasatfung'
 import BinfungPeraturan, { MENU_DOKUMEN_HUKUM, MENU_PERPOL } from '../../subbagbinfung/BinfungPeraturan'
-import BinfungSpip from '../../subbagbinfung/BinfungSpip'
+import BinfungSpip from '../../subbagbinfung/spip'
 import BinfungPetaProses from '../../subbagbinfung/BinfungPetaProses'
 import type { Kerja } from '../tipe'
 
