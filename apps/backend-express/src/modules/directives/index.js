@@ -471,7 +471,8 @@ export function createDirectivesRouter({ pool, config, files }) {
 
   router.get('/:id/attachments', handle(listSentFiles({ pool, config })))
 
-  const AGENDA_SURAT_SQL = `SELECT r.fields->>'nomorSurat' AS nomor FROM sdl_urmin_registry r
+  const AGENDA_SURAT_SQL = `SELECT r.fields->>'nomorSurat' AS nomor,w.classification='biasa' AS biasa
+    FROM sdl_urmin_registry r JOIN sdl_unit_work_records w ON w.id=r.work_record_id
    WHERE r.kind='surat_keluar' AND r.deleted_at IS NULL
      AND r.fields->>'rujukanArahanId'=$1 AND COALESCE(r.fields->>'nomorSurat','')<>''
    ORDER BY r.created_at,r.id LIMIT 1`
@@ -534,6 +535,8 @@ export function createDirectivesRouter({ pool, config, files }) {
             [id, akses.lembar, akses.units],
           )
           item.akses = akses.lembar ? 'lembar' : 'unit'
+          // K10: hak lembar tidak mencakup isi arahan.
+          if (akses.lembar) delete item.body
           item.total = orang.length
           item.read = orang.filter((x) => x.read_at !== null).length
           item.acknowledged = orang.filter((x) => x.acknowledged_at !== null).length
@@ -543,7 +546,8 @@ export function createDirectivesRouter({ pool, config, files }) {
         appendIncomingId(item, rows[0])
         appendSheet(item, rows[0])
         const agenda = await pool.query(AGENDA_SURAT_SQL, [id])
-        if (agenda.rows.length > 0) item.agendaSurat = agenda.rows[0].nomor
+        // Nomor surat balasan Rahasia hanya untuk penerbit dan penerima.
+        if (agenda.rows.length > 0 && (akses.semua || agenda.rows[0].biasa)) item.agendaSurat = agenda.rows[0].nomor
       } catch {
         deny(res, 503)
         return

@@ -45,9 +45,13 @@ async function bersihkan() {
   await sql.query("DELETE FROM sdl_audit_events WHERE subject_type='leadership.directive' AND subject_id=ANY($1)", [
     ids,
   ])
-  for (const t of ['events', 'recipients'])
+  for (const t of ['events', 'files', 'recipients'])
     await sql.query(`DELETE FROM sdl_leadership_directive_${t} WHERE directive_id=ANY($1::uuid[])`, [ids])
   await sql.query('DELETE FROM sdl_leadership_directives WHERE id=ANY($1::uuid[])', [ids])
+  const { rows: kerja } = await sql.query(
+    `DELETE FROM sdl_urmin_registry WHERE ref_code LIKE '${UJI}-%' RETURNING work_record_id`,
+  )
+  await sql.query('DELETE FROM sdl_unit_work_records WHERE id=ANY($1::uuid[])', [kerja.map((x) => x.work_record_id)])
   const surat = (
     await sql.query('SELECT id::text FROM sdl_urmin_incoming WHERE letter_number LIKE $1', [`${UJI}%`])
   ).rows.map((r) => r.id)
@@ -66,8 +70,8 @@ async function bersihkan() {
 async function main() {
   await db.ping()
   await bersihkan()
-  const [kabag, kaRen, kaUrmin, opRen, stafRen] = await Promise.all(
-    ['kabagrenmin', 'kasubbagren', 'ka-urmin', 'op-subbagren', 'staf-subbagren'].map(actorFor),
+  const [kabag, kaRen, kaUrmin, opRen, stafRen, stafSumda] = await Promise.all(
+    ['kabagrenmin', 'kasubbagren', 'ka-urmin', 'op-subbagren', 'staf-subbagren', 'staf-subbagsumda'].map(actorFor),
   )
   const surat = async (n, klas, pembuat = opRen.id) => {
     const id = (
@@ -194,6 +198,11 @@ async function main() {
     const angka = [metrik(o, status), semua.jumlah[kunci], p.items.length]
     check(`${status}: ${angka.join(' = ')}`, p.limited || new Set(angka).size === 1)
     check(`${status}: membawa saringan`, o.metrics.find((m) => m.key === status)?.saringan === status)
+    const sorotan = o.attention.find((m) => m.key === status)
+    check(
+      `${status}: sorotan membawa saringan dan angka sama`,
+      sorotan?.saringan === status && sorotan.count === angka[0],
+    )
   }
   check(
     'kunci lama hilang',
@@ -229,6 +238,17 @@ async function main() {
     r.body?.akses === 'unit' && r.body.total === 1 && r.body.recipients.length === 1,
     r.text,
   )
+  check('status lapor staf: belum', r.body?.recipients?.[0]?.tindakLanjut === false, r.text)
+  check('Kasubbagren membaca isi arahan', r.body?.body === 'Isi arahan uji R5H58.')
+  await call(opRen, 'POST', `${L}/${duaUnit}/acknowledge`)
+  await call(opRen, 'PUT', `${L}/${duaUnit}/tindak-lanjut`, { isi: 'Sudah', version: 0 })
+  r = await call(kaRen, 'GET', `${L}/${duaUnit}`)
+  check('status lapor staf: sudah', r.body?.recipients?.[0]?.tindakLanjut === true, r.text)
+  await sql.query(
+    'UPDATE sdl_leadership_directive_recipients SET read_at=NULL,acknowledged_at=NULL WHERE directive_id=$1',
+    [duaUnit],
+  )
+  await call(kaRen, 'GET', `${L}/${duaUnit}`)
   const unit = (await call(kaRen, 'GET', `${L}/unit`)).body.items.map((x) => x.id)
   check(
     '/unit: arahan staf ada; yang ia terima sendiri dan Rahasia tidak',
@@ -248,6 +268,43 @@ async function main() {
     r.body?.items.some((x) => x.id === idRahasia && x.rahasia),
     `HTTP ${r.status}`,
   )
+
+  r = await call(kaUrmin, 'GET', `${L}/${idRahasia}`)
+  check('hak lembar: tanpa isi arahan', r.body?.akses === 'lembar' && !('body' in r.body) && !!r.body.sheet, r.text)
+  r = await call(kabag, 'POST', L, isi('lintas', { recipients: [opRen.id, stafSumda.id], incomingId: s3 }))
+  const lintas = r.body?.id
+  r = await call(kaUrmin, 'GET', `${L}/${lintas}`)
+  check('hak lembar: penerima dan total semua unit', r.body?.total === 2 && r.body.recipients?.length === 2, r.text)
+
+  const balasan = async (n, klas) => {
+    const kerja = (
+      await sql.query(
+        `INSERT INTO sdl_unit_work_records(unit_key,category,title,description,classification,created_by,updated_by)
+         VALUES('urmin','Surat Keluar',$1,'',$2,$3,$3) RETURNING id::text`,
+        [`${UJI} ${n}`, klas, opRen.id],
+      )
+    ).rows[0].id
+    await sql.query(
+      `INSERT INTO sdl_urmin_registry(kind,ref_code,title,fields,work_record_id,created_by,updated_by)
+       VALUES('surat_keluar',$1,$1,$2::jsonb,$3,$4,$4)`,
+      [`${UJI}-${n}`, JSON.stringify({ rujukanArahanId: duaUnit, nomorSurat: `NOMOR-${n}` }), kerja, opRen.id],
+    )
+    return kerja
+  }
+  const kerja = await balasan('balasan', 'penting')
+  r = await call(kaRen, 'GET', `${L}/${duaUnit}`)
+  check(
+    'nomor surat balasan Rahasia tidak sampai ke Kasubbagren',
+    r.status === 200 && !r.text.includes('NOMOR-'),
+    r.text,
+  )
+  r = await call(kabag, 'GET', `${L}/${duaUnit}`)
+  check('penerbit tetap melihat nomornya', r.body?.agendaSurat === 'NOMOR-balasan', r.text)
+  r = await call(opRen, 'GET', `${L}/${duaUnit}`)
+  check('penerima tetap melihat nomornya', r.body?.agendaSurat === 'NOMOR-balasan', r.text)
+  await sql.query("UPDATE sdl_unit_work_records SET classification='biasa' WHERE id=$1", [kerja])
+  r = await call(kaRen, 'GET', `${L}/${duaUnit}`)
+  check('nomor surat balasan biasa tampil', r.body?.agendaSurat === 'NOMOR-balasan', r.text)
 
   log('\nF. Hak register setara Engine A (dalam transaksi, dibatalkan)')
   const c = await sql.connect()

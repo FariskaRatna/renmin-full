@@ -180,6 +180,22 @@ export async function verifyR5H58PemantauanDisposisi({ env }) {
   for (const path of semuaRute(lembarRahasia, fRahasia)) status(await get('kaRen', path), 404, `Rahasia ${path}`)
   status(await get('kaRen', `/${suratRahasia}`), 404, 'surat Rahasia detail')
 
+  // Nomor surat balasan Rahasia hanya untuk penerbit dan penerima.
+  const kerja = (
+    await db.query(
+      `INSERT INTO sdl_unit_work_records(unit_key,category,title,description,classification,created_by,updated_by)
+       VALUES('urmin','Surat Keluar','Balasan R58','','penting',$1,$1) RETURNING id::text`,
+      [akun.stafUrmin.id],
+    )
+  ).rows[0].id
+  await db.query(
+    `INSERT INTO sdl_urmin_registry(kind,ref_code,title,fields,work_record_id,created_by,updated_by)
+     VALUES('surat_keluar','R58-BALASAN','Balasan R58',$1::jsonb,$2,$3,$3)`,
+    [JSON.stringify({ rujukanArahanId: duaUnit, nomorSurat: 'NOMOR-R58' }), kerja, akun.stafUrmin.id],
+  )
+  notContains(await get('kaRen', `/${duaUnit}`), 'NOMOR-R58', 'nomor balasan Rahasia untuk Kasubbag')
+  contains(await get('stafRen', `/${duaUnit}`), 'NOMOR-R58', 'nomor balasan untuk penerima')
+
   // Baca saja: semua rute tulis ditolak dan status staf tidak berubah.
   const potret = async () =>
     JSON.stringify(
@@ -218,6 +234,8 @@ export async function verifyR5H58PemantauanDisposisi({ env }) {
   const lembar = await get('kaUrmin', `/${lembarRahasia}`)
   status(lembar, 200, 'lembar Rahasia untuk Kaurmin')
   equal(lembar.json().akses, 'lembar', 'akses lembar')
+  notContains(lembar, 'Isi arahan uji R5H58', 'isi arahan lewat hak lembar')
+  equal((await get('kaUrmin', `/${suratBiasa}`)).json().total, 2, 'hak lembar: total semua unit')
   const kosong = await get('kaUrmin', `/${lembarRahasia}/tindak-lanjut`)
   status(kosong, 200, 'laporan Rahasia untuk Kaurmin')
   equal(kosong.json().items.length, 0, 'laporan Rahasia tertutup')

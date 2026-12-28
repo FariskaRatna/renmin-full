@@ -757,7 +757,7 @@ POST dan PUT memakai handler yang **sama** (`portalAPI.Save`).
 Satu-satunya tempat Superadmin boleh membaca data operasional (read-only).
 Jalur non-Superadmin: `br_kabagrenmin` + `dashboard.cross_unit.read`.
 
-### 5.12 `/api/v1/leadership/directives` — 21 · guard **O** · ad-hoc `isKabag()`
+### 5.12 `/api/v1/leadership/directives` — 21 (+3 baca, R5H58) · guard **O** · ad-hoc `isKabag()`
 
 | # | Method | Path | Catatan |
 |---|---|---|---|
@@ -2542,12 +2542,13 @@ berisi teks atau berkas; terlambat = tenggat lewat dan masih ada tujuan tanpa la
 | Endpoint | Perubahan |
 |---|---|
 | `POST /` | `incomingId` + `sheet.derajat='kilat'` tanpa `dueAt` → 400 `tenggat_wajib`. Orang yang terjaring beberapa pilihan dicatat di pilihan paling khusus (jabatan, Paur, bagian), bukan lagi pilihan pertama |
-| `GET /{id}` | Penerbit dan penerima: tidak berubah. Pembaca baru: kunci tambahan `akses` (`unit` atau `lembar`) dan `recipients[].tindakLanjut`; untuk `unit`, `recipients` dan `total/read/acknowledged` hanya unitnya |
+| `GET /{id}` | Penerbit dan penerima: tidak berubah. Pembaca baru: kunci tambahan `akses` (`unit` atau `lembar`) dan `recipients[].tindakLanjut`; untuk `unit`, `recipients` dan `total/read/acknowledged` hanya unitnya. Untuk `lembar`, `body` tidak dikirim. `agendaSurat` dikirim ke pembaca baru hanya bila surat keluarnya `biasa` |
 | `GET /{id}/tindak-lanjut`, `…/berkas/{fid}` | Pimpinan unit membaca laporan unitnya (`bisaTulis:false`); selain itu baris tidak dikirim / 404 |
 | `GET /{id}/attachments`, `/attachments/{fileID}/download` | Dibuka untuk pimpinan unit; hak `lembar` saja tetap 404 |
 | `GET /executive/v2/overview` (Kabag) | Metrik/sorotan `active_tasks`, `overdue_tasks`, `unack`, `urgent_directives` diganti `belum_diterima`, `belum_tindak_lanjut`, `terlambat` (satuan arahan) dengan kunci tambahan `saringan`; `sourcesTotal` 9 → 8. `awaiting_leader` tidak lagi menghitung surat yang sudah punya arahan. Superadmin tidak berubah |
 
-Rahasia (lembar atau surat `penting`) tidak pernah terbuka lewat hak `unit`. Rute tulis tetap khusus penerima. Golden 077 `kabagrenmin` direkam ulang oleh pemilik.
+Rahasia (lembar atau surat `penting`) tidak pernah terbuka lewat hak `unit`. Rute tulis tetap khusus penerima; pembaca baru yang mencoba menulis,
+mengunggah, atau menghapus laporan mendapat 403 `access_denied` (sebelumnya 404, karena arahannya belum boleh ia baca). Golden 077 `kabagrenmin` direkam ulang oleh pemilik.
 Rollback: image Express sebelumnya **bersama** frontend-nya; ketiga rute baru jatuh ke `/{id}` → 404.
 
 ## R5H57 — Subbagsumda: daftar pilihan tahap 2 dikelola Superadmin (2026-12-18, EXPRESS SAJA)
