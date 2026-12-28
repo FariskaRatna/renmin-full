@@ -104,6 +104,14 @@ export async function readSections(runner, actor) {
   })
 }
 
+const KEKHUSUSAN = Object.freeze({ jabatan: 0, paur: 1, bagian: 2 })
+
+/** Jabatan, lalu Paur, lalu bagian; urutan pilihan dipertahankan di dalam jenis yang sama. */
+export function urutKhusus(keys) {
+  const nilai = (key) => KEKHUSUSAN[sectionByKey(key)?.kind] ?? 3
+  return [...keys].sort((a, b) => nilai(a) - nilai(b))
+}
+
 export class SectionVacant extends Error {}
 
 export async function resolveSections(client, keys, actor) {
@@ -111,7 +119,9 @@ export async function resolveSections(client, keys, actor) {
   const index = new Map(items.map((it) => [it.key, it]))
   const out = []
   const seen = new Set()
-  for (const key of keys) {
+  // R5H58 P3: orang yang terjaring beberapa pilihan dicatat di yang paling khusus, supaya Paur tidak
+  // hilang dari hitungan tindak lanjut saat bagiannya juga dipilih.
+  for (const key of urutKhusus(keys)) {
     const item = index.get(key)
     if (!item || item.holders.length === 0) throw new SectionVacant()
     for (const holder of item.holders) {

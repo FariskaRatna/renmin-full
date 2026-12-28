@@ -6,7 +6,8 @@ import { withTransaction } from '../../db.js'
 import { contentDisposition, detectFileType, readSingleFile } from '../../http/multipart.js'
 import { BODY_LIMITS, parsePayload, rawBody } from '../../http/payload.js'
 import { zipNames } from '../subbagren/myinterest-xlsx.js'
-import { UUID_RE, isKabag, respond } from './shared.js'
+import { aksesArahan, UNIT_PENERIMA_SQL } from './hak.js'
+import { KabagUnavailable, UUID_RE, respond } from './shared.js'
 
 const MAX_FILE = 20 << 20
 const MAX_FILES = 10
@@ -62,29 +63,17 @@ export function registerTindakLanjut(router, { pool, config, files: store = crea
   }
   const json = rawBody(BODY_LIMITS.USULAN)
 
-  /** Peran aktor pada arahan: 'penerima' (+ sudah diterima?), 'penerbit', atau 404. */
+  /** Hak baca aktor (R5H58: hak.js), atau 404. Menulis tetap hanya untuk penerima, lihat bolehTulis. */
   async function peran(runner, actor, did) {
-    const r = await runner.query(
-      `SELECT d.issuer_id::text AS issuer,
-              (SELECT acknowledged_at FROM sdl_leadership_directive_recipients WHERE directive_id=d.id AND recipient_id=$2::uuid) AS ack,
-              EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients WHERE directive_id=d.id AND recipient_id=$2::uuid) AS penerima
-         FROM sdl_leadership_directives d WHERE d.id=$1::uuid`,
-      [did, actor],
-    )
-    if (r.rowCount !== 1) throw new Fail(404, 'not_found')
-    const x = r.rows[0]
-    if (x.penerima) return { penerima: true, diterima: x.ack !== null }
-    // Penerbit hanya selama masih Kabagrenmin -- sama dengan GET /:id.
-    if (x.issuer === actor) {
-      let kabag
-      try {
-        kabag = await isKabag(runner, actor)
-      } catch {
-        throw new Fail(503, 'authorization_unavailable')
-      }
-      if (kabag) return { penerima: false, diterima: false }
+    let akses
+    try {
+      akses = await aksesArahan(runner, actor, did)
+    } catch (error) {
+      if (error instanceof KabagUnavailable) throw new Fail(503, 'authorization_unavailable')
+      throw error
     }
-    throw new Fail(404, 'not_found')
+    if (!akses) throw new Fail(404, 'not_found')
+    return akses
   }
   const bolehTulis = (p) => {
     if (!p.penerima) throw new Fail(403, 'access_denied')
@@ -104,8 +93,9 @@ export function registerTindakLanjut(router, { pool, config, files: store = crea
                           FROM sdl_leadership_directive_followup_files b WHERE b.directive_id=r.directive_id AND b.recipient_id=r.recipient_id),'[]'::jsonb) AS berkas
          FROM sdl_leadership_directive_recipients r JOIN sdl_users u ON u.id=r.recipient_id
          LEFT JOIN sdl_leadership_directive_followups f ON f.directive_id=r.directive_id AND f.recipient_id=r.recipient_id
-        WHERE r.directive_id=$1::uuid ORDER BY f.updated_at DESC NULLS LAST,u.display_name`,
-          [did],
+        WHERE r.directive_id=$1::uuid AND ($2::boolean OR ${UNIT_PENERIMA_SQL}=ANY($3::text[]))
+        ORDER BY f.updated_at DESC NULLS LAST,u.display_name`,
+          [did, p.semua, p.units],
         )
       ).rows
       respond(res, 200, {
@@ -273,10 +263,12 @@ export function registerTindakLanjut(router, { pool, config, files: store = crea
     wrap(async (req, res) => {
       const did = uid(req.params.id)
       const fid = uid(req.params.fid)
-      await peran(pool, req.actor, did)
+      const p = await peran(pool, req.actor, did)
       const r = await pool.query(
-        'SELECT filename,sha256,body,storage_key FROM sdl_leadership_directive_followup_files WHERE id=$1::uuid AND directive_id=$2::uuid',
-        [fid, did],
+        `SELECT b.filename,b.sha256,b.body,b.storage_key FROM sdl_leadership_directive_followup_files b
+           JOIN sdl_leadership_directive_recipients r ON r.directive_id=b.directive_id AND r.recipient_id=b.recipient_id
+          WHERE b.id=$1::uuid AND b.directive_id=$2::uuid AND ($3::boolean OR ${UNIT_PENERIMA_SQL}=ANY($4::text[]))`,
+        [fid, did, p.semua, p.units],
       )
       if (r.rowCount !== 1) throw new Fail(404, 'not_found')
       // R6C: isi tersegel diambil SETELAH peran() dan baris ditemukan (K15).

@@ -5,7 +5,8 @@ import sharp from 'sharp'
 import { withTransaction } from '../../db.js'
 import { FileIntegrityError, FileStorageUnavailable, createFileStore } from '../../storage/files.js'
 import { detectFileType } from '../../http/multipart.js'
-import { deny, draftPermission, isKabag, mapFile, respond, UUID_RE } from './shared.js'
+import { aksesArahan } from './hak.js'
+import { deny, draftPermission, mapFile, respond, UUID_RE } from './shared.js'
 
 /** R6C: tabel isi lampiran arahan (registri src/storage/tabel.js). */
 const FILE_TABLE = 'sdl_leadership_directive_files'
@@ -66,23 +67,10 @@ function goQuote(value) {
   return `${out}"`
 }
 
+/** Penerbit, penerima, atau pimpinan unit penerima (R5H58). Hak lembar Kaurmin saja tidak membuka lampiran. */
 export async function canReadSentFile(pool, actorId, directiveId) {
-  const allowed = await pool.query(
-    `SELECT EXISTS(SELECT 1 FROM sdl_leadership_directives d
-       WHERE d.id=$1::uuid AND (
-         EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients rr
-                 WHERE rr.directive_id=d.id AND rr.recipient_id=$2::uuid)
-         OR d.issuer_id=$2::uuid)) AS ok`,
-    [directiveId, actorId],
-  )
-  if (allowed.rows[0].ok !== true) return false
-
-  const issuer = await pool.query(
-    'SELECT EXISTS(SELECT 1 FROM sdl_leadership_directives WHERE id=$1::uuid AND issuer_id=$2::uuid) AS ok',
-    [directiveId, actorId],
-  )
-  if (issuer.rows[0].ok === true) return isKabag(pool, actorId)
-  return true
+  const akses = await aksesArahan(pool, actorId, directiveId)
+  return akses !== undefined && (akses.semua || akses.units.length > 0)
 }
 
 const FILE_COLUMNS = 'SELECT id::text,filename,mime_type,size_bytes,created_at'
