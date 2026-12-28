@@ -166,9 +166,7 @@ export function DialogPantauArahan({ id, onClose }: { id: string; onClose: () =>
                 directiveId={detail.id}
                 bacaSaja
                 kosong={
-                  detail.akses === 'lembar'
-                    ? 'Isi laporannya tidak terbuka untuk Kaurmin.'
-                    : 'Belum ada tindak lanjut.'
+                  detail.akses === 'lembar' ? 'Isi laporannya tidak terbuka untuk Kaurmin.' : 'Belum ada tindak lanjut.'
                 }
               />
             </>
