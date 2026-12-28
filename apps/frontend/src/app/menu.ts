@@ -1,4 +1,5 @@
 import type { IconName } from './Icon'
+import type { RouteSaringan } from './Route'
 
 export type Screen = {
   view:
@@ -23,6 +24,7 @@ export type Screen = {
   recordID?: string
   create?: boolean
   sub?: RenSub
+  saringan?: RouteSaringan
 }
 
 export const SUMDA_TERSEMBUNYI = ['kesejahteraan', 'kinerja']

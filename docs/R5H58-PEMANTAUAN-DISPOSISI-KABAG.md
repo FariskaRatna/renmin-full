@@ -1,6 +1,7 @@
 # R5H58 — Pemantauan disposisi & arahan (Kabagrenmin dan Kasubbag)
 
-Status: **rencana disetujui pemilik 2026-12-28, termasuk P1–P3 sesuai rekomendasi; sedang diimplementasikan** di
+Status: **rencana disetujui pemilik 2026-12-28, termasuk P1–P3 sesuai rekomendasi; backend, uji, dan layar Kabag
+(langkah 1–7) selesai; menunggu persetujuan tampilan sebelum layar Kasubbag/Kaurmin (langkah 8)** di
 `feat/r5h58-pemantauan-disposisi`. K1–K6 dan K10 diputuskan pemilik
 2026-12-28; K7–K9 dan K11–K14 usulan yang disetujui bersama rencana.
 

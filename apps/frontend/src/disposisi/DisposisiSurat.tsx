@@ -47,6 +47,7 @@ type Directive = {
   title: string
   issuerName: string
   createdAt: string
+  dueAt?: string | null
   total: number
   read: number
   acknowledged: number
@@ -88,16 +89,19 @@ async function call<T>(path: string, method: 'GET' | 'POST' = 'GET', body?: unkn
     headers,
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   })
-  if (!r.ok)
+  if (!r.ok) {
+    const kode = r.status === 400 ? ((await r.json().catch(() => null)) as { error?: string } | null)?.error : ''
+    if (kode === 'tenggat_wajib') throw Error('Disposisi Kilat wajib memakai tenggat.')
     throw Error(
       r.status === 403
         ? 'Anda tidak memiliki kewenangan untuk tindakan ini.'
         : r.status === 400
-          ? 'Disposisi ditolak. Periksa tujuan dan pilihan disposisi, lalu muat ulang surat.'
+          ? 'Disposisi ditolak. Periksa tujuan, pilihan disposisi, dan tenggat (tidak boleh lampau), lalu muat ulang surat.'
           : r.status === 404
             ? 'Disposisi tidak ditemukan.'
             : 'Layanan disposisi belum dapat digunakan.',
     )
+  }
   return r.json() as Promise<T>
 }
 
@@ -117,7 +121,8 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
     [received, setReceived] = useState<Directive[]>([])
   const [picked, setPicked] = useState<string[]>([]),
     [dispo, setDispo] = useState<string[]>([]),
-    [note, setNote] = useState('')
+    [note, setNote] = useState(''),
+    [tenggat, setTenggat] = useState('')
   const [klas, setKlas] = useState<string>(letter.classification),
     [derajat, setDerajat] = useState<string>(letter.derajat || 'biasa')
   const [loading, setLoading] = useState(true),
@@ -193,11 +198,12 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
     () => new Set(picked.flatMap((k) => sections.find((s) => s.key === k)?.holders.map((h) => h.id) ?? [])).size,
     [picked, sections],
   )
+  const tenggatKurang = derajat === 'kilat' && !tenggat
   const toggle = (list: string[], set: (v: string[]) => void, key: string) =>
     set(list.includes(key) ? list.filter((x) => x !== key) : [...list, key])
 
   async function send() {
-    if (busy || picked.length === 0) return
+    if (busy || picked.length === 0 || tenggatKurang) return
     setBusy(true)
     setError('')
     setConfirmOpen(false)
@@ -224,7 +230,7 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
         ),
         kind: 'umum',
         priority,
-        dueAt: null,
+        dueAt: tenggat ? new Date(tenggat).toISOString() : null,
         sections: picked,
         incomingId: letter.id,
         sheet,
@@ -232,6 +238,7 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
       setPicked([])
       setDispo([])
       setNote('')
+      setTenggat('')
       setMessage('Disposisi terkirim. Surat beserta lampirannya diserahkan ke bagian yang dituju.')
       window.dispatchEvent(new Event('sdl:inbox-changed'))
       await load()
@@ -297,6 +304,12 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
           {d.sheet?.derajat === 'kilat' ? 'Kilat' : 'Biasa'}
         </dd>
       </div>
+      {d.dueAt && (
+        <div>
+          <dt>Tenggat</dt>
+          <dd>{fmt(d.dueAt)}</dd>
+        </div>
+      )}
       <div className="sm-span">
         <dt>Disposisi Kabagrenmin</dt>
         <dd>{d.sheet?.dispositions.length ? d.sheet.dispositions.map((c) => optionName[c] || c).join(', ') : '—'}</dd>
@@ -514,6 +527,18 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
                   ))}
                 </div>
               </div>
+              <label className="sdl-arahan__setting-block">
+                <span className="sdl-arahan__setting-label">
+                  Tenggat <i>({derajat === 'kilat' ? 'wajib untuk Kilat' : 'opsional'})</i>
+                </span>
+                <input
+                  type="datetime-local"
+                  value={tenggat}
+                  required={derajat === 'kilat'}
+                  disabled={busy}
+                  onChange={(e) => setTenggat(e.target.value)}
+                />
+              </label>
               <div className="sdl-arahan__send-summary">
                 <span>Ringkasan pengiriman</span>
                 <strong>
@@ -529,11 +554,14 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
               <button
                 type="button"
                 className="sdl-arahan__primary sdl-arahan__send"
-                disabled={busy || picked.length === 0}
+                disabled={busy || picked.length === 0 || tenggatKurang}
                 onClick={() => setConfirmOpen(true)}
               >
                 {busy ? 'Mengirim…' : 'Kirim Disposisi →'}
               </button>
+              {tenggatKurang && picked.length > 0 && (
+                <p className="sm-dispo__hint">Isi tenggat dulu untuk mengirim disposisi Kilat.</p>
+              )}
             </aside>
           </div>
         </div>
@@ -569,6 +597,7 @@ export function DisposisiSurat({ letter, onChanged }: { letter: Letter; onChange
                 {dispo.length ? dispo.map((c) => optionName[c] || c).join(' · ') : 'Tanpa pilihan disposisi'}
                 {note.trim() ? ' · ada disposisi lainnya' : ''}
               </span>
+              <span>{tenggat ? `Tenggat ${fmt(new Date(tenggat).toISOString())}` : 'Tanpa tenggat'}</span>
               <span>Setelah dikirim, disposisi tidak dapat diubah.</span>
             </div>
             <footer className="sdl-sm-r5f6__actions">

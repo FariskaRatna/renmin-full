@@ -491,10 +491,10 @@ function App() {
           {effectiveScreen.view === 'executive' && executiveKind && (
             <ExecutiveDecision
               onBack={() => navigate({ view: 'portal' })}
-              onOpen={(area) => {
+              onOpen={(area, saringan) => {
                 switch (area) {
                   case 'arahan':
-                    navigate({ view: 'arahan' })
+                    navigate({ view: 'arahan', saringan })
                     break
                   case 'users':
                     navigate({ view: 'users' })
@@ -525,6 +525,8 @@ function App() {
             <Directives
               key={effectiveScreen.recordID || 'arahan'}
               initialID={effectiveScreen.recordID}
+              saringan={effectiveScreen.saringan}
+              onSaringan={(saringan) => navigate({ view: 'arahan', saringan })}
               onNotificationChange={() => {
                 fetch('/api/v1/leadership/directives/notifications', { cache: 'no-store', credentials: 'same-origin' })
                   .then((r) => (r.ok ? r.json() : null))

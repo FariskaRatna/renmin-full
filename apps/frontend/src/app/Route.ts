@@ -23,7 +23,11 @@ export type RouteScreen = {
   recordID?: string
   create?: boolean
   sub?: RouteSub
+  /** R5H58: tab Pemantauan Arahan dengan saringan ini. */
+  saringan?: RouteSaringan
 }
+export const SARINGAN = ['semua', 'belum_diterima', 'belum_tindak_lanjut', 'terlambat'] as const
+export type RouteSaringan = (typeof SARINGAN)[number]
 
 const UNIT_SLUG: Record<RouteUnit, string> = {
   urmin: 'urmin',
@@ -61,6 +65,7 @@ export function screenToUrl(s: RouteScreen): string {
   const q = new URLSearchParams()
   if (s.recordID) q.set('id', s.recordID)
   if (s.create) q.set('baru', '1')
+  if (s.view === 'arahan' && s.saringan) q.set('pantau', s.saringan)
   const query = q.toString() ? `?${q.toString()}` : ''
   if (s.view === 'portal') return `/${query}`
   const fixed = VIEW_PATH[s.view]
@@ -90,6 +95,8 @@ export function urlToScreen(pathname: string, search: string, menuIds: (u: Route
   const id = q.get('id')
   if (id) extra.recordID = id
   if (q.get('baru') === '1') extra.create = true
+  const saringan = SARINGAN.find((x) => x === q.get('pantau'))
+  if (saringan) extra.saringan = saringan
   if (!seg.length) return { view: 'portal', ...extra }
   const joined = seg.join('/')
   const fixed = (Object.entries(VIEW_PATH) as [RouteView, string][]).find(([, p]) => p === joined)
