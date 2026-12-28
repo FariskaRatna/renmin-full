@@ -1,5 +1,5 @@
 import { Icon } from './Icon'
-import { urminTabs } from './menu'
+import { tabUrmin, urminTabs } from './menu'
 import type { Kerja } from './tipe'
 
 export default function KepalaKerja({ kerja }: { kerja: Kerja }) {
@@ -11,6 +11,7 @@ export default function KepalaKerja({ kerja }: { kerja: Kerja }) {
     navigate,
     isSuperadmin,
     isKabagrenmin,
+    pimpinanUnit,
     renSubInfo,
     sumdaRuang,
     sumdaPersuratan,
@@ -125,9 +126,29 @@ export default function KepalaKerja({ kerja }: { kerja: Kerja }) {
           ))}
         </nav>
       )}
+      {suratUnit && workMenu === '__tasks' && pimpinanUnit && (
+        <nav className="sdl-r5f5-tabs" aria-label="Bagian Disposisi">
+          {(
+            [
+              [undefined, 'Disposisi Saya'],
+              ['arahan-unit', 'Arahan Unit'],
+            ] as const
+          ).map(([tab, label]) => (
+            <button
+              type="button"
+              key={label}
+              className={`sdl-r5f5-tab ${activeTab === tab ? 'is-active' : ''}`}
+              aria-current={activeTab === tab ? 'page' : undefined}
+              onClick={() => navigate({ view: 'tasks', unit: unit.id, tab })}
+            >
+              {label}
+            </button>
+          ))}
+        </nav>
+      )}
       {unit.id === 'urmin' && workMenu && urminTabs[workMenu] && (workMenu !== '__admin' || isSuperadmin) && (
         <nav className="sdl-r5f5-tabs" aria-label={`Bagian ${workTitle}`}>
-          {urminTabs[workMenu].map((tab) => (
+          {tabUrmin(workMenu, pimpinanUnit).map((tab) => (
             <button
               type="button"
               key={tab.id}

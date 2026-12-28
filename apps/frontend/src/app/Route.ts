@@ -71,7 +71,10 @@ export function screenToUrl(s: RouteScreen): string {
   const fixed = VIEW_PATH[s.view]
   if (fixed) return `/${fixed}${query}`
   const unit = s.unit ? UNIT_SLUG[s.unit] : ''
-  if (s.view === 'inbox' || s.view === 'tasks') return `/${unit ? `${unit}/` : ''}${UNIT_VIEW_SLUG[s.view]}${query}`
+  if (s.view === 'inbox' || s.view === 'tasks') {
+    const tab = unit && s.view === 'tasks' && s.tab ? `/${enc(s.tab)}` : ''
+    return `/${unit ? `${unit}/` : ''}${UNIT_VIEW_SLUG[s.view]}${tab}${query}`
+  }
   const parts = [unit]
   if (s.unit && s.sub && UNIT_SUBS[s.unit]?.includes(s.sub)) parts.push(SUB_SLUG[s.sub])
   if (s.menu) parts.push(enc(s.menu.replace(/^__/, '')))
@@ -109,7 +112,8 @@ export function urlToScreen(pathname: string, search: string, menuIds: (u: Route
   }
   let rest = seg.slice(1)
   if (rest.length === 1 && rest[0] === UNIT_VIEW_SLUG.inbox) return { view: 'inbox', unit, ...extra }
-  if (rest.length === 1 && rest[0] === UNIT_VIEW_SLUG.tasks) return { view: 'tasks', unit, ...extra }
+  if (rest.length <= 2 && rest[0] === UNIT_VIEW_SLUG.tasks)
+    return { view: 'tasks', unit, ...(rest[1] ? { tab: rest[1] } : {}), ...extra }
   const out: RouteScreen = { view: 'workspace', unit, ...extra }
   const subs = UNIT_SUBS[unit]
   if (subs) {

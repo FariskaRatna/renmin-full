@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import { InboxSaya } from '../../persuratan/InboxSaya'
 import Persuratan from '../../persuratan/surat-internal'
 import TugasDisposisi from '../../disposisi/tugas'
+import ArahanUnit from '../../disposisi/ArahanUnit'
 import UnitWork from '../../lintas-unit/berkas-kerja'
 import SumdaRegister from '../../subbagsumda/SumdaRegister'
 import SumdaPersonel from '../../subbagsumda/personel'
@@ -23,6 +24,7 @@ export function kontenKerja(kerja: Kerja): ReactNode {
     unit,
     chosenModule,
     workMenu,
+    activeTab,
     effectiveScreen,
     navigate,
     isSuperadmin,
@@ -78,6 +80,7 @@ export function kontenKerja(kerja: Kerja): ReactNode {
         onOpenDisposisi={() => navigate({ view: 'tasks' })}
       />
     )
+  if (workMenu === '__tasks' && activeTab === 'arahan-unit') return <ArahanUnit key={unit.id} />
   if (workMenu === '__tasks')
     return (
       <TugasDisposisi

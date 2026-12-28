@@ -99,6 +99,63 @@
   padding: 32px 16px;
   text-align: center;
 }
+.sdl-pantau__alat .sdl-pantau__catatan {
+  flex: 1 1 320px;
+  max-width: 68ch;
+  margin: 0;
+}
+.sdl-arahan.sdl-pantau__bingkai {
+  display: contents;
+}
+.sdl-pantau__bingkai .sdl-pantau__catatan {
+  margin: 8px 0 16px;
+}
+.sdl-pantau__subjudul {
+  margin: 24px 0 8px;
+  font-size: 13px;
+}
+.sdl-pantau__orang,
+.sdl-pantau__berkas {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+.sdl-pantau__orang li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--da-line);
+}
+.sdl-pantau__orang small {
+  display: block;
+  margin-top: 4px;
+  color: var(--da-muted);
+  font-size: 12px;
+}
+.sdl-pantau__berkas li {
+  padding: 4px 0;
+}
+.sdl-pantau__berkas a {
+  color: var(--da-ink);
+  overflow-wrap: anywhere;
+}
+.btn.sdl-pantau__buka {
+  display: block;
+  white-space: nowrap;
+  margin-top: 8px;
+}
+.sdl-tasks-r5f3__table td.sdl-pantau__lewat,
+.sdl-tasks-r5f3__table td.sdl-pantau__lewat small {
+  color: #a23b33;
+  font-weight: 650;
+}
+[data-theme='dark'] .sdl-tasks-r5f3__table td.sdl-pantau__lewat,
+[data-theme='dark'] .sdl-tasks-r5f3__table td.sdl-pantau__lewat small {
+  color: #f4aaa3;
+}
 @media (max-width: 760px) {
   .sdl-pantau__alat input {
     flex: 1 1 100%;

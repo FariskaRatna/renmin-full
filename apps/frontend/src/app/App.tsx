@@ -18,7 +18,8 @@ import {
   unitSubs,
   renSubOf,
   urminNav,
-  urminTabs,
+  memimpin,
+  tabUrmin,
   defaultUrminTab,
   units,
 } from './menu'
@@ -367,12 +368,15 @@ function App() {
   const sumdaPersuratan = unit?.id === 'sumda' && ['__surat-masuk', '__surat-keluar', 'arsip'].includes(workMenu ?? '')
   const suratBadge = usePersuratanBadge(account && !account.mustChangePassword && !isSuperadmin ? suratUnit : null)
 
+  const pimpinanUnit = memimpin(account?.roles ?? [], unit?.id)
   const activeTab =
     workMenu && unit?.id === 'urmin'
-      ? urminTabs[workMenu]?.some((t) => t.id === effectiveScreen.tab)
+      ? tabUrmin(workMenu, pimpinanUnit).some((t) => t.id === effectiveScreen.tab)
         ? effectiveScreen.tab
         : defaultUrminTab[workMenu]
-      : undefined
+      : workMenu === '__tasks' && pimpinanUnit && effectiveScreen.tab === 'arahan-unit'
+        ? 'arahan-unit'
+        : undefined
 
   async function logout() {
     try {
@@ -417,6 +421,7 @@ function App() {
         isSuperadmin,
         restrictedSuperadmin,
         isKabagrenmin,
+        pimpinanUnit,
         demoAdminEnabled,
         renSub,
         renSubInfo,

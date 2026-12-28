@@ -27,6 +27,80 @@ const PILIHAN: { key: Saringan; label: string; jumlah: keyof Pemantauan['jumlah'
 export const namaTujuan = (t: ArahanPantau['tujuan'][number]) =>
   t.section ? fallbackSectionLabel[t.section] || t.section : t.nama || '—'
 
+/** `kunci` sudah huruf kecil. */
+export const cocokPantau = (x: ArahanPantau, kunci: string) =>
+  !kunci ||
+  [x.title, x.nomorSurat ?? '', x.perihal ?? '', ...x.tujuan.map(namaTujuan)].some((v) =>
+    v.toLocaleLowerCase('id-ID').includes(kunci),
+  )
+
+export function TabelPantau({
+  items,
+  resetKeys,
+  onOpen,
+}: {
+  items: ArahanPantau[]
+  resetKeys: unknown[]
+  onOpen: (id: string) => void
+}) {
+  const { pageItems, pager } = usePaged(items, resetKeys)
+  return (
+    <>
+      <div className="table-scroll">
+        <table className="data-table sdl-pantau__tabel">
+          <thead>
+            <tr>
+              <th>Disposisi / arahan</th>
+              <th>Tujuan</th>
+              <th>Diterima</th>
+              <th>Ditindaklanjuti</th>
+              <th>Tenggat</th>
+            </tr>
+          </thead>
+          <tbody>
+            {pageItems.map((x) => {
+              const belum = x.tujuan.filter((t) => !t.ditindaklanjuti).map(namaTujuan)
+              return (
+                <tr key={x.id} {...clickRow(() => onOpen(x.id), { label: `Buka ${x.perihal ?? x.title}` })}>
+                  <td>
+                    <strong>{x.incomingId ? (x.perihal ?? x.title) : x.title}</strong>
+                    <small>
+                      {x.incomingId ? `Surat ${x.nomorSurat ?? '—'}` : 'Arahan umum'}
+                      {x.derajat === 'kilat' && ' · Kilat'}
+                      {x.rahasia && ' · Rahasia'}
+                    </small>
+                    <small>Dikirim {fmt(x.createdAt)}</small>
+                  </td>
+                  <td data-label="Tujuan">
+                    {x.tujuan.map(namaTujuan).join(', ')}
+                    {belum.length > 0 && belum.length < x.tujuanTotal && (
+                      <small>Belum melapor: {belum.join(', ')}</small>
+                    )}
+                  </td>
+                  <td data-label="Diterima" className={x.diterima < x.penerima ? '' : 'is-lengkap'}>
+                    {x.diterima} dari {x.penerima} orang
+                  </td>
+                  <td
+                    data-label="Ditindaklanjuti"
+                    className={x.tujuanDitindaklanjuti < x.tujuanTotal ? '' : 'is-lengkap'}
+                  >
+                    {x.tujuanDitindaklanjuti} dari {x.tujuanTotal} tujuan
+                  </td>
+                  <td data-label="Tenggat" className={x.terlambat ? 'is-terlambat' : ''}>
+                    {x.dueAt ? fmt(x.dueAt) : 'Tanpa tenggat'}
+                    {x.terlambat && <small>Lewat tenggat</small>}
+                  </td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <Pager pager={pager} label="kiriman" />
+    </>
+  )
+}
+
 /** R5H58: disposisi surat dan arahan umum Kabagrenmin dalam satu daftar; angka saringan sama dengan dashboard. */
 export function PemantauanArahan({
   saringan,
@@ -61,14 +135,7 @@ export function PemantauanArahan({
   }, [saringan, versi, ulang])
 
   const kunci = cari.trim().toLocaleLowerCase('id-ID')
-  const tampil = (data?.items ?? []).filter(
-    (x) =>
-      !kunci ||
-      [x.title, x.nomorSurat ?? '', x.perihal ?? '', ...x.tujuan.map(namaTujuan)].some((v) =>
-        v.toLocaleLowerCase('id-ID').includes(kunci),
-      ),
-  )
-  const { pageItems, pager } = usePaged(tampil, [saringan, kunci])
+  const tampil = (data?.items ?? []).filter((x) => cocokPantau(x, kunci))
   const pilihan = PILIHAN.find((p) => p.key === saringan) ?? PILIHAN[0]
 
   return (
@@ -114,57 +181,7 @@ export function PemantauanArahan({
         <p className="sdl-pantau__kosong">{kunci ? 'Tidak ada yang cocok dengan pencarian.' : pilihan.kosong}</p>
       ) : data ? (
         <>
-          <div className="table-scroll">
-            <table className="data-table sdl-pantau__tabel">
-              <thead>
-                <tr>
-                  <th>Disposisi / arahan</th>
-                  <th>Tujuan</th>
-                  <th>Diterima</th>
-                  <th>Ditindaklanjuti</th>
-                  <th>Tenggat</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pageItems.map((x) => {
-                  const belum = x.tujuan.filter((t) => !t.ditindaklanjuti).map(namaTujuan)
-                  return (
-                    <tr key={x.id} {...clickRow(() => onOpen(x.id), { label: `Buka ${x.perihal ?? x.title}` })}>
-                      <td>
-                        <strong>{x.incomingId ? (x.perihal ?? x.title) : x.title}</strong>
-                        <small>
-                          {x.incomingId ? `Surat ${x.nomorSurat ?? '—'}` : 'Arahan umum'}
-                          {x.derajat === 'kilat' && ' · Kilat'}
-                          {x.rahasia && ' · Rahasia'}
-                        </small>
-                        <small>Dikirim {fmt(x.createdAt)}</small>
-                      </td>
-                      <td data-label="Tujuan">
-                        {x.tujuan.map(namaTujuan).join(', ')}
-                        {belum.length > 0 && belum.length < x.tujuanTotal && (
-                          <small>Belum melapor: {belum.join(', ')}</small>
-                        )}
-                      </td>
-                      <td data-label="Diterima" className={x.diterima < x.penerima ? '' : 'is-lengkap'}>
-                        {x.diterima} dari {x.penerima} orang
-                      </td>
-                      <td
-                        data-label="Ditindaklanjuti"
-                        className={x.tujuanDitindaklanjuti < x.tujuanTotal ? '' : 'is-lengkap'}
-                      >
-                        {x.tujuanDitindaklanjuti} dari {x.tujuanTotal} tujuan
-                      </td>
-                      <td data-label="Tenggat" className={x.terlambat ? 'is-terlambat' : ''}>
-                        {x.dueAt ? fmt(x.dueAt) : 'Tanpa tenggat'}
-                        {x.terlambat && <small>Lewat tenggat</small>}
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-          <Pager pager={pager} label="kiriman" />
+          <TabelPantau items={tampil} resetKeys={[saringan, kunci]} onOpen={onOpen} />
         </>
       ) : null}
     </section>
