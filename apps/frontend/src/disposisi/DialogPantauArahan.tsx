@@ -6,7 +6,9 @@ import { LembarDisposisi } from '../pimpinan/arahan/LembarDisposisi'
 import type { Attachment, Directive, DispositionOption } from '../pimpinan/arahan/tipe'
 import { TindakLanjut } from './TindakLanjut'
 
-type DetailPantau = Omit<Directive, 'recipients'> & {
+type DetailPantau = Omit<Directive, 'recipients' | 'body'> & {
+  /** Tidak dikirim server untuk hak lembar. */
+  body?: string
   akses?: 'unit' | 'lembar'
   recipients?: (NonNullable<Directive['recipients']>[number] & { tindakLanjut?: boolean })[]
 }
@@ -40,12 +42,17 @@ export function DialogPantauArahan({ id, onClose }: { id: string; onClose: () =>
           api<{ items: DispositionOption[] }>('/disposition-options')
             .then((x) => aktif && setOpsi(Object.fromEntries((x.items ?? []).map((o) => [o.code, o.name]))))
             .catch(() => {})
-        if (d.akses === 'lembar') return
+        // Kaurmin boleh membuka lampiran arahan yang juga menuju anggota Urmin, kecuali Rahasia (K14).
+        if (
+          d.akses === 'lembar' &&
+          (d.sheet?.classification === 'penting' || !d.recipients?.some((r) => r.unit === 'urmin'))
+        )
+          return
         try {
           const f = await api<{ items: Attachment[] }>(`/${id}/attachments`)
           if (aktif) setBerkas(f.items ?? [])
         } catch {
-          if (aktif) setGalatBerkas(true)
+          if (aktif && d.akses !== 'lembar') setGalatBerkas(true)
         }
       } catch (e) {
         if (aktif) setGalat(e instanceof Error ? e.message : 'Detail belum dapat dimuat.')
@@ -111,7 +118,7 @@ export function DialogPantauArahan({ id, onClose }: { id: string; onClose: () =>
               {detail.sheet ? (
                 <LembarDisposisi sheet={detail.sheet} detail={detail as Directive} dispositionName={opsi} />
               ) : null}
-              {detail.akses !== 'lembar' && <p className="sdl-arahan__body">{detail.body}</p>}
+              {detail.body && <p className="sdl-arahan__body">{detail.body}</p>}
               <div className="sdl-arahan__facts">
                 {!detail.incomingId && <span>Jenis: {displayKind[detail.kind] || detail.kind}</span>}
                 <span>Tenggat: {detail.dueAt ? fmt(detail.dueAt) : 'tanpa tenggat'}</span>
@@ -160,7 +167,7 @@ export function DialogPantauArahan({ id, onClose }: { id: string; onClose: () =>
                 bacaSaja
                 kosong={
                   detail.akses === 'lembar'
-                    ? 'Isi laporan unit lain hanya dapat dibaca unit itu dan Kabagrenmin.'
+                    ? 'Isi laporannya tidak terbuka untuk Kaurmin.'
                     : 'Belum ada tindak lanjut.'
                 }
               />

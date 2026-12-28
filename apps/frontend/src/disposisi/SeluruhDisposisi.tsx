@@ -79,6 +79,7 @@ export default function SeluruhDisposisi({
 }) {
   const [disposisi, setDisposisi] = useState<Map<string, ArahanPantau>>(new Map())
   const [galatPantau, setGalatPantau] = useState(false)
+  const [pantauTerpotong, setPantauTerpotong] = useState(false)
   const [buka, setBuka] = useState<string | null>(null)
   const [items, setItems] = useState<Item[]>([])
   const [statuses, setStatuses] = useState<Record<string, string>>({})
@@ -110,11 +111,12 @@ export default function SeluruhDisposisi({
     }
     if (!pantau) return
     try {
-      const d = await api<{ items: ArahanPantau[] }>('/disposisi-surat')
+      const d = await api<{ items: ArahanPantau[]; limited: boolean }>('/disposisi-surat')
       if (mine !== seq.current) return
       const peta = new Map<string, ArahanPantau>()
       for (const x of d.items) if (x.incomingId && !peta.has(x.incomingId)) peta.set(x.incomingId, x)
       setDisposisi(peta)
+      setPantauTerpotong(d.limited)
       setGalatPantau(false)
     } catch {
       if (mine === seq.current) setGalatPantau(true)
@@ -175,6 +177,11 @@ export default function SeluruhDisposisi({
         {limited && (
           <p className="sdl-tasks-r5f3__limit">
             Register hanya memuat 200 surat terbaru; surat yang lebih lama tidak tercakup di sini.
+          </p>
+        )}
+        {pantauTerpotong && (
+          <p className="sdl-tasks-r5f3__limit">
+            Tujuan dan status hanya dimuat untuk 500 disposisi terbaru. Surat yang lebih lama ditandai “Tidak dimuat”.
           </p>
         )}
         {galatPantau && (
@@ -318,7 +325,9 @@ export default function SeluruhDisposisi({
                               ? '—'
                               : status === 'awaiting_kabag' || status === 'read_kabag'
                                 ? 'Belum didisposisikan'
-                                : 'Tanpa lembar disposisi'}
+                                : pantauTerpotong
+                                  ? 'Tidak dimuat'
+                                  : 'Tanpa lembar disposisi'}
                           </td>
                         ))}
                     </tr>

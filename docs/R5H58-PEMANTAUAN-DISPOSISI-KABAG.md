@@ -254,4 +254,9 @@ role, dan `/disposisi-surat` hanya dipanggil untuk Kaurmin, sehingga layar staf 
   `/disposisi-surat` 0,01 detik. Indeks 107 tidak dibuat.
 - `verify/r5h5-flow.js` diperbarui: arsip disposisi otomatis sudah mati sejak R5H9, jadi yang diuji kini arsip lama. Skrip juga membuat
   arahan ujinya sendiri.
+- **Review 2026-12-28**: tidak ada temuan wajib. Diperbaiki: isi arahan tidak lagi dikirim lewat hak lembar; nomor surat balasan Rahasia
+  hanya untuk penerbit dan penerima; peringatan 500 baris di Seluruh Disposisi; lampiran arahan untuk anggota Urmin tampil bagi Kaurmin.
+- Catatan yang dibiarkan: arahan umum tidak bisa ditandai Rahasia (K9), jadi arahan per orang, termasuk yang lama, terbaca Kasubbag unit
+  utama orang itu saat ini. Aturan Kilat membaca derajat di lembar.
+- Setelah deploy, tab browser lama perlu dimuat ulang: versi lama tidak bisa mengirim disposisi Kilat.
 - Kaurmin yang juga penerima melihat lembarnya baca-saja di Seluruh Disposisi; menerima dan melapor tetap dari Tugas Saya.
