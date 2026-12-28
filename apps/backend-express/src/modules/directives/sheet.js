@@ -196,4 +196,9 @@ export async function sheetAllowed(client, s, incoming, _targets) {
   return true
 }
 
+/** R5H58 K2: disposisi surat berderajat Kilat wajib bertenggat. */
+export function kilatTanpaTenggat(p) {
+  return p.incomingId !== undefined && p.sheet?.derajat === 'kilat' && p.dueAt === undefined
+}
+
 export const DISPOSITION_OPTIONS_SQL = 'SELECT code,name FROM sdl_disposisi_opsi ORDER BY name'

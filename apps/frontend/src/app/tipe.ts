@@ -23,6 +23,7 @@ export type Kerja = {
   isSuperadmin: boolean
   restrictedSuperadmin: boolean
   isKabagrenmin: boolean
+  pimpinanUnit: boolean
   demoAdminEnabled: boolean
   renSub: RenSub | undefined
   renSubInfo: SubDef | undefined

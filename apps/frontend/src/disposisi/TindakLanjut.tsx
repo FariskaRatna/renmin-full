@@ -72,7 +72,16 @@ const ukuran = (n: number) =>
     : `${Math.max(1, Math.round(n / 1024))} KB`
 const JENIS: Record<Berkas['jenis'], string> = { pdf: 'PDF', png: 'IMG', jpg: 'IMG', xlsx: 'XLSX', docx: 'DOCX' }
 
-export function TindakLanjut({ directiveId }: { directiveId: string }) {
+export function TindakLanjut({
+  directiveId,
+  bacaSaja = false,
+  kosong,
+}: {
+  directiveId: string
+  /** R5H58: pemantauan; laporan sendiri pun tampil tanpa editor. */
+  bacaSaja?: boolean
+  kosong?: string
+}) {
   const [data, setData] = useState<Data | null>(null)
   const [isi, setIsi] = useState('')
   const [busy, setBusy] = useState(false)
@@ -106,7 +115,7 @@ export function TindakLanjut({ directiveId }: { directiveId: string }) {
         <p className="sdl-tl__muted">Memuat…</p>
       </section>
     )
-  const saya = data.items.find((x) => x.milikSaya)
+  const saya = bacaSaja ? undefined : data.items.find((x) => x.milikSaya)
   const lain = data.items.filter((x) => !x.milikSaya)
   const terisi = (x: Entri) => x.isi.trim() !== '' || x.berkas.length > 0
   const berubah = saya ? isi.trim() !== saya.isi : isi.trim() !== ''
@@ -199,6 +208,7 @@ export function TindakLanjut({ directiveId }: { directiveId: string }) {
   return (
     <section className="sdl-tl" aria-label="Tindak lanjut">
       <h3>Tindak Lanjut</h3>
+      {kosong && data.items.length === 0 && <p className="sdl-tl__muted">{kosong}</p>}
       {saya &&
         (data.bisaTulis ? (
           <div className="sdl-tl__editor">

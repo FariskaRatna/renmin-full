@@ -3,6 +3,7 @@ import { Router } from 'express'
 import { authorizeOperational, authorizeRoleEditor } from '../../auth/guards.js'
 import { writeJson } from '../../http/respond.js'
 import { goTime } from '../../time.js'
+import { hitungPantau } from '../directives/pemantauan.js'
 
 const PERIOD_OFFSETS = Object.freeze({
   '30d': 30,
@@ -61,13 +62,23 @@ function createCollector() {
   return {
     metrics,
     attention,
-    add(key, label, unit, detail, action, scope, value) {
-      metrics.push({ key, label, unit, value, detail, action, scope })
+    /** `saringan` (R5H58) hanya ada pada angka yang bisa dibuka sebagai daftar tersaring. */
+    add(key, label, unit, detail, action, scope, value, saringan) {
+      metrics.push({ key, label, unit, value, detail, action, scope, ...(saringan ? { saringan } : {}) })
     },
     /** Sorotan hanya muncul kalau nilainya ada DAN lebih dari nol. */
-    flag(key, severity, title, description, action, unit, value) {
+    flag(key, severity, title, description, action, unit, value, saringan) {
       if (value !== null && value > 0) {
-        attention.push({ key, severity, title, description, count: value, action, unit })
+        attention.push({
+          key,
+          severity,
+          title,
+          description,
+          count: value,
+          action,
+          unit,
+          ...(saringan ? { saringan } : {}),
+        })
       }
     },
   }
@@ -142,27 +153,18 @@ async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
     "SELECT count(*) FROM sdl_urmin_registry WHERE kind='surat_keluar' AND deleted_at IS NULL AND created_at >= $1",
     [since],
   )
-  const tasks = await countOrNull(
-    pool,
-    "SELECT count(*) FROM sdl_urmin_disposition_tasks WHERE status IN ('pending','in_progress')",
-  )
-  const overdue = await countOrNull(
-    pool,
-    "SELECT count(*) FROM sdl_urmin_disposition_tasks WHERE status IN ('pending','in_progress') AND due_date<(now() AT TIME ZONE 'Asia/Jakarta')::date",
-  )
   const awaiting = await countOrNull(
     pool,
     `SELECT count(*) FROM sdl_urmin_incoming_intake i
       WHERE i.route_status='awaiting_kabag'
         AND NOT EXISTS(SELECT 1 FROM sdl_urmin_distributions d
                         WHERE d.incoming_id=i.incoming_id AND d.sent_by=i.kabag_recipient
-                          AND d.recipient_user<>d.sent_by)`,
+                          AND d.recipient_user<>d.sent_by)
+        AND NOT EXISTS(SELECT 1 FROM sdl_leadership_directives dir WHERE dir.incoming_id=i.incoming_id)`,
   )
 
   add('incoming', 'Surat Masuk', 'SURAT', 'Terdaftar pada periode terpilih', 'urmin', 'urmin', incoming)
   add('outgoing', 'Surat Keluar', 'SURAT', 'Terdaftar pada periode terpilih', 'urmin', 'urmin', outgoing)
-  add('active_tasks', 'Disposisi Berjalan', 'TUGAS', 'Kondisi aktif saat ini', 'urmin', 'urmin', tasks)
-  add('overdue_tasks', 'Disposisi Terlambat', 'TUGAS', 'Melewati tenggat dan belum selesai', 'urmin', 'urmin', overdue)
   add(
     'awaiting_leader',
     'Menunggu Arahan Kabag',
@@ -173,15 +175,6 @@ async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
     awaiting,
   )
 
-  flag(
-    'overdue_tasks',
-    'danger',
-    'Disposisi melewati tenggat',
-    'Tinjau tugas yang terlambat dan tentukan tindak lanjut.',
-    'urmin',
-    'URMIN',
-    overdue,
-  )
   flag(
     'awaiting_leader',
     'warning',
@@ -194,49 +187,41 @@ async function collectLeaderMetrics(pool, collector, { since, leaderId }) {
 
   // Metrik arahan hanya ditambahkan kalau pemanggil lolos guard operasional.
   if (leaderId) {
-    const unack = await countOrNull(
-      pool,
-      `SELECT count(*) FROM sdl_leadership_directive_recipients rr
-         JOIN sdl_leadership_directives d ON d.id=rr.directive_id
-        WHERE d.issuer_id=$1::uuid AND rr.acknowledged_at IS NULL`,
-      [leaderId],
-    )
-    const urgent = await countOrNull(
-      pool,
-      `SELECT count(*) FROM sdl_leadership_directive_recipients rr
-         JOIN sdl_leadership_directives d ON d.id=rr.directive_id
-        WHERE d.issuer_id=$1::uuid AND rr.acknowledged_at IS NULL
-          AND d.due_at IS NOT NULL AND d.due_at<now()`,
-      [leaderId],
-    )
-    add('unack', 'Arahan Belum Diterima', 'PENERIMA', 'Konfirmasi staf yang belum masuk', 'arahan', 'arahan', unack)
-    add(
-      'urgent_directives',
-      'Arahan Melewati Tenggat',
-      'PENERIMA',
-      'Penerima belum konfirmasi dan tenggat terlewati',
-      'arahan',
-      'arahan',
-      urgent,
-    )
-    flag(
-      'urgent_directives',
-      'danger',
-      'Arahan perlu eskalasi',
-      'Tenggat telah lewat dan konfirmasi belum diterima.',
-      'arahan',
-      'Arahan Pimpinan',
-      urgent,
-    )
-    flag(
-      'unack',
-      'warning',
-      'Konfirmasi arahan belum lengkap',
-      'Pantau penerima yang belum mengonfirmasi instruksi.',
-      'arahan',
-      'Arahan Pimpinan',
-      unack,
-    )
+    // R5H58: satuan ARAHAN, dan CTE yang sama dengan GET /leadership/directives/pemantauan.
+    const pantau = await hitungPantau(pool, leaderId).catch(() => null)
+    const kartu = [
+      {
+        kunci: 'terlambat',
+        nilai: pantau?.terlambat ?? null,
+        label: 'Lewat Tenggat',
+        detail: 'Tenggat lewat dan masih ada tujuan tanpa tindak lanjut',
+        severity: 'danger',
+        judul: 'Disposisi dan arahan melewati tenggat',
+        uraian: 'Masih ada tujuan yang belum melaporkan tindak lanjut.',
+      },
+      {
+        kunci: 'belum_diterima',
+        nilai: pantau?.belumDiterima ?? null,
+        label: 'Belum Diterima',
+        detail: 'Masih ada penerima yang belum menekan Terima',
+        severity: 'warning',
+        judul: 'Disposisi dan arahan belum diterima semua',
+        uraian: 'Pantau penerima yang belum mengonfirmasi.',
+      },
+      {
+        kunci: 'belum_tindak_lanjut',
+        nilai: pantau?.belumTindakLanjut ?? null,
+        label: 'Belum Ditindaklanjuti',
+        detail: 'Masih ada tujuan yang belum punya laporan tindak lanjut',
+        severity: 'warning',
+        judul: 'Tindak lanjut belum lengkap',
+        uraian: 'Buka daftarnya untuk melihat tujuan yang belum melapor.',
+      },
+    ]
+    for (const k of kartu) {
+      add(k.kunci, k.label, 'ARAHAN', k.detail, 'arahan', 'arahan', k.nilai, k.kunci)
+      flag(k.kunci, k.severity, k.judul, k.uraian, 'arahan', 'Disposisi & Arahan', k.nilai, k.kunci)
+    }
   }
 
   const pendingBudget = await countOrNull(pool, "SELECT count(*) FROM sdl_subbagren_pagu WHERE status='pending'")

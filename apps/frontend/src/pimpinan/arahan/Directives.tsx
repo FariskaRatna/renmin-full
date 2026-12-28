@@ -11,6 +11,7 @@ import type {
   SendForm,
   DraftStatus,
   Sheet,
+  Saringan,
 } from './tipe'
 import { initialForm, formKey, sheetPayload, blankSheet } from './format'
 import { api } from './api'
@@ -20,17 +21,22 @@ import { DaftarArahan } from './DaftarArahan'
 import { DialogHapusDraft } from './DialogHapusDraft'
 import { DialogDetailArahan } from './DialogDetailArahan'
 import { DialogPratinjau } from './DialogPratinjau'
+import { PemantauanArahan } from './PemantauanArahan'
 import '../Directives.css'
 
 export default function Directives({
   onNotificationChange,
   initialID,
+  saringan,
+  onSaringan,
 }: {
   onNotificationChange?: () => void
   initialID?: string
+  saringan?: Saringan
+  onSaringan?: (s?: Saringan) => void
 }) {
   const [canIssue, setCanIssue] = useState(false),
-    [tab, setTab] = useState<Tab>('list')
+    [tab, setTab] = useState<Tab>(saringan ? 'pantau' : 'list')
   const [items, setItems] = useState<ViewItem[]>([]),
     [sectionList, setSectionList] = useState<Section[]>([]),
     [letters, setLetters] = useState<LinkableLetter[]>([]),
@@ -102,6 +108,10 @@ export default function Directives({
     },
     [],
   )
+  // URL menentukan tab Pemantauan, supaya tombol Kembali browser bekerja.
+  useEffect(() => {
+    setTab((t) => (saringan ? 'pantau' : t === 'pantau' ? 'list' : t))
+  }, [saringan])
   const openedInitial = useRef(false)
   useEffect(() => {
     if (!initialID || openedInitial.current) return
@@ -366,7 +376,17 @@ export default function Directives({
       await loadDraft()
     } else setTab(next)
   }
-  async function open(item: ViewItem) {
+  async function pilihTab(next: Tab) {
+    if (next === 'pantau') {
+      if (tab === 'create') await switchTo('list')
+      if (formKey(formRef.current) !== savedKeyRef.current) return
+      onSaringan?.('semua')
+      return
+    }
+    await switchTo(next)
+    if (saringan) onSaringan?.(undefined)
+  }
+  async function open(item: Pick<ViewItem, 'id' | 'direction'>) {
     try {
       setBusy(true)
       setDetailDirection(item.direction)
@@ -570,11 +590,16 @@ export default function Directives({
         </span>
       </header>
       <nav className="sdl-arahan__tabs" aria-label="Menu arahan">
-        <button type="button" className={tab === 'list' ? 'active' : ''} onClick={() => void switchTo('list')}>
+        <button type="button" className={tab === 'list' ? 'active' : ''} onClick={() => void pilihTab('list')}>
           Arahan
         </button>
         {canIssue && (
-          <button type="button" className={tab === 'create' ? 'active' : ''} onClick={() => void switchTo('create')}>
+          <button type="button" className={tab === 'pantau' ? 'active' : ''} onClick={() => void pilihTab('pantau')}>
+            Pemantauan
+          </button>
+        )}
+        {canIssue && (
+          <button type="button" className={tab === 'create' ? 'active' : ''} onClick={() => void pilihTab('create')}>
             ＋ Buat Arahan
           </button>
         )}
@@ -622,6 +647,13 @@ export default function Directives({
           hasContent={hasContent}
           setDeleteConfirm={setDeleteConfirm}
         />
+      ) : tab === 'pantau' && canIssue ? (
+        <PemantauanArahan
+          saringan={saringan ?? 'semua'}
+          onSaringan={(s) => onSaringan?.(s)}
+          onOpen={(id) => void open({ id, direction: 'sent' })}
+          versi={detail?.id}
+        />
       ) : (
         <DaftarArahan
           loading={loading}
@@ -632,7 +664,7 @@ export default function Directives({
           open={open}
         />
       )}
-      <Pager pager={pager} label="arahan" />
+      {tab !== 'pantau' && <Pager pager={pager} label="arahan" />}
       {deleteConfirm && <DialogHapusDraft setDeleteConfirm={setDeleteConfirm} clearDraft={clearDraft} />}
       {detail && (
         <DialogDetailArahan

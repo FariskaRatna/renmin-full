@@ -23,7 +23,11 @@ export type RouteScreen = {
   recordID?: string
   create?: boolean
   sub?: RouteSub
+  /** R5H58: tab Pemantauan Arahan dengan saringan ini. */
+  saringan?: RouteSaringan
 }
+export const SARINGAN = ['semua', 'belum_diterima', 'belum_tindak_lanjut', 'terlambat'] as const
+export type RouteSaringan = (typeof SARINGAN)[number]
 
 const UNIT_SLUG: Record<RouteUnit, string> = {
   urmin: 'urmin',
@@ -61,12 +65,16 @@ export function screenToUrl(s: RouteScreen): string {
   const q = new URLSearchParams()
   if (s.recordID) q.set('id', s.recordID)
   if (s.create) q.set('baru', '1')
+  if (s.view === 'arahan' && s.saringan) q.set('pantau', s.saringan)
   const query = q.toString() ? `?${q.toString()}` : ''
   if (s.view === 'portal') return `/${query}`
   const fixed = VIEW_PATH[s.view]
   if (fixed) return `/${fixed}${query}`
   const unit = s.unit ? UNIT_SLUG[s.unit] : ''
-  if (s.view === 'inbox' || s.view === 'tasks') return `/${unit ? `${unit}/` : ''}${UNIT_VIEW_SLUG[s.view]}${query}`
+  if (s.view === 'inbox' || s.view === 'tasks') {
+    const tab = unit && s.view === 'tasks' && s.tab ? `/${enc(s.tab)}` : ''
+    return `/${unit ? `${unit}/` : ''}${UNIT_VIEW_SLUG[s.view]}${tab}${query}`
+  }
   const parts = [unit]
   if (s.unit && s.sub && UNIT_SUBS[s.unit]?.includes(s.sub)) parts.push(SUB_SLUG[s.sub])
   if (s.menu) parts.push(enc(s.menu.replace(/^__/, '')))
@@ -90,6 +98,8 @@ export function urlToScreen(pathname: string, search: string, menuIds: (u: Route
   const id = q.get('id')
   if (id) extra.recordID = id
   if (q.get('baru') === '1') extra.create = true
+  const saringan = SARINGAN.find((x) => x === q.get('pantau'))
+  if (saringan) extra.saringan = saringan
   if (!seg.length) return { view: 'portal', ...extra }
   const joined = seg.join('/')
   const fixed = (Object.entries(VIEW_PATH) as [RouteView, string][]).find(([, p]) => p === joined)
@@ -102,7 +112,8 @@ export function urlToScreen(pathname: string, search: string, menuIds: (u: Route
   }
   let rest = seg.slice(1)
   if (rest.length === 1 && rest[0] === UNIT_VIEW_SLUG.inbox) return { view: 'inbox', unit, ...extra }
-  if (rest.length === 1 && rest[0] === UNIT_VIEW_SLUG.tasks) return { view: 'tasks', unit, ...extra }
+  if (rest.length <= 2 && rest[0] === UNIT_VIEW_SLUG.tasks)
+    return { view: 'tasks', unit, ...(rest[1] ? { tab: rest[1] } : {}), ...extra }
   const out: RouteScreen = { view: 'workspace', unit, ...extra }
   const subs = UNIT_SUBS[unit]
   if (subs) {

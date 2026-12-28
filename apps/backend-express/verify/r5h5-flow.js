@@ -7,6 +7,7 @@ const config = loadConfig()
 const db = new HarnessDb(config.databaseUrl)
 const sql = new pg.Pool({ connectionString: config.databaseUrl, max: 2 })
 let fail = 0
+let arsipUji = null
 const log = (...p) => console.log(...p)
 const check = (label, ok, detail = '') => {
   if (!ok) fail++
@@ -106,6 +107,16 @@ async function main() {
   )
 
   log('\n2. No. Agenda arahan dari surat keluar')
+  // Arahan baru tiap putaran: arahan lama habis terpakai karena bagian ini memberinya No. Agenda.
+  const baru = await call(A.kabagrenmin, 'POST', '/api/v1/leadership/directives/', {
+    title: `Uji No. Agenda R5H5 ${tag}`,
+    body: 'Arahan uji untuk No. Agenda.',
+    kind: 'umum',
+    priority: 'biasa',
+    dueAt: null,
+    sections: ['kasubbagurmin'],
+  })
+  check('Kabagrenmin mengirim arahan uji ke Kaurmin', baru.status === 201, short(baru))
   const inbox = await call(A['ka-urmin'], 'GET', '/api/v1/leadership/directives/inbox')
   let directive = null
   for (const d of inbox.body?.items ?? []) {
@@ -271,7 +282,7 @@ async function main() {
     check('surat -20 hari tetap ada di window=all', inAll.has(far.id))
   }
 
-  log('\n5. Bukti tindak lanjut di arsip: pembaca arsip Urmin boleh membaca')
+  log('\n5. Bukti tindak lanjut di arsip LAMA: pembaca arsip Urmin boleh membaca')
   if (!near.id || !far.id) log('  LEWAT  data uji bagian 4 tidak tersedia')
   else {
     const files = (a, id) => call(a, 'GET', `/api/v1/urmin/dispositions/${id}/attachments`)
@@ -305,11 +316,32 @@ async function main() {
       reason: 'Hasil sesuai, disetujui.',
       version: t.version,
     })
-    check('penerbit menyetujui (arsip otomatis dibuat)', r.status === 200, short(r))
+    check('penerbit menyetujui', r.status === 200, short(r))
+    r = await files(A['ka-urmin'], near.id)
+    check('sesudah disetujui: arsip TIDAK dibuat otomatis (R5H9), ka-urmin tetap 404', r.status === 404, short(r))
 
+    // Sejak R5H9 disposisi tidak lagi diarsipkan; arsip yang sudah ada tetap terbaca. Barisnya ditiru di sini.
+    arsipUji = (
+      await sql.query(
+        `INSERT INTO sdl_unit_work_records(unit_key,category,title,description,classification,created_by,updated_by)
+         VALUES('urmin','Register Urmin arsip',$1,'','biasa',$2::uuid,$2::uuid) RETURNING id::text AS id`,
+        [`Arsip disposisi uji ${tag}`, A.kasubbagren.id],
+      )
+    ).rows[0].id
+    await sql.query(
+      `INSERT INTO sdl_urmin_registry(kind,ref_code,title,fields,work_record_id,created_by,updated_by)
+       VALUES('arsip',$1,$2,$3::jsonb,$4::uuid,$5::uuid,$5::uuid)`,
+      [
+        `ARS-DISP-R5H5-${tag}`,
+        `Arsip disposisi uji ${tag}`,
+        JSON.stringify({ sumber: 'disposisi', dispositionId: near.id }),
+        arsipUji,
+        A.kasubbagren.id,
+      ],
+    )
     r = await files(A['ka-urmin'], near.id)
     check(
-      'sesudah disetujui: ka-urmin (pembaca arsip) MEMBACA daftar bukti',
+      'arsip lama: ka-urmin (pembaca arsip) MEMBACA daftar bukti',
       r.status === 200 && r.body?.items?.length === 1,
       short(r),
     )
@@ -320,7 +352,7 @@ async function main() {
         `/api/v1/urmin/dispositions/${near.id}/attachments/${fileId}/download`,
       )
       check(
-        'sesudah disetujui: ka-urmin MENGUNDUH bukti',
+        'arsip lama: ka-urmin MENGUNDUH bukti',
         dl.status === 200 && Buffer.from(dl.bytes).subarray(0, 5).toString() === '%PDF-',
         `HTTP ${dl.status}`,
       )
@@ -349,6 +381,10 @@ main()
     fail++
   })
   .finally(async () => {
+    if (arsipUji) {
+      await sql.query('DELETE FROM sdl_urmin_registry WHERE work_record_id=$1', [arsipUji])
+      await sql.query('DELETE FROM sdl_unit_work_records WHERE id=$1', [arsipUji])
+    }
     await db.close()
     await sql.end()
     process.exit(fail === 0 ? 0 : 1)

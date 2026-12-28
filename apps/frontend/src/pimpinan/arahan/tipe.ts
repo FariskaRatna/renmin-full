@@ -1,3 +1,5 @@
+import type { RouteSaringan } from '../../app/Route'
+
 type Recipient = {
   id: string
   name: string
@@ -43,7 +45,42 @@ export type Directive = {
   sheet?: Sheet
 }
 
-export type Tab = 'list' | 'create'
+export type Tab = 'list' | 'create' | 'pantau'
+
+export type Saringan = RouteSaringan
+
+/** R5H58: satu baris pemantauan; isi arahan dan isi laporan tidak ikut. */
+export type ArahanPantau = {
+  id: string
+  title: string
+  kind: string
+  priority: string
+  incomingId: string | null
+  nomorSurat: string | null
+  perihal: string | null
+  derajat: string | null
+  rahasia: boolean
+  dueAt: string | null
+  createdAt: string
+  tujuan: {
+    section: string | null
+    nama: string | null
+    penerima: number
+    diterima: number
+    ditindaklanjuti: boolean
+  }[]
+  penerima: number
+  diterima: number
+  tujuanTotal: number
+  tujuanDitindaklanjuti: number
+  terlambat: boolean
+}
+
+export type Pemantauan = {
+  items: ArahanPantau[]
+  jumlah: { semua: number; belumDiterima: number; belumTindakLanjut: number; terlambat: number }
+  limited: boolean
+}
 
 export type ViewItem = Directive & { direction: 'received' | 'sent' }
 

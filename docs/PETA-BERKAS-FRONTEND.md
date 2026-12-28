@@ -192,7 +192,16 @@ Dipakai bersama oleh menu Perkap, Perkasatfung, dan SOP; perbedaannya diatur di 
 | `FormArahan`, `IsiArahan`, `PengaturanArahan`, `ChipPicker` | Formulir arahan baru |
 | `DaftarArahan`, `DialogDetailArahan`, `LembarDisposisi`, `DeliverySteps` | Daftar dan detail arahan |
 | `DialogHapusDraft`, `DialogPratinjau` | Dialog kecil |
+| `PemantauanArahan.tsx` | Tab Pemantauan Kabagrenmin; tabelnya dipakai juga oleh Arahan Unit |
 | `konstanta.ts`, `api.ts`, `format.ts`, `tipe.ts` | Label, panggilan API, format, tipe |
+
+## Pemantauan di `disposisi/` (R5H58)
+
+| Berkas | Isi |
+|---|---|
+| `ArahanUnit.tsx` | Tab Arahan Unit untuk Kasubbag dan Kaurmin |
+| `DialogPantauArahan.tsx` | Detail baca-saja; tidak pernah mengubah status baca atau terima |
+| `SeluruhDisposisi.tsx` | Kolom tujuan, perkembangan, dan tenggat hanya untuk Kaurmin |
 
 ## Isi folder `disposisi/tugas/`
 

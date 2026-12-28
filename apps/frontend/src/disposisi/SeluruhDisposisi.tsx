@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import './TugasDisposisi.css'
 import { clickRow } from '../umum/ClickableRow'
+import { api } from '../pimpinan/arahan/api'
+import { fmt } from '../pimpinan/arahan/format'
+import { namaTujuan } from '../pimpinan/arahan/PemantauanArahan'
+import type { ArahanPantau } from '../pimpinan/arahan/tipe'
+import { DialogPantauArahan } from './DialogPantauArahan'
 
 type Item = {
   id: string
@@ -64,7 +69,18 @@ function waitedDays(since?: string): number | null {
   return Number.isNaN(t) ? null : Math.max(0, Math.floor((Date.now() - t) / 86400000))
 }
 
-export default function SeluruhDisposisi({ onOpenLetter }: { onOpenLetter?: (incomingID: string) => void }) {
+/** `pantau` = Kaurmin (R5H58 K10): tujuan, tenggat, dan status tiap disposisi, termasuk Rahasia. */
+export default function SeluruhDisposisi({
+  onOpenLetter,
+  pantau = false,
+}: {
+  onOpenLetter?: (incomingID: string) => void
+  pantau?: boolean
+}) {
+  const [disposisi, setDisposisi] = useState<Map<string, ArahanPantau>>(new Map())
+  const [galatPantau, setGalatPantau] = useState(false)
+  const [pantauTerpotong, setPantauTerpotong] = useState(false)
+  const [buka, setBuka] = useState<string | null>(null)
   const [items, setItems] = useState<Item[]>([])
   const [statuses, setStatuses] = useState<Record<string, string>>({})
   const [since, setSince] = useState<Record<string, string>>({})
@@ -91,8 +107,21 @@ export default function SeluruhDisposisi({ onOpenLetter }: { onOpenLetter?: (inc
       setLoadState('ready')
     } catch {
       if (mine === seq.current) setLoadState('error')
+      return
     }
-  }, [])
+    if (!pantau) return
+    try {
+      const d = await api<{ items: ArahanPantau[]; limited: boolean }>('/disposisi-surat')
+      if (mine !== seq.current) return
+      const peta = new Map<string, ArahanPantau>()
+      for (const x of d.items) if (x.incomingId && !peta.has(x.incomingId)) peta.set(x.incomingId, x)
+      setDisposisi(peta)
+      setPantauTerpotong(d.limited)
+      setGalatPantau(false)
+    } catch {
+      if (mine === seq.current) setGalatPantau(true)
+    }
+  }, [pantau])
   useEffect(() => {
     void load()
     return () => {
@@ -148,6 +177,16 @@ export default function SeluruhDisposisi({ onOpenLetter }: { onOpenLetter?: (inc
         {limited && (
           <p className="sdl-tasks-r5f3__limit">
             Register hanya memuat 200 surat terbaru; surat yang lebih lama tidak tercakup di sini.
+          </p>
+        )}
+        {pantauTerpotong && (
+          <p className="sdl-tasks-r5f3__limit">
+            Tujuan dan status hanya dimuat untuk 500 disposisi terbaru. Surat yang lebih lama ditandai “Tidak dimuat”.
+          </p>
+        )}
+        {galatPantau && (
+          <p className="sdl-tasks-r5f3__limit" role="alert">
+            Tujuan dan status disposisi belum dapat dimuat. Tekan Perbarui untuk mencoba lagi.
           </p>
         )}
         <div className="sdl-tasks-r5f3__filters">
@@ -218,12 +257,20 @@ export default function SeluruhDisposisi({ onOpenLetter }: { onOpenLetter?: (inc
                   <th>Surat Dari</th>
                   <th>Diajukan</th>
                   <th>Status</th>
+                  {pantau && (
+                    <>
+                      <th>Tujuan</th>
+                      <th>Perkembangan</th>
+                      <th>Tenggat</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {displayed.map((i) => {
                   const status = statuses[i.id]
                   const days = waitedDays(since[i.id])
+                  const d = disposisi.get(i.id)
                   return (
                     <tr
                       key={i.id}
@@ -252,6 +299,37 @@ export default function SeluruhDisposisi({ onOpenLetter }: { onOpenLetter?: (inc
                       <td>
                         <span className={`r3c-status ${statusClass[status]}`}>{statusLabels[status]}</span>
                       </td>
+                      {pantau &&
+                        (d ? (
+                          <>
+                            <td>
+                              {d.tujuan.map(namaTujuan).join(', ')}
+                              <button type="button" className="btn sdl-pantau__buka" onClick={() => setBuka(d.id)}>
+                                Buka lembar
+                              </button>
+                            </td>
+                            <td>
+                              {d.diterima} dari {d.penerima} diterima
+                              <small>
+                                {d.tujuanDitindaklanjuti} dari {d.tujuanTotal} tujuan ditindaklanjuti
+                              </small>
+                            </td>
+                            <td className={d.terlambat ? 'sdl-pantau__lewat' : undefined}>
+                              {d.dueAt ? fmt(d.dueAt) : 'Tanpa tenggat'}
+                              {d.terlambat && <small>Lewat tenggat</small>}
+                            </td>
+                          </>
+                        ) : (
+                          <td colSpan={3}>
+                            {galatPantau
+                              ? '—'
+                              : status === 'awaiting_kabag' || status === 'read_kabag'
+                                ? 'Belum didisposisikan'
+                                : pantauTerpotong
+                                  ? 'Tidak dimuat'
+                                  : 'Tanpa lembar disposisi'}
+                          </td>
+                        ))}
                     </tr>
                   )
                 })}
@@ -284,6 +362,7 @@ export default function SeluruhDisposisi({ onOpenLetter }: { onOpenLetter?: (inc
           </div>
         )}
       </section>
+      {buka && <DialogPantauArahan id={buka} onClose={() => setBuka(null)} />}
     </div>
   )
 }

@@ -1,4 +1,5 @@
 import type { IconName } from './Icon'
+import type { RouteSaringan } from './Route'
 
 export type Screen = {
   view:
@@ -23,6 +24,7 @@ export type Screen = {
   recordID?: string
   create?: boolean
   sub?: RenSub
+  saringan?: RouteSaringan
 }
 
 export const SUMDA_TERSEMBUNYI = ['kesejahteraan', 'kinerja']
@@ -143,6 +145,7 @@ export const urminTabs: Record<string, { id: string; label: string }[]> = {
   disposisi: [
     { id: 'mine', label: 'Tugas Saya' },
     { id: 'semua', label: 'Seluruh Disposisi' },
+    { id: 'arahan-unit', label: 'Arahan Unit' },
     { id: 'review', label: 'Perlu Review' },
   ],
   __admin: [
@@ -152,6 +155,18 @@ export const urminTabs: Record<string, { id: string; label: string }[]> = {
     { id: 'master', label: 'Master Data' },
   ],
 }
+
+/** R5H58: role pimpinan tiap unit; tab Arahan Unit hanya untuk mereka. Hak sebenarnya tetap diperiksa server. */
+const PIMPINAN_UNIT: Record<UnitKey, string> = {
+  urmin: 'br_ka_urmin',
+  ren: 'br_kasubbagren',
+  sumda: 'br_kasubbagsumda',
+  binfung: 'br_kasubbagbinfung',
+}
+export const memimpin = (roles: string[], unit?: UnitKey) => Boolean(unit && roles.includes(PIMPINAN_UNIT[unit]))
+
+export const tabUrmin = (menu: string, pimpinan: boolean) =>
+  (urminTabs[menu] ?? []).filter((t) => pimpinan || t.id !== 'arahan-unit')
 
 export const defaultUrminTab: Record<string, string> = { 'surat-masuk': 'daftar', disposisi: 'mine', __admin: 'users' }
 

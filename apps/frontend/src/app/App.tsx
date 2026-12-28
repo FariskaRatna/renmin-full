@@ -18,7 +18,8 @@ import {
   unitSubs,
   renSubOf,
   urminNav,
-  urminTabs,
+  memimpin,
+  tabUrmin,
   defaultUrminTab,
   units,
 } from './menu'
@@ -367,12 +368,15 @@ function App() {
   const sumdaPersuratan = unit?.id === 'sumda' && ['__surat-masuk', '__surat-keluar', 'arsip'].includes(workMenu ?? '')
   const suratBadge = usePersuratanBadge(account && !account.mustChangePassword && !isSuperadmin ? suratUnit : null)
 
+  const pimpinanUnit = memimpin(account?.roles ?? [], unit?.id)
   const activeTab =
     workMenu && unit?.id === 'urmin'
-      ? urminTabs[workMenu]?.some((t) => t.id === effectiveScreen.tab)
+      ? tabUrmin(workMenu, pimpinanUnit).some((t) => t.id === effectiveScreen.tab)
         ? effectiveScreen.tab
         : defaultUrminTab[workMenu]
-      : undefined
+      : workMenu === '__tasks' && pimpinanUnit && effectiveScreen.tab === 'arahan-unit'
+        ? 'arahan-unit'
+        : undefined
 
   async function logout() {
     try {
@@ -417,6 +421,7 @@ function App() {
         isSuperadmin,
         restrictedSuperadmin,
         isKabagrenmin,
+        pimpinanUnit,
         demoAdminEnabled,
         renSub,
         renSubInfo,
@@ -491,10 +496,10 @@ function App() {
           {effectiveScreen.view === 'executive' && executiveKind && (
             <ExecutiveDecision
               onBack={() => navigate({ view: 'portal' })}
-              onOpen={(area) => {
+              onOpen={(area, saringan) => {
                 switch (area) {
                   case 'arahan':
-                    navigate({ view: 'arahan' })
+                    navigate({ view: 'arahan', saringan })
                     break
                   case 'users':
                     navigate({ view: 'users' })
@@ -525,6 +530,8 @@ function App() {
             <Directives
               key={effectiveScreen.recordID || 'arahan'}
               initialID={effectiveScreen.recordID}
+              saringan={effectiveScreen.saringan}
+              onSaringan={(saringan) => navigate({ view: 'arahan', saringan })}
               onNotificationChange={() => {
                 fetch('/api/v1/leadership/directives/notifications', { cache: 'no-store', credentials: 'same-origin' })
                   .then((r) => (r.ok ? r.json() : null))

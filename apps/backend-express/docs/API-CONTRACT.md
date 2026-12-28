@@ -752,12 +752,12 @@ POST dan PUT memakai handler yang **sama** (`portalAPI.Save`).
 | # | Method | Path | Catatan |
 |---|---|---|---|
 | 76 | GET | `/access` | apakah pemanggil boleh melihat ringkasan |
-| 77 | GET | `/overview` | query param `period`. Sejak R5H38 tanpa metrik/flag `sop_draft` (lihat § R5H38) |
+| 77 | GET | `/overview` | query param `period`. Sejak R5H38 tanpa metrik/flag `sop_draft` (lihat § R5H38). R5H58 mengganti metrik disposisi dan arahan (lihat § R5H58) |
 
 Satu-satunya tempat Superadmin boleh membaca data operasional (read-only).
 Jalur non-Superadmin: `br_kabagrenmin` + `dashboard.cross_unit.read`.
 
-### 5.12 `/api/v1/leadership/directives` — 21 · guard **O** · ad-hoc `isKabag()`
+### 5.12 `/api/v1/leadership/directives` — 21 (+3 baca, R5H58) · guard **O** · ad-hoc `isKabag()`
 
 | # | Method | Path | Catatan |
 |---|---|---|---|
@@ -775,6 +775,7 @@ Jalur non-Superadmin: `br_kabagrenmin` + `dashboard.cross_unit.read`.
 | 86 | GET | `/attachments/{fileID}/download` | |
 | 87 | GET | `/inbox` | |
 | 88 | GET | `/sent` | |
+| — | GET | `/pemantauan`, `/unit`, `/disposisi-surat` | R5H58, Express saja; didaftarkan sebelum `/{id}` |
 | 89 | GET | `/notifications` | |
 | 90 | POST | `/` | body maks 14 000 B |
 | 91 | GET | `/{id}` | |
@@ -2519,6 +2520,36 @@ daftar, POST, detail, riwayat, PATCH, DELETE, sahkan, tiga rute tahapan, lima ru
 - **Rollback** ke image Express sebelumnya: `/perkap/*` dan `/sop/*` → 404; image tanpa filter hierarki menampilkan Perkap/SOP
   di menu Perkasatfung (R3); image R5H44 gagal (500) pada detail yang memuat butir Perkap (R2: deploy R5H44 + R5H45 bersama).
 - Golden harness: n:127 `/admin/permissions` dan n:128 `/admin/roles` berubah (permission dan grant baru) → rekam ulang (R17).
+
+## R5H58 — Pemantauan disposisi & arahan (Kabagrenmin, Kasubbag, Kaurmin) (2026-12-28, EXPRESS SAJA)
+
+Rinci: `docs/R5H58-PEMANTAUAN-DISPOSISI-KABAG.md`. Tanpa migrasi, tanpa permission baru. Prefix `/api/v1/leadership/directives`, guard **O**.
+
+| GET (baru) | Hak | Respons 200 |
+|---|---|---|
+| `/pemantauan?status=` | `isKabag()`, selain itu 403 `access_denied` | `{items, jumlah:{semua, belumDiterima, belumTindakLanjut, terlambat}, limited}`; arahan milik pemanggil saja |
+| `/unit` | pimpinan unit (Kasubbag/Kaurmin, grant aktif `scope=unit`), selain itu 403 | `{items, limited}`; arahan untuk anggota unitnya yang tidak ditujukan ke pemanggil. Kaurmin: hanya arahan tanpa surat |
+| `/disposisi-surat` | Kaurmin, selain itu 403 | `{items, limited}`; disposisi surat semua unit yang suratnya boleh ia baca di register |
+
+`status`: kosong, `belum_diterima`, `belum_tindak_lanjut`, `terlambat`; nilai lain atau ganda → 400 `invalid_request`. Batas 500 baris (`limited`).
+`items[]`: `{id,title,kind,priority,incomingId,nomorSurat,perihal,derajat,rahasia,dueAt,createdAt,tujuan:[{section,nama,penerima,diterima,ditindaklanjuti}],penerima,diterima,tujuanTotal,tujuanDitindaklanjuti,terlambat}`.
+Isi arahan, isi laporan, dan nama berkas tidak ada di daftar. Pada `/unit` semua angka hanya menghitung penerima di unit pemanggil.
+Satu tujuan = satu `section_key` (atau satu orang bila arahan dikirim per orang); ditindaklanjuti = minimal satu penerimanya punya laporan
+berisi teks atau berkas; terlambat = tenggat lewat dan masih ada tujuan tanpa laporan.
+
+**Berubah di endpoint lama:**
+
+| Endpoint | Perubahan |
+|---|---|
+| `POST /` | `incomingId` + `sheet.derajat='kilat'` tanpa `dueAt` → 400 `tenggat_wajib`. Orang yang terjaring beberapa pilihan dicatat di pilihan paling khusus (jabatan, Paur, bagian), bukan lagi pilihan pertama |
+| `GET /{id}` | Penerbit dan penerima: tidak berubah. Pembaca baru: kunci tambahan `akses` (`unit` atau `lembar`) dan `recipients[].tindakLanjut`; untuk `unit`, `recipients` dan `total/read/acknowledged` hanya unitnya. Untuk `lembar`, `body` tidak dikirim. `agendaSurat` dikirim ke pembaca baru hanya bila surat keluarnya `biasa` |
+| `GET /{id}/tindak-lanjut`, `…/berkas/{fid}` | Pimpinan unit membaca laporan unitnya (`bisaTulis:false`); selain itu baris tidak dikirim / 404 |
+| `GET /{id}/attachments`, `/attachments/{fileID}/download` | Dibuka untuk pimpinan unit; hak `lembar` saja tetap 404 |
+| `GET /executive/v2/overview` (Kabag) | Metrik/sorotan `active_tasks`, `overdue_tasks`, `unack`, `urgent_directives` diganti `belum_diterima`, `belum_tindak_lanjut`, `terlambat` (satuan arahan) dengan kunci tambahan `saringan`; `sourcesTotal` 9 → 8. `awaiting_leader` tidak lagi menghitung surat yang sudah punya arahan. Superadmin tidak berubah |
+
+Rahasia (lembar atau surat `penting`) tidak pernah terbuka lewat hak `unit`. Rute tulis tetap khusus penerima; pembaca baru yang mencoba menulis,
+mengunggah, atau menghapus laporan mendapat 403 `access_denied` (sebelumnya 404, karena arahannya belum boleh ia baca). Golden 077 `kabagrenmin` direkam ulang oleh pemilik.
+Rollback: image Express sebelumnya **bersama** frontend-nya; ketiga rute baru jatuh ke `/{id}` → 404.
 
 ## R5H57 — Subbagsumda: daftar pilihan tahap 2 dikelola Superadmin (2026-12-18, EXPRESS SAJA)
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import './ExecutiveDecision.css'
 import { LraChart } from '../subbagren/Myinterest'
+import type { RouteSaringan } from '../app/Route'
 
 type Area = 'urmin' | 'ren' | 'sumda' | 'binfung' | 'arahan' | 'users' | 'roles' | 'roadmap'
 type Metric = {
@@ -11,6 +12,7 @@ type Metric = {
   detail: string
   action: Area
   scope: string
+  saringan?: RouteSaringan
 }
 type Attention = {
   key: string
@@ -20,6 +22,7 @@ type Attention = {
   count: number
   action: Area
   unit: string
+  saringan?: RouteSaringan
 }
 type Point = { month: string; value: number }
 type Brief = {
@@ -39,7 +42,7 @@ const names: Record<Area, string> = {
   ren: 'SUBBAGREN',
   sumda: 'SUBBAGSUMDA',
   binfung: 'SUBBAGBINFUNG',
-  arahan: 'Arahan Pimpinan',
+  arahan: 'Disposisi & Arahan',
   users: 'Kelola Akun',
   roles: 'Hak Akses',
   roadmap: 'Roadmap',
@@ -76,15 +79,21 @@ const when = (s: string) => {
 }
 const groups: Record<'leader' | 'admin', { id: string; title: string; sub: string }[]> = {
   leader: [
-    { id: 'urmin', title: 'URMIN', sub: 'Persuratan & Disposisi' },
-    { id: 'arahan', title: 'Arahan Pimpinan', sub: 'Instruksi langsung' },
+    { id: 'urmin', title: 'URMIN', sub: 'Persuratan' },
+    { id: 'arahan', title: 'Disposisi & Arahan', sub: 'Pemantauan tindak lanjut' },
     { id: 'ren', title: 'SUBBAGREN', sub: 'Program & Anggaran' },
     { id: 'sumda', title: 'SUBBAGSUMDA', sub: 'Sumber Daya' },
     { id: 'binfung', title: 'SUBBAGBINFUNG', sub: 'Pembinaan Fungsi' },
   ],
   admin: [{ id: 'system', title: 'Akun & Akses', sub: 'Administrasi sistem' }],
 }
-export default function ExecutiveDecision({ onOpen, onBack }: { onOpen: (area: Area) => void; onBack: () => void }) {
+export default function ExecutiveDecision({
+  onOpen,
+  onBack,
+}: {
+  onOpen: (area: Area, saringan?: RouteSaringan) => void
+  onBack: () => void
+}) {
   const [period, setPeriod] = useState('90d')
   const [tick, setTick] = useState(0)
   const [selected, setSelected] = useState('all')
@@ -227,8 +236,8 @@ export default function ExecutiveDecision({ onOpen, onBack }: { onOpen: (area: A
                       </div>
                       <div className="sdl-x24-alert-act">
                         <strong>{fmt(a.count)}</strong>
-                        <button type="button" onClick={() => onOpen(a.action)}>
-                          {actionName[a.action]} →
+                        <button type="button" onClick={() => onOpen(a.action, a.saringan)}>
+                          {a.saringan ? 'Lihat daftar' : actionName[a.action]} →
                         </button>
                       </div>
                     </div>
@@ -275,11 +284,11 @@ export default function ExecutiveDecision({ onOpen, onBack }: { onOpen: (area: A
                   </>
                 ) : (
                   <>
-                    <button type="button" onClick={() => onOpen('arahan')}>
-                      Pantau Arahan Pimpinan →
+                    <button type="button" onClick={() => onOpen('arahan', 'semua')}>
+                      Pantau disposisi & arahan →
                     </button>
                     <button type="button" onClick={() => onOpen('urmin')}>
-                      Disposisi & Persuratan →
+                      Persuratan URMIN →
                     </button>
                     <button type="button" onClick={() => onOpen('ren')}>
                       Program & Anggaran →
@@ -315,7 +324,7 @@ export default function ExecutiveDecision({ onOpen, onBack }: { onOpen: (area: A
                   type="button"
                   key={m.key}
                   className={'sdl-x24-metric' + (m.value === null ? ' is-missing' : '')}
-                  onClick={() => onOpen(m.action)}
+                  onClick={() => onOpen(m.action, m.saringan)}
                 >
                   <span className="sdl-x24-metric-unit">
                     {m.scope === 'system'
@@ -327,7 +336,7 @@ export default function ExecutiveDecision({ onOpen, onBack }: { onOpen: (area: A
                   <strong>{m.label}</strong>
                   <span className="sdl-x24-metric-number">{fmt(m.value)}</span>
                   <small>{m.value === null ? 'Sumber belum tersedia' : m.detail}</small>
-                  <span className="sdl-x24-metric-link">Buka layanan ↗</span>
+                  <span className="sdl-x24-metric-link">{m.saringan ? 'Lihat daftar' : 'Buka layanan'} ↗</span>
                 </button>
               ))
             ) : (

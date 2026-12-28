@@ -4,6 +4,8 @@ import { withTransaction } from '../../db.js'
 import { BODY_LIMITS, rawBody } from '../../http/payload.js'
 import { deleteDraftFile, getDirectiveFile, listDraftFiles, listSentFiles, uploadDraftFile } from './attachments.js'
 import { deleteDraft, getDraft, putDraft } from './draft.js'
+import { aksesArahan, UNIT_PENERIMA_SQL } from './hak.js'
+import { LAPORAN_BERISI_SQL, registerPemantauan } from './pemantauan.js'
 import { registerTindakLanjut } from './tindak-lanjut.js'
 import {
   handOverLetter,
@@ -31,7 +33,15 @@ import {
   validPriority,
   validText,
 } from './shared.js'
-import { appendSheet, DISPOSITION_OPTIONS_SQL, normalizeSheet, sheetAllowed, sheetArg, validSheet } from './sheet.js'
+import {
+  appendSheet,
+  DISPOSITION_OPTIONS_SQL,
+  kilatTanpaTenggat,
+  normalizeSheet,
+  sheetAllowed,
+  sheetArg,
+  validSheet,
+} from './sheet.js'
 
 const CREATE_SCHEMA = {
   title: 'string',
@@ -340,6 +350,10 @@ export function createDirectivesRouter({ pool, config, files }) {
         deny(res, 400)
         return
       }
+      if (kilatTanpaTenggat(p)) {
+        respond(res, 400, { error: 'tenggat_wajib' })
+        return
+      }
 
       let outcome
       try {
@@ -452,9 +466,13 @@ export function createDirectivesRouter({ pool, config, files }) {
     }),
   )
 
+  // R5H58 (Express saja): rute statis, wajib sebelum '/:id'.
+  registerPemantauan(router, { pool })
+
   router.get('/:id/attachments', handle(listSentFiles({ pool, config })))
 
-  const AGENDA_SURAT_SQL = `SELECT r.fields->>'nomorSurat' AS nomor FROM sdl_urmin_registry r
+  const AGENDA_SURAT_SQL = `SELECT r.fields->>'nomorSurat' AS nomor,w.classification='biasa' AS biasa
+    FROM sdl_urmin_registry r JOIN sdl_unit_work_records w ON w.id=r.work_record_id
    WHERE r.kind='surat_keluar' AND r.deleted_at IS NULL
      AND r.fields->>'rujukanArahanId'=$1 AND COALESCE(r.fields->>'nomorSurat','')<>''
    ORDER BY r.created_at,r.id LIMIT 1`
@@ -472,13 +490,8 @@ export function createDirectivesRouter({ pool, config, files }) {
 
       let item
       try {
-        const { rows } = await pool.query(
-          `${LIST_SQL} WHERE d.id=$1::uuid AND (
-            EXISTS(SELECT 1 FROM sdl_leadership_directive_recipients rr
-                    WHERE rr.directive_id=d.id AND rr.recipient_id=$2::uuid)
-            OR (d.issuer_id=$2::uuid AND $3::boolean))`,
-          [id, req.actor, check.kabag],
-        )
+        const akses = await aksesArahan(pool, req.actor, id)
+        const { rows } = akses ? await pool.query(`${LIST_SQL} WHERE d.id=$1::uuid`, [id]) : { rows: [] }
         if (rows.length === 0) {
           deny(res, 404)
           return
@@ -511,12 +524,30 @@ export function createDirectivesRouter({ pool, config, files }) {
           if (recipients.rows.length > 0) {
             item.recipients = recipients.rows.map(mapRecipient)
           }
+        } else if (!akses.semua) {
+          // R5H58: pimpinan unit / Kaurmin. Angka global milik arahan akan membocorkan unit lain, jadi dihitung ulang.
+          const { rows: orang } = await pool.query(
+            `SELECT r.recipient_id::text AS id,u.display_name AS name,${UNIT_PENERIMA_SQL} AS unit,
+               r.section_key,r.read_at,r.acknowledged_at,${LAPORAN_BERISI_SQL} AS lapor
+               FROM sdl_leadership_directive_recipients r JOIN sdl_users u ON u.id=r.recipient_id
+              WHERE r.directive_id=$1::uuid AND ($2::boolean OR ${UNIT_PENERIMA_SQL}=ANY($3::text[]))
+              ORDER BY u.display_name`,
+            [id, akses.lembar, akses.units],
+          )
+          item.akses = akses.lembar ? 'lembar' : 'unit'
+          // K10: hak lembar tidak mencakup isi arahan.
+          if (akses.lembar) delete item.body
+          item.total = orang.length
+          item.read = orang.filter((x) => x.read_at !== null).length
+          item.acknowledged = orang.filter((x) => x.acknowledged_at !== null).length
+          item.recipients = orang.map((x) => ({ ...mapRecipient(x), tindakLanjut: x.lapor }))
         }
         // Paling akhir, sesudah my* DAN recipients.
         appendIncomingId(item, rows[0])
         appendSheet(item, rows[0])
         const agenda = await pool.query(AGENDA_SURAT_SQL, [id])
-        if (agenda.rows.length > 0) item.agendaSurat = agenda.rows[0].nomor
+        // Nomor surat balasan Rahasia hanya untuk penerbit dan penerima.
+        if (agenda.rows.length > 0 && (akses.semua || agenda.rows[0].biasa)) item.agendaSurat = agenda.rows[0].nomor
       } catch {
         deny(res, 503)
         return

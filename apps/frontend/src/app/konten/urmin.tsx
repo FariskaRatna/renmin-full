@@ -7,13 +7,24 @@ import { InboxDistribusi } from '../../persuratan/InboxDistribusi'
 import Persuratan, { PersetujuanSurat } from '../../persuratan/surat-internal'
 import TugasDisposisi from '../../disposisi/tugas'
 import SeluruhDisposisi from '../../disposisi/SeluruhDisposisi'
+import ArahanUnit from '../../disposisi/ArahanUnit'
 import UrminRegister from '../../urmin/register'
 import { Icon } from '../Icon'
 import type { Kerja } from '../tipe'
 
 export function kontenUrmin(kerja: Kerja): ReactNode {
-  const { account, unit, chosenModule, workMenu, activeTab, effectiveScreen, navigate, isSuperadmin, isKabagrenmin } =
-    kerja
+  const {
+    account,
+    unit,
+    chosenModule,
+    workMenu,
+    activeTab,
+    effectiveScreen,
+    navigate,
+    isSuperadmin,
+    isKabagrenmin,
+    pimpinanUnit,
+  } = kerja
   if (unit.id !== 'urmin') return null
   const adminSecurity = (
     <section className="panel sdl-r5f5-admin-note">
@@ -92,6 +103,7 @@ export function kontenUrmin(kerja: Kerja): ReactNode {
   if (chosenModule?.id === 'disposisi' && activeTab === 'semua')
     return (
       <SeluruhDisposisi
+        pantau={pimpinanUnit}
         onOpenLetter={(incomingID) =>
           navigate({
             view: 'workspace',
@@ -103,6 +115,7 @@ export function kontenUrmin(kerja: Kerja): ReactNode {
         }
       />
     )
+  if (chosenModule?.id === 'disposisi' && activeTab === 'arahan-unit') return <ArahanUnit umumSaja />
   if (chosenModule?.id === 'disposisi')
     return (
       <TugasDisposisi

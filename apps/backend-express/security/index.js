@@ -39,6 +39,7 @@ import { verifyR5H53SumdaAbsenRekap } from './scenarios/r5h53.js'
 import { verifyR5H55SumdaAbsenKeluarMasuk } from './scenarios/r5h55.js'
 import { verifyR5H56SumdaMasterDataPersonel } from './scenarios/r5h56.js'
 import { verifyR5H57SumdaMasterDataTahap2 } from './scenarios/r5h57.js'
+import { verifyR5H58PemantauanDisposisi } from './scenarios/r5h58.js'
 import {
   verifyR6CBadCredentials,
   verifyR6CFilterBeforeFetch,
@@ -128,6 +129,8 @@ const SCENARIOS = [
   ['x34_r5h56_sumda_master_data_personel_guard', verifyR5H56SumdaMasterDataPersonel],
   // R5H57: daftar pilihan Subbagsumda tahap 2 (enam set Master Data, ganti nama berantai, rute opsi per modul).
   ['x35_r5h57_sumda_master_data_tahap2_guard', verifyR5H57SumdaMasterDataTahap2],
+  // R5H58: pemantauan disposisi (hak baca pimpinan unit dan Kaurmin, Rahasia, tenggat Kilat).
+  ['x36_r5h58_pemantauan_disposisi_guard', verifyR5H58PemantauanDisposisi],
 ]
 
 function line(text = '') {
