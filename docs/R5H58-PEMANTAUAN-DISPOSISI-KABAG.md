@@ -1,9 +1,8 @@
 # R5H58 — Pemantauan disposisi & arahan (Kabagrenmin dan Kasubbag)
 
-Status: **rencana disetujui pemilik 2026-12-28, termasuk P1–P3 sesuai rekomendasi; backend, uji, dan layar Kabag
-(langkah 1–7) selesai; menunggu persetujuan tampilan sebelum layar Kasubbag/Kaurmin (langkah 8)** di
-`feat/r5h58-pemantauan-disposisi`. K1–K6 dan K10 diputuskan pemilik
-2026-12-28; K7–K9 dan K11–K14 usulan yang disetujui bersama rencana.
+Status: **selesai dibangun dan diuji 2026-12-28; tampilan Kabag disetujui pemilik, tampilan Kasubbag dan Kaurmin menunggu
+persetujuan, lalu `/review`** di `feat/r5h58-pemantauan-disposisi` (belum di-push). K1–K6 dan K10 diputuskan pemilik 2026-12-28; K7–K9
+dan K11–K14 usulan yang disetujui bersama rencana.
 
 ## Kebutuhan (kata pemilik)
 
@@ -245,3 +244,14 @@ role, dan `/disposisi-surat` hanya dipanggil untuk Kaurmin, sehingga layar staf 
 | P1 | Angka "Belum Diterima" menghitung penerima atau arahan? Bagian Alur menyebut penerima, tetapi angka juga harus sama dengan jumlah baris daftar | **Arahan** yang masih punya penerima belum menerima; "n dari m diterima" tampil di tiap baris |
 | P2 | Kartu lama "Arahan Belum Diterima" dan "Arahan Melewati Tenggat" ikut diganti? | **Ya**, supaya tidak ada dua definisi berdampingan |
 | P3 | Saat tujuan tumpang tindih, orang dicatat di tujuan yang lebih khusus (jabatan, lalu Paur, baru bagian)? | **Ya**, untuk arahan baru. Mengubah aturan "pilihan pertama" R5H4 |
+
+## Hasil (2026-12-28)
+
+- `npm test` dan build frontend lulus; suite keamanan **57/57** (x36); verify R5H58, R5H1, R5H4, R5H5, R6C dan `npm run verify` lulus.
+- Harness golden dijalankan di salinan database sekali pakai, karena `seed-docs` mengosongkan tabel dokumen. Dibanding `main`, yang berubah
+  hanya kasus 077 `kabagrenmin` (direncanakan; direkam ulang pemilik). Golden sudah berbeda di 9 kasus pada `main` sendiri.
+- Kecepatan pada 20.000 arahan (60.000 penerima): `/unit` 0,26 detik, daftar Pemantauan 0,26 detik, hitungannya 0,40 detik,
+  `/disposisi-surat` 0,01 detik. Indeks 107 tidak dibuat.
+- `verify/r5h5-flow.js` diperbarui: arsip disposisi otomatis sudah mati sejak R5H9, jadi yang diuji kini arsip lama. Skrip juga membuat
+  arahan ujinya sendiri.
+- Kaurmin yang juga penerima melihat lembarnya baca-saja di Seluruh Disposisi; menerima dan melapor tetap dari Tugas Saya.
