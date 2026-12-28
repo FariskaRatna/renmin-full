@@ -1,7 +1,7 @@
 # R5H58 — Pemantauan disposisi & arahan (Kabagrenmin dan Kasubbag)
 
-Status: **selesai dibangun dan diuji 2026-12-28; tampilan Kabag disetujui pemilik, tampilan Kasubbag dan Kaurmin menunggu
-persetujuan, lalu `/review`** di `feat/r5h58-pemantauan-disposisi` (belum di-push). K1–K6 dan K10 diputuskan pemilik 2026-12-28; K7–K9
+Status: **selesai dibangun dan diuji 2026-12-28; tampilan disetujui pemilik, `/review` tanpa temuan wajib;
+siap PR** di `feat/r5h58-pemantauan-disposisi` (belum di-push). K1–K6 dan K10 diputuskan pemilik 2026-12-28; K7–K9
 dan K11–K14 usulan yang disetujui bersama rencana.
 
 ## Kebutuhan (kata pemilik)
